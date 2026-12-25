@@ -167,9 +167,9 @@ function Register() {
       {/* LEFT PANEL — Full-bleed 100vh editorial healthcare photography */}
       <aside className="relative hidden lg:flex lg:w-[50%] xl:w-[52%] lg:h-screen lg:sticky lg:top-0 overflow-hidden bg-[#051B3A]">
         <img
-          src="/images/login-hero.jpg"
-          alt="Q Techx Hospital physician and clinician inside the modern atrium"
-          className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
+          src="/images/register-hero.jpg"
+          alt="Q Techx Hospital patient coordinator welcoming a patient in the modern atrium"
+          className="absolute inset-0 h-full w-full object-cover object-[50%_38%]"
         />
 
         {/* Smooth Cinematic Top & Bottom Navy Scrims */}
@@ -177,7 +177,7 @@ function Register() {
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              "linear-gradient(180deg, rgba(4,23,48,0.42) 0%, rgba(4,23,48,0.06) 24%, rgba(4,23,48,0.18) 48%, rgba(6,35,72,0.82) 74%, rgba(4,23,48,0.97) 100%)",
+              "linear-gradient(180deg, rgba(4,23,48,0.42) 0%, rgba(4,23,48,0.06) 24%, rgba(4,23,48,0.16) 46%, rgba(6,35,72,0.78) 68%, rgba(4,23,48,0.97) 100%)",
           }}
         />
         {/* Subtle Teal Atmospheric Edge Tint */}
@@ -228,7 +228,31 @@ function Register() {
               and stay connected with your Q Techx care team.
             </p>
 
-            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-white/15 pt-4 text-[13px] font-medium text-white/90">
+            {/* Quick 3-step patient onboarding highlights */}
+            <div className="mt-5 hidden [@media(min-height:740px)]:grid grid-cols-3 gap-2.5">
+              {[
+                { step: "01", title: "Quick setup", desc: "Ready in under a minute" },
+                { step: "02", title: "Book visits", desc: "Choose your specialist" },
+                { step: "03", title: "Track care", desc: "Labs & prescriptions" },
+              ].map(({ step, title, desc }) => (
+                <div
+                  key={step}
+                  className="rounded-xl border border-white/15 bg-[#041730]/45 px-3 py-2.5 backdrop-blur-md"
+                >
+                  <p className="text-[10px] font-bold tracking-[0.14em] text-[#5FE3D4]">
+                    {step}
+                  </p>
+                  <p className="mt-0.5 text-[12px] font-semibold text-white">
+                    {title}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-white/70">
+                    {desc}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-white/15 pt-4 text-[13px] font-medium text-white/90">
               {TRUST_ITEMS.map(({ icon: Icon, label }) => (
                 <div key={label} className="inline-flex items-center gap-2">
                   <Icon className="h-4 w-4 text-[#5FE3D4]" aria-hidden="true" />
@@ -282,9 +306,9 @@ function Register() {
           {/* Mobile Hero Card */}
           <div className="relative mb-6 overflow-hidden rounded-2xl border border-white/20 shadow-[0_18px_40px_-15px_rgba(2,12,28,0.65)] lg:hidden">
             <img
-              src="/images/login-hero.jpg"
-              alt="Q Techx Hospital care team"
-              className="block aspect-[16/9] sm:aspect-[16/10] w-full object-cover object-[50%_18%]"
+              src="/images/register-hero.jpg"
+              alt="Q Techx Hospital patient coordinator welcoming a patient"
+              className="block aspect-[16/9] sm:aspect-[16/10] w-full object-cover object-[50%_52%]"
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#041730]/85 to-transparent" />
             <p className="absolute bottom-3 left-4 text-xs font-semibold tracking-wide text-white">

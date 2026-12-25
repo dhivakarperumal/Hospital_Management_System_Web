@@ -1,29 +1,48 @@
-import React from "react";
+import { HeartPulse } from "lucide-react";
 
-const Loader = () => {
+const Loader = ({ compact = false }) => {
+  if (compact) {
+    return (
+      <div className="flex items-center justify-center gap-2 text-[#087EBD]" role="status" aria-label="Loading">
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#087EBD]/20 border-t-[#087EBD]" />
+        <span className="text-sm font-semibold">Loading...</span>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col items-center justify-center h-screen bg-[#fffaf0] text-[#172033]">
-      <div className="relative">
-        <div className="w-24 h-24 rounded-full border-t-2 border-b-2 border-[#D99A32] animate-spin"></div>
-        <div className="absolute top-0 left-0 w-24 h-24 rounded-full border-l-2 border-r-2 border-[#A85B20] animate-pulse"></div>
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-          <div className="w-10 h-10 bg-gradient-to-tr from-[#D99A32] to-[#A85B20] rounded-xl rotate-45 animate-bounce shadow-xl shadow-[#A85B20]/20"></div>
+    <div className="font-portal fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-[#F5FAFC]">
+      <div className="pointer-events-none absolute inset-0 portal-dot-grid" />
+      <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[#087EBD]/10 blur-[90px]" />
+      <div className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-[#00A99D]/10 blur-[90px]" />
+
+      <div className="relative flex flex-col items-center text-center animate-portal-enter">
+        <div className="rounded-2xl border border-white/70 bg-white px-5 py-3 shadow-[0_16px_40px_-18px_rgba(8,43,89,0.28)]">
+          <img
+            src="/images/Q%20Techx%20Hospital%20Healthcare%20Logo.png"
+            alt="Q Techx Hospital"
+            className="h-12 w-auto object-contain"
+          />
         </div>
-      </div>
 
-      <div className="mt-12 text-center animate-in fade-in slide-in-from-bottom-4 duration-1000">
-        <h1 className="text-4xl font-black tracking-[0.3em] bg-clip-text text-transparent bg-gradient-to-r from-[#A85B20] via-[#D99A32] to-[#A85B20] animate-gradient-x">
-          Q FURNITURES
-        </h1>
-        <p className="text-[10px] text-[#A85B20] font-bold uppercase tracking-[0.4em] mt-3 opacity-70">
-          Furniture & Home Essentials
-        </p>
-      </div>
+        <div className="relative mt-7 flex h-20 w-20 items-center justify-center">
+          <span className="absolute inset-0 rounded-full border border-[#087EBD]/15" />
+          <span className="absolute inset-1 rounded-full border-2 border-transparent border-t-[#00A99D] border-r-[#087EBD] animate-spin" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#082B59] to-[#00A99D] text-white shadow-lg shadow-[#087EBD]/20">
+            <HeartPulse className="h-6 w-6" aria-hidden="true" />
+          </div>
+        </div>
 
-      <div className="absolute bottom-10 left-1/2 -translate-x-1/2 flex gap-1">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="w-1.5 h-1.5 bg-[#D99A32]/50 rounded-full animate-bounce" style={{ animationDelay: `${i * 0.2}s` }}></div>
-        ))}
+        <p className="mt-4 text-sm font-bold tracking-wide text-[#082B59]">Preparing your portal</p>
+        <div className="mt-2 flex items-center justify-center gap-1.5" aria-label="Loading">
+          {[0, 1, 2].map((index) => (
+            <span
+              key={index}
+              className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#00A99D]"
+              style={{ animationDelay: `${index * 140}ms` }}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
