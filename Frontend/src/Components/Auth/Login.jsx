@@ -480,6 +480,14 @@ function Login() {
               </div>
             </form>
 
+            <Link
+              to="/"
+              className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] text-[13px] font-semibold text-white transition-colors hover:border-white/35 hover:bg-white/[0.14]"
+            >
+              <ArrowRight className="h-4 w-4 rotate-180" aria-hidden="true" />
+              Back to Home
+            </Link>
+
             <p className="relative z-10 mt-5 [@media(min-height:760px)]:mt-6 text-center text-sm text-[#C5DBED]">
               New to Q Techx Hospital?{" "}
               <Link
