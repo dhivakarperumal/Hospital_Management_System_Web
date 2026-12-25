@@ -154,7 +154,7 @@ function Register() {
   };
 
   const getInputClass = (hasError, extraPadding = "pr-4") =>
-    `portal-dark-input h-11 [@media(min-height:780px)]:h-[50px] w-full rounded-xl border bg-white/[0.08] pl-11 ${extraPadding} text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 focus:bg-white/[0.14] focus:ring-4 ${
+    `portal-dark-input h-12 [@media(min-height:780px)]:h-[54px] w-full rounded-xl border bg-white/[0.08] pl-11 ${extraPadding} text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 focus:bg-white/[0.14] focus:ring-4 ${
       hasError
         ? "border-rose-400/75 hover:border-rose-400 focus:border-rose-300 focus:ring-rose-400/20"
         : "border-white/20 hover:border-white/35 focus:border-[#5FE3D4] focus:ring-[#35C9B9]/20"
@@ -299,17 +299,26 @@ function Register() {
             <div className="pointer-events-none absolute -top-24 -left-24 h-60 w-60 rounded-full bg-[#35C9B9]/[0.12] blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 -right-24 h-60 w-60 rounded-full bg-[#087EBD]/[0.14] blur-3xl" />
 
-            <div className="relative z-10 mb-5 [@media(min-height:780px)]:mb-6">
-              <p className="mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#5FE3D4]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_#5FE3D4]" />
-                Secure Registration
-              </p>
-              <h2 className="text-[28px] [@media(min-height:780px)]:text-[34px] font-bold tracking-[-0.025em] text-white leading-tight">
-                Create your account
-              </h2>
-              <p className="mt-1.5 text-sm [@media(min-height:780px)]:text-[15px] text-[#C5DBED]">
-                Register with your hospital details to get started.
-              </p>
+            <div className="relative z-10 mb-5 [@media(min-height:780px)]:mb-6 flex items-start justify-between gap-4">
+              <div>
+                <p className="mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#5FE3D4]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_#5FE3D4]" />
+                  Secure Registration
+                </p>
+                <h2 className="text-[28px] [@media(min-height:780px)]:text-[34px] font-bold tracking-[-0.025em] text-white leading-tight">
+                  Create your account
+                </h2>
+                <p className="mt-1.5 text-sm [@media(min-height:780px)]:text-[15px] text-[#C5DBED]">
+                  Register with your hospital details to get started.
+                </p>
+              </div>
+              <Link
+                to="/"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 backdrop-blur-sm transition-all duration-150 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Home
+              </Link>
             </div>
 
             {errorMessage && (
@@ -589,12 +598,12 @@ function Register() {
                 </div>
               </div>
 
-              {/* Primary Gradient Submit Button */}
+              {/* Primary Gradient Submit Button — refined medical teal-to-blue gradient */}
               <div className="pt-1">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="group relative flex h-11 [@media(min-height:780px)]:h-[52px] w-full items-center justify-center gap-2 overflow-hidden rounded-xl border border-white/25 bg-gradient-to-r from-[#00A99D] via-[#009BB0] to-[#087EBD] text-[15px] font-semibold text-white shadow-[0_14px_34px_-8px_rgba(0,169,157,0.58)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_18px_38px_-8px_rgba(53,201,185,0.68)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 cursor-pointer"
+                  className="group relative flex h-11 [@media(min-height:780px)]:h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-gradient-to-r from-[#009E93] via-[#008EA8] to-[#0872B2] text-[15px] font-semibold tracking-[0.01em] text-white shadow-[0_10px_24px_-10px_rgba(0,158,147,0.52),inset_0_1px_0_rgba(255,255,255,0.26)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-[1.06] hover:shadow-[0_14px_28px_-10px_rgba(0,169,157,0.6),inset_0_1px_0_rgba(255,255,255,0.32)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 cursor-pointer"
                 >
                   {submitting ? (
                     <>
@@ -614,16 +623,7 @@ function Register() {
               </div>
             </form>
 
-            {/* Secondary Ghost Glass Button — Back to Home */}
-            <Link
-              to="/"
-              className="relative z-10 mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] text-[13px] font-semibold text-white transition-colors hover:border-white/35 hover:bg-white/[0.14]"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to Home
-            </Link>
-
-            <p className="relative z-10 mt-5 text-center text-sm text-[#C5DBED]">
+            <p className="relative z-10 mt-6 text-center text-sm text-[#C5DBED]">
               Already have an account?{" "}
               <Link
                 to="/login"

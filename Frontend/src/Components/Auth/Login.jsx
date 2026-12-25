@@ -4,6 +4,7 @@ import { toast } from "react-hot-toast";
 import { GoogleLogin } from "@react-oauth/google";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Check,
   Clock,
@@ -288,17 +289,26 @@ function Login() {
             <div className="pointer-events-none absolute -top-24 -left-24 h-60 w-60 rounded-full bg-[#35C9B9]/[0.12] blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 -right-24 h-60 w-60 rounded-full bg-[#087EBD]/[0.14] blur-3xl" />
 
-            <div className="relative z-10 mb-5 [@media(min-height:760px)]:mb-7">
-              <p className="mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#5FE3D4]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_#5FE3D4]" />
-                Secure Sign In
-              </p>
-              <h2 className="text-[28px] [@media(min-height:760px)]:text-[34px] font-bold tracking-[-0.025em] text-white leading-tight">
-                Welcome back
-              </h2>
-              <p className="mt-1.5 text-sm [@media(min-height:760px)]:text-[15px] text-[#C5DBED]">
-                Sign in with your hospital account to continue.
-              </p>
+            <div className="relative z-10 mb-5 [@media(min-height:760px)]:mb-7 flex items-start justify-between gap-4">
+              <div>
+                <p className="mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#5FE3D4]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_#5FE3D4]" />
+                  Secure Sign In
+                </p>
+                <h2 className="text-[28px] [@media(min-height:760px)]:text-[34px] font-bold tracking-[-0.025em] text-white leading-tight">
+                  Welcome back
+                </h2>
+                <p className="mt-1.5 text-sm [@media(min-height:760px)]:text-[15px] text-[#C5DBED]">
+                  Sign in with your hospital account to continue.
+                </p>
+              </div>
+              <Link
+                to="/"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 backdrop-blur-sm transition-all duration-150 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Home
+              </Link>
             </div>
 
             {errorMessage && (
@@ -332,7 +342,7 @@ function Login() {
                     placeholder="Email, username, or mobile"
                     value={form.identifier}
                     onChange={handleChange}
-                    className="portal-dark-input h-11 [@media(min-height:760px)]:h-[52px] w-full rounded-xl border border-white/20 bg-white/[0.08] pl-11 pr-11 text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 hover:border-white/35 focus:border-[#5FE3D4] focus:bg-white/[0.14] focus:ring-4 focus:ring-[#35C9B9]/20"
+                    className="portal-dark-input h-12 [@media(min-height:760px)]:h-[56px] w-full rounded-xl border border-white/20 bg-white/[0.08] pl-11 pr-11 text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 hover:border-white/35 focus:border-[#5FE3D4] focus:bg-white/[0.14] focus:ring-4 focus:ring-[#35C9B9]/20"
                     required
                   />
                   {form.identifier && (
@@ -374,7 +384,7 @@ function Login() {
                     onKeyUp={handleCapsLock}
                     onKeyDown={handleCapsLock}
                     onBlur={() => setCapsLockOn(false)}
-                    className="portal-dark-input h-11 [@media(min-height:760px)]:h-[52px] w-full rounded-xl border border-white/20 bg-white/[0.08] pl-11 pr-12 text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 hover:border-white/35 focus:border-[#5FE3D4] focus:bg-white/[0.14] focus:ring-4 focus:ring-[#35C9B9]/20"
+                    className="portal-dark-input h-12 [@media(min-height:760px)]:h-[56px] w-full rounded-xl border border-white/20 bg-white/[0.08] pl-11 pr-12 text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 hover:border-white/35 focus:border-[#5FE3D4] focus:bg-white/[0.14] focus:ring-4 focus:ring-[#35C9B9]/20"
                     required
                   />
                   <button
@@ -429,11 +439,11 @@ function Login() {
                 </button>
               </div>
 
-              {/* Submit Button — full width luminous teal-to-blue gradient */}
+              {/* Submit Button — refined medical teal-to-blue gradient */}
               <button
                 type="submit"
                 disabled={submitting}
-                className="group relative flex h-11 [@media(min-height:760px)]:h-[52px] w-full items-center justify-center gap-2 overflow-hidden rounded-xl border border-white/25 bg-gradient-to-r from-[#00A99D] via-[#009BB0] to-[#087EBD] text-[15px] font-semibold text-white shadow-[0_14px_34px_-8px_rgba(0,169,157,0.58)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_18px_38px_-8px_rgba(53,201,185,0.68)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 cursor-pointer"
+                className="group relative flex h-11 [@media(min-height:780px)]:h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-gradient-to-r from-[#009E93] via-[#008EA8] to-[#0872B2] text-[15px] font-semibold tracking-[0.01em] text-white shadow-[0_10px_24px_-10px_rgba(0,158,147,0.52),inset_0_1px_0_rgba(255,255,255,0.26)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-[1.06] hover:shadow-[0_14px_28px_-10px_rgba(0,169,157,0.6),inset_0_1px_0_rgba(255,255,255,0.32)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 cursor-pointer"
               >
                 {submitting ? (
                   <>
@@ -452,16 +462,19 @@ function Login() {
               </button>
 
               {/* Divider */}
-              <div className="flex items-center gap-4 py-1">
-                <div className="h-px flex-1 bg-white/20" />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/60">
+              <div className="flex items-center gap-4 pt-1">
+                <div className="h-px flex-1 bg-white/15" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">
                   or continue with
                 </span>
-                <div className="h-px flex-1 bg-white/20" />
+                <div className="h-px flex-1 bg-white/15" />
               </div>
 
-              {/* Google Sign-In */}
-              <div ref={googleWrapperRef} className="flex w-full justify-center py-0.5">
+              {/* Google Sign-In — sleek centered pill */}
+              <div
+                ref={googleWrapperRef}
+                className="flex w-full justify-center pt-0.5 drop-shadow-[0_8px_18px_rgba(2,12,28,0.35)]"
+              >
                 <GoogleLogin
                   onSuccess={handleGoogleSuccess}
                   onError={() => {
@@ -472,23 +485,15 @@ function Login() {
                   type="standard"
                   theme="outline"
                   size="large"
-                  shape="rectangular"
+                  shape="pill"
                   text="signin_with"
-                  width={String(googleBtnWidth)}
+                  width={String(Math.min(340, googleBtnWidth))}
                   logo_alignment="center"
                 />
               </div>
             </form>
 
-            <Link
-              to="/"
-              className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] text-[13px] font-semibold text-white transition-colors hover:border-white/35 hover:bg-white/[0.14]"
-            >
-              <ArrowRight className="h-4 w-4 rotate-180" aria-hidden="true" />
-              Back to Home
-            </Link>
-
-            <p className="relative z-10 mt-5 [@media(min-height:760px)]:mt-6 text-center text-sm text-[#C5DBED]">
+            <p className="relative z-10 mt-6 text-center text-sm text-[#C5DBED]">
               New to Q Techx Hospital?{" "}
               <Link
                 to="/register"
