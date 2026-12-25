@@ -131,164 +131,11 @@ const Navbar = () => {
 
     <nav className="sticky top-0 z-50 border-b border-orange-100 bg-white/95 shadow-sm backdrop-blur">
       <PageContainer>
-        <div className="flex min-h-[72px] items-center justify-between gap-3">
-          <Link
-            to="/"
-            className="flex shrink-0 items-center gap-2.5"
-            aria-label="Q Furnitures home"
-          >
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-              <Sofa size={26} strokeWidth={2} />
-            </span>
-            <span className="leading-tight">
-              <span className="block whitespace-nowrap text-lg font-extrabold tracking-tight text-slate-900">
-                Q <span className="text-orange-600">Furnitures</span>
-              </span>
-              <span className="block whitespace-nowrap text-[10px] font-medium text-slate-500">
-                Home &amp; Office Furniture
-              </span>
-            </span>
-          </Link>
+       
 
-          <div className="hidden flex-1 items-center justify-center gap-3 lg:flex xl:gap-5">
-            <NavLink to="/" end className={navClass}>Home</NavLink>
-            <NavLink to="/shop" className={({ isActive }) => `${navClass({ isActive })} inline-flex items-center gap-1`}>
-              Shop 
-            </NavLink>
+          
 
-            <div className="relative" ref={categoryRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setCategoryMenu(!categoryMenu);
-                  setRoomsMenu(false);
-                }}
-                className="inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:text-orange-600"
-                aria-expanded={categoryMenu}
-              >
-                Collections
-                <FiChevronDown className={`transition-transform ${categoryMenu ? "rotate-180" : ""}`} />
-              </button>
-              {categoryMenu && (
-                <div className="absolute left-0 top-full z-50 mt-2 max-h-80 w-56 overflow-y-auto rounded-xl border border-orange-100 bg-white py-2 shadow-xl">
-                  {categories.map((cat) => (
-                    <NavLink
-                      key={cat.id}
-                      to={`/category/${cat.slug || cat.name}`}
-                      onClick={() => setCategoryMenu(false)}
-                      className={({ isActive }) =>
-                        `block px-4 py-2.5 text-sm transition-colors ${
-                          isActive ? "bg-orange-50 font-semibold text-orange-700" : "text-slate-700 hover:bg-orange-50 hover:text-orange-700"
-                        }`
-                      }
-                    >
-                      {cat.name}
-                    </NavLink>
-                  ))}
-                  {categories.length === 0 && (
-                    <span className="block px-4 py-2.5 text-sm text-slate-500">Browse all furniture</span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="relative" ref={roomsRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setRoomsMenu(!roomsMenu);
-                  setCategoryMenu(false);
-                }}
-                className="inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:text-orange-600"
-                aria-expanded={roomsMenu}
-              >
-                Rooms
-                <FiChevronDown className={`transition-transform ${roomsMenu ? "rotate-180" : ""}`} />
-              </button>
-              {roomsMenu && (
-                <div className="absolute left-0 top-full z-50 mt-2 w-48 rounded-xl border border-orange-100 bg-white py-2 shadow-xl">
-                  {["Living Room", "Bedroom", "Dining Room", "Home Office"].map((room) => (
-                    <Link
-                      key={room}
-                      to={`/shop?room=${encodeURIComponent(room.toLowerCase().replace(/ /g, "-"))}`}
-                      onClick={() => setRoomsMenu(false)}
-                      className="block px-4 py-2.5 text-sm text-slate-700 transition-colors hover:bg-orange-50 hover:text-orange-700"
-                    >
-                      {room}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <NavLink to="/combo" className={({ isActive }) => `${navClass({ isActive })} relative`}>
-              Offers
-              <span className="absolute -right-3 -top-1 rounded-full bg-red-500 px-1.5 py-0.5 text-[8px] font-extrabold uppercase leading-none text-white">
-                Hot
-              </span>
-            </NavLink>
-            <NavLink to="/about" className={navClass}>Interior Ideas</NavLink>
-            <NavLink to="/about" className={navClass}>About Us</NavLink>
-            <NavLink to="/contactus" className={navClass}>Contact Us</NavLink>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-3 text-slate-800 sm:gap-4">
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setSearchOpen(!searchOpen)}
-                aria-label="Search furniture"
-                aria-expanded={searchOpen}
-                className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-orange-50 hover:text-orange-600"
-              >
-                <Search size={21} />
-              </button>
-              {searchOpen && (
-                <form onSubmit={handleSearch} className="absolute right-0 top-full z-50 mt-3 flex w-[min(85vw,320px)] gap-2 rounded-xl border border-orange-100 bg-white p-3 shadow-xl">
-                  <input
-                    autoFocus
-                    type="search"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder="Search furniture"
-                    aria-label="Search furniture"
-                    className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
-                  />
-                  <button type="submit" className="rounded-lg bg-orange-600 px-3 py-2 text-sm font-semibold text-white hover:bg-orange-700">
-                    Search
-                  </button>
-                </form>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setWishlistOpen(true)}
-              aria-label="Open wishlist"
-              className="relative flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-orange-50 hover:text-orange-600"
-            >
-              <Heart size={21} />
-              {wishlist.length > 0 && (
-                <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-600 px-1 text-[9px] font-bold text-white">
-                  {wishlist.length > 9 ? "9+" : wishlist.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCartOpen(true)}
-              aria-label="Open cart"
-              className="relative flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-orange-50 hover:text-orange-600"
-            >
-              <ShoppingCart size={21} />
-              {cart.length > 0 && (
-                <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-600 px-1 text-[9px] font-bold text-white">
-                  {cart.length > 9 ? "9+" : cart.length}
-                </span>
-              )}
-            </button>
-
+<div>
             {user ? (
               <div className="relative" ref={menuRef}>
                 <button
@@ -334,7 +181,7 @@ const Navbar = () => {
               {mobileMenu ? <X size={24} /> : <Menu size={24} />}
             </button>
           </div>
-        </div>
+        
       </PageContainer>
 
       {/* Logout Modal */}
