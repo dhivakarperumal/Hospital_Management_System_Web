@@ -203,6 +203,55 @@
   animation: ecg-dash 3.6s linear infinite;
 }
 
+@keyframes portal-ecg-sweep {
+  0% {
+    stroke-dashoffset: 34;
+    opacity: 0.2;
+  }
+  18%,
+  78% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0.2;
+  }
+}
+
+.animate-portal-ecg {
+  stroke-dasharray: 34 100;
+  animation: portal-ecg-sweep 2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes portal-heartbeat {
+  0%,
+  32%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  42% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 0.95;
+  }
+  58% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+}
+
+.animate-portal-heartbeat {
+  animation: portal-heartbeat 2s ease-in-out infinite;
+}
+
 @keyframes portal-enter {
   from {
     opacity: 0;
@@ -220,6 +269,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-ecg-dash,
+  .animate-portal-ecg,
+  .animate-portal-heartbeat,
   .animate-portal-enter {
     animation: none;
   }
