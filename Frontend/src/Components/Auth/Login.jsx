@@ -5,6 +5,7 @@ import { GoogleLogin } from "@react-oauth/google";
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   Clock,
   Eye,
   EyeOff,
@@ -228,8 +229,8 @@ function Login() {
         </div>
       </aside>
 
-      {/* RIGHT PANEL — User's loginright.png background with crisp floating white card */}
-      <main className="relative flex min-h-screen flex-1 flex-col justify-between overflow-hidden lg:border-l lg:border-white/10 px-5 py-5 sm:px-10 lg:px-12 xl:px-16 lg:py-6">
+      {/* RIGHT PANEL — Full-width login form seamlessly over loginright.png */}
+      <main className="relative flex min-h-screen lg:h-screen flex-1 flex-col justify-center overflow-x-hidden overflow-y-auto lg:border-l lg:border-white/10">
         <img
           src="/images/loginright.png"
           alt=""
@@ -237,26 +238,38 @@ function Login() {
           className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
         />
 
-        {/* Top Bar */}
-        <header className="relative z-10 flex items-center justify-between gap-4">
-          <Link
-            to="/"
-            className="inline-flex items-center rounded-2xl bg-white/95 px-3.5 py-1.5 shadow-[0_10px_28px_-10px_rgba(2,12,28,0.55)] ring-1 ring-white/80 lg:hidden"
-            aria-label="Q Techx Hospital home"
-          >
-            <img
-              src="/images/Q%20Techx%20Hospital%20Healthcare%20Logo.png"
-              alt="Q Techx Hospital"
-              className="h-10 sm:h-11 w-auto object-contain"
-            />
-          </Link>
+        {/* Keep loginright.png sharp behind the frosted glass card */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse at 50% 50%, rgba(4,23,48,0.04) 0%, rgba(4,23,48,0.28) 100%)",
+          }}
+        />
 
-        </header>
+        {/* Full-Width Glass Form Column */}
+        <section className="relative z-10 flex w-full flex-col justify-center px-5 py-6 sm:px-8 md:px-12 lg:px-9 xl:px-12 animate-portal-enter">
+          {/* Mobile Brand Header */}
+          <div className="mb-5 flex items-center justify-between lg:hidden">
+            <Link
+              to="/"
+              className="inline-flex items-center rounded-2xl bg-white/95 px-3.5 py-1.5 shadow-[0_10px_28px_-10px_rgba(2,12,28,0.55)] ring-1 ring-white/80"
+              aria-label="Q Techx Hospital home"
+            >
+              <img
+                src="/images/Q%20Techx%20Hospital%20Healthcare%20Logo.png"
+                alt="Q Techx Hospital"
+                className="h-10 sm:h-11 w-auto object-contain"
+              />
+            </Link>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#041730]/50 px-3 py-1.5 text-[11px] font-semibold text-white/95 backdrop-blur-md">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#5FE3D4]" aria-hidden="true" />
+              Secure Portal
+            </span>
+          </div>
 
-        {/* Centered Login Card */}
-        <section className="relative z-10 mx-auto my-6 lg:my-4 w-full max-w-[432px] animate-portal-enter">
           {/* Mobile Hero Card */}
-          <div className="relative mb-5 overflow-hidden rounded-2xl border border-white/20 shadow-[0_18px_40px_-15px_rgba(2,12,28,0.65)] lg:hidden">
+          <div className="relative mb-6 overflow-hidden rounded-2xl border border-white/20 shadow-[0_18px_40px_-15px_rgba(2,12,28,0.65)] lg:hidden">
             <img
               src="/images/login-hero.jpg"
               alt="Q Techx Hospital care team"
@@ -268,12 +281,22 @@ function Login() {
             </p>
           </div>
 
-          <div className="rounded-[24px] border border-white/40 bg-white/[0.98] p-6 sm:p-8 shadow-[0_28px_70px_-20px_rgba(2,12,28,0.68)] backdrop-blur-md">
-            <div className="mb-6">
-              <h2 className="text-[26px] font-bold tracking-[-0.025em] text-[#082B59] leading-tight">
+          {/* Full-Width Frosted Glass Card */}
+          <div className="relative w-full overflow-hidden rounded-[26px] border border-white/20 bg-gradient-to-br from-white/[0.12] via-[#072346]/48 to-[#041730]/58 p-6 sm:p-8 [@media(min-height:800px)]:p-9 xl:[@media(min-height:800px)]:p-10 shadow-[0_32px_80px_-20px_rgba(0,10,24,0.78)] ring-1 ring-inset ring-white/[0.12] backdrop-blur-2xl">
+            {/* Specular glass top edge & soft corner sheen */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#5FE3D4]/85 to-transparent" />
+            <div className="pointer-events-none absolute -top-24 -left-24 h-60 w-60 rounded-full bg-[#35C9B9]/[0.12] blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -right-24 h-60 w-60 rounded-full bg-[#087EBD]/[0.14] blur-3xl" />
+
+            <div className="relative z-10 mb-5 [@media(min-height:760px)]:mb-7">
+              <p className="mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#5FE3D4]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_#5FE3D4]" />
+                Secure Sign In
+              </p>
+              <h2 className="text-[28px] [@media(min-height:760px)]:text-[34px] font-bold tracking-[-0.025em] text-white leading-tight">
                 Welcome back
               </h2>
-              <p className="mt-1.5 text-sm text-[#64748B]">
+              <p className="mt-1.5 text-sm [@media(min-height:760px)]:text-[15px] text-[#C5DBED]">
                 Sign in with your hospital account to continue.
               </p>
             </div>
@@ -281,24 +304,24 @@ function Login() {
             {errorMessage && (
               <div
                 role="alert"
-                className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] font-medium text-red-700"
+                className="relative z-10 mb-5 flex items-start gap-2.5 rounded-xl border border-red-400/40 bg-red-500/20 px-4 py-3 text-[13px] font-medium text-red-100 backdrop-blur-md"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
                 <span className="leading-snug">{errorMessage}</span>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <form onSubmit={handleSubmit} className="relative z-10 w-full space-y-4 [@media(min-height:760px)]:space-y-5" noValidate>
               {/* Username / Email / Mobile */}
               <div>
                 <label
                   htmlFor="login-identifier"
-                  className="mb-1.5 block text-[13px] font-semibold text-[#0F2A4A]"
+                  className="mb-1.5 block text-[13px] font-semibold text-white/95"
                 >
                   Username, Email, or Mobile
                 </label>
                 <div className="relative group">
-                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-[#7C8FA3] transition-colors group-focus-within:text-[#00877F]">
+                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-[#9DC0DB] transition-colors group-focus-within:text-[#5FE3D4]">
                     <User className="h-[18px] w-[18px]" aria-hidden="true" />
                   </span>
                   <input
@@ -309,7 +332,7 @@ function Login() {
                     placeholder="Email, username, or mobile"
                     value={form.identifier}
                     onChange={handleChange}
-                    className="h-12 w-full rounded-xl border border-[#D8E5EE] bg-[#F8FBFD] pl-11 pr-10 text-sm font-medium text-[#082B59] placeholder:text-[#94A3B8] outline-none transition-all duration-150 focus:border-[#00877F] focus:bg-white focus:ring-4 focus:ring-[#00A99D]/12"
+                    className="portal-dark-input h-11 [@media(min-height:760px)]:h-[52px] w-full rounded-xl border border-white/20 bg-white/[0.08] pl-11 pr-11 text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 hover:border-white/35 focus:border-[#5FE3D4] focus:bg-white/[0.14] focus:ring-4 focus:ring-[#35C9B9]/20"
                     required
                   />
                   {form.identifier && (
@@ -320,7 +343,7 @@ function Login() {
                         if (errorMessage) setErrorMessage("");
                       }}
                       aria-label="Clear username, email, or mobile"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#94A3B8] transition-colors hover:bg-[#EAF4FC] hover:text-[#082B59] cursor-pointer"
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-white/60 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -332,12 +355,12 @@ function Login() {
               <div>
                 <label
                   htmlFor="login-password"
-                  className="mb-1.5 block text-[13px] font-semibold text-[#0F2A4A]"
+                  className="mb-1.5 block text-[13px] font-semibold text-white/95"
                 >
                   Password
                 </label>
                 <div className="relative group">
-                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-[#7C8FA3] transition-colors group-focus-within:text-[#00877F]">
+                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-[#9DC0DB] transition-colors group-focus-within:text-[#5FE3D4]">
                     <Lock className="h-[18px] w-[18px]" aria-hidden="true" />
                   </span>
                   <input
@@ -351,14 +374,14 @@ function Login() {
                     onKeyUp={handleCapsLock}
                     onKeyDown={handleCapsLock}
                     onBlur={() => setCapsLockOn(false)}
-                    className="h-12 w-full rounded-xl border border-[#D8E5EE] bg-[#F8FBFD] pl-11 pr-12 text-sm font-medium text-[#082B59] placeholder:text-[#94A3B8] outline-none transition-all duration-150 focus:border-[#00877F] focus:bg-white focus:ring-4 focus:ring-[#00A99D]/12"
+                    className="portal-dark-input h-11 [@media(min-height:760px)]:h-[52px] w-full rounded-xl border border-white/20 bg-white/[0.08] pl-11 pr-12 text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 hover:border-white/35 focus:border-[#5FE3D4] focus:bg-white/[0.14] focus:ring-4 focus:ring-[#35C9B9]/20"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#7C8FA3] transition-colors hover:bg-[#EAF4FC] hover:text-[#082B59] cursor-pointer"
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-white/65 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
                   >
                     {showPassword ? (
                       <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -368,7 +391,7 @@ function Login() {
                   </button>
                 </div>
                 {capsLockOn && (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-amber-700">
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
                     <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
                     Caps Lock is turned on
                   </p>
@@ -377,30 +400,40 @@ function Login() {
 
               {/* Remember me & Forgot password */}
               <div className="flex items-center justify-between pt-0.5">
-                <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[13px] font-medium text-[#475569]">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="h-4 w-4 rounded border-[#CBD5E1] accent-[#00877F] cursor-pointer"
-                  />
+                <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-[13px] font-medium text-white/85 transition-colors hover:text-white">
+                  <span className="relative flex h-[18px] w-[18px] items-center justify-center">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="peer sr-only"
+                    />
+                    <span className="h-[18px] w-[18px] rounded-[5px] border border-white/30 bg-white/[0.08] backdrop-blur-sm transition-all peer-checked:border-[#35C9B9] peer-checked:bg-[#00A99D] peer-focus-visible:ring-4 peer-focus-visible:ring-[#35C9B9]/25" />
+                    <Check
+                      className={`pointer-events-none absolute h-3 w-3 text-white transition-opacity ${
+                        rememberMe ? "opacity-100" : "opacity-0"
+                      }`}
+                      strokeWidth={3}
+                      aria-hidden="true"
+                    />
+                  </span>
                   Remember me
                 </label>
 
                 <button
                   type="button"
                   onClick={() => setShowSupportModal(true)}
-                  className="text-[13px] font-semibold text-[#087EBD] transition-colors hover:text-[#082B59] hover:underline cursor-pointer"
+                  className="text-[13px] font-semibold text-[#5FE3D4] transition-colors hover:text-white hover:underline cursor-pointer"
                 >
                   Forgot password?
                 </button>
               </div>
 
-              {/* Submit Button */}
+              {/* Submit Button — full width luminous teal-to-blue gradient */}
               <button
                 type="submit"
                 disabled={submitting}
-                className="group relative flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#082B59] via-[#0B4A73] to-[#00877F] text-sm font-semibold text-white shadow-[0_12px_26px_-10px_rgba(8,43,89,0.5)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-10px_rgba(0,135,127,0.45)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 cursor-pointer"
+                className="group relative flex h-11 [@media(min-height:760px)]:h-[52px] w-full items-center justify-center gap-2 overflow-hidden rounded-xl border border-white/25 bg-gradient-to-r from-[#00A99D] via-[#009BB0] to-[#087EBD] text-[15px] font-semibold text-white shadow-[0_14px_34px_-8px_rgba(0,169,157,0.58)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_18px_38px_-8px_rgba(53,201,185,0.68)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 cursor-pointer"
               >
                 {submitting ? (
                   <>
@@ -419,12 +452,12 @@ function Login() {
               </button>
 
               {/* Divider */}
-              <div className="flex items-center gap-3 py-1">
-                <div className="h-px flex-1 bg-[#E2ECF2]" />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#94A3B8]">
-                  or
+              <div className="flex items-center gap-4 py-1">
+                <div className="h-px flex-1 bg-white/20" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/60">
+                  or continue with
                 </span>
-                <div className="h-px flex-1 bg-[#E2ECF2]" />
+                <div className="h-px flex-1 bg-white/20" />
               </div>
 
               {/* Google Sign-In */}
@@ -447,18 +480,17 @@ function Login() {
               </div>
             </form>
 
-            <p className="mt-6 text-center text-[13px] text-[#64748B]">
+            <p className="relative z-10 mt-5 [@media(min-height:760px)]:mt-6 text-center text-sm text-[#C5DBED]">
               New to Q Techx Hospital?{" "}
               <Link
                 to="/register"
-                className="font-semibold text-[#00877F] transition-colors hover:text-[#082B59] hover:underline"
+                className="font-semibold text-[#5FE3D4] transition-colors hover:text-white hover:underline"
               >
                 Create an account
               </Link>
             </p>
           </div>
         </section>
-
       </main>
 
       {/* Account & Password Help Modal */}
