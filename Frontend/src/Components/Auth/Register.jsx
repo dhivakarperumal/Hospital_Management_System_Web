@@ -164,8 +164,84 @@ function Register() {
 
   return (
     <div className="font-portal flex min-h-screen w-full bg-[#041730] text-[#1E293B] selection:bg-[#00877F] selection:text-white">
-      {/* LEFT PANEL — Crisp gridded loginright.png with frosted glass card matching Login */}
-      <main className="relative flex min-h-screen lg:h-screen flex-1 overflow-x-hidden overflow-y-auto lg:border-r lg:border-white/10">
+      {/* LEFT PANEL — Full-bleed 100vh editorial healthcare photography */}
+      <aside className="relative hidden lg:flex lg:w-[50%] xl:w-[52%] lg:h-screen lg:sticky lg:top-0 overflow-hidden bg-[#051B3A]">
+        <img
+          src="/images/login-hero.jpg"
+          alt="Q Techx Hospital physician and clinician inside the modern atrium"
+          className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
+        />
+
+        {/* Smooth Cinematic Top & Bottom Navy Scrims */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(4,23,48,0.42) 0%, rgba(4,23,48,0.06) 24%, rgba(4,23,48,0.18) 48%, rgba(6,35,72,0.82) 74%, rgba(4,23,48,0.97) 100%)",
+          }}
+        />
+        {/* Subtle Teal Atmospheric Edge Tint */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-[#00877F]/25 via-transparent to-transparent" />
+
+        {/* Overlay Content Container */}
+        <div className="relative z-10 flex h-full w-full flex-col justify-between p-7 xl:p-10 text-white">
+          {/* Top Bar */}
+          <div className="flex items-center justify-between gap-4">
+            <Link
+              to="/"
+              className="inline-flex items-center rounded-2xl bg-white/95 px-4 py-2 shadow-[0_12px_32px_-12px_rgba(4,23,48,0.5)] ring-1 ring-white/80 backdrop-blur-md transition-transform duration-200 hover:scale-[1.02]"
+              aria-label="Q Techx Hospital home"
+            >
+              <img
+                src="/images/Q%20Techx%20Hospital%20Healthcare%20Logo.png"
+                alt="Q Techx Hospital — Your Health Our Priority"
+                className="h-11 [@media(min-height:820px)]:h-12 w-auto object-contain"
+              />
+            </Link>
+
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#041730]/45 px-3.5 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#35C9B9] opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#35C9B9]" />
+              </span>
+              Secure Registration
+            </div>
+          </div>
+
+          {/* Bottom Editorial Headline & Quiet Trust Strip */}
+          <div className="max-w-xl animate-portal-enter">
+            <div className="mb-3 flex items-center gap-2.5">
+              <span className="h-[2px] w-7 rounded-full bg-[#35C9B9]" />
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#7BE9DD]">
+                Patient Onboarding
+              </p>
+            </div>
+
+            <h1 className="text-[30px] [@media(min-height:820px)]:text-[42px] font-bold leading-[1.1] tracking-[-0.025em] text-white">
+              Your care journey,
+              <br />
+              <span className="text-[#5FE3D4]">starts in one place.</span>
+            </h1>
+
+            <p className="mt-3 max-w-md text-[14px] [@media(min-height:820px)]:text-[15px] leading-relaxed text-white/80">
+              Create one protected account to book appointments, review prescriptions,
+              and stay connected with your Q Techx care team.
+            </p>
+
+            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-white/15 pt-4 text-[13px] font-medium text-white/90">
+              {TRUST_ITEMS.map(({ icon: Icon, label }) => (
+                <div key={label} className="inline-flex items-center gap-2">
+                  <Icon className="h-4 w-4 text-[#5FE3D4]" aria-hidden="true" />
+                  <span>{label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* RIGHT PANEL — Crisp gridded loginright.png with frosted glass card matching Login */}
+      <main className="relative flex min-h-screen lg:h-screen flex-1 overflow-x-hidden overflow-y-auto lg:border-l lg:border-white/10">
         <img
           src="/images/loginright.png"
           alt=""
@@ -217,7 +293,7 @@ function Register() {
           </div>
 
           {/* Full-Width Frosted Glass Card (matching Login.jsx) */}
-          <div className="relative my-auto w-full overflow-hidden rounded-[26px] border border-white/20 bg-gradient-to-br from-white/[0.12] via-[#072346]/48 to-[#041730]/58 p-6 sm:p-8 [@media(min-height:800px)]:p-9 xl:[@media(min-height:800px)]:p-10 shadow-[0_32px_80px_-20px_rgba(0,10,24,0.78)] ring-1 ring-inset ring-white/[0.12] backdrop-blur-2xl">
+          <div className="relative my-auto w-full overflow-hidden rounded-[26px] border border-white/20 bg-gradient-to-br from-white/[0.12] via-[#072346]/48 to-[#041730]/58 p-6 sm:p-8 lg:[@media(min-height:800px)]:p-9 xl:[@media(min-height:800px)]:p-10 shadow-[0_32px_80px_-20px_rgba(0,10,24,0.78)] ring-1 ring-inset ring-white/[0.12] backdrop-blur-2xl">
             {/* Specular glass top edge & soft corner sheen */}
             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#5FE3D4]/85 to-transparent" />
             <div className="pointer-events-none absolute -top-24 -left-24 h-60 w-60 rounded-full bg-[#35C9B9]/[0.12] blur-3xl" />
@@ -559,82 +635,6 @@ function Register() {
           </div>
         </section>
       </main>
-
-      {/* RIGHT PANEL — Full-bleed 100vh editorial healthcare photography */}
-      <aside className="relative hidden lg:flex lg:w-[50%] xl:w-[52%] lg:h-screen lg:sticky lg:top-0 overflow-hidden bg-[#051B3A]">
-        <img
-          src="/images/login-hero.jpg"
-          alt="Q Techx Hospital physician and clinician inside the modern atrium"
-          className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
-        />
-
-        {/* Smooth Cinematic Top & Bottom Navy Scrims */}
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "linear-gradient(180deg, rgba(4,23,48,0.42) 0%, rgba(4,23,48,0.06) 24%, rgba(4,23,48,0.18) 48%, rgba(6,35,72,0.82) 74%, rgba(4,23,48,0.97) 100%)",
-          }}
-        />
-        {/* Subtle Teal Atmospheric Edge Tint */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-tl from-[#00877F]/25 via-transparent to-transparent" />
-
-        {/* Overlay Content Container */}
-        <div className="relative z-10 flex h-full w-full flex-col justify-between p-7 xl:p-10 text-white">
-          {/* Top Bar */}
-          <div className="flex items-center justify-between gap-4">
-            <Link
-              to="/"
-              className="inline-flex items-center rounded-2xl bg-white/95 px-4 py-2 shadow-[0_12px_32px_-12px_rgba(4,23,48,0.5)] ring-1 ring-white/80 backdrop-blur-md transition-transform duration-200 hover:scale-[1.02]"
-              aria-label="Q Techx Hospital home"
-            >
-              <img
-                src="/images/Q%20Techx%20Hospital%20Healthcare%20Logo.png"
-                alt="Q Techx Hospital — Your Health Our Priority"
-                className="h-11 [@media(min-height:820px)]:h-12 w-auto object-contain"
-              />
-            </Link>
-
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#041730]/45 px-3.5 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#35C9B9] opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#35C9B9]" />
-              </span>
-              Secure Registration
-            </div>
-          </div>
-
-          {/* Bottom Editorial Headline & Quiet Trust Strip */}
-          <div className="max-w-xl animate-portal-enter">
-            <div className="mb-3 flex items-center gap-2.5">
-              <span className="h-[2px] w-7 rounded-full bg-[#35C9B9]" />
-              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#7BE9DD]">
-                Patient Onboarding
-              </p>
-            </div>
-
-            <h1 className="text-[30px] [@media(min-height:820px)]:text-[42px] font-bold leading-[1.1] tracking-[-0.025em] text-white">
-              Your care journey,
-              <br />
-              <span className="text-[#5FE3D4]">starts in one place.</span>
-            </h1>
-
-            <p className="mt-3 max-w-md text-[14px] [@media(min-height:820px)]:text-[15px] leading-relaxed text-white/80">
-              Create one protected account to book appointments, review prescriptions,
-              and stay connected with your Q Techx care team.
-            </p>
-
-            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-white/15 pt-4 text-[13px] font-medium text-white/90">
-              {TRUST_ITEMS.map(({ icon: Icon, label }) => (
-                <div key={label} className="inline-flex items-center gap-2">
-                  <Icon className="h-4 w-4 text-[#5FE3D4]" aria-hidden="true" />
-                  <span>{label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </aside>
     </div>
   );
 }
