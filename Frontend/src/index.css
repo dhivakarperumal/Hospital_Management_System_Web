@@ -225,6 +225,18 @@
   }
 }
 
+/* Keep browser autofill harmonious on dark glass login inputs */
+.portal-dark-input:-webkit-autofill,
+.portal-dark-input:-webkit-autofill:hover,
+.portal-dark-input:-webkit-autofill:focus,
+.portal-dark-input:-webkit-autofill:active {
+  -webkit-text-fill-color: #ffffff;
+  caret-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 1000px #0b2d56 inset;
+  box-shadow: 0 0 0 1000px #0b2d56 inset;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
 
 /* @import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&display=swap');
 body{

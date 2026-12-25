@@ -20,7 +20,6 @@ import api from "../../api";
 import { AuthContext } from "../../PrivateRouter/AuthContext";
 
 const REMEMBERED_IDENTIFIER_KEY = "qtechx_remembered_identifier";
-const CURRENT_YEAR = new Date().getFullYear();
 
 const TRUST_ITEMS = [
   { icon: ShieldCheck, label: "Encrypted Access" },
@@ -460,23 +459,6 @@ function Login() {
           </div>
         </section>
 
-        {/* Bottom Footer */}
-        <footer className="relative z-10 flex flex-wrap items-center justify-between gap-3 text-xs text-white/75">
-          <p>© {CURRENT_YEAR} Q Techx Hospital. All rights reserved.</p>
-          <div className="flex items-center gap-4">
-            <Link to="/" className="font-medium transition-colors hover:text-white lg:hidden">
-              Home
-            </Link>
-            <button
-              type="button"
-              onClick={() => setShowSupportModal(true)}
-              className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-white cursor-pointer"
-            >
-              <HelpCircle className="h-3.5 w-3.5 text-[#5FE3D4]" aria-hidden="true" />
-              IT Support
-            </button>
-          </div>
-        </footer>
       </main>
 
       {/* Account & Password Help Modal */}
