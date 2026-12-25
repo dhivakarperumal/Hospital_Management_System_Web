@@ -179,7 +179,7 @@ function Login() {
           <div className="flex items-center justify-between gap-4">
             <Link
               to="/"
-              className="inline-flex items-center rounded-2xl bg-white/95 px-4 py-2 shadow-[0_12px_32px_-12px_rgba(4,23,48,0.5)] ring-1 ring-white/80 backdrop-blur-md transition-transform duration-200 hover:scale-[1.02]"
+              className="inline-flex items-center rounded-2xl border border-white/55 bg-white/45 px-4 py-2 shadow-[0_12px_32px_-12px_rgba(4,23,48,0.45)] ring-1 ring-inset ring-white/40 backdrop-blur-xl transition-all duration-200 hover:scale-[1.02] hover:bg-white/55"
               aria-label="Q Techx Hospital home"
             >
               <img
@@ -189,7 +189,7 @@ function Login() {
               />
             </Link>
 
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#041730]/45 px-3.5 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-[#041730]/35 px-3.5 py-1.5 text-xs font-medium text-white/95 ring-1 ring-inset ring-white/10 backdrop-blur-xl">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#35C9B9] opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-[#35C9B9]" />
@@ -254,7 +254,7 @@ function Login() {
           <div className="mb-5 flex items-center justify-between lg:hidden">
             <Link
               to="/"
-              className="inline-flex items-center rounded-2xl bg-white/95 px-3.5 py-1.5 shadow-[0_10px_28px_-10px_rgba(2,12,28,0.55)] ring-1 ring-white/80"
+              className="inline-flex items-center rounded-2xl border border-white/55 bg-white/45 px-3.5 py-1.5 shadow-[0_10px_28px_-10px_rgba(2,12,28,0.45)] ring-1 ring-inset ring-white/40 backdrop-blur-xl transition-colors duration-200 hover:bg-white/55"
               aria-label="Q Techx Hospital home"
             >
               <img
@@ -263,7 +263,7 @@ function Login() {
                 className="h-10 sm:h-11 w-auto object-contain"
               />
             </Link>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#041730]/50 px-3 py-1.5 text-[11px] font-semibold text-white/95 backdrop-blur-md">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#041730]/35 px-3 py-1.5 text-[11px] font-semibold text-white/95 ring-1 ring-inset ring-white/10 backdrop-blur-xl">
               <ShieldCheck className="h-3.5 w-3.5 text-[#5FE3D4]" aria-hidden="true" />
               Secure Portal
             </span>

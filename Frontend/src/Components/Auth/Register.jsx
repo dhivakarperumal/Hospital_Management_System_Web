@@ -7,6 +7,7 @@ import {
   ArrowRight,
   CalendarCheck,
   Check,
+  CheckCircle2,
   Eye,
   EyeOff,
   HeartPulse,
@@ -186,25 +187,44 @@ function Register() {
         {/* Overlay Content Container */}
         <div className="relative z-10 flex h-full w-full flex-col justify-between p-7 xl:p-10 text-white">
           {/* Top Bar */}
-          <div className="flex items-center justify-between gap-4">
-            <Link
-              to="/"
-              className="inline-flex items-center rounded-2xl bg-white/95 px-4 py-2 shadow-[0_12px_32px_-12px_rgba(4,23,48,0.5)] ring-1 ring-white/80 backdrop-blur-md transition-transform duration-200 hover:scale-[1.02]"
-              aria-label="Q Techx Hospital home"
-            >
-              <img
-                src="/images/Q%20Techx%20Hospital%20Healthcare%20Logo.png"
-                alt="Q Techx Hospital — Your Health Our Priority"
-                className="h-11 [@media(min-height:820px)]:h-12 w-auto object-contain"
-              />
-            </Link>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <Link
+                to="/"
+                className="inline-flex items-center rounded-2xl border border-white/55 bg-white/45 px-4 py-2 shadow-[0_12px_32px_-12px_rgba(4,23,48,0.45)] ring-1 ring-inset ring-white/40 backdrop-blur-xl transition-all duration-200 hover:scale-[1.02] hover:bg-white/55"
+                aria-label="Q Techx Hospital home"
+              >
+                <img
+                  src="/images/Q%20Techx%20Hospital%20Healthcare%20Logo.png"
+                  alt="Q Techx Hospital — Your Health Our Priority"
+                  className="h-11 [@media(min-height:820px)]:h-12 w-auto object-contain"
+                />
+              </Link>
 
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#041730]/45 px-3.5 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#35C9B9] opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#35C9B9]" />
-              </span>
-              Secure Registration
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-[#041730]/35 px-3.5 py-1.5 text-xs font-medium text-white/95 ring-1 ring-inset ring-white/10 backdrop-blur-xl">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#35C9B9] opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#35C9B9]" />
+                </span>
+                Secure Registration
+              </div>
+            </div>
+
+            {/* Quiet portal capability badges on taller screens */}
+            <div className="hidden [@media(min-height:800px)]:flex flex-wrap items-center gap-2">
+              {[
+                "24/7 Online Access",
+                "Encrypted Health Records",
+                "All-in-One Patient Portal",
+              ].map((badge) => (
+                <span
+                  key={badge}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#041730]/30 px-3 py-1 text-[11px] font-medium text-white/90 ring-1 ring-inset ring-white/10 backdrop-blur-xl"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4]" aria-hidden="true" />
+                  {badge}
+                </span>
+              ))}
             </div>
           </div>
 
@@ -223,21 +243,21 @@ function Register() {
               <span className="text-[#5FE3D4]">starts in one place.</span>
             </h1>
 
-            <p className="mt-3 max-w-md text-[14px] [@media(min-height:820px)]:text-[15px] leading-relaxed text-white/80">
-              Create one protected account to book appointments, review prescriptions,
-              and stay connected with your Q Techx care team.
+            <p className="mt-2.5 max-w-lg text-[13.5px] [@media(min-height:820px)]:text-[14.5px] leading-relaxed text-white/80">
+              Create one protected account to book appointments, view lab reports,
+              manage prescriptions, and stay connected with your Q Techx Hospital care team.
             </p>
 
             {/* Quick 3-step patient onboarding highlights */}
-            <div className="mt-5 hidden [@media(min-height:740px)]:grid grid-cols-3 gap-2.5">
+            <div className="mt-4 hidden [@media(min-height:740px)]:grid grid-cols-3 gap-2.5">
               {[
                 { step: "01", title: "Quick setup", desc: "Ready in under a minute" },
-                { step: "02", title: "Book visits", desc: "Choose your specialist" },
+                { step: "02", title: "Book visits", desc: "Pick your specialist" },
                 { step: "03", title: "Track care", desc: "Labs & prescriptions" },
               ].map(({ step, title, desc }) => (
                 <div
                   key={step}
-                  className="rounded-xl border border-white/15 bg-[#041730]/45 px-3 py-2.5 backdrop-blur-md"
+                  className="rounded-xl border border-white/20 bg-[#041730]/35 px-3 py-2 ring-1 ring-inset ring-white/10 backdrop-blur-xl"
                 >
                   <p className="text-[10px] font-bold tracking-[0.14em] text-[#5FE3D4]">
                     {step}
@@ -252,7 +272,22 @@ function Register() {
               ))}
             </div>
 
-            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-white/15 pt-4 text-[13px] font-medium text-white/90">
+            {/* Included account features checklist */}
+            <ul className="mt-3.5 hidden [@media(min-height:800px)]:grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12px] font-medium text-white/85">
+              {[
+                "Digital appointment scheduling",
+                "Prescriptions & lab results",
+                "Family profile management",
+                "Visit history & billing receipts",
+              ].map((feature) => (
+                <li key={feature} className="inline-flex items-center gap-2">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#5FE3D4]" aria-hidden="true" />
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/15 pt-3.5 text-[13px] font-medium text-white/90">
               {TRUST_ITEMS.map(({ icon: Icon, label }) => (
                 <div key={label} className="inline-flex items-center gap-2">
                   <Icon className="h-4 w-4 text-[#5FE3D4]" aria-hidden="true" />
@@ -288,7 +323,7 @@ function Register() {
           <div className="mb-5 flex items-center justify-between lg:hidden">
             <Link
               to="/"
-              className="inline-flex items-center rounded-2xl bg-white/95 px-3.5 py-1.5 shadow-[0_10px_28px_-10px_rgba(2,12,28,0.55)] ring-1 ring-white/80"
+              className="inline-flex items-center rounded-2xl border border-white/55 bg-white/45 px-3.5 py-1.5 shadow-[0_10px_28px_-10px_rgba(2,12,28,0.45)] ring-1 ring-inset ring-white/40 backdrop-blur-xl transition-colors duration-200 hover:bg-white/55"
               aria-label="Q Techx Hospital home"
             >
               <img
@@ -297,7 +332,7 @@ function Register() {
                 className="h-10 sm:h-11 w-auto object-contain"
               />
             </Link>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#041730]/50 px-3 py-1.5 text-[11px] font-semibold text-white/95 backdrop-blur-md">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#041730]/35 px-3 py-1.5 text-[11px] font-semibold text-white/95 ring-1 ring-inset ring-white/10 backdrop-blur-xl">
               <ShieldCheck className="h-3.5 w-3.5 text-[#5FE3D4]" aria-hidden="true" />
               Secure Signup
             </span>
