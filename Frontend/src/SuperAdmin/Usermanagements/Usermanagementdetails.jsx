@@ -230,7 +230,7 @@ export default function Usermanagementdetails() {
                 const shopId = String(data.user.gold_shop_id);
                 setShopDetails({ id: shopId, shop: null, loading: true, error: "" });
                 try {
-                    const { data: shopData } = await api.get(`/super-admin/gold-shops/${shopId}`, {
+                    const { data: shopData } = await api.get(`/super-admin/hospital-branches/${shopId}`, {
                         signal: controller.signal,
                     });
                     if (!shopData?.shop) throw new TypeError("Hospital branch details response is invalid");
@@ -282,7 +282,7 @@ export default function Usermanagementdetails() {
         if (!linkedShopId) return;
         try {
             const { data } = await api.get(
-                `/super-admin/gold-shops/${linkedShopId}/documents/${document.id}`,
+                `/super-admin/hospital-branches/${linkedShopId}/documents/${document.id}`,
                 { responseType: "blob" }
             );
             const url = window.URL.createObjectURL(data);

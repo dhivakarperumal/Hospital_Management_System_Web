@@ -10,6 +10,12 @@ const { createAuthController } = require("./src/controllers/authController");
 const createAuthRouter = require("./src/routers/authRouter");
 const createUserRouter = require("./src/routers/userRouter");
 const { createUploadRouter } = require("./src/routers/uploadRouter");
+const { createHospitalService } = require("./src/modules/hospitalService");
+const { createHospitalController } = require("./src/controllers/hospitalController");
+const createHospitalRouter = require("./src/routers/hospitalRouter");
+const { createSubscriptionPlanService } = require("./src/modules/subscriptionPlanService");
+const { createSubscriptionPlanController } = require("./src/controllers/subscriptionPlanController");
+const createSubscriptionPlanRouter = require("./src/routers/subscriptionPlanRouter");
 
 const port = Number(process.env.PORT || 5000);
 
@@ -21,6 +27,10 @@ const pool = createPool();
 const app = express();
 const authService = createAuthService(pool);
 const authController = createAuthController(authService);
+const hospitalService = createHospitalService(pool);
+const hospitalController = createHospitalController(hospitalService);
+const subscriptionPlanService = createSubscriptionPlanService(pool);
+const subscriptionPlanController = createSubscriptionPlanController(subscriptionPlanService);
 
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
@@ -38,6 +48,8 @@ app.use("/api/auth", createAuthRouter(authController));
 app.use("/api/users", createUserRouter(authService));
 app.use("/api/auth/users", createUserRouter(authService));
 app.use("/api", createUploadRouter(authService));
+app.use("/api", createHospitalRouter(hospitalController));
+app.use("/api", createSubscriptionPlanRouter(subscriptionPlanController));
 
 const DEFAULT_CODE_SETTINGS = {
   superadmin: {

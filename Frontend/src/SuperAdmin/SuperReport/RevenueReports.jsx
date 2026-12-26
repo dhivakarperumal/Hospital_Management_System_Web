@@ -895,28 +895,6 @@ export default function RevenueReports() {
         </div>
       )}
 
-      {/* Preview Mode Notice */}
-      {isPreviewMode && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200/80 bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00877F] px-4 py-3 text-xs text-white shadow-sm">
-          <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#5FE3D4]" />
-            <span className="font-semibold text-[#E5F8F6]">Preview Mode:</span>
-            <span className="text-teal-100/85">Displaying interactive Q Techx Hospital financial analytics while live SuperAdmin API authentication is unavailable.</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              void loadDashboardData();
-              void loadShopData();
-              void loadPaymentData();
-            }}
-            className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/20"
-          >
-            Retry Live Sync
-          </button>
-        </div>
-      )}
-
       {/* ── SECTION 1: DASHBOARD OVERVIEW SUMMARY CARDS ────────────────── */}
       <RevenueSummaryCards data={overview} loading={loading} />
 

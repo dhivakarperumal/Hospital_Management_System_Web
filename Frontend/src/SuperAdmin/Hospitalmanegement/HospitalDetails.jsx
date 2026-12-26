@@ -84,7 +84,7 @@ function EmptyState({ children }) {
   );
 }
 
-export default function GoldShopDetails() {
+export default function HospitalDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [details, setDetails] = useState({ shopId: null, shop: null, loading: true, error: "" });
@@ -93,7 +93,7 @@ export default function GoldShopDetails() {
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get(`/super-admin/gold-shops/${id}`, { signal: controller.signal })
+    api.get(`/super-admin/hospital-branches/${id}`, { signal: controller.signal })
       .then(({ data }) => {
         if (!data?.shop) throw new TypeError("Branch details response is invalid");
         setDetails({ shopId: id, shop: data.shop, loading: false, error: "" });
@@ -118,7 +118,7 @@ export default function GoldShopDetails() {
   const downloadDocument = async (document) => {
     try {
       const { data } = await api.get(
-        `/super-admin/gold-shops/${id}/documents/${document.id}`,
+        `/super-admin/hospital-branches/${id}/documents/${document.id}`,
         { responseType: "blob" }
       );
       const url = window.URL.createObjectURL(data);

@@ -22,7 +22,7 @@ import {
 import { toast } from "react-hot-toast";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../../api.js";
-import AddIceCreamShop from "./AddHospital.jsx";
+import AddHospital from "./AddHospital.jsx";
 import { formatCurrency } from "../../utils/currency.js";
 
 const DEMO_PLANS = [
@@ -435,7 +435,7 @@ function ShopDetails({ shop, loading }) {
   );
 }
 
-export default function AllGoldsShop() {
+export default function AllHospitals() {
   const navigate = useNavigate();
   const location = useLocation();
   const [shops, setShops] = useState([]);
@@ -519,7 +519,7 @@ export default function AllGoldsShop() {
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get("/super-admin/gold-shops", {
+    api.get("/super-admin/hospital-branches", {
       params: {
         page,
         pageSize: PAGE_SIZE,
@@ -572,7 +572,7 @@ export default function AllGoldsShop() {
   useEffect(() => {
     if (modal !== "buy-plan-shops") return undefined;
     const controller = new AbortController();
-    api.get("/super-admin/gold-shops", {
+    api.get("/super-admin/hospital-branches", {
       params: { page: buyPlanPage, pageSize: 8, search: buyPlanSearch.trim(), status: "all" },
       signal: controller.signal
     })
@@ -602,7 +602,7 @@ export default function AllGoldsShop() {
   useEffect(() => {
     if (modal !== "details" || !selectedShop?.id || isPreviewMode) return undefined;
     const controller = new AbortController();
-    api.get(`/super-admin/gold-shops/${selectedShop.id}`, { signal: controller.signal })
+    api.get(`/super-admin/hospital-branches/${selectedShop.id}`, { signal: controller.signal })
       .then(({ data }) => setSelectedShop(data.shop))
       .catch((error) => {
         if (!controller.signal.aborted) {
@@ -648,8 +648,8 @@ export default function AllGoldsShop() {
       }));
       if (documents?.profilePhoto) formData.append("profilePhoto", documents.profilePhoto);
       const response = modal === "edit"
-        ? await api.put(`/super-admin/gold-shops/${selectedShop.id}`, formData)
-        : await api.post("/super-admin/gold-shops", formData);
+        ? await api.put(`/super-admin/hospital-branches/${selectedShop.id}`, formData)
+        : await api.post("/super-admin/hospital-branches", formData);
       toast.success(response.data?.message || (modal === "edit" ? "Hospital branch updated." : "Hospital branch created."));
       if (addAnother) {
         setFormKey((key) => key + 1);
@@ -693,7 +693,7 @@ export default function AllGoldsShop() {
     }
     setPaymentDetailsLoadingShopId(shopRow.id);
     try {
-      const { data } = await api.get(`/super-admin/gold-shops/${shopRow.id}/payment`);
+      const { data } = await api.get(`/super-admin/hospital-branches/${shopRow.id}/payment`);
       const shop = data?.shop;
       if (!data || !shop || !Array.isArray(shop.payments)
         || !Object.prototype.hasOwnProperty.call(data, "payment")) {
@@ -728,7 +728,7 @@ export default function AllGoldsShop() {
     setPaymentSubmitting(true);
     try {
       const { data } = await api.put(
-        `/super-admin/gold-shops/${shop.id}/payment/verify`,
+        `/super-admin/hospital-branches/${shop.id}/payment/verify`,
         paymentForm
       );
       if (!data?.shop) throw new TypeError("Payment confirmation response is invalid");
@@ -779,7 +779,7 @@ export default function AllGoldsShop() {
       return;
     }
     try {
-      const { data } = await api.patch(`/super-admin/gold-shops/${shop.id}/status`, { status: nextStatus });
+      const { data } =       await api.patch(`/super-admin/hospital-branches/${shop.id}/status`, { status: nextStatus });
       toast.success(data.message || `Branch ${action}d.`);
       refreshList();
     } catch (error) {
@@ -795,7 +795,7 @@ export default function AllGoldsShop() {
     }
     setApprovalDetailLoadingShopId(shop.id);
     try {
-      const { data } = await api.get(`/super-admin/gold-shops/${shop.id}`);
+      const { data } = await api.get(`/super-admin/hospital-branches/${shop.id}`);
       if (!data?.shop) throw new TypeError("Branch details response is invalid");
       setPendingApproval(data.shop);
     } catch (error) {
@@ -820,7 +820,7 @@ export default function AllGoldsShop() {
     }
     setApprovalSubmitting(true);
     try {
-      const { data } = await api.post(`/super-admin/gold-shops/${pendingApproval.id}/approve`);
+      const { data } = await api.post(`/super-admin/hospital-branches/${pendingApproval.id}/approve`);
       setApprovalCredentials({
         identifier: data.credentials?.identifier || data.shop?.owner_email || pendingApproval.email || "",
         username: data.shop?.owner_username || "",
@@ -850,7 +850,7 @@ export default function AllGoldsShop() {
     }
     setRejectingShopId(shop.id);
     try {
-      const { data } = await api.post(`/super-admin/gold-shops/${shop.id}/reject`);
+      const { data } =       await api.post(`/super-admin/hospital-branches/${shop.id}/reject`);
       toast.success(data.message || "Hospital branch rejected.");
       refreshList();
     } catch (error) {
@@ -869,7 +869,7 @@ export default function AllGoldsShop() {
       return;
     }
     try {
-      const { data } = await api.delete(`/super-admin/gold-shops/${shop.id}`);
+      const { data } =       await api.delete(`/super-admin/hospital-branches/${shop.id}`);
       toast.success(data.message || "Hospital branch archived.");
       refreshList();
     } catch (error) {
@@ -896,7 +896,7 @@ export default function AllGoldsShop() {
     }
     setSubmitting(true);
     try {
-      const { data } = await api.post(`/super-admin/gold-shops/${selectedShop.id}/subscription`, {
+      const { data } = await api.post(`/super-admin/hospital-branches/${selectedShop.id}/subscription`, {
         planId: Number(subscriptionForm.planId),
         duration: subscriptionForm.duration,
         startDate: subscriptionForm.startDate
@@ -963,23 +963,6 @@ export default function AllGoldsShop() {
           </div>
         </div>
       </section>
-
-      {isPreviewMode && (
-        <div className="superadmin-preview-banner flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs shadow-sm">
-          <div className="flex items-center gap-2.5">
-            <span className="superadmin-dashboard-accent-bg h-2.5 w-2.5 animate-pulse rounded-full" />
-            <span className="superadmin-dashboard-accent font-bold">Preview Mode:</span>
-            <span className="superadmin-profile-hero-email">Showing sample Q Techx Hospital hospital branches while live branch API endpoints are unavailable.</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => { setLoading(true); setReloadTick((value) => value + 1); }}
-            className="superadmin-hero-secondary-button rounded-lg border px-3 py-1.5 text-[11px] font-bold transition"
-          >
-            Retry Live Sync
-          </button>
-        </div>
-      )}
 
       <section aria-label="Hospital branch summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total Branches" value={summary.total_shops} note="All hospital branches" icon={Store} theme="emerald" />
@@ -1200,10 +1183,10 @@ export default function AllGoldsShop() {
       </section>
 
       {modal === "create" && (
-        <AddIceCreamShop key={formKey} mode="create" plans={plans} submitting={submitting} onCancel={() => setModal(null)} onSubmit={saveShop} />
+        <AddHospital key={formKey} mode="create" plans={plans} submitting={submitting} onCancel={() => setModal(null)} onSubmit={saveShop} />
       )}
       {modal === "edit" && (
-        <AddIceCreamShop mode="edit" initialShop={selectedShop} plans={plans} submitting={submitting} onCancel={() => setModal(null)} onSubmit={saveShop} />
+        <AddHospital mode="edit" initialShop={selectedShop} plans={plans} submitting={submitting} onCancel={() => setModal(null)} onSubmit={saveShop} />
       )}
       {pendingApproval && (
         <Modal

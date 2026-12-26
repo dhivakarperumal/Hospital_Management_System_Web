@@ -243,7 +243,9 @@ const DASHBOARD_THEME_VARS = {
   metricRose: "--color-metric-rose",
   metricBlue: "--color-metric-blue",
   metricTeal: "--color-metric-teal",
-  metricOrange: "--color-metric-orange"
+  metricIndigo: "--color-metric-indigo",
+  metricOrange: "--color-metric-orange",
+  metricViolet: "--color-metric-violet"
 };
 
 function readDashboardTheme() {
@@ -321,7 +323,7 @@ const metricTones = {
     glow: "superadmin-metric-glow-indigo",
     dot: "superadmin-metric-dot-indigo",
     hoverBorder: "superadmin-metric-card-indigo",
-    strokeKey: "metricTeal"
+    strokeKey: "metricIndigo"
   },
   teal: {
     iconBg: "superadmin-metric-teal",
@@ -335,7 +337,7 @@ const metricTones = {
     glow: "superadmin-metric-glow-burgundy",
     dot: "superadmin-metric-dot-burgundy",
     hoverBorder: "superadmin-metric-card-burgundy",
-    strokeKey: "accent"
+    strokeKey: "metricViolet"
   }
 };
 
@@ -747,7 +749,7 @@ export default function SuperDashboard() {
 
     setActingOnShop(shop.id);
     try {
-      await api.post(`/super-admin/gold-shops/${shop.id}/${action}`);
+      await api.post(`/super-admin/hospital-branches/${shop.id}/${action}`);
       toast.success(`Branch ${action === "approve" ? "approved" : "rejected"}.`);
       setRefreshing(true);
       await fetchDashboard(false);

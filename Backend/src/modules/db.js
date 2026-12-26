@@ -36,6 +36,72 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS subscription_plans (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      plan_code VARCHAR(64) NOT NULL UNIQUE,
+      plan_name VARCHAR(191) NOT NULL,
+      plan_type VARCHAR(32) NOT NULL DEFAULT 'live',
+      description TEXT NULL,
+      trial_days INT UNSIGNED NULL,
+      trial_amount DECIMAL(12,2) NULL,
+      monthly_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      quarterly_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      half_yearly_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      yearly_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      lifetime_price DECIMAL(12,2) NULL,
+      duration_days INT UNSIGNED NULL,
+      days_price DECIMAL(12,2) NULL,
+      free_trial_days INT UNSIGNED NOT NULL DEFAULT 0,
+      max_branches INT UNSIGNED NULL,
+      max_staff INT UNSIGNED NULL,
+      max_users INT UNSIGNED NULL,
+      max_products INT UNSIGNED NULL,
+      max_monthly_invoices INT UNSIGNED NULL,
+      grace_period_days INT UNSIGNED NOT NULL DEFAULT 0,
+      is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+      display_order INT UNSIGNED NOT NULL DEFAULT 0,
+      status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+      features JSON NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_branches (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      shop_code VARCHAR(64) NOT NULL UNIQUE,
+      shop_name VARCHAR(191) NOT NULL,
+      owner_name VARCHAR(150) NOT NULL,
+      owner_user_id BIGINT UNSIGNED NULL,
+      mobile VARCHAR(32) NOT NULL,
+      email VARCHAR(191) NOT NULL,
+      aadhaar_number VARCHAR(12) NULL,
+      gst_number VARCHAR(15) NULL,
+      address TEXT NULL,
+      city VARCHAR(100) NULL,
+      district VARCHAR(100) NULL,
+      state VARCHAR(100) NULL,
+      pincode VARCHAR(6) NULL,
+      profile_image VARCHAR(255) NULL,
+      notes TEXT NULL,
+      status ENUM('pending','approved','active','inactive','rejected','suspended') NOT NULL DEFAULT 'pending',
+      approval_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+      plan_id BIGINT UNSIGNED NULL,
+      subscription_duration VARCHAR(32) NULL,
+      subscription_start_date DATE NULL,
+      subscription_end_date DATE NULL,
+      subscription_status ENUM('pending','active','expired','cancelled') NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY hospital_branch_owner_mobile (mobile),
+      UNIQUE KEY hospital_branch_owner_email (email),
+      CONSTRAINT hospital_branch_owner_fk FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL,
+      CONSTRAINT hospital_branch_plan_fk FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [columns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS

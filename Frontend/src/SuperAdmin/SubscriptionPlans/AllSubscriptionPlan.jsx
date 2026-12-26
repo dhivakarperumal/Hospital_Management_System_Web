@@ -455,23 +455,6 @@ export default function AllSubscriptionPlan() {
         </div>
       </section>
 
-      {isPreviewMode && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200/80 bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00877F] px-4 py-3 text-xs text-white shadow-sm">
-          <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#5FE3D4]" />
-            <span className="font-semibold text-[#E5F8F6]">Preview Mode:</span>
-            <span className="text-teal-100/85">Showing sample DriveNow fleet subscription plans while live SuperAdmin API authentication is unavailable.</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void loadPlans()}
-            className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/20"
-          >
-            Retry Live Sync
-          </button>
-        </div>
-      )}
-
       {!loadError && <section aria-label="Subscription plan summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total Plans" value={summary.total_plans} icon={Layers3} note="All configured plans" loading={loading} theme="forest" />
         <StatCard label="Active Plans" value={summary.active_plans} icon={Layers3} note="Available for agencies" loading={loading} theme="blue" />

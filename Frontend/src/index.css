@@ -54,7 +54,9 @@
   --color-metric-rose: #E11D48;
   --color-metric-blue: #087EBD;
   --color-metric-teal: #00A99D;
+  --color-metric-indigo: #4F46E5;
   --color-metric-orange: #EA580C;
+  --color-metric-violet: #7C3AED;
 }
 
 @layer utilities {
@@ -812,8 +814,9 @@ body{
   }
 
   .superadmin-metric-forest {
-    background: color-mix(in srgb, var(--color-primary) 14%, transparent);
-    color: var(--color-primary-dark);
+    background: linear-gradient(135deg, #00C2B5 0%, #00877F 100%);
+    color: #FFFFFF;
+    box-shadow: 0 10px 20px -8px rgba(0, 169, 157, 0.55);
   }
   .superadmin-metric-glow-forest { background: var(--color-primary); }
   .superadmin-metric-dot-forest { background: var(--color-primary); }
@@ -823,8 +826,9 @@ body{
   }
 
   .superadmin-metric-gold {
-    background: color-mix(in srgb, var(--color-metric-emerald) 14%, transparent);
-    color: #0F7A4F;
+    background: linear-gradient(135deg, #22C55E 0%, #0E8555 100%);
+    color: #FFFFFF;
+    box-shadow: 0 10px 20px -8px rgba(22, 163, 106, 0.55);
   }
   .superadmin-metric-glow-gold { background: var(--color-metric-emerald); }
   .superadmin-metric-dot-gold { background: var(--color-metric-emerald); }
@@ -834,8 +838,9 @@ body{
   }
 
   .superadmin-metric-blue {
-    background: color-mix(in srgb, var(--color-metric-amber) 16%, transparent);
-    color: #B45309;
+    background: linear-gradient(135deg, #FBBF24 0%, #D97706 100%);
+    color: #FFFFFF;
+    box-shadow: 0 10px 20px -8px rgba(233, 162, 59, 0.55);
   }
   .superadmin-metric-glow-blue { background: var(--color-metric-amber); }
   .superadmin-metric-dot-blue { background: var(--color-metric-amber); }
@@ -845,8 +850,9 @@ body{
   }
 
   .superadmin-metric-rust {
-    background: color-mix(in srgb, var(--color-metric-rose) 14%, transparent);
-    color: #BE123C;
+    background: linear-gradient(135deg, #FB7185 0%, #BE123C 100%);
+    color: #FFFFFF;
+    box-shadow: 0 10px 20px -8px rgba(225, 29, 72, 0.5);
   }
   .superadmin-metric-glow-rust { background: var(--color-metric-rose); }
   .superadmin-metric-dot-rust { background: var(--color-metric-rose); }
@@ -856,8 +862,9 @@ body{
   }
 
   .superadmin-metric-slate {
-    background: color-mix(in srgb, var(--color-metric-blue) 14%, transparent);
-    color: var(--color-accent-dark);
+    background: linear-gradient(135deg, #38BDF8 0%, #0369A1 100%);
+    color: #FFFFFF;
+    box-shadow: 0 10px 20px -8px rgba(8, 126, 189, 0.55);
   }
   .superadmin-metric-glow-slate { background: var(--color-metric-blue); }
   .superadmin-metric-dot-slate { background: var(--color-metric-blue); }
@@ -867,19 +874,21 @@ body{
   }
 
   .superadmin-metric-indigo {
-    background: color-mix(in srgb, var(--color-metric-teal) 14%, transparent);
-    color: var(--color-primary-dark);
+    background: linear-gradient(135deg, #818CF8 0%, #4338CA 100%);
+    color: #FFFFFF;
+    box-shadow: 0 10px 20px -8px rgba(79, 70, 229, 0.55);
   }
-  .superadmin-metric-glow-indigo { background: var(--color-metric-teal); }
-  .superadmin-metric-dot-indigo { background: var(--color-metric-teal); }
+  .superadmin-metric-glow-indigo { background: var(--color-metric-indigo); }
+  .superadmin-metric-dot-indigo { background: var(--color-metric-indigo); }
   .superadmin-metric-card-indigo:hover {
-    border-color: color-mix(in srgb, var(--color-metric-teal) 45%, transparent);
-    box-shadow: 0 18px 34px -18px color-mix(in srgb, var(--color-metric-teal) 40%, transparent);
+    border-color: color-mix(in srgb, var(--color-metric-indigo) 45%, transparent);
+    box-shadow: 0 18px 34px -18px color-mix(in srgb, var(--color-metric-indigo) 40%, transparent);
   }
 
   .superadmin-metric-teal {
-    background: color-mix(in srgb, var(--color-metric-orange) 14%, transparent);
-    color: #C2410C;
+    background: linear-gradient(135deg, #FB923C 0%, #EA580C 100%);
+    color: #FFFFFF;
+    box-shadow: 0 10px 20px -8px rgba(234, 88, 12, 0.55);
   }
   .superadmin-metric-glow-teal { background: var(--color-metric-orange); }
   .superadmin-metric-dot-teal { background: var(--color-metric-orange); }
@@ -889,14 +898,15 @@ body{
   }
 
   .superadmin-metric-burgundy {
-    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-    color: var(--color-accent-dark);
+    background: linear-gradient(135deg, #A78BFA 0%, #6D28D9 100%);
+    color: #FFFFFF;
+    box-shadow: 0 10px 20px -8px rgba(124, 58, 237, 0.55);
   }
-  .superadmin-metric-glow-burgundy { background: var(--color-accent); }
-  .superadmin-metric-dot-burgundy { background: var(--color-accent); }
+  .superadmin-metric-glow-burgundy { background: var(--color-metric-violet); }
+  .superadmin-metric-dot-burgundy { background: var(--color-metric-violet); }
   .superadmin-metric-card-burgundy:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
-    box-shadow: 0 18px 34px -18px color-mix(in srgb, var(--color-accent) 40%, transparent);
+    border-color: color-mix(in srgb, var(--color-metric-violet) 45%, transparent);
+    box-shadow: 0 18px 34px -18px color-mix(in srgb, var(--color-metric-violet) 40%, transparent);
   }
 
   /* ---- Stat Summary Cards (Hospital Management) ---- */

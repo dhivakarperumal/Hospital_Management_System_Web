@@ -647,23 +647,6 @@ const Usersmanagements = () => {
                     </div>
                 </section>
 
-                {isPreviewMode && (
-                    <div className="superadmin-preview-banner flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs shadow-sm">
-                        <div className="flex items-center gap-2.5">
-                            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--color-warning)]" />
-                            <span className="font-bold">Preview Mode:</span>
-                            <span>Showing sample Q Techx Hospital administrators while live SuperAdmin API authentication is unavailable.</span>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => void fetchUsers()}
-                            className="superadmin-action-pill rounded-lg border px-3 py-1.5 text-[11px] font-bold transition"
-                        >
-                            Retry Live Sync
-                        </button>
-                    </div>
-                )}
-
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     {statCards.map(({ label, value, note, icon: Icon, tone }) => {
                         const colors = superAdminStatTones[tone];

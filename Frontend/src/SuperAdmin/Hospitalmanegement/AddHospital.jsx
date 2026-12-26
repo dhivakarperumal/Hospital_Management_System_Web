@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, FileText, LoaderCircle, MapPin, Store, UploadCloud, UserRound, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, FileText, Layers3, LoaderCircle, MapPin, Store, UploadCloud, UserRound, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../../api.js";
 
@@ -282,10 +282,11 @@ function PasswordField({ label, name, value, onChange, onBlur, error, visible, o
 const TABS = [
   { id: "personal", label: "Personal Details", icon: UserRound },
   { id: "shop", label: "Branch Details", icon: Store },
+  { id: "subscription", label: "Subscription", icon: Layers3 },
   { id: "login", label: "Review & Submit", icon: CheckCircle2 }
 ];
 
-export default function AddGoldShop({
+export default function AddHospital({
   mode = "create",
   initialShop = null,
   plans = [],
@@ -314,10 +315,64 @@ export default function AddGoldShop({
   const [fieldErrors, setFieldErrors] = useState({});
   const isEditing = mode === "edit";
 
+  const activePlans = useMemo(
+    () => plans.filter((plan) => String(plan.status || "active").toLowerCase() === "active"),
+    [plans],
+  );
+
+  const selectedPlan = useMemo(
+    () => activePlans.find((plan) => String(plan.id) === String(form.planId)) || null,
+    [activePlans, form.planId],
+  );
+
+  const selectedPlanType = getPlanType(selectedPlan);
+  const durationOptions = useMemo(() => {
+    if (!selectedPlan) return [];
+    if (selectedPlanType === "trial") {
+      return [{ value: "days", label: `${selectedPlan.trial_days || 0} Days Trial` }];
+    }
+    if (selectedPlanType === "lifetime") {
+      return [{ value: "lifetime", label: "Lifetime / No Expiry" }];
+    }
+    const options = [
+      ["monthly", "Monthly", selectedPlan.monthly_price],
+      ["quarterly", "Quarterly", selectedPlan.quarterly_price],
+      ["half_yearly", "Half-Yearly", selectedPlan.half_yearly_price],
+      ["yearly", "Yearly", selectedPlan.yearly_price],
+    ]
+      .filter(([, , price]) => Number(price) > 0)
+      .map(([value, label, price]) => ({ value, label: `${label} - ₹${Number(price).toLocaleString("en-IN")}` }));
+    if (Number(selectedPlan.duration_days) > 0 && Number(selectedPlan.days_price) > 0) {
+      options.push({
+        value: "days",
+        label: `${selectedPlan.duration_days} Days - ₹${Number(selectedPlan.days_price).toLocaleString("en-IN")}`,
+      });
+    }
+    return options;
+  }, [selectedPlan, selectedPlanType]);
+
+  useEffect(() => {
+    if (isEditing || form.planId || !activePlans.length) return;
+    const firstPlan = activePlans[0];
+    const firstType = getPlanType(firstPlan);
+    setForm((current) => ({
+      ...current,
+      planId: String(firstPlan.id),
+      duration: firstType === "trial" ? "days" : firstType === "lifetime" ? "lifetime" : "monthly",
+    }));
+  }, [activePlans, form.planId, isEditing]);
+
+  useEffect(() => {
+    if (!durationOptions.length) return;
+    if (!durationOptions.some((option) => option.value === form.duration)) {
+      setForm((current) => ({ ...current, duration: durationOptions[0].value }));
+    }
+  }, [durationOptions, form.duration]);
+
   useEffect(() => {
     if (!isEditing || !initialShop?.id) return undefined;
     let active = true;
-    api.get(`/super-admin/gold-shops/${initialShop.id}`)
+    api.get(`/super-admin/hospital-branches/${initialShop.id}`)
       .then(({ data }) => {
         if (active) {
           setShopDetails(data.shop);
@@ -345,6 +400,20 @@ export default function AddGoldShop({
       ? event.target.value.replace(/\D/g, "").slice(0, 10)
       : event.target.value;
     setForm((current) => {
+      if (name === "planId") {
+        const plan = activePlans.find((item) => String(item.id) === String(value));
+        const planType = getPlanType(plan);
+        return {
+          ...current,
+          planId: value,
+          duration: planType === "trial"
+            ? "days"
+            : planType === "lifetime"
+              ? "lifetime"
+              : "monthly",
+          endDate: "",
+        };
+      }
       if (name === "ownerName") {
         const autoUsername = usernameFromOwnerName(current.ownerName);
         const shouldUpdateUsername = !current.loginUsername || current.loginUsername === autoUsername;
@@ -496,7 +565,7 @@ export default function AddGoldShop({
   const downloadDocument = async (document) => {
     try {
       const { data } = await api.get(
-        `/super-admin/gold-shops/${initialShop.id}/documents/${document.id}`,
+        `/super-admin/hospital-branches/${initialShop.id}/documents/${document.id}`,
         { responseType: "blob" }
       );
       const url = window.URL.createObjectURL(data);
@@ -514,6 +583,7 @@ export default function AddGoldShop({
     const fieldsByTab = {
       personal: [["ownerName", true], ["mobile", true], ["email", !isEditing], ["aadhaarNumber", true]],
       shop: [["shopName", true], ["address", true], ["city", true], ["district", true], ["state", true], ["gstNumber", false], ["pincode", !isEditing]],
+      subscription: [["planId", !isEditing], ["startDate", !isEditing]],
       login: [
         ["loginUsername", !isEditing],
         ["loginPassword", !isEditing],
@@ -554,7 +624,7 @@ export default function AddGoldShop({
       setFormError("");
       return;
     }
-    if (!validateTabs(["personal", "shop", "login"])) return;
+    if (!validateTabs(["personal", "shop", "subscription", "login"])) return;
     const requiredFields = [
       ["ownerName", "personal", "Manager name is required."],
       ["shopName", "shop", "Hospital branch name is required."]
@@ -586,7 +656,22 @@ export default function AddGoldShop({
       maxBranches: isEditing ? (initialShop?.max_branches || 1) : 1,
       maxStaff: isEditing ? (initialShop?.max_staff || 1) : 1,
       notes: form.notes.trim(),
-      documents: files
+      documents: files,
+      ...(!isEditing && form.planId ? {
+        subscription: {
+          planId: Number(form.planId),
+          duration: form.duration,
+          startDate: form.startDate,
+          endDate: selectedPlanType === "lifetime"
+            ? null
+            : estimatedEndDate(
+                form.startDate,
+                form.duration,
+                selectedPlanType === "trial" ? Number(selectedPlan?.trial_days || 0) : 0,
+                form.duration === "days" ? Number(selectedPlan?.duration_days || 0) : 0,
+              ) || null,
+        },
+      } : {}),
     };
     onSubmit(shop);
   };
@@ -597,8 +682,8 @@ export default function AddGoldShop({
   const activeTabIndex = TABS.findIndex((tab) => tab.id === activeTab);
   const tabNavigation = (
     <div className={registrationMode
-      ? "superadmin-profile-hero grid grid-cols-3 gap-1 rounded-xl p-1"
-      : "superadmin-shop-view-shell grid grid-cols-3 gap-1 rounded-2xl border p-1"} role="tablist" aria-label="Hospital branch form sections">
+      ? "superadmin-profile-hero grid grid-cols-4 gap-1 rounded-xl p-1"
+      : "superadmin-shop-view-shell grid grid-cols-4 gap-1 rounded-2xl border p-1"} role="tablist" aria-label="Hospital branch form sections">
       {TABS.map(({ id, label, icon: Icon }) => {
         const isActive = activeTab === id;
         return (
@@ -735,8 +820,95 @@ export default function AddGoldShop({
             </section>
 
 
+            <section id="gold-shop-panel-subscription" role="tabpanel" aria-labelledby="gold-shop-tab-subscription" hidden={activeTab !== "subscription"} className={sectionClass}>
+              {!registrationMode && <h3 className="mb-4 font-bold text-stone-800">Subscription Plan</h3>}
+              {isEditing ? (
+                <p className="rounded-xl border border-stone-200 bg-stone-50 p-4 text-sm text-stone-600">
+                  Subscription changes are managed from the branch subscription actions.
+                </p>
+              ) : (
+                <div className="rounded-2xl border border-teal-100 bg-teal-50/40 p-4">
+                  <div className="mb-3 flex items-start justify-between gap-3">
+                    <div>
+                      <h4 className="text-sm font-extrabold text-stone-800">Subscription Plan</h4>
+                      <p className="mt-0.5 text-xs text-stone-500">Choose the plan assigned to this hospital branch.</p>
+                    </div>
+                    {selectedPlan && (
+                      <span className="rounded-full border border-teal-200 bg-white px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-teal-700">
+                        {selectedPlan.plan_type || "Live"}
+                      </span>
+                    )}
+                  </div>
+                  {activePlans.length ? (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className={labelClass}>
+                        Subscription plan
+                        <select
+                          name="planId"
+                          value={form.planId}
+                          onChange={handleChange}
+                          className={`${inputClass} cursor-pointer`}
+                          required
+                        >
+                          <option value="" disabled>Select a plan</option>
+                          {activePlans.map((plan) => (
+                            <option key={plan.id} value={plan.id}>
+                              {plan.plan_name} ({plan.plan_code})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {durationOptions.length > 0 && (
+                        <label className={labelClass}>
+                          Billing cycle
+                          <select
+                            name="duration"
+                            value={form.duration}
+                            onChange={handleChange}
+                            className={`${inputClass} cursor-pointer`}
+                            required
+                          >
+                            {durationOptions.map((option) => (
+                              <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <Field
+                        label="Subscription start date"
+                        name="startDate"
+                        value={form.startDate}
+                        onChange={handleChange}
+                        onBlur={handleFieldBlur}
+                        error={fieldErrors.startDate}
+                        required
+                        type="date"
+                      />
+                      {selectedPlanType !== "lifetime" && (
+                        <div className="block text-xs font-semibold uppercase tracking-wide text-stone-600">
+                          Subscription end date
+                          <div className={`${inputClass} flex min-h-[46px] items-center bg-stone-100 text-sm font-bold normal-case tracking-normal text-stone-700`}>
+                            {estimatedEndDate(
+                              form.startDate,
+                              form.duration,
+                              selectedPlanType === "trial" ? Number(selectedPlan?.trial_days || 0) : 0,
+                              form.duration === "days" ? Number(selectedPlan?.duration_days || 0) : 0,
+                            ) || "Not available"}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800">
+                      No active subscription plans are available. Create a plan in Subscription Plans first.
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+
             <section id="gold-shop-panel-login" role="tabpanel" aria-labelledby="gold-shop-tab-login" hidden={activeTab !== "login"} className={sectionClass}>
-              {!registrationMode && <h3 className="mb-4 font-bold text-stone-800">Login Credential</h3>}
+              {!registrationMode && <h3 className="mb-4 font-bold text-stone-800">Review &amp; Submit</h3>}
               {isEditing ? (
                 <div className="space-y-3">
                   <p className="text-sm text-stone-600">Login credentials are not displayed or changed here.</p>
