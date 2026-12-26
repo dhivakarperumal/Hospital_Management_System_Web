@@ -42,7 +42,7 @@ export default function PaymentHistoryTable({
     switch (paymentStatus) {
       case "paid":
         return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 border border-emerald-200">
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 border border-teal-200">
             <CheckCircle2 className="h-3 w-3" /> Paid
           </span>
         );
@@ -90,7 +90,7 @@ export default function PaymentHistoryTable({
       {/* Header with Search and Filters */}
       <div className="flex flex-col gap-4 border-b border-slate-100 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
             <FileText className="h-5 w-5" />
           </span>
           <div>
@@ -109,7 +109,7 @@ export default function PaymentHistoryTable({
               value={status}
               onChange={(e) => onStatusChange(e.target.value)}
               aria-label="Filter transactions by payment status"
-              className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/10"
+              className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
             >
               <option value="all">All Statuses</option>
               <option value="paid">Paid</option>
@@ -123,7 +123,7 @@ export default function PaymentHistoryTable({
               value={method}
               onChange={(e) => onMethodChange && onMethodChange(e.target.value)}
               aria-label="Filter transactions by payment method"
-              className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/10"
+              className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
             >
               <option value="all">All Methods</option>
               <option value="UPI">UPI</option>
@@ -139,7 +139,7 @@ export default function PaymentHistoryTable({
       <div className="overflow-x-auto bg-slate-50/50 px-3 pb-2 sm:px-4">
         <table className="w-full border-separate border-spacing-0 text-left text-xs">
           <thead>
-            <tr className="bg-gradient-to-r from-[#071210] via-[#102925] to-[#1AA728] text-[10px] font-extrabold uppercase tracking-[0.08em] text-white">
+            <tr className="bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00A99D] text-[10px] font-extrabold uppercase tracking-[0.08em] text-white">
               <th className="rounded-tl-xl py-3 px-4">Transaction ID</th>
               <th className="py-3 px-4">Invoice Number</th>
               <th className="py-3 px-4">Agency Name</th>
@@ -170,7 +170,7 @@ export default function PaymentHistoryTable({
               </tr>
             ) : (
               payments.map((p) => (
-                <tr key={p.id} className="transition-colors hover:bg-emerald-50/45">
+                <tr key={p.id} className="transition-colors hover:bg-teal-50/45">
                   {/* Transaction ID */}
                   <td className="py-3.5 px-4">
                     <div className="flex items-center gap-1.5">
@@ -182,11 +182,11 @@ export default function PaymentHistoryTable({
                           type="button"
                           onClick={() => copyToClipboard(p.transactionId, p.id)}
                           aria-label={`Copy transaction ID ${p.transactionId}`}
-                          className="rounded-md p-1 text-slate-400 transition hover:bg-white hover:text-emerald-700"
+                          className="rounded-md p-1 text-slate-400 transition hover:bg-white hover:text-teal-700"
                           title="Copy Transaction ID"
                         >
                           {copiedId === p.id ? (
-                            <Check className="h-3 w-3 text-emerald-600" />
+                            <Check className="h-3 w-3 text-teal-600" />
                           ) : (
                             <Copy className="h-3 w-3" />
                           )}
@@ -196,9 +196,9 @@ export default function PaymentHistoryTable({
                   </td>
 
                   {/* Invoice Number */}
-                  <td className="py-4 px-4 font-mono text-[10px] font-extrabold text-emerald-800">
-                    <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-100 bg-emerald-50 px-2 py-1">
-                      <FileText className="h-3 w-3 text-emerald-700" />
+                  <td className="py-4 px-4 font-mono text-[10px] font-extrabold text-teal-800">
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-teal-100 bg-teal-50 px-2 py-1">
+                      <FileText className="h-3 w-3 text-teal-700" />
                       {p.invoiceNumber}
                     </span>
                   </td>
@@ -247,7 +247,7 @@ export default function PaymentHistoryTable({
                     <button
                       type="button"
                       onClick={() => onSelectPayment && onSelectPayment(p)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-800 hover:text-white active:scale-95"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-bold text-teal-800 shadow-sm transition hover:bg-teal-800 hover:text-white active:scale-95"
                       title="View Transaction Invoice"
                     >
                       <Eye className="h-3.5 w-3.5" />
@@ -272,7 +272,7 @@ export default function PaymentHistoryTable({
               type="button"
               disabled={page <= 1}
               onClick={() => onPageChange(page - 1)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-teal-200 hover:bg-teal-50 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <ChevronLeft className="h-3.5 w-3.5" /> Prev
             </button>
@@ -280,7 +280,7 @@ export default function PaymentHistoryTable({
               type="button"
               disabled={page >= pagination.totalPages}
               onClick={() => onPageChange(page + 1)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-teal-200 hover:bg-teal-50 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Next <ChevronRight className="h-3.5 w-3.5" />
             </button>

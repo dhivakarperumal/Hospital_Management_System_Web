@@ -16,7 +16,7 @@ export default function ShopRevenueTable({
     switch (shopStatus) {
       case "paid":
         return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 border border-emerald-200">
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 border border-teal-200">
             <CheckCircle2 className="h-3 w-3" /> Paid
           </span>
         );
@@ -49,13 +49,13 @@ export default function ShopRevenueTable({
   return (
     <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-lg shadow-slate-900/[0.04]" id="shop-revenue-table-container">
       {/* Table Header with Search & Filter */}
-      <div className="flex flex-col gap-4 border-b border-slate-100 bg-gradient-to-r from-white via-white to-emerald-50/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="flex flex-col gap-4 border-b border-slate-100 bg-gradient-to-r from-white via-white to-teal-50/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#071210] to-[#1AA728] text-white shadow-md shadow-emerald-900/15">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#051B3A] to-[#00A99D] text-white shadow-md shadow-teal-900/15">
             <CarFront className="h-5 w-5" strokeWidth={2.25} />
           </span>
           <div>
-            <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-[#1AA728]">Collections overview</p>
+            <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-[#00A99D]">Collections overview</p>
             <h3 className="mt-0.5 text-base font-black tracking-tight text-slate-900">Agency-wise Revenue</h3>
             <p className="mt-1 text-xs text-slate-500">
               Revenue, billing obligations, and collections by registered Hospital Branch
@@ -64,13 +64,13 @@ export default function ShopRevenueTable({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-white px-3 py-2 text-[11px] font-bold text-slate-600 shadow-sm">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" />
+          <span className="inline-flex items-center gap-2 rounded-full border border-teal-100 bg-white px-3 py-2 text-[11px] font-bold text-slate-600 shadow-sm">
+            <span className="h-2 w-2 rounded-full bg-teal-500 shadow-[0_0_0_3px_rgba(0,169,157,0.14)]" />
             {pagination.total ?? shops.length} agencies
           </span>
           {/* Status Filter */}
           <div className="relative flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
               <Filter className="h-4 w-4" />
             </span>
             <CustomSelect
@@ -92,7 +92,7 @@ export default function ShopRevenueTable({
       <div className="overflow-x-auto bg-slate-50/50 px-3 pb-2 sm:px-4">
         <table className="w-full border-separate border-spacing-0 text-left text-xs">
           <thead>
-            <tr className="bg-gradient-to-r from-[#071210] via-[#102925] to-[#1AA728] text-[10px] font-extrabold uppercase tracking-[0.08em] text-white">
+            <tr className="bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00A99D] text-[10px] font-extrabold uppercase tracking-[0.08em] text-white">
               <th className="rounded-tl-xl py-3 px-4 w-12 text-center">S.No</th>
               <th className="py-3 px-4">Agency Name</th>
               <th className="py-3 px-4">Agency ID</th>
@@ -138,15 +138,15 @@ export default function ShopRevenueTable({
                   .toUpperCase();
 
                 return (
-                  <tr key={shop.shopId || idx} className="group transition-colors odd:bg-white even:bg-slate-50/40 hover:bg-emerald-50/70">
+                  <tr key={shop.shopId || idx} className="group transition-colors odd:bg-white even:bg-slate-50/40 hover:bg-teal-50/70">
                     <td className="py-4 px-4 text-center font-semibold text-slate-500">
-                      <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-slate-100 px-1.5 text-[10px] font-extrabold text-slate-500 transition group-hover:bg-emerald-100 group-hover:text-emerald-800">
+                      <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-slate-100 px-1.5 text-[10px] font-extrabold text-slate-500 transition group-hover:bg-teal-100 group-hover:text-teal-800">
                         {shop.sNo || idx + 1}
                       </span>
                     </td>
                     <td className="py-4 px-4">
                       <div className="flex min-w-[170px] items-center gap-2.5">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50 to-teal-100 text-[11px] font-black text-emerald-800 shadow-sm">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-teal-200/80 bg-gradient-to-br from-teal-50 to-teal-100 text-[11px] font-black text-teal-800 shadow-sm">
                           {shopInitials || "FA"}
                         </span>
                         <div>
@@ -158,7 +158,7 @@ export default function ShopRevenueTable({
                       </div>
                     </td>
                     <td className="py-4 px-4">
-                      <span className="inline-flex rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-1 font-mono text-[10px] font-extrabold text-emerald-800">
+                      <span className="inline-flex rounded-lg border border-teal-100 bg-teal-50 px-2.5 py-1 font-mono text-[10px] font-extrabold text-teal-800">
                         {shop.shopCode}
                       </span>
                     </td>
@@ -174,12 +174,12 @@ export default function ShopRevenueTable({
                       </span>
                     </td>
                     <td className="py-4 px-4 text-right font-sans">
-                      <span className="font-extrabold text-emerald-700">
+                      <span className="font-extrabold text-teal-700">
                         {formatCurrency(shop.paidAmount)}
                       </span>
-                      <div className="ml-auto mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-emerald-100">
+                      <div className="ml-auto mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-teal-100">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-400 transition-all"
+                          className="h-full rounded-full bg-gradient-to-r from-teal-600 to-teal-400 transition-all"
                           style={{ width: `${collectedPercent}%` }}
                           role="progressbar"
                           aria-label="Revenue collected"
@@ -207,7 +207,7 @@ export default function ShopRevenueTable({
                       <button
                         type="button"
                         onClick={() => onSelectShop && onSelectShop(shop)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-800 hover:text-white active:scale-95"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-bold text-teal-800 shadow-sm transition hover:bg-teal-800 hover:text-white active:scale-95"
                         title="View Detailed Agency Revenue Breakdown"
                       >
                         <Eye className="h-3.5 w-3.5" />
@@ -233,7 +233,7 @@ export default function ShopRevenueTable({
               type="button"
               disabled={page <= 1}
               onClick={() => onPageChange(page - 1)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-teal-200 hover:bg-teal-50 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <ChevronLeft className="h-3.5 w-3.5" /> Prev
             </button>
@@ -241,7 +241,7 @@ export default function ShopRevenueTable({
               type="button"
               disabled={page >= pagination.totalPages}
               onClick={() => onPageChange(page + 1)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-teal-200 hover:bg-teal-50 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Next <ChevronRight className="h-3.5 w-3.5" />
             </button>

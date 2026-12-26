@@ -67,7 +67,7 @@ export default function ShopRevenueModal({ shopId, previewData = null, onClose }
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 backdrop-blur px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-[#1AA728]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-50 text-[#00A99D]">
               <CarFront className="h-6 w-6" />
             </div>
             <div>
@@ -103,7 +103,7 @@ export default function ShopRevenueModal({ shopId, previewData = null, onClose }
         <div className="p-6 space-y-6 flex-1" id="printable-shop-report">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
-              <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#1AA728] border-t-transparent" />
+              <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#00A99D] border-t-transparent" />
               <p className="text-sm font-semibold text-slate-500">Loading agency financials...</p>
             </div>
           ) : (
@@ -116,9 +116,9 @@ export default function ShopRevenueModal({ shopId, previewData = null, onClose }
                     {formatCurrency(fin.totalInvoiced)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
-                  <span className="text-[11px] font-semibold text-emerald-800 uppercase">Total Paid</span>
-                  <p className="mt-1 text-lg font-black text-emerald-800 font-sans">
+                <div className="rounded-2xl border border-teal-100 bg-teal-50/60 p-4">
+                  <span className="text-[11px] font-semibold text-teal-800 uppercase">Total Paid</span>
+                  <p className="mt-1 text-lg font-black text-teal-800 font-sans">
                     {formatCurrency(fin.totalPaid)}
                   </p>
                 </div>
@@ -207,7 +207,7 @@ export default function ShopRevenueModal({ shopId, previewData = null, onClose }
                             <span
                               className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                 s.subscription_status === "active"
-                                  ? "bg-emerald-100 text-emerald-800"
+                                  ? "bg-teal-100 text-teal-800"
                                   : s.subscription_status === "pending"
                                   ? "bg-amber-100 text-amber-800"
                                   : "bg-slate-100 text-slate-600"
@@ -249,7 +249,7 @@ export default function ShopRevenueModal({ shopId, previewData = null, onClose }
                             <td className="py-2.5 px-3 font-mono text-[11px] text-slate-800">
                               {p.transaction_id || "PENDING"}
                             </td>
-                            <td className="py-2.5 px-3 font-mono text-[11px] font-semibold text-emerald-800">
+                            <td className="py-2.5 px-3 font-mono text-[11px] font-semibold text-teal-800">
                               {p.invoice_number || `INV-${p.id}`}
                             </td>
                             <td className="py-2.5 px-3 text-slate-700">{p.payment_method || "N/A"}</td>
@@ -263,7 +263,7 @@ export default function ShopRevenueModal({ shopId, previewData = null, onClose }
                               <span
                                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                   p.payment_status === "paid"
-                                    ? "bg-emerald-100 text-emerald-800"
+                                    ? "bg-teal-100 text-teal-800"
                                     : p.payment_status === "pending"
                                     ? "bg-amber-100 text-amber-800"
                                     : "bg-rose-100 text-rose-800"

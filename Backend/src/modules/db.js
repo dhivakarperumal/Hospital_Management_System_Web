@@ -26,6 +26,16 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS code_settings (
+      scope VARCHAR(32) NOT NULL PRIMARY KEY,
+      shop_prefix VARCHAR(10) NOT NULL DEFAULT 'MM',
+      separator_value VARCHAR(2) NOT NULL DEFAULT '-',
+      codes JSON NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [columns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS
@@ -37,6 +47,8 @@ async function initializeDatabase(pool) {
     ["created_at", "ALTER TABLE users ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"],
     ["updated_at", "ALTER TABLE users ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"],
     ["profile_image", "ALTER TABLE users ADD COLUMN profile_image VARCHAR(255) NULL"],
+    ["address", "ALTER TABLE users ADD COLUMN address TEXT NULL"],
+    ["notification_preferences", "ALTER TABLE users ADD COLUMN notification_preferences JSON NULL"],
   ];
 
   for (const [column, statement] of migrations) {

@@ -64,10 +64,10 @@ export function exportToExcel(filename, sheetName, headers, rows) {
   <Style ss:ID="HeaderStyle">
    <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
    <Borders>
-    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#102925"/>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#082B59"/>
    </Borders>
    <Font ss:FontName="Calibri" x:Family="Swiss" ss:Size="11" ss:Color="#FFFFFF" ss:Bold="1"/>
-   <Interior ss:Color="#102925" ss:Pattern="Solid"/>
+   <Interior ss:Color="#082B59" ss:Pattern="Solid"/>
   </Style>
  </Styles>
  <Worksheet ss:Name="${escapeXml(sheetName || 'Revenue Report')}">
@@ -133,12 +133,12 @@ export function printElement(elementId, title = 'Revenue Report') {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border-bottom: 2px solid #102925;
+            border-bottom: 2px solid #082B59;
             padding-bottom: 12px;
             margin-bottom: 20px;
           }
           .print-header h1 {
-            color: #102925;
+            color: #082B59;
             margin: 0 0 4px 0;
             font-size: 22px;
           }
@@ -154,7 +154,7 @@ export function printElement(elementId, title = 'Revenue Report') {
             margin-top: 10px;
           }
           th {
-            background-color: #102925;
+            background-color: #082B59;
             color: white;
             text-align: left;
             padding: 8px 10px;

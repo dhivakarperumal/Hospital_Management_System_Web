@@ -30,9 +30,27 @@ const AllHospital = React.lazy(() => import("./SuperAdmin/Hospitalmanegement/All
 const HospitalDetails = React.lazy(() => import("./SuperAdmin/Hospitalmanegement/HospitalDetails.jsx"));
 const UsersManagements = React.lazy(() => import("./SuperAdmin/Usermanagements/UsersManagements.jsx"));
 const Usermanagementdetails = React.lazy(() => import("./SuperAdmin/Usermanagements/Usermanagementdetails.jsx"));
+const AllSubscriptionPlan = React.lazy(() => import("./SuperAdmin/SubscriptionPlans/AllSubscriptionPlan.jsx"));
+const PaymentManagement = React.lazy(() => import("./SuperAdmin/Paymentmanegement/Payment.jsx"));
+const TrailPayment = React.lazy(() => import("./SuperAdmin/Paymentmanegement/TrailPayment.jsx"));
+const Expriedpayment = React.lazy(() => import("./SuperAdmin/Paymentmanegement/Expriedpayment.jsx"));
+const TodayExperied = React.lazy(() => import("./SuperAdmin/Paymentmanegement/TodayExperied.jsx"));
 const RevenueReports = React.lazy(() => import("./SuperAdmin/SuperReport/RevenueReports.jsx"));
 const SuperProfile = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperProfile.jsx"));
 const SuperSettings = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperSettings.jsx"));
+const CodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
+
+if (
+  window.location.pathname !== "/" &&
+  window.location.pathname !== "" &&
+  window.location.hash.startsWith("#/superadmin")
+) {
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname.replace(/\/superadmin\/?$/, "")}/${window.location.hash}`,
+  );
+}
 
 const router = createHashRouter([
   {
@@ -76,9 +94,15 @@ const router = createHashRouter([
       { path: "branches/:id", element: <HospitalDetails /> },
       { path: "users", element: <UsersManagements /> },
       { path: "users/:id", element: <Usermanagementdetails /> },
+      { path: "subscription-plans", element: <AllSubscriptionPlan /> },
+      { path: "payments", element: <PaymentManagement /> },
+      { path: "payments/trial-agencies", element: <TrailPayment /> },
+      { path: "payments/expired-agencies", element: <Expriedpayment /> },
+      { path: "payments/today-expired", element: <TodayExperied /> },
       { path: "revenue-reports", element: <RevenueReports /> },
       { path: "profile", element: <SuperProfile /> },
       { path: "settings", element: <SuperSettings /> },
+      { path: "code-settings", element: <CodeSettings backTo="/superadmin/settings" scope="superadmin" /> },
       { path: "materials", element: <AllHospital /> },
     ],
   },

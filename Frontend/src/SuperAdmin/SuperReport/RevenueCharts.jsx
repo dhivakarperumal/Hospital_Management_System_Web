@@ -53,8 +53,8 @@ export default function RevenueCharts({
             {
               label: "Daily Revenue",
               data: daily.length > 0 ? daily.map((d) => d.revenue) : [0],
-              backgroundColor: "#1AA728",
-              hoverBackgroundColor: "#148820",
+              backgroundColor: "#00A99D",
+              hoverBackgroundColor: "#00877F",
               borderRadius: 6,
               maxBarThickness: 32
             }
@@ -68,8 +68,8 @@ export default function RevenueCharts({
             {
               label: "Weekly Revenue",
               data: weekly.length > 0 ? weekly.map((w) => w.revenue) : [0],
-              backgroundColor: "#102925",
-              hoverBackgroundColor: "#1AA728",
+              backgroundColor: "#082B59",
+              hoverBackgroundColor: "#00A99D",
               borderRadius: 8,
               maxBarThickness: 40
             }
@@ -83,8 +83,8 @@ export default function RevenueCharts({
             {
               label: "Yearly Revenue",
               data: yearly.length > 0 ? yearly.map((y) => y.revenue) : [0],
-              backgroundColor: "#1AA728",
-              hoverBackgroundColor: "#2ADB79",
+              backgroundColor: "#00A99D",
+              hoverBackgroundColor: "#5FE3D4",
               borderRadius: 8,
               maxBarThickness: 48
             }
@@ -100,7 +100,7 @@ export default function RevenueCharts({
               label: "Growth Rate (%)",
               data: growth.length > 0 ? growth.map((g) => g.growthRate) : [0],
               borderColor: "#10B981",
-              backgroundColor: "rgba(16, 185, 129, 0.12)",
+              backgroundColor: "rgba(0, 169, 157, 0.12)",
               borderWidth: 2.5,
               fill: true,
               tension: 0.35,
@@ -116,7 +116,7 @@ export default function RevenueCharts({
               label: "Revenue (₹)",
               data: growth.length > 0 ? growth.map((g) => g.revenue) : [0],
               backgroundColor: "rgba(16, 41, 37, 0.8)",
-              hoverBackgroundColor: "#102925",
+              hoverBackgroundColor: "#082B59",
               borderRadius: 6,
               maxBarThickness: 28,
               yAxisID: "y"
@@ -132,8 +132,8 @@ export default function RevenueCharts({
             {
               label: "Monthly Revenue",
               data: monthly.length > 0 ? monthly.map((m) => m.revenue) : [0],
-              backgroundColor: "#1AA728",
-              hoverBackgroundColor: "#2ADB79",
+              backgroundColor: "#00A99D",
+              hoverBackgroundColor: "#5FE3D4",
               borderRadius: 8,
               maxBarThickness: 36
             }
@@ -220,9 +220,9 @@ export default function RevenueCharts({
     const labels = dataToUse.map((p) => p.planName);
     const revenues = dataToUse.map((p) => p.totalRevenue || 0);
     const colors = [
-      "#1AA728",
-      "#2ADB79",
-      "#102925",
+      "#00A99D",
+      "#5FE3D4",
+      "#082B59",
       "#0EA5E9",
       "#6366F1",
       "#EC4899",
@@ -282,13 +282,13 @@ export default function RevenueCharts({
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       {/* Main Revenue Chart (8 cols on lg) */}
-      <div className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-gradient-to-br from-white via-white to-emerald-50/40 p-5 shadow-[0_12px_34px_rgba(15,23,42,0.05)] sm:p-6 lg:col-span-8">
+      <div className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-gradient-to-br from-white via-white to-teal-50/40 p-5 shadow-[0_12px_34px_rgba(15,23,42,0.05)] sm:p-6 lg:col-span-8">
         {/* Header & Tabs */}
         <div>
           <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
             <div>
               <h2 className="flex items-center gap-2 text-base font-black tracking-tight text-slate-900 sm:text-lg">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
                   <BarChart3 className="h-4 w-4" />
                 </span>
                 Revenue Analytics & Trends
@@ -302,7 +302,7 @@ export default function RevenueCharts({
               <button
                 type="button"
                 onClick={onRefresh}
-                className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-900 sm:self-auto"
+                className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 shadow-sm transition hover:border-teal-200 hover:bg-teal-50 hover:text-teal-900 sm:self-auto"
                 title="Refresh analytics data"
               >
                 <RefreshCcw className="h-3.5 w-3.5" />
@@ -320,8 +320,8 @@ export default function RevenueCharts({
                 onClick={() => setActiveTab(tab.id)}
                 className={`rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
                   activeTab === tab.id
-                    ? "border-transparent bg-gradient-to-r from-[#071210] to-[#1AA728] text-white shadow-md shadow-emerald-900/15"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-emerald-50"
+                    ? "border-transparent bg-gradient-to-r from-[#051B3A] to-[#00A99D] text-white shadow-md shadow-teal-900/15"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-teal-200 hover:bg-teal-50"
                 }`}
               >
                 {tab.label}
@@ -334,7 +334,7 @@ export default function RevenueCharts({
         <div className="mt-6 h-72 sm:h-80 w-full relative">
           {loading ? (
             <div className="flex h-full w-full items-center justify-center">
-              <div className="h-8 w-8 animate-spin rounded-full border-4 border-emerald-700 border-t-transparent" />
+              <div className="h-8 w-8 animate-spin rounded-full border-4 border-teal-700 border-t-transparent" />
             </div>
           ) : activeTab === "growth" ? (
             <Line data={currentChartData} options={barChartOptions} />
@@ -370,7 +370,7 @@ export default function RevenueCharts({
         {/* Donut Chart Canvas */}
         <div className="mt-2 h-64 sm:h-72 w-full relative flex items-center justify-center">
           {loading ? (
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-emerald-700 border-t-transparent" />
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-teal-700 border-t-transparent" />
           ) : (
             <Doughnut data={doughnutData} options={doughnutOptions} />
           )}

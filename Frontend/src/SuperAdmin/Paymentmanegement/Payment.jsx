@@ -321,12 +321,12 @@ function summarizePayments(items) {
 
 const paymentCardThemes = {
   forest: {
-    card: "border-emerald-200/80 bg-gradient-to-br from-white via-emerald-50/40 to-emerald-50/90",
-    icon: "bg-gradient-to-br from-[#071210] to-[#1AA728] text-white shadow-emerald-900/20",
-    detail: "text-emerald-700",
-    dot: "bg-[#1AA728]",
-    glow: "bg-emerald-300/35",
-    bar: "from-[#1AA728] to-[#2ADB79]"
+    card: "border-teal-200/80 bg-gradient-to-br from-white via-teal-50/40 to-teal-50/90",
+    icon: "bg-gradient-to-br from-[#051B3A] to-[#00A99D] text-white shadow-teal-900/20",
+    detail: "text-teal-700",
+    dot: "bg-[#00A99D]",
+    glow: "bg-teal-300/35",
+    bar: "from-[#00A99D] to-[#5FE3D4]"
   },
   gold: {
     card: "border-amber-200/80 bg-gradient-to-br from-white via-amber-50/35 to-amber-50/85",
@@ -405,7 +405,7 @@ function PaymentDetailSection({ title, icon: Icon, children }) {
   return (
     <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-center gap-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
           <Icon className="h-4 w-4" />
         </span>
         <h4 className="text-[11px] font-black uppercase tracking-[0.12em] text-slate-700">{title}</h4>
@@ -419,7 +419,7 @@ function PaymentDetailField({ label, value, mono = false, accent = false, classN
   return (
     <div className={`min-w-0 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 ${className}`}>
       <p className="text-[9px] font-extrabold uppercase tracking-[0.1em] text-slate-400">{label}</p>
-      <p className={`mt-1 break-words text-xs font-bold ${mono ? "font-mono" : ""} ${accent ? "text-emerald-800" : "text-slate-800"}`}>
+      <p className={`mt-1 break-words text-xs font-bold ${mono ? "font-mono" : ""} ${accent ? "text-teal-800" : "text-slate-800"}`}>
         {value ?? "—"}
       </p>
     </div>
@@ -826,7 +826,7 @@ export default function PaymentManagement({ shopType = "all" }) {
     switch (status) {
       case "paid":
         return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 border border-emerald-200">
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-800 border border-teal-200">
             <CheckCircle2 className="h-3 w-3" /> Paid
           </span>
         );
@@ -867,7 +867,7 @@ export default function PaymentManagement({ shopType = "all" }) {
   const renderSubscriptionStatusBadge = (status) => {
     const normalizedStatus = String(status || "").toLowerCase();
     const statusStyles = {
-      active: "border-emerald-200 bg-emerald-50 text-emerald-800",
+      active: "border-teal-200 bg-teal-50 text-teal-800",
       pending: "border-amber-200 bg-amber-50 text-amber-800",
       inactive: "border-slate-200 bg-slate-100 text-slate-700",
       expired: "border-slate-200 bg-slate-100 text-slate-700",
@@ -887,16 +887,16 @@ export default function PaymentManagement({ shopType = "all" }) {
   return (
     <div className="space-y-6 pb-12 font-sans">
       {/* ── TOP HEADER ──────────────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden rounded-3xl border border-emerald-900/10 bg-gradient-to-br from-[#071210] via-[#102925] to-[#17463a] px-5 py-5 text-white shadow-lg shadow-emerald-950/10 sm:px-7 sm:py-6">
+      <div className="relative overflow-hidden rounded-3xl border border-teal-900/10 bg-gradient-to-br from-[#051B3A] via-[#082B59] to-[#00877F] px-5 py-5 text-white shadow-lg shadow-teal-950/10 sm:px-7 sm:py-6">
         <span aria-hidden="true" className="absolute -right-10 -top-20 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
-        <span aria-hidden="true" className="absolute bottom-[-5rem] right-1/3 h-40 w-40 rounded-full bg-[#2ADB79]/15 blur-3xl" />
+        <span aria-hidden="true" className="absolute bottom-[-5rem] right-1/3 h-40 w-40 rounded-full bg-[#5FE3D4]/15 blur-3xl" />
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#2ADB79]/30 bg-[#1AA728]/20 text-[#2ADB79] shadow-inner">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#5FE3D4]/30 bg-[#00A99D]/20 text-[#5FE3D4] shadow-inner">
               <Wallet className="h-6 w-6" />
             </span>
             <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#2ADB79]">Super Admin | Fleet Finance</p>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#5FE3D4]">Super Admin | Fleet Finance</p>
               <h1 className="mt-1 text-xl font-black tracking-tight text-white sm:text-2xl">
                 {shopType === "trial"
                   ? "Plans Ending Soon"
@@ -904,7 +904,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                     ? "Fully Expired Agencies"
                     : shopType === "today-expired" ? "Plans Expiring Today" : "Payment Management"}
               </h1>
-              <p className="mt-1 max-w-2xl text-xs font-medium leading-5 text-emerald-50/80 sm:text-sm">
+              <p className="mt-1 max-w-2xl text-xs font-medium leading-5 text-teal-50/80 sm:text-sm">
                 {shopType === "trial"
                   ? "Plans with more than 0 and up to 6 days remaining"
                   : shopType === "expired"
@@ -925,7 +925,7 @@ export default function PaymentManagement({ shopType = "all" }) {
             }}
             className="self-start inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-white/20 active:scale-95 sm:self-auto"
           >
-            <RefreshCw className="h-4 w-4 text-[#2ADB79]" />
+            <RefreshCw className="h-4 w-4 text-[#5FE3D4]" />
             <span>Refresh List</span>
           </button>
         </div>
@@ -933,11 +933,11 @@ export default function PaymentManagement({ shopType = "all" }) {
 
       {/* ── PREVIEW MODE NOTICE ─────────────────────────────────────────────── */}
       {isPreviewMode && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-[#071210] via-[#0e261f] to-[#133828] px-4 py-3 text-xs text-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200/80 bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00877F] px-4 py-3 text-xs text-white shadow-sm">
           <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#2ADB79]" />
-            <span className="font-semibold text-[#EAFBEE]">Preview Mode:</span>
-            <span className="text-emerald-100/85">Showing sample DriveNow subscription payment logs while live SuperAdmin API authentication is unavailable.</span>
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#5FE3D4]" />
+            <span className="font-semibold text-[#E5F8F6]">Preview Mode:</span>
+            <span className="text-teal-100/85">Showing sample DriveNow subscription payment logs while live SuperAdmin API authentication is unavailable.</span>
           </div>
           <button
             type="button"
@@ -1004,7 +1004,7 @@ export default function PaymentManagement({ shopType = "all" }) {
       {/* ── 5. SEARCH & FILTERS BAR ─────────────────────────────────────────── */}
       <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-500">
-          <Filter className="h-3.5 w-3.5 text-[#1AA728]" />
+          <Filter className="h-3.5 w-3.5 text-[#00A99D]" />
           <span>{isPlanShopView ? "Find an agency" : "Find a transaction"}</span>
         </div>
         <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${isPlanShopView ? "xl:grid-cols-2" : "xl:grid-cols-5"}`}>
@@ -1019,7 +1019,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-xs font-medium text-slate-800 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/10"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-xs font-medium text-slate-800 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
             />
           </div>
 
@@ -1032,7 +1032,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 setPage(1);
               }}
               aria-label="Filter by payment status"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/10"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
             >
               <option value="all">All Payment Statuses</option>
               <option value="paid">Paid</option>
@@ -1051,7 +1051,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 setPage(1);
               }}
               aria-label="Filter by subscription plan"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/10"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
             >
               <option value="all">All Subscription Plans</option>
               {plans.map((p) => (
@@ -1071,7 +1071,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 setPage(1);
               }}
               aria-label="Filter by payment method"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/10"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
             >
               <option value="all">All Payment Methods</option>
               <option value="upi">UPI</option>
@@ -1092,7 +1092,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                   setDateFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-2 text-xs font-medium text-slate-700 transition focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/10"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-2 text-xs font-medium text-slate-700 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
               />
             </div>
             {dateFilter && (
@@ -1113,7 +1113,7 @@ export default function PaymentManagement({ shopType = "all" }) {
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_12px_34px_rgba(15,23,42,0.07)]">
         <div className="flex flex-col gap-3 border-b border-slate-100 bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
           <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-teal-50 text-emerald-800 shadow-sm">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-teal-100 bg-gradient-to-br from-teal-50 to-teal-50 text-teal-800 shadow-sm">
               <CreditCard className="h-5 w-5" strokeWidth={2.2} />
             </span>
             <div>
@@ -1136,8 +1136,8 @@ export default function PaymentManagement({ shopType = "all" }) {
             </div>
           </div>
           {pagination && (
-            <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-emerald-100 bg-emerald-50 px-3.5 py-1.5 text-[11px] font-extrabold text-emerald-800 sm:self-auto">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-teal-100 bg-teal-50 px-3.5 py-1.5 text-[11px] font-extrabold text-teal-800 sm:self-auto">
+              <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
               {pagination.total || 0} {isPlanShopView ? "agencies" : "records"}
             </span>
           )}
@@ -1145,7 +1145,7 @@ export default function PaymentManagement({ shopType = "all" }) {
         <div className="overflow-x-auto overscroll-x-contain bg-slate-50/60 px-3 pb-2 sm:px-4">
           <table className="w-full min-w-[1180px] border-separate border-spacing-x-0 border-spacing-y-2 text-left text-xs">
             <thead>
-              <tr className="bg-gradient-to-r from-[#071210] via-[#102925] to-[#1AA728] font-extrabold uppercase tracking-[0.08em] text-white shadow-sm">
+              <tr className="bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00A99D] font-extrabold uppercase tracking-[0.08em] text-white shadow-sm">
                 <th className="whitespace-nowrap rounded-tl-xl px-4 py-4 text-[10px]">Payment ID</th>
                 <th className="whitespace-nowrap px-4 py-4 text-[10px]">Agency ID</th>
                 <th className="whitespace-nowrap px-4 py-3.5 text-[10px]">Fleet Agency</th>
@@ -1193,21 +1193,21 @@ export default function PaymentManagement({ shopType = "all" }) {
               ) : (
                 payments.map((p) => (
                   <tr key={p.id ?? p.shopId} className="group">
-                    <td className="whitespace-nowrap border-y border-l border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-emerald-50/60">
+                    <td className="whitespace-nowrap border-y border-l border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
                       <span className="inline-flex rounded-lg border border-sky-100 bg-sky-50 px-2.5 py-1.5 font-mono text-[10px] font-black tracking-wide text-sky-800">
                         {p.paymentId || "—"}
                       </span>
                     </td>
 
-                    <td className="whitespace-nowrap border-y border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-emerald-50/60">
-                      <span className="inline-flex rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-1.5 font-mono text-[10px] font-black tracking-wide text-emerald-800">
+                    <td className="whitespace-nowrap border-y border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
+                      <span className="inline-flex rounded-lg border border-teal-100 bg-teal-50 px-2.5 py-1.5 font-mono text-[10px] font-black tracking-wide text-teal-800">
                         {p.shopCode}
                       </span>
                     </td>
 
-                    <td className="border-y border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-emerald-50/60">
+                    <td className="border-y border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#071210] to-[#1AA728] text-white shadow-sm shadow-emerald-900/15">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#051B3A] to-[#00A99D] text-white shadow-sm shadow-teal-900/15">
                           <CarFront className="h-4 w-4" />
                         </span>
                         <div className="min-w-0">
@@ -1217,7 +1217,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                       </div>
                     </td>
 
-                    <td className="border-y border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-emerald-50/60">
+                    <td className="border-y border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
                       <div className="flex items-start gap-2">
                         <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
                           <Layers className="h-3.5 w-3.5" />
@@ -1239,11 +1239,11 @@ export default function PaymentManagement({ shopType = "all" }) {
                       </div>
                     </td>
 
-                    <td className="border-y border-slate-100 bg-white px-4 py-4 text-center transition-colors group-hover:bg-emerald-50/60">
+                    <td className="border-y border-slate-100 bg-white px-4 py-4 text-center transition-colors group-hover:bg-teal-50/60">
                       {renderSubscriptionStatusBadge(p.subscriptionStatus)}
                     </td>
 
-                    <td className="border-y border-slate-100 bg-white px-4 py-4 text-right font-sans transition-colors group-hover:bg-emerald-50/60">
+                    <td className="border-y border-slate-100 bg-white px-4 py-4 text-right font-sans transition-colors group-hover:bg-teal-50/60">
                       <p className="whitespace-nowrap text-sm font-black tracking-tight text-slate-900">
                         {p.amount == null ? "—" : formatCurrency(p.amount)}
                       </p>
@@ -1254,19 +1254,19 @@ export default function PaymentManagement({ shopType = "all" }) {
                       )}
                     </td>
 
-                    <td className="border-y border-slate-100 bg-white px-4 py-4 text-center transition-colors group-hover:bg-emerald-50/60">
+                    <td className="border-y border-slate-100 bg-white px-4 py-4 text-center transition-colors group-hover:bg-teal-50/60">
                       {renderStatusBadge(isPlanShopView && !p.hasPaymentRecord
                         ? (shopType === "expired" ? "expired" : shopType === "today-expired" ? "ending today" : "plan ending")
                         : p.paymentStatus)}
                     </td>
 
-                    <td className="whitespace-nowrap border-y border-r border-slate-100 bg-white px-4 py-4 text-center transition-colors group-hover:bg-emerald-50/60">
+                    <td className="whitespace-nowrap border-y border-r border-slate-100 bg-white px-4 py-4 text-center transition-colors group-hover:bg-teal-50/60">
                       <div className="flex items-center justify-center gap-1.5">
                         {p.hasPaymentRecord && <button
                           type="button"
                           onClick={() => handleViewDetails(p)}
                           aria-label={`View payment details for ${p.shopName}`}
-                          className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800"
+                          className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 shadow-sm transition hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"
                           title="View Payment Details"
                         >
                           <Eye className="h-4 w-4" />
@@ -1290,7 +1290,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                             type="button"
                             onClick={() => openApproveModal(p)}
                             aria-label={`Approve payment for ${p.shopName}`}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-700 px-2.5 py-2 text-[10px] font-extrabold text-white shadow-sm transition hover:bg-emerald-800"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-teal-700 px-2.5 py-2 text-[10px] font-extrabold text-white shadow-sm transition hover:bg-teal-800"
                             title="Approve Payment"
                           >
                             <CheckCircle className="h-3.5 w-3.5" />
@@ -1331,7 +1331,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage(page - 1)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-teal-200 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" /> Prev
               </button>
@@ -1339,7 +1339,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 type="button"
                 disabled={page >= pagination.totalPages}
                 onClick={() => setPage(page + 1)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-teal-200 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Next <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -1359,11 +1359,11 @@ export default function PaymentManagement({ shopType = "all" }) {
           >
             <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-100 bg-white px-4 py-4 sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-800 to-teal-600 text-white shadow-md shadow-emerald-900/20">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-800 to-teal-600 text-white shadow-md shadow-teal-900/20">
                   <CreditCard className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-emerald-700">Transaction record</p>
+                  <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-teal-700">Transaction record</p>
                   <h3 id="payment-details-title" className="mt-0.5 text-base font-black tracking-tight text-slate-900 sm:text-lg">
                     Payment Details
                   </h3>
@@ -1385,7 +1385,7 @@ export default function PaymentManagement({ shopType = "all" }) {
             <div className="min-h-0 space-y-4 overflow-y-auto p-4 sm:p-6">
               {detailLoading ? (
                 <div className="space-y-4">
-                  <div className="h-28 animate-pulse rounded-2xl bg-gradient-to-r from-emerald-100 via-emerald-50 to-teal-100" />
+                  <div className="h-28 animate-pulse rounded-2xl bg-gradient-to-r from-teal-100 via-teal-50 to-teal-100" />
                   {[...Array(3)].map((_, index) => (
                     <div key={index} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
                       <div className="h-4 w-40 animate-pulse rounded bg-slate-100" />
@@ -1399,10 +1399,10 @@ export default function PaymentManagement({ shopType = "all" }) {
               ) : (
                 fullDetail && (
                   <div className="space-y-4">
-                    <section className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-950 via-emerald-800 to-teal-700 p-5 text-white shadow-lg shadow-emerald-950/15 sm:flex-row sm:items-center sm:px-6">
+                    <section className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-teal-950 via-teal-800 to-teal-700 p-5 text-white shadow-lg shadow-teal-950/15 sm:flex-row sm:items-center sm:px-6">
                       <span aria-hidden="true" className="absolute -right-8 -top-12 h-36 w-36 rounded-full bg-white/10 blur-2xl" />
                       <div className="relative">
-                        <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-emerald-100/75">Payment status</p>
+                        <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-teal-100/75">Payment status</p>
                         <div className="mt-2">{renderStatusBadge(fullDetail.paymentStatus)}</div>
                         {fullDetail.refundAmount > 0 && (
                           <p className="mt-2 text-[10px] font-bold text-purple-100">
@@ -1411,7 +1411,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                         )}
                       </div>
                       <div className="relative sm:text-right">
-                        <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-emerald-100/75">Payment amount</p>
+                        <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-teal-100/75">Payment amount</p>
                         <p className="mt-1 text-2xl font-black tracking-tight text-white sm:text-3xl">
                           {formatCurrency(fullDetail.amount)}
                         </p>
@@ -1469,7 +1469,7 @@ export default function PaymentManagement({ shopType = "all" }) {
               <button
                 type="button"
                 onClick={() => setSelectedPayment(null)}
-                className="rounded-xl bg-emerald-800 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-900"
+                className="rounded-xl bg-teal-800 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-teal-900"
               >
                 Close details
               </button>
@@ -1484,7 +1484,7 @@ export default function PaymentManagement({ shopType = "all" }) {
           <div className="relative w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-slate-100 p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
                   <CheckCircle2 className="h-5 w-5" />
                 </span>
                 <h3 className="text-base font-bold text-slate-900">Approve Payment</h3>
@@ -1520,7 +1520,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                   placeholder="Enter Bank / Gateway Transaction ID"
                   value={approveForm.transactionId}
                   onChange={(e) => setApproveForm({ ...approveForm, transactionId: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-slate-800 focus:border-[#1AA728] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-slate-800 focus:border-[#00A99D] focus:outline-none"
                 />
               </div>
 
@@ -1529,7 +1529,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 <CustomSelect
                   value={approveForm.paymentMethod}
                   onChange={(e) => setApproveForm({ ...approveForm, paymentMethod: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-slate-800 focus:border-[#1AA728] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-slate-800 focus:border-[#00A99D] focus:outline-none"
                 >
                   <option value="upi">UPI</option>
                   <option value="razorpay">Razorpay</option>
@@ -1544,7 +1544,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                   placeholder="e.g. UTR12345678"
                   value={approveForm.paymentReference}
                   onChange={(e) => setApproveForm({ ...approveForm, paymentReference: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-slate-800 focus:border-[#1AA728] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-slate-800 focus:border-[#00A99D] focus:outline-none"
                 />
               </div>
 
@@ -1559,7 +1559,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 <button
                   type="submit"
                   disabled={approving}
-                  className="rounded-xl bg-[#1AA728] px-5 py-2 font-bold text-white shadow-sm hover:bg-[#148820] disabled:opacity-50"
+                  className="rounded-xl bg-[#00A99D] px-5 py-2 font-bold text-white shadow-sm hover:bg-[#00877F] disabled:opacity-50"
                 >
                   {approving ? "Approving..." : "Confirm & Approve"}
                 </button>
@@ -1684,7 +1684,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 <button
                   type="submit"
                   disabled={renewing || !plans.length || !hasRenewalAmount || (isTrialRenewal && (!hasTrialDays || !trialEndDate))}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#1AA728] px-5 py-2.5 font-bold text-white shadow-sm hover:bg-[#148820] disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#00A99D] px-5 py-2.5 font-bold text-white shadow-sm hover:bg-[#00877F] disabled:opacity-50"
                 >
                   {renewing && <RefreshCw className="h-4 w-4 animate-spin" />}
                   {renewing ? "Processing..." : "Renew & Pay"}

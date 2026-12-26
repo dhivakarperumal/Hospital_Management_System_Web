@@ -18,27 +18,27 @@ import { toast } from "react-hot-toast";
 import api from "../../api";
 
 const ADMIN_CODE_TYPES = [
-  { key: "vehicle", label: "Product", hint: "Ice cream catalog items", icon: Layers, tone: "superadmin-metric-forest" },
-  { key: "booking", label: "Order", hint: "Customer orders", icon: CreditCard, tone: "superadmin-metric-burgundy" },
-  { key: "customer", label: "Customer", hint: "Registered customers", icon: Users, tone: "superadmin-metric-slate" },
-  { key: "category", label: "Category", hint: "Flavor & menu categories", icon: Layers, tone: "superadmin-metric-indigo" },
-  { key: "driver", label: "Staff", hint: "Staff members", icon: Users, tone: "superadmin-metric-gold" },
-  { key: "expense", label: "Expense / Billing", hint: "Operating costs & invoices", icon: CreditCard, tone: "superadmin-metric-teal" },
-  { key: "banner", label: "Banner", hint: "Promotional banners", icon: Sparkles, tone: "superadmin-metric-blue" },
-  { key: "video", label: "Video", hint: "Promotional videos", icon: Sparkles, tone: "superadmin-metric-rust" },
-  { key: "review", label: "Review", hint: "Customer feedback", icon: ShieldCheck, tone: "superadmin-metric-forest" },
+  { key: "vehicle", label: "Resource / Equipment", hint: "Hospital equipment & supplies", icon: Layers, tone: "superadmin-metric-forest" },
+  { key: "booking", label: "Appointment", hint: "Patient appointments & visits", icon: CreditCard, tone: "superadmin-metric-burgundy" },
+  { key: "customer", label: "Patient", hint: "Registered patient records", icon: Users, tone: "superadmin-metric-slate" },
+  { key: "category", label: "Department", hint: "Medical departments & wards", icon: Layers, tone: "superadmin-metric-indigo" },
+  { key: "driver", label: "Doctor / Staff", hint: "Doctors & hospital staff", icon: Users, tone: "superadmin-metric-gold" },
+  { key: "expense", label: "Billing / Expense", hint: "Hospital invoices & expenses", icon: CreditCard, tone: "superadmin-metric-teal" },
+  { key: "banner", label: "Banner", hint: "Hospital announcement banners", icon: Sparkles, tone: "superadmin-metric-blue" },
+  { key: "video", label: "Media", hint: "Hospital & care videos", icon: Sparkles, tone: "superadmin-metric-rust" },
+  { key: "review", label: "Feedback", hint: "Patient reviews & feedback", icon: ShieldCheck, tone: "superadmin-metric-forest" },
 ];
 
 const SUPERADMIN_CODE_TYPES = [
-  { key: "branch", label: "Ice Cream Branch", hint: "Branch locations & outlets", icon: Building2, tone: "superadmin-metric-forest" },
-  { key: "customer", label: "Customer Account", hint: "Registered MIC Monaco customers", icon: Users, tone: "superadmin-metric-slate" },
-  { key: "material", label: "Material / Stock Item", hint: "Raw ingredients & inventory", icon: ShieldCheck, tone: "superadmin-metric-indigo" },
-  { key: "sale", label: "Sale / Transaction", hint: "Branch orders & payment records", icon: CreditCard, tone: "superadmin-metric-burgundy" },
+  { key: "branch", label: "Hospital Branch", hint: "Hospital campuses & clinics", icon: Building2, tone: "superadmin-metric-forest" },
+  { key: "customer", label: "User / Admin Account", hint: "Registered Q Techx Hospital users", icon: Users, tone: "superadmin-metric-slate" },
+  { key: "material", label: "Medical Supply / Stock", hint: "Medicines, equipment & inventory", icon: ShieldCheck, tone: "superadmin-metric-indigo" },
+  { key: "sale", label: "Payment / Transaction", hint: "Subscription & billing records", icon: CreditCard, tone: "superadmin-metric-burgundy" },
 ];
 
 function formatPreview(shopPrefix, separator, config) {
-  const safePrefix = (shopPrefix || "MM").trim().toUpperCase() || "MM";
-  const safeCode = (config?.prefix || "XX").trim().toUpperCase() || "XX";
+  const safePrefix = (shopPrefix || "QT").trim().toUpperCase() || "QT";
+  const safeCode = (config?.prefix || "HP").trim().toUpperCase() || "HP";
   const safeDigits = Math.min(8, Math.max(1, Number(config?.digits) || 3));
   return [safePrefix, safeCode, "1".padStart(safeDigits, "0")].join(separator || "-");
 }
@@ -165,7 +165,7 @@ const CodeSettings = ({ backTo = "/admin/settings", scope = "admin" }) => {
   const firstType = codeTypes[0];
   const samplePreview = settings
     ? formatPreview(settings.shopPrefix, settings.separator, settings.codes?.[firstType?.key])
-    : "MM-BR-001";
+    : "QT-HP-001";
 
   return (
     <main className="mx-auto w-full max-w-[1400px] space-y-6 pb-10">
@@ -201,8 +201,8 @@ const CodeSettings = ({ backTo = "/admin/settings", scope = "admin" }) => {
             </h2>
             <p className="superadmin-profile-hero-email text-xs leading-relaxed sm:text-sm">
               {scope === "superadmin"
-                ? "Customize brand prefixes, separators, type codes, and sequence lengths for MIC Monaco branches, customers, materials, and sales."
-                : "Customize the business prefix, record type codes, separators, and sequence padding for newly generated records."}
+                ? "Customize hospital prefixes, separators, type codes, and sequence lengths for Q Techx Hospital branches, users, medical supplies, and payments."
+                : "Customize the hospital prefix, record type codes, separators, and sequence padding for newly generated hospital records."}
             </p>
           </div>
 
@@ -255,7 +255,7 @@ const CodeSettings = ({ backTo = "/admin/settings", scope = "admin" }) => {
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <label className="superadmin-profile-label block text-[10px] font-extrabold uppercase tracking-[0.12em]">
-                  Brand Prefix
+                  Hospital Prefix
                   <input
                     value={settings.shopPrefix || ""}
                     onChange={(event) =>
@@ -266,11 +266,11 @@ const CodeSettings = ({ backTo = "/admin/settings", scope = "admin" }) => {
                     }
                     maxLength={10}
                     required
-                    placeholder="MM"
+                    placeholder="QT"
                     className="superadmin-profile-input mt-2 w-full rounded-xl border px-4 py-3 font-mono text-sm font-black uppercase tracking-wider outline-none transition"
                   />
                   <span className="superadmin-text-subtle mt-1.5 block text-[11px] font-medium normal-case tracking-normal">
-                    Short brand code shown at the start of every record ID (1–10 letters or digits).
+                    Short hospital code shown at the start of every record ID (1–10 letters or digits).
                   </span>
                 </label>
 
@@ -286,7 +286,7 @@ const CodeSettings = ({ backTo = "/admin/settings", scope = "admin" }) => {
                     <option value="/">Slash ( / )</option>
                   </select>
                   <span className="superadmin-text-subtle mt-1.5 block text-[11px] font-medium normal-case tracking-normal">
-                    Character placed between brand prefix, type code, and sequence number.
+                    Character placed between hospital prefix, type code, and sequence number.
                   </span>
                 </label>
               </div>
@@ -380,8 +380,8 @@ const CodeSettings = ({ backTo = "/admin/settings", scope = "admin" }) => {
               <div className="superadmin-divider mt-6 flex flex-wrap items-center justify-between gap-4 border-t pt-5">
                 <p className="superadmin-text-muted max-w-xl text-xs leading-5">
                   {scope === "superadmin"
-                    ? "Existing branch, customer, material, and sale records keep their original IDs. Updated rules apply to newly generated records."
-                    : "Changes apply to newly generated codes. Existing records keep their original IDs."}
+                    ? "Existing hospital branch, user, medical supply, and payment records keep their original IDs. Updated rules apply to newly generated records."
+                    : "Changes apply to newly generated hospital codes. Existing records keep their original IDs."}
                 </p>
 
                 <div className="flex items-center gap-2.5">

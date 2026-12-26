@@ -62,7 +62,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
         {/* Modal Controls */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 backdrop-blur px-6 py-4">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+            <span className="font-mono text-xs font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-100">
               {p.invoiceNumber || "INVOICE"}
             </span>
           </div>
@@ -90,7 +90,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
         <div className="p-8 space-y-6 flex-1" id="printable-invoice-card">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
-              <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#1AA728] border-t-transparent" />
+              <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#00A99D] border-t-transparent" />
               <p className="text-sm font-semibold text-slate-500">Loading invoice details...</p>
             </div>
           ) : (
@@ -98,7 +98,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
               {/* Invoice Header */}
               <div className="flex justify-between items-start border-b border-slate-200 pb-6">
                 <div>
-                  <h1 className="text-2xl font-black text-[#102925] tracking-tight">
+                  <h1 className="text-2xl font-black text-[#082B59] tracking-tight">
                     TAX INVOICE / RECEIPT
                   </h1>
                   <p className="text-xs text-slate-500 mt-1">Q Techx Hospital Management Subscription</p>
@@ -117,7 +117,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
                     <span
                       className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold uppercase ${
                         p.paymentStatus === "paid"
-                          ? "bg-emerald-100 text-emerald-800"
+                          ? "bg-teal-100 text-teal-800"
                           : p.paymentStatus === "pending"
                           ? "bg-amber-100 text-amber-800"
                           : "bg-rose-100 text-rose-800"
@@ -211,7 +211,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
                       <td colSpan={2} className="py-3 px-3 text-right font-black text-slate-900 text-sm">
                         Net Paid Amount:
                       </td>
-                      <td className="py-3 px-3 text-right font-black text-emerald-800 text-sm font-sans">
+                      <td className="py-3 px-3 text-right font-black text-teal-800 text-sm font-sans">
                         {formatCurrency(p.netAmount ?? p.amount)}
                       </td>
                     </tr>

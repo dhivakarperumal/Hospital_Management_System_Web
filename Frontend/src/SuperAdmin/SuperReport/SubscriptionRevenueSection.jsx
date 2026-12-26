@@ -28,13 +28,13 @@ export default function SubscriptionRevenueSection({
         {items.map((plan) => (
           <div
             key={plan.planId}
-            className="group relative isolate overflow-hidden rounded-2xl border border-emerald-100 border-t-4 border-t-emerald-500 bg-gradient-to-br from-white via-white to-emerald-50 p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg"
+            className="group relative isolate overflow-hidden rounded-2xl border border-teal-100 border-t-4 border-t-teal-500 bg-gradient-to-br from-white via-white to-teal-50 p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg"
           >
-            <span aria-hidden="true" className="absolute -right-8 -top-10 h-28 w-28 rounded-full bg-emerald-300/25 blur-2xl transition duration-300 group-hover:scale-125" />
+            <span aria-hidden="true" className="absolute -right-8 -top-10 h-28 w-28 rounded-full bg-teal-300/25 blur-2xl transition duration-300 group-hover:scale-125" />
             {/* Top Row: Plan Name & Badge */}
             <div className="relative flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm shadow-emerald-900/15">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm shadow-teal-900/15">
                   <Layers className="h-4 w-4" />
                 </span>
                 <h4 className="text-sm font-extrabold text-slate-900">{plan.planName}</h4>
@@ -58,25 +58,25 @@ export default function SubscriptionRevenueSection({
             <div className="relative mt-4">
               <div className="flex justify-between text-[11px] font-semibold text-slate-500 mb-1">
                 <span>Revenue Share</span>
-                <span className="text-[#1AA728] font-bold">{plan.percentageShare}%</span>
+                <span className="text-[#00A99D] font-bold">{plan.percentageShare}%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-700 to-emerald-400 transition-all duration-500"
+                  className="h-full rounded-full bg-gradient-to-r from-teal-700 to-teal-400 transition-all duration-500"
                   style={{ width: `${Math.min(100, Math.max(2, plan.percentageShare))}%` }}
                 />
               </div>
             </div>
 
             {/* Subscriber Breakdown */}
-            <div className="relative mt-4 grid grid-cols-3 gap-2 border-t border-emerald-100 pt-3 text-center text-xs">
+            <div className="relative mt-4 grid grid-cols-3 gap-2 border-t border-teal-100 pt-3 text-center text-xs">
               <div>
                 <span className="text-[10px] text-slate-400 font-medium">Subscribers</span>
                 <p className="font-bold text-slate-800">{plan.subscribersCount}</p>
               </div>
               <div>
-                <span className="text-[10px] text-emerald-600 font-medium">Active</span>
-                <p className="font-bold text-emerald-700">{plan.activeSubscriptions}</p>
+                <span className="text-[10px] text-teal-600 font-medium">Active</span>
+                <p className="font-bold text-teal-700">{plan.activeSubscriptions}</p>
               </div>
               <div>
                 <span className="text-[10px] text-slate-400 font-medium">Expired</span>
@@ -92,7 +92,7 @@ export default function SubscriptionRevenueSection({
         <div className="flex flex-col gap-3 border-b border-slate-100 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div>
             <h3 className="flex items-center gap-3 text-base font-black tracking-tight text-slate-900">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
                 <Layers className="h-5 w-5" />
               </span>
               Subscription Plan Income Performance
@@ -101,9 +101,9 @@ export default function SubscriptionRevenueSection({
               Comprehensive revenue and retention metrics aggregated by subscription plan tier
             </p>
           </div>
-          <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 px-4 py-2 text-left sm:text-right">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Total Subscription Income</span>
-            <p className="font-sans text-lg font-black text-emerald-900" title={formatCurrency(totalAllRevenue)}>
+          <div className="rounded-xl border border-teal-100 bg-teal-50/70 px-4 py-2 text-left sm:text-right">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-teal-700">Total Subscription Income</span>
+            <p className="font-sans text-lg font-black text-teal-900" title={formatCurrency(totalAllRevenue)}>
               {formatCompactCurrency(totalAllRevenue)}
             </p>
           </div>
@@ -112,7 +112,7 @@ export default function SubscriptionRevenueSection({
         <div className="overflow-x-auto bg-slate-50/50 px-3 pb-2 sm:px-4">
           <table className="w-full border-separate border-spacing-0 text-left text-xs">
             <thead>
-              <tr className="bg-gradient-to-r from-[#071210] via-[#102925] to-[#1AA728] text-[10px] font-extrabold uppercase tracking-[0.08em] text-white">
+              <tr className="bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00A99D] text-[10px] font-extrabold uppercase tracking-[0.08em] text-white">
                 <th className="rounded-tl-xl py-3 px-4">Plan Name</th>
                 <th className="py-3 px-4 text-right">Subscription Amount</th>
                 <th className="py-3 px-4 text-center">Number of Subscribers</th>
@@ -124,10 +124,10 @@ export default function SubscriptionRevenueSection({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((plan) => (
-                <tr key={plan.planId} className="transition-colors hover:bg-emerald-50/45">
+                <tr key={plan.planId} className="transition-colors hover:bg-teal-50/45">
                   <td className="py-3.5 px-4">
                     <div className="text-sm font-extrabold text-slate-900">{plan.planName}</div>
-                    <span className="rounded-lg border border-emerald-100 bg-emerald-50 px-2 py-1 text-[9px] font-extrabold uppercase text-emerald-800">
+                    <span className="rounded-lg border border-teal-100 bg-teal-50 px-2 py-1 text-[9px] font-extrabold uppercase text-teal-800">
                       Tier {plan.planId}
                     </span>
                   </td>
@@ -139,7 +139,7 @@ export default function SubscriptionRevenueSection({
                     {plan.subscribersCount}
                   </td>
                   <td className="py-4 px-4 text-center">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-xs font-bold text-teal-700 border border-teal-200">
                       <CheckCircle className="h-3 w-3" /> {plan.activeSubscriptions}
                     </span>
                   </td>
@@ -152,7 +152,7 @@ export default function SubscriptionRevenueSection({
                     {formatCurrency(plan.totalRevenue)}
                   </td>
                   <td className="py-4 px-4 text-right">
-                    <span className="font-bold text-[#102925] bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200">
+                    <span className="font-bold text-[#082B59] bg-teal-50 px-2 py-1 rounded-md border border-teal-200">
                       {plan.percentageShare}%
                     </span>
                   </td>

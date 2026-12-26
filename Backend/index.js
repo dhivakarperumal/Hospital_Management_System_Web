@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const cors = require("cors");
 const express = require("express");
+const jwt = require("jsonwebtoken");
 const path = require("node:path");
 const { createPool, initializeDatabase } = require("./src/modules/db");
 const { createAuthService } = require("./src/modules/authService");
@@ -37,6 +38,97 @@ app.use("/api/auth", createAuthRouter(authController));
 app.use("/api/users", createUserRouter(authService));
 app.use("/api/auth/users", createUserRouter(authService));
 app.use("/api", createUploadRouter(authService));
+
+const DEFAULT_CODE_SETTINGS = {
+  superadmin: {
+    shopPrefix: "MM",
+    separator: "-",
+    codes: {
+      branch: { prefix: "BR", digits: 3 },
+      customer: { prefix: "CU", digits: 4 },
+      material: { prefix: "MA", digits: 3 },
+      sale: { prefix: "SL", digits: 4 },
+    },
+  },
+  admin: {
+    shopPrefix: "MM",
+    separator: "-",
+    codes: {
+      vehicle: { prefix: "VE", digits: 3 },
+      booking: { prefix: "BK", digits: 4 },
+      customer: { prefix: "CU", digits: 4 },
+      category: { prefix: "CA", digits: 3 },
+      driver: { prefix: "ST", digits: 3 },
+      expense: { prefix: "EX", digits: 3 },
+      banner: { prefix: "BN", digits: 3 },
+      video: { prefix: "VD", digits: 3 },
+      review: { prefix: "RV", digits: 3 },
+    },
+  },
+};
+
+function requireCodeSettingsAuth(request, response, next) {
+  const [scheme, token] = (request.get("authorization") || "").split(" ");
+  if (scheme !== "Bearer" || !token) {
+    return response.status(401).json({ message: "Sign in to manage code settings." });
+  }
+  try {
+    request.auth = jwt.verify(token, process.env.JWT_SECRET);
+    return next();
+  } catch {
+    return response.status(401).json({ message: "The access token is invalid or expired." });
+  }
+}
+
+app.get("/api/code-settings", requireCodeSettingsAuth, async (request, response, next) => {
+  try {
+    const scope = request.query.scope === "superadmin" ? "superadmin" : "admin";
+    if (scope === "superadmin" && request.auth.role !== "superadmin") {
+      return response.status(403).json({ message: "Super Admin access is required." });
+    }
+    const [rows] = await pool.execute(
+      "SELECT shop_prefix, separator_value, codes FROM code_settings WHERE scope = ? LIMIT 1",
+      [scope],
+    );
+    if (!rows[0]) {
+      return response.json(DEFAULT_CODE_SETTINGS[scope]);
+    }
+    const codes = typeof rows[0].codes === "string" ? JSON.parse(rows[0].codes) : rows[0].codes;
+    return response.json({
+      shopPrefix: rows[0].shop_prefix,
+      separator: rows[0].separator_value,
+      codes,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put("/api/code-settings", requireCodeSettingsAuth, async (request, response, next) => {
+  try {
+    const scope = request.query.scope === "superadmin" ? "superadmin" : "admin";
+    if (scope === "superadmin" && request.auth.role !== "superadmin") {
+      return response.status(403).json({ message: "Super Admin access is required." });
+    }
+    const shopPrefix = String(request.body?.shopPrefix || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+    const separator = ["-", "_", "/"].includes(request.body?.separator) ? request.body.separator : "-";
+    if (!shopPrefix) {
+      return response.status(400).json({ message: "Brand prefix is required." });
+    }
+    const codes = request.body?.codes && typeof request.body.codes === "object"
+      ? request.body.codes
+      : {};
+    await pool.execute(
+      `INSERT INTO code_settings (scope, shop_prefix, separator_value, codes)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE shop_prefix = VALUES(shop_prefix), separator_value = VALUES(separator_value), codes = VALUES(codes)`,
+      [scope, shopPrefix, separator, JSON.stringify(codes)],
+    );
+    return response.json({ shopPrefix, separator, codes });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 app.use((error, request, response, next) => {
   console.error("Backend request failed:", error);

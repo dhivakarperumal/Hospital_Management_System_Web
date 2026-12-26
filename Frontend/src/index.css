@@ -1546,6 +1546,16 @@ body{
     background: var(--color-light-teal);
     color: var(--color-primary-dark);
   }
+
+  .superadmin-code-status-dirty {
+    border-color: rgba(233, 162, 59, 0.45);
+    background: rgba(233, 162, 59, 0.2);
+    color: #FDE68A;
+  }
+
+  .superadmin-code-dot-dirty {
+    background: var(--color-warning);
+  }
 }
 
 /* Print Specific Styles for Invoices */

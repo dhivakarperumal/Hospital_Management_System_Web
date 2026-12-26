@@ -227,36 +227,36 @@ const DATE_RANGE_OPTIONS = [
 ];
 const superAdminStatTones = {
     forest: {
-        card: "border-emerald-200/80 bg-gradient-to-br from-white via-emerald-50/40 to-emerald-50/90",
-        icon: "bg-gradient-to-br from-[#071210] to-[#1AA728] text-white shadow-emerald-900/20",
-        detail: "text-emerald-700",
-        dot: "bg-[#1AA728]",
-        glow: "bg-emerald-300/35",
-        bar: "from-[#1AA728] to-[#2ADB79]",
+        card: "superadmin-stat-card-purple",
+        icon: "superadmin-metric-forest",
+        detail: "text-[var(--color-primary-dark)]",
+        dot: "superadmin-metric-dot-forest",
+        glow: "superadmin-metric-glow-forest",
+        bar: "superadmin-stat-bar-purple",
     },
     gold: {
-        card: "border-amber-200/80 bg-gradient-to-br from-white via-amber-50/35 to-amber-50/85",
-        icon: "bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-amber-900/20",
+        card: "superadmin-stat-card-amber",
+        icon: "superadmin-metric-blue",
         detail: "text-amber-700",
-        dot: "bg-amber-500",
-        glow: "bg-amber-300/35",
-        bar: "from-amber-400 to-amber-500",
+        dot: "superadmin-metric-dot-blue",
+        glow: "superadmin-metric-glow-blue",
+        bar: "superadmin-stat-bar-amber",
     },
     blue: {
-        card: "border-sky-200/80 bg-gradient-to-br from-white via-sky-50/35 to-sky-50/85",
-        icon: "bg-gradient-to-br from-sky-600 to-sky-700 text-white shadow-sky-900/20",
-        detail: "text-sky-700",
-        dot: "bg-sky-500",
-        glow: "bg-sky-300/35",
-        bar: "from-sky-400 to-sky-600",
+        card: "superadmin-stat-card-emerald",
+        icon: "superadmin-metric-gold",
+        detail: "text-[var(--color-success)]",
+        dot: "superadmin-metric-dot-gold",
+        glow: "superadmin-metric-glow-gold",
+        bar: "superadmin-stat-bar-emerald",
     },
     rust: {
-        card: "border-rose-200/80 bg-gradient-to-br from-white via-rose-50/35 to-rose-50/85",
-        icon: "bg-gradient-to-br from-rose-600 to-rose-700 text-white shadow-rose-900/20",
+        card: "superadmin-stat-card-rose",
+        icon: "superadmin-metric-rust",
         detail: "text-rose-700",
-        dot: "bg-rose-500",
-        glow: "bg-rose-300/35",
-        bar: "from-rose-400 to-rose-600",
+        dot: "superadmin-metric-dot-rust",
+        glow: "superadmin-metric-glow-rust",
+        bar: "superadmin-stat-bar-rose",
     },
 };
 
@@ -345,25 +345,25 @@ function SuperAdminDateRangeFilter({ onApply }) {
 
     return (
         <div>
-            <div className="flex min-h-10 min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition focus-within:border-[#1AA728] focus-within:ring-2 focus-within:ring-emerald-800/10">
-                <FiCalendar size={16} className="shrink-0 text-[#1AA728]" />
-                <CustomSelect value={preset} onChange={(event) => selectPreset(event.target.value)} aria-label="Filter users by date" className="min-h-10 min-w-[145px] rounded-lg border-slate-200 bg-white text-xs font-semibold text-slate-700 shadow-none hover:border-emerald-300 focus:border-emerald-600">
+            <div className="flex min-h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm font-semibold text-[var(--color-text)] transition focus-within:border-[var(--color-primary)] focus-within:ring-2 focus-within:ring-[var(--color-light-teal)]">
+                <FiCalendar size={16} className="shrink-0 text-[var(--color-primary)]" />
+                <CustomSelect value={preset} onChange={(event) => selectPreset(event.target.value)} aria-label="Filter users by date" className="min-h-10 min-w-[145px] rounded-lg border-[var(--color-border)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-text)] shadow-none hover:border-[var(--color-primary)] focus:border-[var(--color-primary)]">
                     {DATE_RANGE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </CustomSelect>
             </div>
             {preset === "custom" && (
                 <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
-                    <label className="text-xs font-semibold text-slate-600">
+                    <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
                         Start Date
-                        <input type="date" value={customRange.startDate} onChange={(event) => setCustomRange((range) => ({ ...range, startDate: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal text-slate-700 focus:border-[#1AA728] focus:outline-none" />
+                        <input type="date" value={customRange.startDate} onChange={(event) => setCustomRange((range) => ({ ...range, startDate: event.target.value }))} className="superadmin-profile-input mt-1 min-h-10 w-full rounded-lg border px-3 text-sm font-normal focus:outline-none" />
                     </label>
-                    <label className="text-xs font-semibold text-slate-600">
+                    <label className="text-xs font-semibold text-[var(--color-text-secondary)]">
                         End Date
-                        <input type="date" value={customRange.endDate} min={customRange.startDate || undefined} onChange={(event) => setCustomRange((range) => ({ ...range, endDate: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal text-slate-700 focus:border-[#1AA728] focus:outline-none" />
+                        <input type="date" value={customRange.endDate} min={customRange.startDate || undefined} onChange={(event) => setCustomRange((range) => ({ ...range, endDate: event.target.value }))} className="superadmin-profile-input mt-1 min-h-10 w-full rounded-lg border px-3 text-sm font-normal focus:outline-none" />
                     </label>
-                    <button type="button" onClick={applyCustomRange} className="min-h-10 rounded-lg bg-[#102925] px-4 text-sm font-bold text-white transition hover:bg-[#1AA728]">Apply Filter</button>
-                    <button type="button" onClick={clearFilter} className="min-h-10 rounded-lg border border-slate-200 px-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50">Clear Filter</button>
-                    {error && <p role="alert" className="text-xs font-semibold text-rose-600 sm:col-span-4">{error}</p>}
+                    <button type="button" onClick={applyCustomRange} className="superadmin-profile-primary-btn min-h-10 rounded-lg px-4 text-sm font-bold transition">Apply Filter</button>
+                    <button type="button" onClick={clearFilter} className="superadmin-action-pill min-h-10 rounded-lg border px-3 text-sm font-bold transition">Clear Filter</button>
+                    {error && <p role="alert" className="text-xs font-semibold text-[var(--color-danger)] sm:col-span-4">{error}</p>}
                 </div>
             )}
         </div>
@@ -609,37 +609,37 @@ const Usersmanagements = () => {
     ];
 
     return (
-        <section className="space-y-5 pb-8 text-slate-800">
+        <section className="superadmin-text-body space-y-5 pb-8">
             <div className="mx-auto max-w-[1600px] space-y-5">
-                <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#071210] via-[#102925] to-[#17463a] p-5 text-white shadow-[0_18px_38px_rgba(7,18,16,0.22)] sm:p-6">
-                    <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 h-64 w-64 rounded-full border border-white/10 bg-white/5" />
-                    <div aria-hidden="true" className="pointer-events-none absolute -right-2 -top-14 h-44 w-44 rounded-full border border-[#2ADB79]/25 bg-[#1AA728]/15 blur-sm" />
+                <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 sm:p-6">
+                    <div aria-hidden="true" className="superadmin-profile-hero-ring pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]" />
+                    <div aria-hidden="true" className="superadmin-profile-hero-glow-gold pointer-events-none absolute -right-2 -top-14 -z-10 h-44 w-44 rounded-full blur-2xl" />
                     <img
                         src="/images/Welcome%20Banner.png"
                         alt=""
                         aria-hidden="true"
-                        className="pointer-events-none absolute -bottom-4 right-6 hidden h-32 w-auto select-none object-contain opacity-15 lg:block"
+                        className="pointer-events-none absolute -bottom-4 right-6 hidden h-32 w-auto select-none object-contain opacity-20 lg:block"
                     />
                     <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-start gap-4">
-                            <span className="mt-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#2ADB79]/30 bg-[#1AA728]/20 text-[#2ADB79] shadow-inner">
+                            <span className="superadmin-profile-code-icon mt-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
                                 <FiUserCheck size={22} />
                             </span>
                             <div>
-                                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#2ADB79]">Super Admin · Hospital Admins</p>
-                                <h2 className="mt-1 text-xl font-black tracking-tight sm:text-2xl">Hospital administrators &amp; staff</h2>
-                                <p className="mt-1 max-w-2xl text-xs leading-5 text-emerald-50/80 sm:text-sm">Review registered hospital administrator accounts, verify linked hospital branches, and control access status.</p>
+                                <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">Super Admin · Hospital Admins</p>
+                                <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">Hospital administrators &amp; staff</h2>
+                                <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">Review registered hospital administrator accounts, verify linked hospital branches, and control access status.</p>
                             </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 sm:justify-end">
-                            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-[11px] font-bold text-white/90 backdrop-blur">
-                                <span className="h-2 w-2 animate-pulse rounded-full bg-[#2ADB79]" />
+                            <span className="superadmin-hero-chip inline-flex items-center gap-2 rounded-full border px-3 py-2 text-[11px] font-bold backdrop-blur">
+                                <span className="superadmin-dashboard-accent-bg h-2 w-2 animate-pulse rounded-full" />
                                 Operator directory
                             </span>
                             <button
                                 type="button"
                                 onClick={() => navigate("/superadmin/branches", { state: { openAddShop: true } })}
-                                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1AA728] to-[#2ADB79] px-4 py-2.5 text-sm font-extrabold text-[#071210] shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:brightness-105"
+                                className="superadmin-dashboard-accent-button inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
                             >
                                 <FiPlus size={16} /> Add Hospital Branch
                             </button>
@@ -648,16 +648,16 @@ const Usersmanagements = () => {
                 </section>
 
                 {isPreviewMode && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-[#071210] via-[#0e261f] to-[#133828] px-4 py-3 text-xs text-white shadow-sm">
+                    <div className="superadmin-preview-banner flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs shadow-sm">
                         <div className="flex items-center gap-2.5">
-                            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#2ADB79]" />
-                            <span className="font-semibold text-[#EAFBEE]">Preview Mode:</span>
-                            <span className="text-emerald-100/85">Showing sample Q Techx Hospital administrators while live SuperAdmin API authentication is unavailable.</span>
+                            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--color-warning)]" />
+                            <span className="font-bold">Preview Mode:</span>
+                            <span>Showing sample Q Techx Hospital administrators while live SuperAdmin API authentication is unavailable.</span>
                         </div>
                         <button
                             type="button"
                             onClick={() => void fetchUsers()}
-                            className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/20"
+                            className="superadmin-action-pill rounded-lg border px-3 py-1.5 text-[11px] font-bold transition"
                         >
                             Retry Live Sync
                         </button>
@@ -668,23 +668,23 @@ const Usersmanagements = () => {
                     {statCards.map(({ label, value, note, icon: Icon, tone }) => {
                         const colors = superAdminStatTones[tone];
                         return (
-                            <article key={label} className={`group relative isolate flex min-h-36 min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-5 shadow-[0_10px_28px_rgba(15,23,42,0.05)] transition duration-200 hover:-translate-y-1 hover:shadow-xl ${colors.card}`}>
-                                <span aria-hidden="true" className={`absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl transition duration-300 group-hover:scale-125 ${colors.glow}`} />
+                            <article key={label} className={`group relative isolate flex min-h-36 min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-5 shadow-[0_10px_28px_rgba(8,43,89,0.06)] transition duration-200 hover:-translate-y-1 hover:shadow-xl ${colors.card}`}>
+                                <span aria-hidden="true" className={`absolute -right-8 -top-10 h-28 w-28 rounded-full opacity-20 blur-2xl transition duration-300 group-hover:scale-125 ${colors.glow}`} />
                                 <div className="relative flex items-start justify-between gap-4">
                                     <div className="min-w-0">
-                                        <p className="truncate text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-500">{label}</p>
+                                        <p className="superadmin-text-subtle truncate text-[11px] font-extrabold uppercase tracking-[0.12em]">{label}</p>
                                         {loading
-                                            ? <div className="mt-2 h-8 w-28 animate-pulse rounded-lg bg-slate-200/80" />
-                                            : <p className="mt-2 text-3xl font-black leading-none tracking-tight text-slate-900">{Number(value || 0).toLocaleString("en-IN")}</p>}
+                                            ? <div className="superadmin-skeleton mt-2 h-8 w-28 animate-pulse rounded-lg" />
+                                            : <p className="superadmin-heading mt-2 text-3xl font-black leading-none tracking-tight tabular-nums">{Number(value || 0).toLocaleString("en-IN")}</p>}
                                     </div>
-                                    <span className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-lg ${colors.icon}`}>
+                                    <span className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-sm ${colors.icon}`}>
                                         <Icon size={22} strokeWidth={2} />
                                     </span>
                                 </div>
                                 <div className="relative mt-4 flex items-center justify-between gap-2">
                                     <p className={`flex items-center gap-1.5 truncate text-[11px] font-bold ${colors.detail}`}>
                                         {loading
-                                            ? <span className="h-3 w-24 animate-pulse rounded bg-slate-200/80" />
+                                            ? <span className="superadmin-skeleton h-3 w-24 animate-pulse rounded" />
                                             : (
                                                 <>
                                                     <span className={`h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
@@ -693,10 +693,10 @@ const Usersmanagements = () => {
                                             )}
                                     </p>
                                     <span className="flex items-end gap-0.5 opacity-60" aria-hidden="true">
-                                        <span className={`h-2 w-1 rounded-full bg-gradient-to-t ${colors.bar}`} />
-                                        <span className={`h-3.5 w-1 rounded-full bg-gradient-to-t ${colors.bar}`} />
-                                        <span className={`h-2.5 w-1 rounded-full bg-gradient-to-t ${colors.bar}`} />
-                                        <span className={`h-4 w-1 rounded-full bg-gradient-to-t ${colors.bar}`} />
+                                        <span className={`h-2 w-1 rounded-full ${colors.bar}`} />
+                                        <span className={`h-3.5 w-1 rounded-full ${colors.bar}`} />
+                                        <span className={`h-2.5 w-1 rounded-full ${colors.bar}`} />
+                                        <span className={`h-4 w-1 rounded-full ${colors.bar}`} />
                                     </span>
                                 </div>
                             </article>
@@ -705,14 +705,14 @@ const Usersmanagements = () => {
                 </div>
 
                 <div className="grid grid-cols-1 items-start gap-4">
-                    <div className="flex flex-col gap-3 rounded-2xl border border-white bg-white/90 p-3 shadow-lg shadow-slate-900/[0.04] ring-1 ring-slate-200/70 backdrop-blur lg:flex-row lg:items-center lg:justify-between">
+                    <div className="superadmin-dashboard-panel flex flex-col gap-3 rounded-2xl border p-3 lg:flex-row lg:items-center lg:justify-between">
                         <label className="relative min-w-0 flex-1">
-                            <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-700" />
+                            <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-primary-dark)]" />
                             <input
                                 value={searchTerm}
                                 onChange={(event) => setSearchTerm(event.target.value)}
                                 placeholder="Search hospital admins by name, phone, email, or ID..."
-                                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-3 text-xs outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-[#1AA728] focus:bg-white focus:ring-4 focus:ring-emerald-100/70"
+                                className="superadmin-profile-input w-full rounded-xl border py-2.5 pl-10 pr-3 text-xs outline-none transition placeholder:text-slate-400"
                             />
                         </label>
                         <div className="flex flex-wrap items-center gap-2 lg:justify-end">
@@ -720,7 +720,7 @@ const Usersmanagements = () => {
                                 setCurrentPage(1);
                                 setDateRange(range);
                             }} />
-                            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1" role="group" aria-label="Filter users by status">
+                            <div className="superadmin-shop-view-shell inline-flex rounded-xl border p-1" role="group" aria-label="Filter users by status">
                                 {[
                                     { value: "all", label: "All" },
                                     { value: "active", label: "Active" },
@@ -731,20 +731,20 @@ const Usersmanagements = () => {
                                         type="button"
                                         onClick={() => setStatusFilter(value)}
                                         aria-pressed={statusFilter === value}
-                                        className={`rounded-lg px-3 py-2 text-xs font-bold transition ${statusFilter === value ? "bg-gradient-to-r from-[#102925] to-[#1AA728] text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}
+                                        className={`rounded-lg px-3 py-2 text-xs font-bold transition ${statusFilter === value ? "superadmin-shop-view-active" : "superadmin-text-muted hover:bg-white"}`}
                                     >
                                         {label}
                                     </button>
                                 ))}
                             </div>
-                            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1" role="group" aria-label="Operator view mode">
+                            <div className="superadmin-shop-view-shell inline-flex rounded-xl border p-1" role="group" aria-label="Operator view mode">
                                 <button
                                     type="button"
                                     onClick={() => setViewMode("card")}
                                     aria-label="Card view"
                                     title="Card view"
                                     aria-pressed={viewMode === "card"}
-                                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${viewMode === "card" ? "bg-gradient-to-br from-[#102925] to-[#1AA728] text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}
+                                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${viewMode === "card" ? "superadmin-shop-view-active" : "superadmin-text-muted hover:bg-white"}`}
                                 >
                                     <FiGrid size={15} />
                                 </button>
@@ -754,7 +754,7 @@ const Usersmanagements = () => {
                                     aria-label="Table view"
                                     title="Table view"
                                     aria-pressed={viewMode === "table"}
-                                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${viewMode === "table" ? "bg-gradient-to-br from-[#102925] to-[#1AA728] text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}
+                                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${viewMode === "table" ? "superadmin-shop-view-active" : "superadmin-text-muted hover:bg-white"}`}
                                 >
                                     <FiList size={15} />
                                 </button>
@@ -762,67 +762,67 @@ const Usersmanagements = () => {
                             <button
                                 type="button"
                                 onClick={() => navigate("/superadmin/branches", { state: { openAddShop: true } })}
-                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#102925] to-[#1AA728] px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-900/15 transition hover:-translate-y-0.5 hover:shadow-lg"
+                                className="superadmin-profile-primary-btn inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition hover:-translate-y-0.5"
                             >
                                 <FiPlus /> Add Hospital
                             </button>
                         </div>
                     </div>
-                    <section className="min-w-0 overflow-hidden rounded-2xl border border-white bg-white shadow-lg shadow-slate-900/[0.05] ring-1 ring-slate-200/70">
+                    <section className="superadmin-table-wrapper min-w-0 overflow-hidden rounded-2xl border shadow-[0_12px_28px_-20px_rgba(8,43,89,0.2)]">
                         {viewMode === "table" ? <div className="overflow-x-auto">
                             <table className="w-full min-w-[720px] border-separate border-spacing-0 text-left">
                                 <thead>
-                                    <tr className="bg-gradient-to-r from-[#071210] via-[#102925] to-[#1AA728] text-[10px] font-extrabold uppercase tracking-[0.12em] text-white">
-                                        <th className="rounded-tl-xl px-4 py-4">S No</th>
-                                        <th className="px-4 py-4">Hospital Admin</th>
-                                        <th className="px-4 py-4">Contact</th>
-                                        <th className="px-4 py-4">Role</th>
-                                        <th className="px-4 py-4">Status</th>
-                                        <th className="px-4 py-4">Join Date</th>
-                                        <th className="rounded-tr-xl px-4 py-4 text-right">Actions</th>
+                                    <tr className="superadmin-table-header text-[10px] font-extrabold uppercase tracking-[0.12em]">
+                                        <th className="rounded-tl-xl border-b border-[var(--color-border)] px-4 py-4">S No</th>
+                                        <th className="border-b border-[var(--color-border)] px-4 py-4">Hospital Admin</th>
+                                        <th className="border-b border-[var(--color-border)] px-4 py-4">Contact</th>
+                                        <th className="border-b border-[var(--color-border)] px-4 py-4">Role</th>
+                                        <th className="border-b border-[var(--color-border)] px-4 py-4">Status</th>
+                                        <th className="border-b border-[var(--color-border)] px-4 py-4">Join Date</th>
+                                        <th className="rounded-tr-xl border-b border-[var(--color-border)] px-4 py-4 text-right">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody>
                                     {loading ? (
-                                        <tr><td colSpan="7" className="px-4 py-12 text-center text-sm text-slate-400">Loading hospital admins...</td></tr>
+                                        <tr><td colSpan="7" className="superadmin-text-muted px-4 py-12 text-center text-sm">Loading hospital admins...</td></tr>
                                     ) : currentItems.length === 0 ? (
-                                        <tr><td colSpan="7" className="px-4 py-12 text-center text-sm text-slate-400">No hospital admins match your search.</td></tr>
+                                        <tr><td colSpan="7" className="superadmin-text-muted px-4 py-12 text-center text-sm">No hospital admins match your search.</td></tr>
                                     ) : currentItems.map((user, index) => (
                                         <tr
                                             key={user.id ?? `${user.email}-${index}`}
-                                            className="transition-colors hover:bg-emerald-50/60"
+                                            className="superadmin-table-row transition-colors"
                                         >
-                                            <td className="px-3 py-3 text-xs font-medium text-slate-400">{(safePage - 1) * PAGE_SIZE + index + 1}</td>
-                                            <td className="px-3 py-3">
+                                            <td className="superadmin-text-subtle border-b border-[var(--color-border)] px-3 py-3 text-xs font-medium">{(safePage - 1) * PAGE_SIZE + index + 1}</td>
+                                            <td className="border-b border-[var(--color-border)] px-3 py-3">
                                                 <div className="flex items-center gap-2.5">
-                                                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#EAFBEE] to-[#C1E3D3] text-xs font-extrabold text-[#102925] shadow-sm ring-2 ring-white">{getInitials(user.name)}</div>
-                                                    <span className="max-w-[150px] truncate text-xs font-bold text-slate-800">{user.name}</span>
+                                                    <div className="superadmin-table-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold">{getInitials(user.name)}</div>
+                                                    <span className="superadmin-heading max-w-[150px] truncate text-xs font-bold">{user.name}</span>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-3">
-                                                <p className="max-w-[190px] truncate text-xs font-medium text-slate-700">{user.email || "Email not provided"}</p>
-                                                <p className="mt-0.5 text-[10px] text-slate-400">{user.phone || "Phone not provided"}</p>
+                                            <td className="border-b border-[var(--color-border)] px-3 py-3">
+                                                <p className="superadmin-text-body max-w-[190px] truncate text-xs font-medium">{user.email || "Email not provided"}</p>
+                                                <p className="superadmin-text-subtle mt-0.5 text-[10px]">{user.phone || "Phone not provided"}</p>
                                             </td>
-                                            <td className="px-3 py-3"><span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-bold capitalize text-slate-600">{user.role}</span></td>
-                                            <td className="px-3 py-3">
+                                            <td className="border-b border-[var(--color-border)] px-3 py-3"><span className="superadmin-table-pill inline-flex rounded-lg border px-2.5 py-1 text-[10px] font-bold capitalize">{user.role}</span></td>
+                                            <td className="border-b border-[var(--color-border)] px-3 py-3">
                                                 <CustomSelect
                                                     value={user.status}
                                                     onChange={(event) => void handleStatusChange(user, event.target.value)}
                                                     disabled={refreshing || statusUpdatingUserId !== null}
                                                     aria-label={`Change status for ${user.name}`}
                                                     title="Change user status"
-                                                    className={`min-h-[34px] rounded-lg px-2 py-1 text-[10px] font-bold shadow-none disabled:cursor-wait disabled:opacity-60 ${user.status === "Active" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700"}`}
+                                                    className={`min-h-[34px] rounded-lg border px-2 py-1 text-[10px] font-bold shadow-none disabled:cursor-wait disabled:opacity-60 ${user.status === "Active" ? "superadmin-badge-success" : "superadmin-badge-danger"}`}
                                                 >
                                                     <option value="Active">Active</option>
                                                     <option value="Inactive">Inactive</option>
                                                 </CustomSelect>
                                             </td>
-                                            <td className="px-3 py-3 text-xs text-slate-500">{formatJoinDate(user.created_at, { day: "2-digit", month: "short", year: "numeric" })}</td>
-                                            <td className="px-3 py-3">
+                                            <td className="superadmin-text-muted border-b border-[var(--color-border)] px-3 py-3 text-xs">{formatJoinDate(user.created_at, { day: "2-digit", month: "short", year: "numeric" })}</td>
+                                            <td className="border-b border-[var(--color-border)] px-3 py-3">
                                                 <div className="flex justify-end gap-1.5">
-                                                    <button type="button" title="View hospital admin" aria-label={`View ${user.name}`} onClick={(event) => { event.stopPropagation(); openUserDetails(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-[#1AA728]"><FiEye size={14} /></button>
-                                                    <button type="button" disabled={refreshing} title="Edit hospital admin" aria-label={`Edit ${user.name}`} onClick={(event) => { event.stopPropagation(); openEditModal(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><FiEdit2 size={14} /></button>
-                                                    <button type="button" disabled={refreshing} title="Delete hospital admin" aria-label={`Delete ${user.name}`} onClick={(event) => { event.stopPropagation(); handleDeleteUser(user); }} className="rounded-md border border-rose-100 p-2 text-rose-500 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"><FiTrash2 size={14} /></button>
+                                                    <button type="button" title="View hospital admin" aria-label={`View ${user.name}`} onClick={(event) => { event.stopPropagation(); openUserDetails(user); }} className="superadmin-table-action rounded-lg border p-2 transition"><FiEye size={14} /></button>
+                                                    <button type="button" disabled={refreshing} title="Edit hospital admin" aria-label={`Edit ${user.name}`} onClick={(event) => { event.stopPropagation(); openEditModal(user); }} className="superadmin-shop-icon-btn-blue rounded-lg p-2 transition disabled:cursor-not-allowed disabled:opacity-50"><FiEdit2 size={14} /></button>
+                                                    <button type="button" disabled={refreshing} title="Delete hospital admin" aria-label={`Delete ${user.name}`} onClick={(event) => { event.stopPropagation(); handleDeleteUser(user); }} className="superadmin-shop-icon-btn-rose rounded-lg p-2 transition disabled:cursor-not-allowed disabled:opacity-50"><FiTrash2 size={14} /></button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -832,35 +832,35 @@ const Usersmanagements = () => {
                         </div> : (
                             <div className="p-4">
                                 {loading ? (
-                                    <p className="py-12 text-center text-sm text-slate-400">Loading hospital admins...</p>
+                                    <p className="superadmin-text-muted py-12 text-center text-sm">Loading hospital admins...</p>
                                 ) : currentItems.length === 0 ? (
-                                    <p className="py-12 text-center text-sm text-slate-400">No hospital admins match your search.</p>
+                                    <p className="superadmin-text-muted py-12 text-center text-sm">No hospital admins match your search.</p>
                                 ) : (
                                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                                         {currentItems.map((user) => (
                                             <article
                                                 key={user.id ?? user.email}
-                                                className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-emerald-50/30 hover:shadow-md"
+                                                className="superadmin-shop-grid-card rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:shadow-md"
                                             >
                                                 <div className="flex items-start justify-between gap-3">
                                                     <div className="flex min-w-0 items-center gap-2.5">
-                                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#071210] to-[#1AA728] text-xs font-extrabold text-white shadow-sm">{getInitials(user.name)}</div>
+                                                        <div className="superadmin-avatar flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-xs font-extrabold">{getInitials(user.name)}</div>
                                                         <div className="min-w-0">
-                                                            <p className="truncate text-sm font-bold text-slate-800">{user.name}</p>
-                                                            <p className="text-[10px] text-slate-400">Hospital Admin #{user.id ?? "—"}</p>
+                                                            <p className="superadmin-heading truncate text-sm font-bold">{user.name}</p>
+                                                            <p className="superadmin-text-subtle text-[10px]">Hospital Admin #{user.id ?? "—"}</p>
                                                         </div>
                                                     </div>
-                                                    <span className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-bold ${user.status === "Active" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{user.status}</span>
+                                                    <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${user.status === "Active" ? "superadmin-badge-success" : "superadmin-badge-danger"}`}>{user.status}</span>
                                                 </div>
-                                                <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs">
-                                                    <p className="truncate text-slate-700">{user.email || "Email not provided"}</p>
-                                                    <p className="text-slate-500">{user.phone || "Phone not provided"}</p>
-                                                    <p className="capitalize text-slate-500">{user.role} · Joined {formatJoinDate(user.created_at, { day: "2-digit", month: "short", year: "numeric" })}</p>
+                                                <div className="superadmin-divider mt-3 space-y-1.5 border-t pt-3 text-xs">
+                                                    <p className="superadmin-text-body truncate">{user.email || "Email not provided"}</p>
+                                                    <p className="superadmin-text-muted">{user.phone || "Phone not provided"}</p>
+                                                    <p className="superadmin-text-muted capitalize">{user.role} · Joined {formatJoinDate(user.created_at, { day: "2-digit", month: "short", year: "numeric" })}</p>
                                                 </div>
-                                                <div className="mt-3 flex justify-end gap-1.5 border-t border-slate-100 pt-3">
-                                                    <button type="button" title="View hospital admin" aria-label={`View ${user.name}`} onClick={(event) => { event.stopPropagation(); openUserDetails(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-[#1AA728]"><FiEye size={14} /></button>
-                                                    <button type="button" disabled={refreshing} title="Edit hospital admin" aria-label={`Edit ${user.name}`} onClick={(event) => { event.stopPropagation(); openEditModal(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><FiEdit2 size={14} /></button>
-                                                    <button type="button" disabled={refreshing} title="Delete hospital admin" aria-label={`Delete ${user.name}`} onClick={(event) => { event.stopPropagation(); handleDeleteUser(user); }} className="rounded-md border border-rose-100 p-2 text-rose-500 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"><FiTrash2 size={14} /></button>
+                                                <div className="superadmin-divider mt-3 flex justify-end gap-1.5 border-t pt-3">
+                                                    <button type="button" title="View hospital admin" aria-label={`View ${user.name}`} onClick={(event) => { event.stopPropagation(); openUserDetails(user); }} className="superadmin-table-action rounded-lg border p-2 transition"><FiEye size={14} /></button>
+                                                    <button type="button" disabled={refreshing} title="Edit hospital admin" aria-label={`Edit ${user.name}`} onClick={(event) => { event.stopPropagation(); openEditModal(user); }} className="superadmin-shop-icon-btn-blue rounded-lg p-2 transition disabled:cursor-not-allowed disabled:opacity-50"><FiEdit2 size={14} /></button>
+                                                    <button type="button" disabled={refreshing} title="Delete hospital admin" aria-label={`Delete ${user.name}`} onClick={(event) => { event.stopPropagation(); handleDeleteUser(user); }} className="superadmin-shop-icon-btn-rose rounded-lg p-2 transition disabled:cursor-not-allowed disabled:opacity-50"><FiTrash2 size={14} /></button>
                                                 </div>
                                             </article>
                                         ))}
@@ -869,15 +869,15 @@ const Usersmanagements = () => {
                             </div>
                         )}
 
-                        <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-xs text-slate-500">
+                        <div className="superadmin-table-toolbar flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="superadmin-text-muted text-xs">
                                 Showing {filteredUsers.length ? (safePage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(safePage * PAGE_SIZE, filteredUsers.length)} of {filteredUsers.length} hospital admins
                             </p>
                             <div className="flex items-center justify-end gap-1">
-                                <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={safePage <= 1 || loading} aria-label="Previous page" className="rounded-md border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:opacity-40"><FiChevronLeft /></button>
-                                <span className="min-w-9 rounded-lg bg-gradient-to-br from-[#102925] to-[#1AA728] px-2.5 py-2 text-center text-xs font-bold text-white shadow-sm">{safePage}</span>
-                                <span className="px-1 text-xs text-slate-400">of {Math.max(totalPages, 1)}</span>
-                                <button type="button" onClick={() => setCurrentPage((page) => Math.min(Math.max(totalPages, 1), page + 1))} disabled={safePage >= totalPages || loading} aria-label="Next page" className="rounded-md border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:opacity-40"><FiChevronRight /></button>
+                                <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={safePage <= 1 || loading} aria-label="Previous page" className="superadmin-table-action rounded-lg border p-2 transition disabled:opacity-40"><FiChevronLeft /></button>
+                                <span className="superadmin-shop-view-active min-w-9 rounded-lg px-2.5 py-2 text-center text-xs font-bold">{safePage}</span>
+                                <span className="superadmin-text-subtle px-1 text-xs">of {Math.max(totalPages, 1)}</span>
+                                <button type="button" onClick={() => setCurrentPage((page) => Math.min(Math.max(totalPages, 1), page + 1))} disabled={safePage >= totalPages || loading} aria-label="Next page" className="superadmin-table-action rounded-lg border p-2 transition disabled:opacity-40"><FiChevronRight /></button>
                             </div>
                         </div>
                     </section>
@@ -886,33 +886,33 @@ const Usersmanagements = () => {
             </div>
 
             {isModalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+                <div className="superadmin-modal-backdrop fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
                     <form
                         onSubmit={handleSaveUser}
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="shop-admin-modal-title"
-                        className="w-full max-w-2xl rounded-3xl border border-white/70 bg-white shadow-2xl shadow-slate-950/30"
+                        className="superadmin-modal-shell w-full max-w-2xl rounded-3xl"
                     >
-                        <div className="flex items-center justify-between gap-4 rounded-t-3xl bg-gradient-to-r from-[#071210] via-[#102925] to-[#17463a] px-5 py-5 text-white sm:px-7">
+                        <div className="superadmin-modal-header flex items-center justify-between gap-4 rounded-t-3xl px-5 py-5 sm:px-7">
                             <div className="flex min-w-0 items-center gap-3">
-                                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#2ADB79]/30 bg-[#1AA728]/20 text-[#2ADB79] shadow-inner">
+                                <span className="superadmin-profile-code-icon flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
                                     <FiUserPlus size={22} />
                                 </span>
                                 <div className="min-w-0">
-                                    <p className="text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#2ADB79]">Hospital admin account</p>
-                                    <h2 id="shop-admin-modal-title" className="mt-1 truncate text-lg font-extrabold sm:text-xl">Edit Hospital Admin</h2>
-                                    <p className="mt-1 text-xs text-emerald-50/80">Update the hospital administrator profile and contact details.</p>
+                                    <p className="superadmin-dashboard-accent text-[9px] font-extrabold uppercase tracking-[0.2em]">Hospital admin account</p>
+                                    <h2 id="shop-admin-modal-title" className="superadmin-profile-hero-name mt-1 truncate text-lg font-extrabold sm:text-xl">Edit Hospital Admin</h2>
+                                    <p className="superadmin-profile-hero-email mt-1 text-xs">Update the hospital administrator profile and contact details.</p>
                                 </div>
                             </div>
-                            <button type="button" onClick={() => setIsModalOpen(false)} aria-label="Close dialog" className="shrink-0 rounded-xl p-2.5 text-white/80 transition hover:bg-white/10 hover:text-white"><FiX size={19} /></button>
+                            <button type="button" onClick={() => setIsModalOpen(false)} aria-label="Close dialog" className="superadmin-modal-close shrink-0 rounded-xl p-2.5 transition"><FiX size={19} /></button>
                         </div>
                         <div className="grid gap-x-5 gap-y-4 p-5 sm:grid-cols-2 sm:p-7">
                             <div className="flex items-center gap-3 sm:col-span-2">
-                                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-[10px] font-black text-emerald-800">01</span>
+                                <span className="superadmin-table-cell-accent flex h-7 w-7 items-center justify-center rounded-lg border text-[10px] font-black">01</span>
                                 <div>
-                                    <h3 className="text-xs font-extrabold text-slate-800">Profile information</h3>
-                                    <p className="mt-0.5 text-[10px] text-slate-500">Update the hospital admin&apos;s profile information.</p>
+                                    <h3 className="superadmin-heading text-xs font-extrabold">Profile information</h3>
+                                    <p className="superadmin-text-muted mt-0.5 text-[10px]">Update the hospital admin&apos;s profile information.</p>
                                 </div>
                             </div>
                             {[
@@ -921,28 +921,28 @@ const Usersmanagements = () => {
                                 { name: "email", label: "Email address", required: true, type: "email", icon: FiMail },
                                 { name: "phone", label: "Phone number", type: "tel", icon: FiPhone },
                             ].map((field) => (
-                                <label key={field.name} className="block min-w-0 text-xs font-semibold text-slate-600">
+                                <label key={field.name} className="superadmin-profile-label block min-w-0 text-xs font-semibold">
                                     <span className="flex items-center justify-between gap-2">
                                         {field.label}
                                         {field.required && <span className="text-[9px] font-bold uppercase tracking-wider text-amber-700">Required</span>}
                                     </span>
                                     <span className="relative mt-1.5 block">
-                                        <field.icon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+                                        <field.icon aria-hidden="true" className="superadmin-icon-muted pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" size={15} />
                                         <input
                                             name={field.name}
                                             type={field.type || "text"}
                                             required={field.required}
                                             value={formData[field.name]}
                                             onChange={(event) => setFormData((current) => ({ ...current, [field.name]: event.target.value }))}
-                                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-10 pr-3 text-sm font-medium text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-[#1AA728] focus:bg-white focus:ring-4 focus:ring-emerald-100/70"
+                                            className="superadmin-profile-input w-full rounded-xl border py-3 pl-10 pr-3 text-sm font-medium outline-none transition placeholder:text-slate-400"
                                         />
                                     </span>
                                 </label>
                             ))}
                         </div>
-                        <div className="flex justify-end gap-2 rounded-b-3xl border-t border-slate-100 bg-slate-50/80 px-5 py-4 sm:px-7">
-                            <button type="button" onClick={() => setIsModalOpen(false)} className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-xs font-bold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50">Cancel</button>
-                            <button type="submit" disabled={submitLoading} className="inline-flex min-w-36 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#102925] to-[#1AA728] px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-900/15 transition hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60">
+                        <div className="superadmin-modal-footer flex justify-end gap-2 rounded-b-3xl px-5 py-4 sm:px-7">
+                            <button type="button" onClick={() => setIsModalOpen(false)} className="superadmin-action-pill rounded-xl border px-5 py-2.5 text-xs font-bold transition">Cancel</button>
+                            <button type="submit" disabled={submitLoading} className="superadmin-profile-primary-btn inline-flex min-w-36 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60">
                                 {submitLoading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
                                 Save Changes
                             </button>

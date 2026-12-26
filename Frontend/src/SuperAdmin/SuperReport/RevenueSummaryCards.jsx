@@ -3,12 +3,12 @@ import { formatCompactCurrency, formatCurrency } from "../../utils/currency";
 
 const metricTones = {
   forest: {
-    card: "border-emerald-200/80 bg-gradient-to-br from-white via-emerald-50/40 to-emerald-50/90",
-    icon: "bg-gradient-to-br from-[#071210] to-[#1AA728] text-white shadow-emerald-900/20",
-    detail: "text-emerald-700",
-    dot: "bg-[#1AA728]",
-    glow: "bg-emerald-300/35",
-    bar: "from-[#1AA728] to-[#2ADB79]"
+    card: "border-teal-200/80 bg-gradient-to-br from-white via-teal-50/40 to-teal-50/90",
+    icon: "bg-gradient-to-br from-[#051B3A] to-[#00A99D] text-white shadow-teal-900/20",
+    detail: "text-teal-700",
+    dot: "bg-[#00A99D]",
+    glow: "bg-teal-300/35",
+    bar: "from-[#00A99D] to-[#5FE3D4]"
   },
   gold: {
     card: "border-amber-200/80 bg-gradient-to-br from-white via-amber-50/35 to-amber-50/85",
@@ -144,7 +144,7 @@ export default function RevenueSummaryCards({ data = {}, loading = false }) {
                     <>
                       {hasGrowth
                         ? (
-                          <span className={`shrink-0 ${isPositive ? "text-emerald-600" : "text-rose-600"}`}>
+                          <span className={`shrink-0 ${isPositive ? "text-teal-600" : "text-rose-600"}`}>
                             {isPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
                           </span>
                         )
@@ -155,7 +155,7 @@ export default function RevenueSummaryCards({ data = {}, loading = false }) {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {card.badge && !loading && (
-                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${card.badgeType === "amber" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-100 bg-emerald-50 text-emerald-800"}`}>
+                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${card.badgeType === "amber" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-teal-100 bg-teal-50 text-teal-800"}`}>
                     {card.badge}
                   </span>
                 )}

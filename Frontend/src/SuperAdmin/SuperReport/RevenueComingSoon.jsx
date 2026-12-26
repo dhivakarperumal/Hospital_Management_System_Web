@@ -3,20 +3,20 @@ import { BarChart3, TrendingUp, ShieldCheck, Sparkles, ArrowRight, DollarSign, P
 export default function RevenueComingSoon({ onSwitchToLive }) {
   return (
     <div className="flex min-h-[70vh] items-center justify-center p-4">
-      <div className="relative w-full max-w-3xl overflow-hidden rounded-3xl border border-emerald-900/10 bg-white p-8 sm:p-12 shadow-xl text-center">
+      <div className="relative w-full max-w-3xl overflow-hidden rounded-3xl border border-teal-900/10 bg-white p-8 sm:p-12 shadow-xl text-center">
         {/* Decorative Background Elements */}
-        <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-emerald-100/40 blur-3xl" />
+        <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-teal-100/40 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-amber-100/40 blur-3xl" />
 
         {/* Badge */}
-        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-600/20 bg-emerald-50 px-4 py-1.5 text-xs font-bold tracking-wider uppercase text-[#102925]">
-          <Sparkles className="h-4 w-4 text-[#1AA728]" />
+        <div className="inline-flex items-center gap-2 rounded-full border border-teal-600/20 bg-teal-50 px-4 py-1.5 text-xs font-bold tracking-wider uppercase text-[#082B59]">
+          <Sparkles className="h-4 w-4 text-[#00A99D]" />
           Super Admin Financial Intelligence
         </div>
 
         {/* Title */}
         <h1 className="mt-6 text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
-          Revenue Reports – <span className="text-[#1AA728]">Coming Soon</span>
+          Revenue Reports – <span className="text-[#00A99D]">Coming Soon</span>
         </h1>
 
         {/* Description */}
@@ -28,7 +28,7 @@ export default function RevenueComingSoon({ onSwitchToLive }) {
         {/* Feature Highlights Grid */}
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
           <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 transition hover:bg-slate-50">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-[#1AA728]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-[#00A99D]">
               <TrendingUp className="h-5 w-5" />
             </div>
             <h3 className="mt-3 text-sm font-bold text-slate-800">Real-Time Analytics</h3>
@@ -36,7 +36,7 @@ export default function RevenueComingSoon({ onSwitchToLive }) {
           </div>
 
           <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 transition hover:bg-slate-50">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-700">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-500/10 text-teal-700">
               <PieChart className="h-5 w-5" />
             </div>
             <h3 className="mt-3 text-sm font-bold text-slate-800">Plan &amp; Agency Insights</h3>
@@ -58,7 +58,7 @@ export default function RevenueComingSoon({ onSwitchToLive }) {
             <button
               type="button"
               onClick={onSwitchToLive}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#102925] to-[#1AA728] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-950/20 transition hover:brightness-110 active:scale-[0.98]"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#082B59] to-[#00A99D] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-teal-950/20 transition hover:brightness-110 active:scale-[0.98]"
             >
               <span>Launch Live Revenue Reports Dashboard</span>
               <ArrowRight className="h-4 w-4" />
