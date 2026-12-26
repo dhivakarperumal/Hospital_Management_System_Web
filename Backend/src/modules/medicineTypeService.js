@@ -13,14 +13,15 @@ function createMedicineTypeService(pool) {
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
-        const temporaryCode = `TMP-${randomUUID()}`;
+        const id = randomUUID();
         const [result] = await connection.execute(
           `INSERT INTO medicine_type
-            (type_code, name, administration_route, description, storage_instruction, status,
+            (id, type_code, name, administration_route, description, storage_instruction, status,
              created_by, updated_by, image, superadmin_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
-            temporaryCode,
+            id,
+            `TMP-${id.toUpperCase()}`,
             body.name,
             body.administrationRoute || null,
             body.description || null,
@@ -35,11 +36,13 @@ function createMedicineTypeService(pool) {
         const typeCode = `MT-${String(result.insertId).padStart(4, "0")}`;
         await connection.execute(
           "UPDATE medicine_type SET type_code = ? WHERE id = ?",
-          [typeCode, result.insertId],
+          [typeCode, id],
         );
         const [rows] = await connection.execute(
-          "SELECT * FROM medicine_type WHERE id = ? LIMIT 1",
-          [result.insertId],
+          `SELECT id, type_code, name, administration_route, description, storage_instruction,
+                  status, created_by, created_at, updated_by, updated_at, image, superadmin_id
+           FROM medicine_type WHERE id = ? LIMIT 1`,
+          [id],
         );
         await connection.commit();
         return rows[0];

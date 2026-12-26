@@ -13,13 +13,14 @@ function createMedicineCategoryService(pool) {
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
-        const temporaryCode = `TMP-${randomUUID()}`;
+        const id = randomUUID();
         const [result] = await connection.execute(
           `INSERT INTO medicine_category
-            (category_code, name, description, image, status, created_by, updated_by, superadmin_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            (id, category_code, name, description, image, status, created_by, updated_by, superadmin_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
-            temporaryCode,
+            id,
+            `TMP-${id.toUpperCase()}`,
             body.name,
             body.description || null,
             body.image || null,
@@ -32,11 +33,13 @@ function createMedicineCategoryService(pool) {
         const categoryCode = `CAT-${String(result.insertId).padStart(4, "0")}`;
         await connection.execute(
           "UPDATE medicine_category SET category_code = ? WHERE id = ?",
-          [categoryCode, result.insertId],
+          [categoryCode, id],
         );
         const [rows] = await connection.execute(
-          "SELECT * FROM medicine_category WHERE id = ? LIMIT 1",
-          [result.insertId],
+          `SELECT id, category_code, name, description, image, status, created_by,
+                  created_at, updated_by, updated_at, superadmin_id
+           FROM medicine_category WHERE id = ? LIMIT 1`,
+          [id],
         );
         await connection.commit();
         return rows[0];

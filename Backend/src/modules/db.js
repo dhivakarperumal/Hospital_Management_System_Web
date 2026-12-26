@@ -38,7 +38,8 @@ async function initializeDatabase(pool) {
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS medicine_category (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      code_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
       category_code VARCHAR(64) NOT NULL UNIQUE,
       name VARCHAR(191) NOT NULL,
       description TEXT NULL,
@@ -55,7 +56,8 @@ async function initializeDatabase(pool) {
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS medicine_type (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      code_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
       type_code VARCHAR(64) NOT NULL UNIQUE,
       name VARCHAR(191) NOT NULL,
       administration_route VARCHAR(191) NULL,
@@ -71,6 +73,36 @@ async function initializeDatabase(pool) {
       KEY medicine_type_superadmin_idx (superadmin_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  for (const tableName of ["medicine_category", "medicine_type"]) {
+    const [columns] = await pool.execute(
+      `SELECT COLUMN_NAME, COLUMN_TYPE
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+      [tableName],
+    );
+    const idColumn = columns.find((column) => column.COLUMN_NAME === "id");
+    if (idColumn?.COLUMN_TYPE.toLowerCase() !== "char(36)") {
+      const hasMigrationColumn = columns.some((column) => column.COLUMN_NAME === "uuid_migration_id");
+      if (!hasMigrationColumn) {
+        await pool.query(`ALTER TABLE ${tableName} ADD COLUMN uuid_migration_id CHAR(36) NULL`);
+      }
+      await pool.query(`UPDATE ${tableName} SET uuid_migration_id = COALESCE(uuid_migration_id, UUID())`);
+      await pool.query(
+        `ALTER TABLE ${tableName}
+         DROP PRIMARY KEY,
+         DROP COLUMN id,
+         CHANGE COLUMN uuid_migration_id id CHAR(36) NOT NULL FIRST,
+         ADD COLUMN code_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE AFTER id,
+         ADD PRIMARY KEY (id)`,
+      );
+    } else if (!columns.some((column) => column.COLUMN_NAME === "code_sequence")) {
+      await pool.query(
+        `ALTER TABLE ${tableName}
+         ADD COLUMN code_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE AFTER id`,
+      );
+    }
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS subscription_plans (
