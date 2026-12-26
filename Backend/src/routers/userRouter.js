@@ -128,6 +128,26 @@ function createUserRouter(authService) {
     }
   });
 
+  router.post("/me/deactivate", requireAuthentication, async (request, response, next) => {
+    try {
+      const currentPassword = typeof request.body?.currentPassword === "string" ? request.body.currentPassword : "";
+      if (!currentPassword) {
+        return response.status(400).json({ message: "Enter your current password to confirm deactivation." });
+      }
+      const result = await authService.deactivateAccount(request.auth.id, currentPassword);
+      if (result.error === "not_found") return response.status(404).json({ message: "User account was not found." });
+      if (result.error === "forbidden_superadmin") {
+        return response.status(403).json({ message: "Super Admin accounts cannot be deactivated here." });
+      }
+      if (result.error === "invalid_current_password") {
+        return response.status(400).json({ message: "The current password is incorrect." });
+      }
+      return response.json({ message: "Account deactivated." });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.get("/", requireAuthentication, requireAdmin, async (request, response, next) => {
     try {
       return response.json(await authService.listUsers());

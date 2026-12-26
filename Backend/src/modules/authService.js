@@ -120,6 +120,22 @@ function createAuthService(pool) {
       return this.getProfile(userId);
     },
 
+    async deactivateAccount(userId, currentPassword) {
+      const [users] = await pool.execute(
+        "SELECT id, role, password_hash FROM users WHERE id = ? LIMIT 1",
+        [userId],
+      );
+      if (!users[0]) return { error: "not_found" };
+      if (String(users[0].role || "").toLowerCase() === "superadmin") {
+        return { error: "forbidden_superadmin" };
+      }
+      if (!await bcrypt.compare(currentPassword, users[0].password_hash)) {
+        return { error: "invalid_current_password" };
+      }
+      await pool.execute("UPDATE users SET status = 'inactive' WHERE id = ?", [userId]);
+      return { success: true };
+    },
+
     async listUsers() {
       const [users] = await pool.execute(
         `SELECT ${USER_COLUMNS} FROM users ORDER BY created_at DESC`,

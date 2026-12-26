@@ -21,6 +21,7 @@ const Register = React.lazy(() => import("./Components/Auth/Register.jsx"));
 const AdminPanel = React.lazy(() => import("./Admin/AdminPanel.jsx"));
 const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
+const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
 const AdminLocationSettings = React.lazy(() => import("./Admin/Settings/LocationSettings.jsx"));
 const AdminDeliverySettings = React.lazy(() => import("./Admin/Settings/DeliverySettings.jsx"));
@@ -93,8 +94,8 @@ const router = createHashRouter([
       { path: "settings/codes", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
       { path: "coupons", element: <AdminCoupons /> },
       { path: "tagoffers", element: <AdminTagOffers /> },
-      { path: "profile", element: <SuperProfile homeTo="/admin" codeSettingsTo="/admin/code-settings" /> },
-      { path: "settings/profile", element: <SuperProfile homeTo="/admin" codeSettingsTo="/admin/code-settings" /> },
+      { path: "profile", element: <AdminProfile /> },
+      { path: "settings/profile", element: <AdminProfile /> },
       { path: "code-settings", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
      
     ],
