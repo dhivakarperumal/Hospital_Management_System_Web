@@ -1,21 +1,263 @@
-import { ClipboardList, Info } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { ImagePlus, Plus, Trash2 } from "lucide-react";
+import { FormActions, FormField, StatusToggle } from "../components/FormControls";
 import { PageHeading } from "../components/SectionPage";
 
+const initialForm = {
+  name: "",
+  genericName: "",
+  hospitalId: "",
+  hospitalName: "",
+  brandName: "",
+  category: "",
+  medicineType: "",
+  packSize: "",
+  packPrice: "",
+  description: "",
+  manufacturingDate: "",
+  expiryDate: "",
+  purchaseDate: "",
+  supplierName: "",
+  dosageInstruction: "",
+  mrp: "",
+  offerPercentage: "",
+  sellingPrice: "",
+};
+
+function ImageGalleryUpload({ images, onChange }) {
+  const previews = useMemo(
+    () => images.map((file) => ({ file, url: URL.createObjectURL(file) })),
+    [images]
+  );
+
+  useEffect(() => () => {
+    previews.forEach(({ url }) => URL.revokeObjectURL(url));
+  }, [previews]);
+
+  const addImages = (event) => {
+    const selectedFiles = Array.from(event.target.files || []);
+    onChange((current) => [...current, ...selectedFiles]);
+    event.target.value = "";
+  };
+
+  return (
+    <div>
+      <span className="text-xs font-semibold text-slate-700">Medicine images</span>
+      <label className="mt-2 flex min-h-28 cursor-pointer items-center gap-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-4 transition hover:border-teal-400 hover:bg-teal-50/40">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 shadow-sm"><ImagePlus className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-semibold text-slate-700">Upload medicine images</span>
+          <span className="mt-1 block text-[10px] font-normal text-slate-500">Select one or more PNG, JPG or WEBP images. Preview only.</span>
+        </span>
+        <span className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-600">Browse files</span>
+        <input accept="image/png,image/jpeg,image/webp" className="sr-only" multiple onChange={addImages} type="file" />
+      </label>
+      {previews.length > 0 && (
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {previews.map(({ file, url }, index) => (
+            <div key={`${file.name}-${file.lastModified}-${index}`} className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <img alt={file.name} className="h-28 w-full object-cover" src={url} />
+              <p className="truncate px-2.5 py-2 text-[10px] font-medium text-slate-600">{file.name}</p>
+              <button
+                aria-label={`Remove ${file.name}`}
+                className="absolute right-2 top-2 rounded-lg bg-white/90 p-1.5 text-slate-600 shadow-sm transition hover:text-rose-600"
+                onClick={() => onChange((current) => current.filter((_, imageIndex) => imageIndex !== index))}
+                type="button"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SelectField({ label, name, value, onChange, options, required = false }) {
+  return (
+    <label className="block text-xs font-semibold text-slate-700">
+      {label}{required && <span className="ml-1 text-rose-500">*</span>}
+      <select
+        className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-normal text-slate-700 outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
+        name={name}
+        onChange={onChange}
+        required={required}
+        value={value}
+      >
+        <option value="">Select {label.toLowerCase()}</option>
+        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </label>
+  );
+}
+
 export default function AddMedicine() {
+  const [form, setForm] = useState(initialForm);
+  const [sideEffects, setSideEffects] = useState([""]);
+  const [images, setImages] = useState([]);
+  const [isActive, setIsActive] = useState(true);
+  const [prescriptionRequired, setPrescriptionRequired] = useState(false);
+  const [saved, setSaved] = useState("");
+
+  const updateForm = (event) => {
+    setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+    setSaved("");
+  };
+
+  const resetForm = () => {
+    setForm(initialForm);
+    setSideEffects([""]);
+    setImages([]);
+    setIsActive(true);
+    setPrescriptionRequired(false);
+    setSaved("");
+  };
+
+  const submitForm = (event) => {
+    event.preventDefault();
+    setSaved("Medicine form validated. No data was sent to a backend.");
+  };
+
   return (
     <div className="animate-in fade-in">
-      <PageHeading title="Add Medicine" description="Medicine entry fields will be designed once you provide the medicine form requirements." />
-      <section className="mx-auto max-w-3xl rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-sm shadow-slate-200/40 sm:p-12">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700"><ClipboardList className="h-7 w-7" /></span>
-        <h3 className="mt-5 text-base font-bold text-slate-900">Medicine form fields are not configured yet</h3>
-        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">The Medicine Type and Category forms are ready. Share the fields you want for an individual medicine and I can build this form to match.</p>
-        <Link to="/pharmacist/medicines/types" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-teal-700">Go to medicine type</Link>
-        <div className="mt-8 flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/70 p-4 text-left">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-          <p className="text-xs leading-5 text-blue-800">This is a UI-only page. No medicine data is saved or sent to a backend.</p>
-        </div>
-      </section>
+      <PageHeading
+        title="Add Medicine"
+        description="Enter medicine details, pricing, storage dates, and dispensing instructions."
+      />
+      <form onSubmit={submitForm} className="space-y-5">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
+          <div className="mb-5 flex items-start justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">Medicine information</h3>
+              <p className="mt-1 text-xs text-slate-500">Basic identification and catalogue details.</p>
+            </div>
+            <span className="rounded-full bg-teal-50 px-3 py-1 text-[10px] font-semibold text-teal-700">UI preview · local only</span>
+          </div>
+          <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField label="Medicine code" name="code" value="MED-0001" readOnly hint="Automatically generated preview" />
+            <FormField label="Medicine name" name="name" value={form.name} onChange={updateForm} placeholder="Enter medicine name" required />
+            <FormField label="Generic name" name="genericName" value={form.genericName} onChange={updateForm} placeholder="Enter generic name" />
+            <FormField label="Hospital ID" name="hospitalId" value={form.hospitalId} onChange={updateForm} placeholder="Enter hospital ID" />
+            <FormField label="Hospital name" name="hospitalName" value={form.hospitalName} onChange={updateForm} placeholder="Enter hospital name" />
+            <FormField label="Brand name" name="brandName" value={form.brandName} onChange={updateForm} placeholder="Enter brand name" />
+            <SelectField label="Category" name="category" value={form.category} onChange={updateForm} options={["Pain relief", "Antibiotics", "Diabetes care", "Vitamins", "Allergy relief", "Other"]} required />
+            <SelectField label="Medicine type" name="medicineType" value={form.medicineType} onChange={updateForm} options={["Tablet", "Capsule", "Syrup", "Injection", "Topical", "Drops", "Inhaler", "Other"]} required />
+            <FormField label="Pack size" name="packSize" value={form.packSize} onChange={updateForm} placeholder="e.g. 10 tablets per strip" />
+            <FormField label="Supplier name" name="supplierName" value={form.supplierName} onChange={updateForm} placeholder="Enter supplier name" />
+          </div>
+          <label className="mt-5 block text-xs font-semibold text-slate-700">Description
+            <textarea
+              className="mt-2 min-h-24 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
+              name="description"
+              onChange={updateForm}
+              placeholder="Enter medicine description..."
+              value={form.description}
+            />
+          </label>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
+          <div className="mb-5">
+            <h3 className="text-sm font-bold text-slate-800">Pricing & dates</h3>
+            <p className="mt-1 text-xs text-slate-500">Set pack pricing and important batch dates.</p>
+          </div>
+          <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField label="Pack price (₹)" name="packPrice" type="number" value={form.packPrice} onChange={updateForm} placeholder="0.00" />
+            <FormField label="MRP (₹)" name="mrp" type="number" value={form.mrp} onChange={updateForm} placeholder="0.00" />
+            <FormField label="Offer percentage (%)" name="offerPercentage" type="number" value={form.offerPercentage} onChange={updateForm} placeholder="0" />
+            <FormField label="Selling price (₹)" name="sellingPrice" type="number" value={form.sellingPrice} onChange={updateForm} placeholder="0.00" />
+            <FormField label="Manufacturing date" name="manufacturingDate" type="date" value={form.manufacturingDate} onChange={updateForm} />
+            <FormField label="Expiry date" name="expiryDate" type="date" value={form.expiryDate} onChange={updateForm} />
+            <FormField label="Purchase date" name="purchaseDate" type="date" value={form.purchaseDate} onChange={updateForm} />
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
+          <div className="mb-5">
+            <h3 className="text-sm font-bold text-slate-800">Usage & precautions</h3>
+            <p className="mt-1 text-xs text-slate-500">Add dosage guidance and any known side effects.</p>
+          </div>
+          <label className="block text-xs font-semibold text-slate-700">Dosage instruction
+            <textarea
+              className="mt-2 min-h-20 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
+              name="dosageInstruction"
+              onChange={updateForm}
+              placeholder="Enter dosage instructions..."
+              value={form.dosageInstruction}
+            />
+          </label>
+          <div className="mt-5">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-slate-700">Side effects</span>
+              <button
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-semibold text-slate-600 transition hover:border-teal-300 hover:text-teal-700"
+                onClick={() => setSideEffects((current) => [...current, ""])}
+                type="button"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add side effect
+              </button>
+            </div>
+            <div className="space-y-2">
+              {sideEffects.map((effect, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <input
+                    className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
+                    onChange={(event) => {
+                      const { value } = event.target;
+                      setSideEffects((current) => current.map((item, itemIndex) => itemIndex === index ? value : item));
+                      setSaved("");
+                    }}
+                    placeholder={`Side effect ${index + 1}`}
+                    value={effect}
+                  />
+                  {sideEffects.length > 1 && (
+                    <button
+                      aria-label={`Remove side effect ${index + 1}`}
+                      className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                      onClick={() => setSideEffects((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                      type="button"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <StatusToggle checked={isActive} onChange={(value) => { setIsActive(value); setSaved(""); }} />
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3">
+              <span>
+                <span className="block text-xs font-semibold text-slate-700">Prescription required</span>
+                <span className="mt-1 block text-[10px] text-slate-500">{prescriptionRequired ? "Prescription required to dispense" : "Can be dispensed without prescription"}</span>
+              </span>
+              <button
+                aria-checked={prescriptionRequired}
+                aria-label="Prescription required"
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${prescriptionRequired ? "bg-teal-600" : "bg-slate-300"}`}
+                onClick={() => { setPrescriptionRequired((current) => !current); setSaved(""); }}
+                role="switch"
+                type="button"
+              >
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${prescriptionRequired ? "left-[22px]" : "left-0.5"}`} />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
+          <div className="mb-5">
+            <h3 className="text-sm font-bold text-slate-800">Medicine images</h3>
+            <p className="mt-1 text-xs text-slate-500">Upload one or more images for this medicine.</p>
+          </div>
+          <ImageGalleryUpload images={images} onChange={setImages} />
+        </section>
+
+        <section className="rounded-2xl border border-teal-100 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
+          <FormActions onReset={resetForm} saved={saved} submitLabel="Save medicine" />
+        </section>
+      </form>
     </div>
   );
 }
