@@ -24,6 +24,8 @@ function createMedicineTypeRouter(controller) {
   const router = express.Router();
   router.get("/medicine-types", requirePharmacistAccess, controller.list);
   router.post("/medicine-types", requirePharmacistAccess, controller.create);
+  router.put("/medicine-types/:id", requirePharmacistAccess, controller.update);
+  router.delete("/medicine-types/:id", requirePharmacistAccess, controller.remove);
   return router;
 }
 

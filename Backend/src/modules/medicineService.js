@@ -20,8 +20,8 @@ function createMedicineService(pool) {
         throw error;
       }
       const [medicineTypes] = await pool.execute(
-        "SELECT id FROM medicine_type WHERE name = ? AND status = 'active' LIMIT 1",
-        [medicine.medicineType],
+        "SELECT id FROM medicine_type WHERE name = ? AND status = 'active' AND superadmin_id = ? LIMIT 1",
+        [medicine.medicineType, superadminId],
       );
       if (!medicineTypes[0]) {
         const error = new Error("Select an active medicine type.");
