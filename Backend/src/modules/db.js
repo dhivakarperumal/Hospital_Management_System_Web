@@ -122,6 +122,87 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_employees (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      user_id BIGINT UNSIGNED NULL,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
+      employee_code VARCHAR(64) NOT NULL UNIQUE,
+      first_name VARCHAR(120) NOT NULL,
+      last_name VARCHAR(120) NULL,
+      gender VARCHAR(20) NULL,
+      date_of_birth DATE NULL,
+      blood_group VARCHAR(10) NULL,
+      marital_status VARCHAR(30) NULL,
+      nationality VARCHAR(80) NULL,
+      aadhaar_number VARCHAR(12) NULL,
+      pan_number VARCHAR(20) NULL,
+      mobile_number VARCHAR(32) NULL,
+      alternate_mobile VARCHAR(32) NULL,
+      personal_email VARCHAR(191) NULL,
+      permanent_address TEXT NULL,
+      emergency_contact_person VARCHAR(120) NULL,
+      emergency_contact_number VARCHAR(32) NULL,
+      emergency_relationship VARCHAR(50) NULL,
+      emergency_alternate_number VARCHAR(32) NULL,
+      emergency_contact_address TEXT NULL,
+      department VARCHAR(120) NULL,
+      designation VARCHAR(120) NULL,
+      reporting_manager VARCHAR(120) NULL,
+      joining_date DATE NULL,
+      confirmation_date DATE NULL,
+      employment_status VARCHAR(30) NOT NULL DEFAULT 'Active',
+      employment_type VARCHAR(30) NULL,
+      role VARCHAR(32) NOT NULL DEFAULT 'employee',
+      work_location VARCHAR(191) NULL,
+      salary_type VARCHAR(30) NULL,
+      basic_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
+      allowances DECIMAL(12,2) NOT NULL DEFAULT 0,
+      deductions DECIMAL(12,2) NOT NULL DEFAULT 0,
+      net_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
+      bank_name VARCHAR(120) NULL,
+      account_holder_name VARCHAR(120) NULL,
+      account_number VARCHAR(64) NULL,
+      ifsc_code VARCHAR(20) NULL,
+      upi_id VARCHAR(191) NULL,
+      driving_license_number VARCHAR(64) NULL,
+      vehicle_registration_number VARCHAR(64) NULL,
+      referral_code VARCHAR(64) NULL,
+      education JSON NULL,
+      professional_registration_number VARCHAR(64) NULL,
+      registration_council VARCHAR(120) NULL,
+      professional_specialization VARCHAR(120) NULL,
+      years_of_experience DECIMAL(5,2) NULL,
+      previous_hospital_name VARCHAR(191) NULL,
+      license_expiry_date DATE NULL,
+      documents JSON NULL,
+      username VARCHAR(150) NULL,
+      official_email VARCHAR(191) NULL,
+      login_mobile VARCHAR(32) NULL,
+      login_role VARCHAR(32) NOT NULL DEFAULT 'employee',
+      access_permissions JSON NULL,
+      account_status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+      profile_image VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT hospital_employee_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  const [employeeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_employees'`,
+  );
+  const existingEmployeeColumns = new Set(employeeColumns.map((column) => column.COLUMN_NAME));
+  if (!existingEmployeeColumns.has("created_by")) {
+    await pool.query("ALTER TABLE hospital_employees ADD COLUMN created_by VARCHAR(255) NULL AFTER user_id");
+  }
+  if (!existingEmployeeColumns.has("updated_by")) {
+    await pool.query("ALTER TABLE hospital_employees ADD COLUMN updated_by VARCHAR(255) NULL AFTER created_by");
+  }
+
   const [hospitalColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS

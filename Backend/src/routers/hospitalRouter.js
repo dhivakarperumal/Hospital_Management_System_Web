@@ -28,7 +28,7 @@ function createHospitalRouter(hospitalController) {
     limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   }).single("profilePhoto");
 
-  router.use(requireSuperAdmin);
+  router.use("/super-admin", requireSuperAdmin);
 
   const parseBranch = (request, response, next) => {
     parseMultipart(request, response, async (error) => {

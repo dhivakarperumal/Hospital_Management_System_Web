@@ -19,7 +19,7 @@ function requireSuperAdmin(request, response, next) {
 
 function createSubscriptionPlanRouter(controller) {
   const router = express.Router();
-  router.use(requireSuperAdmin);
+  router.use("/super-admin", requireSuperAdmin);
 
   router.get("/super-admin/subscription-plans", controller.list);
   router.post("/super-admin/subscription-plans", controller.create);
