@@ -3,10 +3,19 @@ const { randomBytes, randomUUID } = require("node:crypto");
 const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 
-const USER_COLUMNS = "id, user_id, username, email, phone, profile_image, role, status, created_at, updated_at";
+const USER_COLUMNS = "id, user_id, username, email, phone, address, profile_image, role, status, notification_preferences, created_at, updated_at";
 const AUTH_USER_COLUMNS = `${USER_COLUMNS}, password_hash`;
 
 function toPublicUser(user) {
+  let notificationPreferences = user.notification_preferences;
+  if (typeof notificationPreferences === "string") {
+    try {
+      notificationPreferences = JSON.parse(notificationPreferences);
+    } catch {
+      notificationPreferences = null;
+    }
+  }
+
   return {
     id: user.id,
     user_id: user.user_id,
@@ -14,9 +23,14 @@ function toPublicUser(user) {
     name: user.username,
     email: user.email,
     phone: user.phone,
+    address: user.address || "",
     profile_image: user.profile_image || null,
     role: user.role,
     status: user.status,
+    notification_preferences: {
+      email: notificationPreferences?.email !== false,
+      orders: notificationPreferences?.orders !== false,
+    },
     created_at: user.created_at,
     updated_at: user.updated_at,
   };
@@ -40,6 +54,59 @@ function createAuthService(pool) {
   }
 
   return {
+    async getProfile(userId) {
+      const [users] = await pool.execute(
+        `SELECT ${USER_COLUMNS} FROM users WHERE id = ? LIMIT 1`,
+        [userId],
+      );
+      return users[0] ? toPublicUser(users[0]) : null;
+    },
+
+    async updateProfile(userId, { username, name, email, phone, address }) {
+      const normalizedName = String(name || username || "").trim();
+      const normalizedEmail = String(email || "").trim().toLowerCase();
+      const normalizedPhone = phone ? String(phone).trim() : null;
+      const normalizedAddress = address ? String(address).trim() : "";
+
+      const [result] = await pool.execute(
+        "UPDATE users SET username = ?, email = ?, phone = ?, address = ? WHERE id = ?",
+        [normalizedName, normalizedEmail, normalizedPhone, normalizedAddress, userId],
+      );
+      if (result.affectedRows === 0) return null;
+      return this.getProfile(userId);
+    },
+
+    async changePassword(userId, currentPassword, newPassword) {
+      const [users] = await pool.execute(
+        "SELECT password_hash FROM users WHERE id = ? LIMIT 1",
+        [userId],
+      );
+      if (!users[0]) return { error: "not_found" };
+      if (!await bcrypt.compare(currentPassword, users[0].password_hash)) {
+        return { error: "invalid_current_password" };
+      }
+      const passwordHash = await bcrypt.hash(newPassword, 12);
+      await pool.execute("UPDATE users SET password_hash = ? WHERE id = ?", [passwordHash, userId]);
+      return { success: true };
+    },
+
+    async updateNotificationPreferences(userId, preferences) {
+      const normalizedPreferences = {
+        email: preferences.email !== false,
+        orders: preferences.orders !== false,
+      };
+      await pool.execute(
+        "UPDATE users SET notification_preferences = ? WHERE id = ?",
+        [JSON.stringify(normalizedPreferences), userId],
+      );
+      return this.getProfile(userId);
+    },
+
+    async removeProfileImage(userId) {
+      await pool.execute("UPDATE users SET profile_image = NULL WHERE id = ?", [userId]);
+      return this.getProfile(userId);
+    },
+
     async listUsers() {
       const [users] = await pool.execute(
         `SELECT ${USER_COLUMNS} FROM users ORDER BY created_at DESC`,

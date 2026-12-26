@@ -26,7 +26,7 @@ const deriveUserStatus = (user, index = 0) => {
     return numericId % 6 === 0 || numericId % 9 === 0 ? "Inactive" : "Active";
 };
 
-const Users = ({ initialTab = "All" }) => {
+const Users = ({ initialTab = "All", initialMode = "list" }) => {
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedTab, setSelectedTab] = useState(initialTab);
@@ -42,6 +42,14 @@ const Users = ({ initialTab = "All" }) => {
     useEffect(() => {
         setSelectedTab(initialTab);
     }, [initialTab]);
+
+    useEffect(() => {
+        if (initialMode === "add") {
+            setIsEditing(false);
+            setFormData({ username: "", name: "", email: "", phone: "", role: "user", password: "" });
+            setIsModalOpen(true);
+        }
+    }, [initialMode]);
 
     // ---- Modal State for Registering/Editing User ----
     const [isModalOpen, setIsModalOpen] = useState(false);

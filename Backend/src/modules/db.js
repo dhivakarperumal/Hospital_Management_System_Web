@@ -1,4 +1,6 @@
 const mysql = require("mysql2/promise");
+const bcrypt = require("bcryptjs");
+const { randomUUID } = require("node:crypto");
 const { getDatabaseConfig } = require("../config/db");
 
 function createPool() {
@@ -24,6 +26,193 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS code_settings (
+      scope VARCHAR(32) NOT NULL PRIMARY KEY,
+      shop_prefix VARCHAR(10) NOT NULL DEFAULT 'MM',
+      separator_value VARCHAR(2) NOT NULL DEFAULT '-',
+      codes JSON NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS subscription_plans (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      plan_code VARCHAR(64) NOT NULL UNIQUE,
+      plan_name VARCHAR(191) NOT NULL,
+      plan_type VARCHAR(32) NOT NULL DEFAULT 'live',
+      description TEXT NULL,
+      trial_days INT UNSIGNED NULL,
+      trial_amount DECIMAL(12,2) NULL,
+      monthly_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      quarterly_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      half_yearly_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      yearly_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      lifetime_price DECIMAL(12,2) NULL,
+      duration_days INT UNSIGNED NULL,
+      days_price DECIMAL(12,2) NULL,
+      free_trial_days INT UNSIGNED NOT NULL DEFAULT 0,
+      max_branches INT UNSIGNED NULL,
+      max_staff INT UNSIGNED NULL,
+      max_users INT UNSIGNED NULL,
+      max_products INT UNSIGNED NULL,
+      max_monthly_invoices INT UNSIGNED NULL,
+      grace_period_days INT UNSIGNED NOT NULL DEFAULT 0,
+      is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+      display_order INT UNSIGNED NOT NULL DEFAULT 0,
+      status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+      features JSON NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_branches (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      shop_code VARCHAR(64) NOT NULL UNIQUE,
+      shop_name VARCHAR(191) NOT NULL,
+      owner_name VARCHAR(150) NOT NULL,
+      owner_user_id BIGINT UNSIGNED NULL,
+      pending_username VARCHAR(150) NULL,
+      mobile VARCHAR(32) NOT NULL,
+      email VARCHAR(191) NOT NULL,
+      aadhaar_number VARCHAR(12) NULL,
+      gst_number VARCHAR(15) NULL,
+      address TEXT NULL,
+      city VARCHAR(100) NULL,
+      district VARCHAR(100) NULL,
+      state VARCHAR(100) NULL,
+      pincode VARCHAR(6) NULL,
+      profile_image VARCHAR(255) NULL,
+      notes TEXT NULL,
+      status ENUM('pending','approved','active','inactive','rejected','suspended') NOT NULL DEFAULT 'pending',
+      approval_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+      plan_id BIGINT UNSIGNED NULL,
+      subscription_duration VARCHAR(32) NULL,
+      subscription_start_date DATE NULL,
+      subscription_end_date DATE NULL,
+      subscription_status ENUM('pending','active','expired','cancelled') NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY hospital_branch_owner_mobile (mobile),
+      UNIQUE KEY hospital_branch_owner_email (email),
+      CONSTRAINT hospital_branch_owner_fk FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL,
+      CONSTRAINT hospital_branch_plan_fk FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_subscription_payments (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      plan_id BIGINT UNSIGNED NULL,
+      subscription_duration VARCHAR(32) NULL,
+      amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_status ENUM('pending','paid','failed','refunded') NOT NULL DEFAULT 'pending',
+      payment_method VARCHAR(32) NULL,
+      transaction_id VARCHAR(191) NULL,
+      verification_remarks TEXT NULL,
+      verified_at TIMESTAMP NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT hospital_payment_branch_fk FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT hospital_payment_plan_fk FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_employees (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      user_id BIGINT UNSIGNED NULL,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
+      employee_code VARCHAR(64) NOT NULL UNIQUE,
+      first_name VARCHAR(120) NOT NULL,
+      last_name VARCHAR(120) NULL,
+      gender VARCHAR(20) NULL,
+      date_of_birth DATE NULL,
+      blood_group VARCHAR(10) NULL,
+      marital_status VARCHAR(30) NULL,
+      nationality VARCHAR(80) NULL,
+      aadhaar_number VARCHAR(12) NULL,
+      pan_number VARCHAR(20) NULL,
+      mobile_number VARCHAR(32) NULL,
+      alternate_mobile VARCHAR(32) NULL,
+      personal_email VARCHAR(191) NULL,
+      permanent_address TEXT NULL,
+      emergency_contact_person VARCHAR(120) NULL,
+      emergency_contact_number VARCHAR(32) NULL,
+      emergency_relationship VARCHAR(50) NULL,
+      emergency_alternate_number VARCHAR(32) NULL,
+      emergency_contact_address TEXT NULL,
+      department VARCHAR(120) NULL,
+      designation VARCHAR(120) NULL,
+      reporting_manager VARCHAR(120) NULL,
+      joining_date DATE NULL,
+      confirmation_date DATE NULL,
+      employment_status VARCHAR(30) NOT NULL DEFAULT 'Active',
+      employment_type VARCHAR(30) NULL,
+      role VARCHAR(32) NOT NULL DEFAULT 'employee',
+      work_location VARCHAR(191) NULL,
+      salary_type VARCHAR(30) NULL,
+      basic_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
+      allowances DECIMAL(12,2) NOT NULL DEFAULT 0,
+      deductions DECIMAL(12,2) NOT NULL DEFAULT 0,
+      net_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
+      bank_name VARCHAR(120) NULL,
+      account_holder_name VARCHAR(120) NULL,
+      account_number VARCHAR(64) NULL,
+      ifsc_code VARCHAR(20) NULL,
+      upi_id VARCHAR(191) NULL,
+      driving_license_number VARCHAR(64) NULL,
+      vehicle_registration_number VARCHAR(64) NULL,
+      referral_code VARCHAR(64) NULL,
+      education JSON NULL,
+      professional_registration_number VARCHAR(64) NULL,
+      registration_council VARCHAR(120) NULL,
+      professional_specialization VARCHAR(120) NULL,
+      years_of_experience DECIMAL(5,2) NULL,
+      previous_hospital_name VARCHAR(191) NULL,
+      license_expiry_date DATE NULL,
+      documents JSON NULL,
+      username VARCHAR(150) NULL,
+      official_email VARCHAR(191) NULL,
+      login_mobile VARCHAR(32) NULL,
+      login_role VARCHAR(32) NOT NULL DEFAULT 'employee',
+      access_permissions JSON NULL,
+      account_status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+      profile_image VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT hospital_employee_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  const [employeeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_employees'`,
+  );
+  const existingEmployeeColumns = new Set(employeeColumns.map((column) => column.COLUMN_NAME));
+  if (!existingEmployeeColumns.has("created_by")) {
+    await pool.query("ALTER TABLE hospital_employees ADD COLUMN created_by VARCHAR(255) NULL AFTER user_id");
+  }
+  if (!existingEmployeeColumns.has("updated_by")) {
+    await pool.query("ALTER TABLE hospital_employees ADD COLUMN updated_by VARCHAR(255) NULL AFTER created_by");
+  }
+
+  const [hospitalColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_branches'`,
+  );
+  const existingHospitalColumns = new Set(hospitalColumns.map((column) => column.COLUMN_NAME));
+  if (!existingHospitalColumns.has("pending_username")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN pending_username VARCHAR(150) NULL AFTER owner_name");
+  }
+
   const [columns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS
@@ -35,6 +224,8 @@ async function initializeDatabase(pool) {
     ["created_at", "ALTER TABLE users ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"],
     ["updated_at", "ALTER TABLE users ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"],
     ["profile_image", "ALTER TABLE users ADD COLUMN profile_image VARCHAR(255) NULL"],
+    ["address", "ALTER TABLE users ADD COLUMN address TEXT NULL"],
+    ["notification_preferences", "ALTER TABLE users ADD COLUMN notification_preferences JSON NULL"],
   ];
 
   for (const [column, statement] of migrations) {
@@ -88,6 +279,25 @@ async function initializeDatabase(pool) {
 
   if (!userIdHasUniqueIndex) {
     await pool.query("ALTER TABLE users ADD UNIQUE KEY users_user_id_unique (user_id)");
+  }
+
+  const superAdminEmail = "superadmin@gmail.com";
+  const superAdminPasswordHash = await bcrypt.hash("Qsuperadmin@123", 12);
+  const [superAdmins] = await pool.execute(
+    "SELECT id FROM users WHERE email = ? LIMIT 1",
+    [superAdminEmail],
+  );
+
+  if (superAdmins[0]) {
+    await pool.execute(
+      "UPDATE users SET username = ?, email = ?, password_hash = ?, role = 'superadmin', status = 'active' WHERE id = ?",
+      ["Super Admin", superAdminEmail, superAdminPasswordHash, superAdmins[0].id],
+    );
+  } else {
+    await pool.execute(
+      "INSERT INTO users (user_id, username, email, phone, password_hash, role, status) VALUES (?, ?, ?, NULL, ?, 'superadmin', 'active')",
+      [randomUUID(), "Super Admin", superAdminEmail, superAdminPasswordHash],
+    );
   }
 }
 

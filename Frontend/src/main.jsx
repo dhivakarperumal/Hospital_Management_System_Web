@@ -2,7 +2,7 @@ import React, { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
-import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
+import { createHashRouter, Navigate, RouterProvider } from "react-router-dom";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider } from "./PrivateRouter/AuthContext.jsx";
 import { StoreProvider } from "./PrivateRouter/StoreContext.jsx";
@@ -34,10 +34,44 @@ const Suppliers = React.lazy(() => import("./Pharmacist/pages/Suppliers.jsx"));
 const PurchaseOrders = React.lazy(() => import("./Pharmacist/pages/PurchaseOrders.jsx"));
 const ReportsAnalytics = React.lazy(() => import("./Pharmacist/pages/ReportsAnalytics.jsx"));
 const PharmacistSettings = React.lazy(() => import("./Pharmacist/pages/Settings.jsx"));
+const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
+const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
+const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
+const AllEmployees = React.lazy(() => import("./Admin/Employees/AllEmployees.jsx"));
+const AddEmployees = React.lazy(() => import("./Admin/Employees/AddEmployees.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
-const router = createBrowserRouter([
+// Lazy Load Super Admin Components
+const SuperAdminPanel = React.lazy(() => import("./SuperAdmin/SuperAdminPanel.jsx"));
+const SuperDashboard = React.lazy(() => import("./SuperAdmin/SuperDashboard.jsx"));
+const AllHospital = React.lazy(() => import("./SuperAdmin/Hospitalmanegement/AllHospital.jsx"));
+const HospitalDetails = React.lazy(() => import("./SuperAdmin/Hospitalmanegement/HospitalDetails.jsx"));
+const UsersManagements = React.lazy(() => import("./SuperAdmin/Usermanagements/UsersManagements.jsx"));
+const Usermanagementdetails = React.lazy(() => import("./SuperAdmin/Usermanagements/Usermanagementdetails.jsx"));
+const AllSubscriptionPlan = React.lazy(() => import("./SuperAdmin/SubscriptionPlans/AllSubscriptionPlan.jsx"));
+const PaymentManagement = React.lazy(() => import("./SuperAdmin/Paymentmanegement/Payment.jsx"));
+const TrailPayment = React.lazy(() => import("./SuperAdmin/Paymentmanegement/TrailPayment.jsx"));
+const Expriedpayment = React.lazy(() => import("./SuperAdmin/Paymentmanegement/Expriedpayment.jsx"));
+const TodayExperied = React.lazy(() => import("./SuperAdmin/Paymentmanegement/TodayExperied.jsx"));
+const RevenueReports = React.lazy(() => import("./SuperAdmin/SuperReport/RevenueReports.jsx"));
+const SuperProfile = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperProfile.jsx"));
+const SuperSettings = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperSettings.jsx"));
+const CodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
+
+if (
+  window.location.pathname !== "/" &&
+  window.location.pathname !== "" &&
+  window.location.hash.startsWith("#/superadmin")
+) {
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname.replace(/\/superadmin\/?$/, "")}/${window.location.hash}`,
+  );
+}
+
+const router = createHashRouter([
   {
     path: "/",
     element: <App />,
@@ -62,7 +96,38 @@ const router = createBrowserRouter([
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <Dashboard /> },
+      { path: "employees", element: <AllEmployees /> },
+      { path: "employees/add", element: <AddEmployees /> },
+      { path: "settings", element: <AdminSettings /> },
+      { path: "profile", element: <AdminProfile /> },
+      { path: "code-settings", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
      
+    ],
+  },
+  {
+    path: "/superadmin",
+    element: (
+      <PrivateRoute allowedRoles={["superadmin"]}>
+        <SuperAdminPanel />
+      </PrivateRoute>
+    ),
+    errorElement: <ErrorPage />,
+    children: [
+      { index: true, element: <SuperDashboard /> },
+      { path: "branches", element: <AllHospital /> },
+      { path: "branches/:id", element: <HospitalDetails /> },
+      { path: "users", element: <UsersManagements /> },
+      { path: "users/:id", element: <Usermanagementdetails /> },
+      { path: "subscription-plans", element: <AllSubscriptionPlan /> },
+      { path: "payments", element: <PaymentManagement /> },
+      { path: "payments/trial-agencies", element: <TrailPayment /> },
+      { path: "payments/expired-agencies", element: <Expriedpayment /> },
+      { path: "payments/today-expired", element: <TodayExperied /> },
+      { path: "revenue-reports", element: <RevenueReports /> },
+      { path: "profile", element: <SuperProfile /> },
+      { path: "settings", element: <SuperSettings /> },
+      { path: "code-settings", element: <CodeSettings backTo="/superadmin/settings" scope="superadmin" /> },
+      { path: "materials", element: <AllHospital /> },
     ],
   },
   {
