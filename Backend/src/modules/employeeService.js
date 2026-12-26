@@ -20,6 +20,12 @@ function createEmployeeService(pool) {
     },
 
     async create(body, actorUserId) {
+      const [actors] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!actors[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      const hospitalId = actors[0].hospital_id;
       const employeeCode = String(body.employeeCode || "").trim() || `EMP-${Date.now().toString().slice(-8)}`;
       const officialEmail = String(body.officialEmail || body.personalEmail || "").trim().toLowerCase();
       const loginMobile = String(body.loginMobile || body.mobileNumber || "").replace(/\D/g, "").slice(-10);
@@ -30,8 +36,8 @@ function createEmployeeService(pool) {
         if (!password) return { error: "Temporary password or mobile number is required.", status: 400 };
         const passwordHash = await bcrypt.hash(password, 12);
         const [result] = await pool.execute(
-          "INSERT INTO users (user_id, username, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
-          [randomUUID(), username, officialEmail || `${employeeCode.toLowerCase()}@employee.local`, loginMobile || null, passwordHash, String(body.loginRole || "employee"), body.accountStatus === "inactive" ? "inactive" : "active"],
+          "INSERT INTO users (user_id, username, email, phone, password_hash, role, status, hospital_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          [randomUUID(), username, officialEmail || `${employeeCode.toLowerCase()}@employee.local`, loginMobile || null, passwordHash, String(body.loginRole || "employee"), body.accountStatus === "inactive" ? "inactive" : "active", hospitalId, actorUserId, actorUserId],
         );
         userId = result.insertId;
       }

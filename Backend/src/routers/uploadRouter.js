@@ -128,7 +128,7 @@ function createUploadRouter(authService) {
       maxCount: 1,
       category: "profiles",
       onUploaded: async (request, imageUrl) => {
-        const user = await authService.updateProfileImage(request.auth.id, imageUrl);
+        const user = await authService.updateProfileImage(request.auth.id, request.auth.user_id, imageUrl);
         if (!user) {
           const error = new Error("User account was not found.");
           error.status = 404;

@@ -19,6 +19,9 @@ async function initializeDatabase(pool) {
       password_hash VARCHAR(255) NOT NULL,
       role VARCHAR(32) NOT NULL DEFAULT 'customer',
       status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+      hospital_id BIGINT UNSIGNED NULL,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY users_email_unique (email),
@@ -285,6 +288,9 @@ async function initializeDatabase(pool) {
     ["profile_image", "ALTER TABLE users ADD COLUMN profile_image VARCHAR(255) NULL"],
     ["address", "ALTER TABLE users ADD COLUMN address TEXT NULL"],
     ["notification_preferences", "ALTER TABLE users ADD COLUMN notification_preferences JSON NULL"],
+    ["hospital_id", "ALTER TABLE users ADD COLUMN hospital_id BIGINT UNSIGNED NULL"],
+    ["created_by", "ALTER TABLE users ADD COLUMN created_by VARCHAR(255) NULL"],
+    ["updated_by", "ALTER TABLE users ADD COLUMN updated_by VARCHAR(255) NULL"],
   ];
 
   for (const [column, statement] of migrations) {
@@ -292,6 +298,46 @@ async function initializeDatabase(pool) {
       await pool.query(statement);
     }
   }
+
+  const [hospitalForeignKeys] = await pool.execute(
+    `SELECT CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'users'
+       AND COLUMN_NAME = 'hospital_id'
+       AND REFERENCED_TABLE_NAME = 'hospital_branches'`,
+  );
+  if (!hospitalForeignKeys.length) {
+    await pool.query(`
+      ALTER TABLE users
+      ADD CONSTRAINT users_hospital_fk
+      FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE SET NULL
+    `);
+  }
+
+  await pool.query(`
+    UPDATE users user_account
+    JOIN hospital_branches branch ON branch.owner_user_id = user_account.id
+    SET user_account.hospital_id = COALESCE(user_account.hospital_id, branch.id),
+        user_account.created_by = COALESCE(user_account.created_by, branch.created_by),
+        user_account.updated_by = COALESCE(user_account.updated_by, branch.updated_by)
+    WHERE user_account.hospital_id IS NULL
+       OR user_account.created_by IS NULL
+       OR user_account.updated_by IS NULL
+  `);
+
+  await pool.query(`
+    UPDATE users employee_user
+    JOIN hospital_employees employee ON employee.user_id = employee_user.id
+    JOIN users creator ON creator.user_id = employee.created_by
+    JOIN hospital_branches branch ON branch.owner_user_id = creator.id
+    SET employee_user.hospital_id = COALESCE(employee_user.hospital_id, branch.id),
+        employee_user.created_by = COALESCE(employee_user.created_by, employee.created_by),
+        employee_user.updated_by = COALESCE(employee_user.updated_by, employee.updated_by)
+    WHERE employee_user.hospital_id IS NULL
+       OR employee_user.created_by IS NULL
+       OR employee_user.updated_by IS NULL
+  `);
 
   const [phoneColumns] = await pool.execute(
     `SELECT IS_NULLABLE
@@ -358,6 +404,15 @@ async function initializeDatabase(pool) {
       [randomUUID(), "Super Admin", superAdminEmail, superAdminPasswordHash],
     );
   }
+
+  const [[superAdminActor]] = await pool.execute(
+    "SELECT user_id FROM users WHERE email = ? LIMIT 1",
+    [superAdminEmail],
+  );
+  await pool.execute(
+    "UPDATE users SET created_by = COALESCE(created_by, ?), updated_by = COALESCE(updated_by, ?) WHERE created_by IS NULL OR updated_by IS NULL",
+    [superAdminActor.user_id, superAdminActor.user_id],
+  );
 }
 
 module.exports = { createPool, initializeDatabase };

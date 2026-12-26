@@ -3,7 +3,7 @@ const { randomBytes, randomUUID } = require("node:crypto");
 const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 
-const USER_COLUMNS = "id, user_id, username, email, phone, address, profile_image, role, status, notification_preferences, created_at, updated_at";
+const USER_COLUMNS = "id, user_id, username, email, phone, address, profile_image, role, status, hospital_id, created_by, updated_by, notification_preferences, created_at, updated_at";
 const AUTH_USER_COLUMNS = `${USER_COLUMNS}, password_hash`;
 
 function toPublicUser(user) {
@@ -27,6 +27,9 @@ function toPublicUser(user) {
     profile_image: user.profile_image || null,
     role: user.role,
     status: user.status,
+    hospital_id: user.hospital_id,
+    created_by: user.created_by,
+    updated_by: user.updated_by,
     notification_preferences: {
       email: notificationPreferences?.email !== false,
       orders: notificationPreferences?.orders !== false,
@@ -62,21 +65,21 @@ function createAuthService(pool) {
       return users[0] ? toPublicUser(users[0]) : null;
     },
 
-    async updateProfile(userId, { username, name, email, phone, address }) {
+    async updateProfile(userId, actorUserId, { username, name, email, phone, address }) {
       const normalizedName = String(name || username || "").trim();
       const normalizedEmail = String(email || "").trim().toLowerCase();
       const normalizedPhone = phone ? String(phone).trim() : null;
       const normalizedAddress = address ? String(address).trim() : "";
 
       const [result] = await pool.execute(
-        "UPDATE users SET username = ?, email = ?, phone = ?, address = ? WHERE id = ?",
-        [normalizedName, normalizedEmail, normalizedPhone, normalizedAddress, userId],
+        "UPDATE users SET username = ?, email = ?, phone = ?, address = ?, updated_by = ? WHERE id = ?",
+        [normalizedName, normalizedEmail, normalizedPhone, normalizedAddress, actorUserId, userId],
       );
       if (result.affectedRows === 0) return null;
       return this.getProfile(userId);
     },
 
-    async changePassword(userId, currentPassword, newPassword) {
+    async changePassword(userId, actorUserId, currentPassword, newPassword) {
       const [users] = await pool.execute(
         "SELECT password_hash FROM users WHERE id = ? LIMIT 1",
         [userId],
@@ -86,11 +89,11 @@ function createAuthService(pool) {
         return { error: "invalid_current_password" };
       }
       const passwordHash = await bcrypt.hash(newPassword, 12);
-      await pool.execute("UPDATE users SET password_hash = ? WHERE id = ?", [passwordHash, userId]);
+      await pool.execute("UPDATE users SET password_hash = ?, updated_by = ? WHERE id = ?", [passwordHash, actorUserId, userId]);
       return { success: true };
     },
 
-    async deactivateAccount(userId, currentPassword) {
+    async deactivateAccount(userId, actorUserId, currentPassword) {
       const [users] = await pool.execute(
         "SELECT password_hash FROM users WHERE id = ? LIMIT 1",
         [userId],
@@ -99,28 +102,28 @@ function createAuthService(pool) {
       if (!await bcrypt.compare(currentPassword, users[0].password_hash)) {
         return { error: "invalid_current_password" };
       }
-      await pool.execute("UPDATE users SET status = 'inactive' WHERE id = ?", [userId]);
+      await pool.execute("UPDATE users SET status = 'inactive', updated_by = ? WHERE id = ?", [actorUserId, userId]);
       return { success: true };
     },
 
-    async updateNotificationPreferences(userId, preferences) {
+    async updateNotificationPreferences(userId, actorUserId, preferences) {
       const normalizedPreferences = {
         email: preferences.email !== false,
         orders: preferences.orders !== false,
       };
       await pool.execute(
-        "UPDATE users SET notification_preferences = ? WHERE id = ?",
-        [JSON.stringify(normalizedPreferences), userId],
+        "UPDATE users SET notification_preferences = ?, updated_by = ? WHERE id = ?",
+        [JSON.stringify(normalizedPreferences), actorUserId, userId],
       );
       return this.getProfile(userId);
     },
 
-    async removeProfileImage(userId) {
-      await pool.execute("UPDATE users SET profile_image = NULL WHERE id = ?", [userId]);
+    async removeProfileImage(userId, actorUserId) {
+      await pool.execute("UPDATE users SET profile_image = NULL, updated_by = ? WHERE id = ?", [actorUserId, userId]);
       return this.getProfile(userId);
     },
 
-    async deactivateAccount(userId, currentPassword) {
+    async deactivateAccount(userId, actorUserId, currentPassword) {
       const [users] = await pool.execute(
         "SELECT id, role, password_hash FROM users WHERE id = ? LIMIT 1",
         [userId],
@@ -132,7 +135,7 @@ function createAuthService(pool) {
       if (!await bcrypt.compare(currentPassword, users[0].password_hash)) {
         return { error: "invalid_current_password" };
       }
-      await pool.execute("UPDATE users SET status = 'inactive' WHERE id = ?", [userId]);
+      await pool.execute("UPDATE users SET status = 'inactive', updated_by = ? WHERE id = ?", [actorUserId, userId]);
       return { success: true };
     },
 
@@ -147,8 +150,8 @@ function createAuthService(pool) {
       const passwordHash = await bcrypt.hash(password, 12);
       const userId = randomUUID();
       await pool.execute(
-        "INSERT INTO users (user_id, username, email, phone, password_hash, status) VALUES (?, ?, ?, ?, ?, 'active')",
-        [userId, username, email, phone, passwordHash],
+        "INSERT INTO users (user_id, username, email, phone, password_hash, status, created_by, updated_by) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
+        [userId, username, email, phone, passwordHash, userId, userId],
       );
       const [users] = await pool.execute(
         `SELECT ${USER_COLUMNS} FROM users WHERE user_id = ?`,
@@ -182,10 +185,10 @@ function createAuthService(pool) {
       return { user: safeUser, token: createToken(safeUser) };
     },
 
-    async updateProfileImage(userId, imageUrl) {
+    async updateProfileImage(userId, actorUserId, imageUrl) {
       const [result] = await pool.execute(
-        "UPDATE users SET profile_image = ? WHERE id = ?",
-        [imageUrl, userId],
+        "UPDATE users SET profile_image = ?, updated_by = ? WHERE id = ?",
+        [imageUrl, actorUserId, userId],
       );
       if (result.affectedRows === 0) {
         return null;
@@ -239,8 +242,8 @@ function createAuthService(pool) {
 
         try {
           await pool.execute(
-            "INSERT INTO users (user_id, username, email, phone, password_hash, status) VALUES (?, ?, ?, NULL, ?, 'active')",
-            [userId, username || email, email, passwordHash],
+            "INSERT INTO users (user_id, username, email, phone, password_hash, status, created_by, updated_by) VALUES (?, ?, ?, NULL, ?, 'active', ?, ?)",
+            [userId, username || email, email, passwordHash, userId, userId],
           );
           const [createdUsers] = await pool.execute(
             `SELECT ${USER_COLUMNS} FROM users WHERE user_id = ?`,

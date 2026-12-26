@@ -223,8 +223,8 @@ function createHospitalService(pool) {
       );
       if (shop.owner_user_id) {
         await pool.execute(
-          "UPDATE users SET username = ?, email = ?, phone = ? WHERE id = ?",
-          [payload.ownerName || shop.owner_name, payload.email || shop.email, payload.mobile || shop.mobile, shop.owner_user_id],
+          "UPDATE users SET username = ?, email = ?, phone = ?, hospital_id = ?, updated_by = ? WHERE id = ?",
+          [payload.ownerName || shop.owner_name, payload.email || shop.email, payload.mobile || shop.mobile, id, actorUserId, shop.owner_user_id],
         );
       }
       return this.get(id);
@@ -247,7 +247,10 @@ function createHospitalService(pool) {
         }
       }
       if (shop.owner_user_id) {
-        await pool.execute("UPDATE users SET status = 'active', role = 'admin' WHERE id = ?", [shop.owner_user_id]);
+        await pool.execute(
+          "UPDATE users SET status = 'active', role = 'admin', hospital_id = ?, created_by = COALESCE(created_by, ?), updated_by = ? WHERE id = ?",
+          [id, actorUserId, actorUserId, shop.owner_user_id],
+        );
         await pool.execute("UPDATE hospital_branches SET status = 'active', approval_status = 'approved', updated_by = ? WHERE id = ?", [actorUserId, id]);
         return { shop: await this.get(id), temporaryPassword: null };
       }
@@ -262,8 +265,8 @@ function createHospitalService(pool) {
       const passwordHash = await bcrypt.hash(password, 12);
       const ownerUserId = randomUUID();
       const [userResult] = await pool.execute(
-        "INSERT INTO users (user_id, username, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, 'admin', 'active')",
-        [ownerUserId, username, shop.email, shop.mobile, passwordHash],
+        "INSERT INTO users (user_id, username, email, phone, password_hash, role, status, hospital_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, 'admin', 'active', ?, ?, ?)",
+        [ownerUserId, username, shop.email, shop.mobile, passwordHash, id, actorUserId, actorUserId],
       );
       await pool.execute(
         "UPDATE hospital_branches SET owner_user_id = ?, created_by = COALESCE(created_by, ?), pending_username = NULL, status = 'active', approval_status = 'approved', updated_by = ? WHERE id = ?",

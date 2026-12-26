@@ -54,7 +54,7 @@ function createUserRouter(authService) {
       }
 
       try {
-        const user = await authService.updateProfile(request.auth.id, { username: name, name, email, phone, address });
+        const user = await authService.updateProfile(request.auth.id, request.auth.user_id, { username: name, email, phone, address });
         if (!user) return response.status(404).json({ message: "User account was not found." });
         return response.json({ message: "Profile updated.", user });
       } catch (error) {
@@ -76,7 +76,7 @@ function createUserRouter(authService) {
       if (newPassword.length < 8 || newPassword.length > 72) {
         return response.status(400).json({ message: "New password must be between 8 and 72 characters." });
       }
-      const result = await authService.changePassword(request.auth.id, currentPassword, newPassword);
+      const result = await authService.changePassword(request.auth.id, request.auth.user_id, currentPassword, newPassword);
       if (result.error === "not_found") return response.status(404).json({ message: "User account was not found." });
       if (result.error === "invalid_current_password") {
         return response.status(400).json({ message: "The current password is incorrect." });
@@ -95,7 +95,7 @@ function createUserRouter(authService) {
       if (!currentPassword) {
         return response.status(400).json({ message: "Enter your current password." });
       }
-      const result = await authService.deactivateAccount(request.auth.id, currentPassword);
+      const result = await authService.deactivateAccount(request.auth.id, request.auth.user_id, currentPassword);
       if (result.error === "not_found") {
         return response.status(404).json({ message: "User account was not found." });
       }
@@ -110,7 +110,7 @@ function createUserRouter(authService) {
 
   router.put("/me/notifications", requireAuthentication, async (request, response, next) => {
     try {
-      const user = await authService.updateNotificationPreferences(request.auth.id, request.body || {});
+      const user = await authService.updateNotificationPreferences(request.auth.id, request.auth.user_id, request.body || {});
       if (!user) return response.status(404).json({ message: "User account was not found." });
       return response.json({ message: "Notification preference saved.", user });
     } catch (error) {
@@ -120,7 +120,7 @@ function createUserRouter(authService) {
 
   router.delete("/me/photo", requireAuthentication, async (request, response, next) => {
     try {
-      const user = await authService.removeProfileImage(request.auth.id);
+      const user = await authService.removeProfileImage(request.auth.id, request.auth.user_id);
       if (!user) return response.status(404).json({ message: "User account was not found." });
       return response.json({ message: "Profile photo removed.", user });
     } catch (error) {
@@ -134,7 +134,7 @@ function createUserRouter(authService) {
       if (!currentPassword) {
         return response.status(400).json({ message: "Enter your current password to confirm deactivation." });
       }
-      const result = await authService.deactivateAccount(request.auth.id, currentPassword);
+      const result = await authService.deactivateAccount(request.auth.id, request.auth.user_id, currentPassword);
       if (result.error === "not_found") return response.status(404).json({ message: "User account was not found." });
       if (result.error === "forbidden_superadmin") {
         return response.status(403).json({ message: "Super Admin accounts cannot be deactivated here." });
