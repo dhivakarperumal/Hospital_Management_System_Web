@@ -1,7 +1,7 @@
 import { ImagePlus, Upload } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
-export function FormField({ label, name, value, onChange, placeholder, required = false, type = "text", readOnly = false, hint }) {
+export function FormField({ label, name, value, onChange, placeholder, required = false, type = "text", readOnly = false, hint, min, max, step }) {
   return (
     <label className="block text-xs font-semibold text-slate-700">
       {label}{required && <span className="ml-1 text-rose-500">*</span>}
@@ -10,10 +10,13 @@ export function FormField({ label, name, value, onChange, placeholder, required 
           readOnly ? "border-slate-200 bg-slate-50 text-slate-500" : "border-slate-200 bg-white text-slate-800"
         }`}
         name={name}
+        min={min}
+        max={max}
         onChange={onChange}
         placeholder={placeholder}
         readOnly={readOnly}
         required={required}
+        step={step}
         type={type}
         value={value}
       />

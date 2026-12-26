@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ImagePlus, Plus, Trash2 } from "lucide-react";
+import { Boxes, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { FormActions, FormField, StatusToggle } from "../components/FormControls";
 import { PageHeading } from "../components/SectionPage";
 
@@ -13,6 +13,7 @@ const initialForm = {
   medicineType: "",
   packSize: "",
   packPrice: "",
+  stockQuantity: "",
   description: "",
   manufacturingDate: "",
   expiryDate: "",
@@ -170,6 +171,28 @@ export default function AddMedicine() {
             <FormField label="Manufacturing date" name="manufacturingDate" type="date" value={form.manufacturingDate} onChange={updateForm} />
             <FormField label="Expiry date" name="expiryDate" type="date" value={form.expiryDate} onChange={updateForm} />
             <FormField label="Purchase date" name="purchaseDate" type="date" value={form.purchaseDate} onChange={updateForm} />
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
+          <div className="mb-5 flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700"><Boxes className="h-5 w-5" /></span>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">Stock details</h3>
+              <p className="mt-1 text-xs text-slate-500">Enter the opening quantity for this medicine.</p>
+            </div>
+          </div>
+          <div className="max-w-sm">
+            <FormField
+              label="Opening stock quantity"
+              name="stockQuantity"
+              type="number"
+              min="0"
+              step="1"
+              value={form.stockQuantity}
+              onChange={updateForm}
+              placeholder="Enter quantity"
+            />
           </div>
         </section>
 
