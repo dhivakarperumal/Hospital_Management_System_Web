@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarCheck,
   ChevronLeft,
+  ChevronDown,
   FlaskConical,
   HeartPulse,
   Home,
@@ -33,6 +34,14 @@ const NAV_GROUPS = [
       { label: "Patients", icon: Users, soon: true },
       { label: "Appointments", icon: CalendarCheck, soon: true },
       { label: "Doctors", icon: Stethoscope, soon: true },
+      {
+        label: "Employee Management",
+        icon: Users,
+        children: [
+          { path: "/admin/employees", label: "All Employees", exact: true },
+          { path: "/admin/employees/add", label: "Add Employee", exact: true },
+        ],
+      },
       { label: "Departments", icon: Building2, soon: true },
       { label: "Lab Reports", icon: FlaskConical, soon: true },
     ],
@@ -56,6 +65,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const { user, profileName, role, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [openDropdowns, setOpenDropdowns] = useState({});
 
   // Close mobile drawer on Escape
   useEffect(() => {
@@ -66,6 +76,12 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (location.pathname.startsWith("/admin/employees")) {
+      setOpenDropdowns((current) => ({ ...current, "Employee Management": true }));
+    }
+  }, [location.pathname]);
 
   const avatarUrl = resolveMediaUrl(user?.profile_image);
   const displayName = profileName || "Admin User";
@@ -240,7 +256,61 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                         />
                       )}
 
-                      {item.path ? (
+                      {item.children ? (
+                        <div>
+                          <button
+                            type="button"
+                            title={collapsed ? item.label : undefined}
+                            aria-expanded={openDropdowns[item.label] || false}
+                            onClick={() => setOpenDropdowns((current) => ({
+                              ...current,
+                              [item.label]: !current[item.label],
+                            }))}
+                            className={`${itemBaseClass} ${stateClass} cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4]`}
+                          >
+                            <span className={iconWrapClass}>
+                              <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                            </span>
+                            {!collapsed && (
+                              <>
+                                <span className="relative z-10 flex-1 truncate tracking-[0.01em] text-left">
+                                  {item.label}
+                                </span>
+                                <ChevronDown
+                                  className={`h-4 w-4 shrink-0 transition-transform ${
+                                    openDropdowns[item.label] ? "rotate-180" : ""
+                                  }`}
+                                />
+                              </>
+                            )}
+                          </button>
+
+                          {!collapsed && openDropdowns[item.label] && (
+                            <ul className="mt-1.5 space-y-1 border-l border-white/10 pl-4 ml-5">
+                              {item.children.map((child) => {
+                                const childActive = isActiveRoute(child);
+                                return (
+                                  <li key={child.path}>
+                                    <NavLink
+                                      to={child.path}
+                                      end={child.exact}
+                                      onClick={() => isOpen && onClose?.()}
+                                      className={`flex items-center rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                                        childActive
+                                          ? "bg-[#00A99D]/20 text-[#7BE9DD]"
+                                          : "text-white/70 hover:bg-white/[0.06] hover:text-white"
+                                      }`}
+                                    >
+                                      {child.label}
+                                    </NavLink>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </div>
+                      ) : item.path ? (
+
                         <NavLink
                           to={item.path}
                           end={item.exact}

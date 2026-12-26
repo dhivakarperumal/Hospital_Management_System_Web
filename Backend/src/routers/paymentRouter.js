@@ -19,6 +19,7 @@ function requireSuperAdmin(request, response, next) {
 
 function createPaymentRouter(paymentController) {
   const router = express.Router();
+  router.use("/super-admin", requireSuperAdmin);
 
   router.get("/super-admin/payments/overview", requireSuperAdmin, paymentController.overview);
   router.get("/super-admin/payments", requireSuperAdmin, paymentController.list);

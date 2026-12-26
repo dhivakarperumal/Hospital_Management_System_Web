@@ -20,6 +20,11 @@ const Register = React.lazy(() => import("./Components/Auth/Register.jsx"));
 // Lazy Load Admin Components
 const AdminPanel = React.lazy(() => import("./Admin/AdminPanel.jsx"));
 const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
+const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
+const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
+const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
+const AllEmployees = React.lazy(() => import("./Admin/Employees/AllEmployees.jsx"));
+const AddEmployees = React.lazy(() => import("./Admin/Employees/AddEmployees.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -71,6 +76,11 @@ const router = createHashRouter([
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <Dashboard /> },
+      { path: "employees", element: <AllEmployees /> },
+      { path: "employees/add", element: <AddEmployees /> },
+      { path: "settings", element: <AdminSettings /> },
+      { path: "profile", element: <AdminProfile /> },
+      { path: "code-settings", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
      
     ],
   },
