@@ -193,7 +193,7 @@ export default function Prescriptions() {
       };
       const { data } = await api.post("/prescriptions", body);
       setPrescriptions((rows) => [data.prescription, ...rows]);
-      setNotice(`Prescription ${data.prescription.prescriptionId} was created.`);
+      setNotice("Prescription was created.");
       setIsCreating(false);
       resetForm();
     } catch (requestError) {
@@ -226,10 +226,7 @@ export default function Prescriptions() {
           }}
         >
         <form className="space-y-5 p-5 sm:p-7" onSubmit={submitPrescription}>
-          <p className="text-xs text-slate-500">Prescription ID and medicine IDs are unique records assigned by the system.</p>
-
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Prescription ID" value="" placeholder="Generated automatically after saving" readOnly />
             <Field label="Date" type="date" value={date} placeholder="Select prescription date" onChange={(event) => setDate(event.target.value)} required />
             <Field label="Pharmacist" value={pharmacist.name} placeholder="Automatically filled from your account" readOnly />
           </div>
@@ -372,16 +369,15 @@ export default function Prescriptions() {
           <p className="mt-1 text-xs text-slate-500">{prescriptions.length} prescriptions</p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1250px] text-left">
+          <table className="w-full min-w-[1050px] text-left">
             <thead className="bg-slate-50/80">
-              <tr>{["Prescription ID", "Date", "Patient", "Image", "Medicines", "Pharmacist", "Total", "Payment", "SuperAdmin ID", "Billing"].map((column) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500" key={column}>{column}</th>)}</tr>
+              <tr>{["Date", "Patient", "Image", "Medicines", "Pharmacist", "Total", "Payment", "Billing"].map((column) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500" key={column}>{column}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
-                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="10">Loading prescriptions…</td></tr>
+                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="8">Loading prescriptions…</td></tr>
               ) : prescriptions.length ? prescriptions.map((prescription) => (
                 <tr className="align-top transition hover:bg-slate-50/70" key={prescription.id}>
-                  <td className="px-4 py-4 text-xs font-semibold text-slate-800">{prescription.prescriptionId}</td>
                   <td className="px-4 py-4 text-xs text-slate-600">{String(prescription.date).slice(0, 10)}</td>
                   <td className="px-4 py-4 text-[10px] text-slate-600">
                     <span className="block font-semibold text-slate-800">{prescription.patientName || "—"}</span>
@@ -394,7 +390,6 @@ export default function Prescriptions() {
                   <td className="px-4 py-4 text-xs text-slate-600">{prescription.pharmacistName}</td>
                   <td className="px-4 py-4 text-xs font-semibold text-slate-800">{money(prescription.totalAmount)}</td>
                   <td className="px-4 py-4 text-xs capitalize text-slate-600">{prescription.paymentStatus}</td>
-                  <td className="px-4 py-4 text-xs text-slate-500">{prescription.superadminId}</td>
                   <td className="px-4 py-4 text-xs">
                     <button
                       className="whitespace-nowrap rounded-lg border border-teal-200 px-3 py-2 font-semibold text-teal-700 transition hover:bg-teal-50"
@@ -406,7 +401,7 @@ export default function Prescriptions() {
                   </td>
                 </tr>
               )) : (
-                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="10">{isLoading ? "Loading prescriptions…" : "No prescriptions yet. Select New prescription to create one."}</td></tr>
+                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="8">{isLoading ? "Loading prescriptions…" : "No prescriptions yet. Select New prescription to create one."}</td></tr>
               )}
             </tbody>
           </table>
