@@ -1,280 +1,583 @@
-﻿import { useState, useContext } from "react";
-import api from "../../api";
-import { useNavigate } from "react-router-dom";
-import { AuthContext } from "../../PrivateRouter/AuthContext";
+﻿import { useState, useContext, useEffect, useRef } from "react";
+import { useNavigate, Link } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import { GoogleLogin } from "@react-oauth/google";
-import { Eye, EyeOff, Footprints } from "lucide-react";
-import { Link } from "react-router-dom";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Clock,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Loader2,
+  Lock,
+  ShieldCheck,
+  Stethoscope,
+  User,
+  X,
+} from "lucide-react";
+import api from "../../api";
+import { AuthContext } from "../../PrivateRouter/AuthContext";
+
+const REMEMBERED_IDENTIFIER_KEY = "qtechx_remembered_identifier";
+
+const TRUST_ITEMS = [
+  { icon: ShieldCheck, label: "Encrypted Access" },
+  { icon: Stethoscope, label: "Unified Records" },
+  { icon: Clock, label: "24/7 Operations" },
+];
 
 function Login() {
   const navigate = useNavigate();
   const { login } = useContext(AuthContext);
-  const [showPassword, setShowPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const googleWrapperRef = useRef(null);
 
-  const [form, setForm] = useState({
-    identifier: "",
+  const [form, setForm] = useState(() => ({
+    identifier: localStorage.getItem(REMEMBERED_IDENTIFIER_KEY) || "",
     password: "",
-  });
+  }));
+  const [rememberMe, setRememberMe] = useState(() =>
+    Boolean(localStorage.getItem(REMEMBERED_IDENTIFIER_KEY))
+  );
+  const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [showSupportModal, setShowSupportModal] = useState(false);
+  const [googleBtnWidth, setGoogleBtnWidth] = useState(360);
+
+  // Keep Google's fixed-pixel button aligned cleanly to the form column width
+  useEffect(() => {
+    const el = googleWrapperRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const measured = Math.floor(el.getBoundingClientRect().width);
+      if (measured > 0) {
+        setGoogleBtnWidth(Math.min(400, Math.max(220, measured)));
+      }
+    };
+
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Close support modal on Escape
+  useEffect(() => {
+    if (!showSupportModal) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setShowSupportModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showSupportModal]);
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    if (errorMessage) setErrorMessage("");
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleCapsLock = (e) => {
+    if (typeof e.getModifierState === "function") {
+      setCapsLockOn(e.getModifierState("CapsLock"));
+    }
+  };
+
+  const navigateAfterAuth = (user) => {
+    const role = String(user?.role || "").toLowerCase();
+    if (role === "superadmin") {
+      navigate("/superadmin", { replace: true });
+    } else if (role === "admin") {
+      navigate("/admin", { replace: true });
+    } else {
+      navigate("/", { replace: true });
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
+
+    const trimmedIdentifier = form.identifier.trim();
+    if (!trimmedIdentifier || !form.password) {
+      setErrorMessage("Please enter your username, email, or mobile number and password.");
+      return;
+    }
+
+    setErrorMessage("");
     setSubmitting(true);
     try {
-      const res = await api.post("/auth/login", form);
-      login(res.data.user, res.data.token);
-      toast.success("Login successful!");
-      if (res.data.user.role === "admin") {
-        navigate("/admin", { replace: true });
+      const res = await api.post("/auth/login", {
+        identifier: trimmedIdentifier,
+        password: form.password,
+      });
+
+      if (rememberMe) {
+        localStorage.setItem(REMEMBERED_IDENTIFIER_KEY, trimmedIdentifier);
       } else {
-        navigate("/", { replace: true });
+        localStorage.removeItem(REMEMBERED_IDENTIFIER_KEY);
       }
+
+      login(res.data.user, res.data.token);
+      toast.success("Welcome back to Q Techx Hospital.");
+      navigateAfterAuth(res.data.user);
     } catch (error) {
       console.error("Login Error:", error);
-      toast.error(error.response?.data?.message || "Login failed");
+      const msg =
+        error.response?.data?.message || "Unable to sign in. Please verify your credentials.";
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleSuccess = async (credentialResponse) => {
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setErrorMessage("");
     try {
       const res = await api.post("/auth/google-login", {
         credential: credentialResponse.credential,
       });
       login(res.data.user, res.data.token);
-      toast.success("Google Login Successful!");
-      if (res.data.user.role === "admin") {
-        navigate("/admin", { replace: true });
-      } else {
-        navigate("/", { replace: true });
-      }
+      toast.success("Signed in with Google.");
+      navigateAfterAuth(res.data.user);
     } catch (error) {
       console.error("Google Login Error:", error);
-      toast.error(error.response?.data?.message || error.message || "Google Login Failed");
+      const msg =
+        error.response?.data?.message || error.message || "Google sign-in failed.";
+      setErrorMessage(msg);
+      toast.error(msg);
     }
   };
 
   return (
-    <div className="h-screen w-full font-sans flex overflow-hidden bg-[#faf9f8] relative selection:bg-primary selection:text-white">
-
-      {/* Background Accents */}
-      <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-pink-100/40 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-0 right-[20%] w-[400px] h-[400px] bg-yellow-100/30 rounded-full blur-[80px] pointer-events-none" />
-
-      {/* SVG Clip Path */}
-      <svg width="0" height="0" className="absolute">
-        <defs>
-          <clipPath id="sCurve" clipPathUnits="objectBoundingBox">
-            <path d="M 0 0 L 0.92 0 C 1 0.35, 0.9 0.7, 0.65 1 L 0 1 Z" />
-          </clipPath>
-        </defs>
-      </svg>
-
-      {/* LEFT IMAGE */}
-      <div className="hidden lg:block lg:w-5/12 relative h-full z-20 drop-shadow-[20px_0_30px_rgba(0,0,0,0.15)]">
-        <div
-          className="absolute inset-0 bg-gradient-to-b from-yellow-200 via-yellow-500 to-yellow-700 w-[101.5%] h-full z-10"
-          style={{ clipPath: 'url(#sCurve)' }}
+    <div className="font-portal flex min-h-screen w-full bg-[#041730] text-[#1E293B] selection:bg-[#00877F] selection:text-white">
+      {/* LEFT PANEL — Full-bleed 100vh editorial healthcare photography */}
+      <aside className="relative hidden lg:flex lg:w-[50%] xl:w-[52%] lg:h-screen lg:sticky lg:top-0 overflow-hidden bg-[#051B3A]">
+        <img
+          src="/images/login-hero.jpg"
+          alt="Q Techx Hospital physician and clinician inside the modern atrium"
+          className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
         />
+
+        {/* Smooth Cinematic Top & Bottom Navy Scrims */}
         <div
-          className="absolute inset-0 bg-black w-full h-full z-20"
-          style={{ clipPath: 'url(#sCurve)' }}
-        >
-          <img
-            src="/images/loginbanner.png"
-            alt="Q Furnitures"
-            className="h-full w-full object-cover object-center opacity-90"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-primary/90 via-black/20 to-transparent pointer-events-none" />
-          <div className="absolute bottom-44 left-12 xl:left-16 text-white z-30">
-            <h1 className="text-4xl xl:text-5xl font-serif mb-4 leading-tight drop-shadow-2xl text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-300">
-              Find Your <br/> Perfect Pair
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(4,23,48,0.42) 0%, rgba(4,23,48,0.06) 24%, rgba(4,23,48,0.18) 48%, rgba(6,35,72,0.82) 74%, rgba(4,23,48,0.97) 100%)",
+          }}
+        />
+        {/* Subtle Teal Atmospheric Edge Tint */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-[#00877F]/25 via-transparent to-transparent" />
+
+        {/* Overlay Content Container */}
+        <div className="relative z-10 flex h-full w-full flex-col justify-between p-7 xl:p-10 text-white">
+          {/* Top Bar */}
+          <div className="flex items-center justify-between gap-4">
+            <Link
+              to="/"
+              className="inline-flex items-center rounded-2xl border border-white/55 bg-white/45 px-4 py-2 shadow-[0_12px_32px_-12px_rgba(4,23,48,0.45)] ring-1 ring-inset ring-white/40 backdrop-blur-xl transition-all duration-200 hover:scale-[1.02] hover:bg-white/55"
+              aria-label="Q Techx Hospital home"
+            >
+              <img
+                src="/images/Q%20Techx%20Hospital%20Healthcare%20Logo.png"
+                alt="Q Techx Hospital — Your Health Our Priority"
+                className="h-11 [@media(min-height:820px)]:h-12 w-auto object-contain"
+              />
+            </Link>
+
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-[#041730]/35 px-3.5 py-1.5 text-xs font-medium text-white/95 ring-1 ring-inset ring-white/10 backdrop-blur-xl">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#35C9B9] opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#35C9B9]" />
+              </span>
+              24/7 Care Systems
+            </div>
+          </div>
+
+          {/* Bottom Editorial Headline & Quiet Trust Strip */}
+          <div className="max-w-xl animate-portal-enter">
+            <div className="mb-3 flex items-center gap-2.5">
+              <span className="h-[2px] w-7 rounded-full bg-[#35C9B9]" />
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#7BE9DD]">
+                Q Techx Hospital Portal
+              </p>
+            </div>
+
+            <h1 className="text-[30px] [@media(min-height:820px)]:text-[42px] font-bold leading-[1.1] tracking-[-0.025em] text-white">
+              Connected care,
+              <br />
+              <span className="text-[#5FE3D4]">built around every patient.</span>
             </h1>
-            <p className="text-gray-200 text-sm max-w-[260px] font-light tracking-wide drop-shadow-md">
-              Discover shoes made for every step, from everyday comfort to standout style.
+
+            <p className="mt-3 max-w-md text-[14px] [@media(min-height:820px)]:text-[15px] leading-relaxed text-white/80">
+              One secure workspace for physicians, care teams, and patients — records,
+              appointments, and hospital operations in harmony.
             </p>
-            <div className="flex items-center gap-3 mt-6">
-              <div className="h-[2px] w-10 bg-gradient-to-r from-yellow-400 to-transparent" />
-              <span className="text-yellow-400 text-sm drop-shadow-lg shadow-yellow-400">✦</span>
-              <div className="h-[2px] w-10 bg-gradient-to-l from-yellow-400 to-transparent" />
+
+            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-white/15 pt-4 text-[13px] font-medium text-white/90">
+              {TRUST_ITEMS.map(({ icon: Icon, label }) => (
+                <div key={label} className="inline-flex items-center gap-2">
+                  <Icon className="h-4 w-4 text-[#5FE3D4]" aria-hidden="true" />
+                  <span>{label}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
-      </div>
+      </aside>
 
-      {/* RIGHT FORM */}
-      <div className="w-full lg:w-7/12 h-full flex flex-col justify-center px-6 py-4 sm:px-16 lg:px-24 relative z-10 overflow-hidden">
-        <div className="max-w-md mx-auto w-full">
+      {/* RIGHT PANEL — Full-width login form seamlessly over loginright.png */}
+      <main className="relative flex min-h-screen lg:h-screen flex-1 flex-col justify-center overflow-x-hidden overflow-y-auto lg:border-l lg:border-white/10">
+        <img
+          src="/images/loginright.png"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        />
 
-          {/* Logo & Header */}
-          <div className="text-center mb-5">
-            <div className="flex justify-center mb-2 relative">
-              <div className="absolute inset-0 bg-yellow-400/20 blur-xl rounded-full scale-150" />
-              <Footprints size={48} strokeWidth={1.4} className="text-yellow-600 relative z-10 drop-shadow-sm" aria-hidden="true" />
-            </div>
-            
-            <p className="text-xs text-yellow-700 font-bold tracking-[0.2em] uppercase mb-4">Step into your style</p>
-            <h3 className="text-xl font-serif text-gray-800 mb-1">Welcome Back</h3>
-            <p className="text-gray-500 text-sm">Sign in to discover shoes, bags, and everyday essentials.</p>
+        {/* Keep loginright.png sharp behind the frosted glass card */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse at 50% 50%, rgba(4,23,48,0.04) 0%, rgba(4,23,48,0.28) 100%)",
+          }}
+        />
+
+        {/* Full-Width Glass Form Column */}
+        <section className="relative z-10 flex w-full flex-col justify-center px-5 py-6 sm:px-8 md:px-12 lg:px-9 xl:px-12 animate-portal-enter">
+          {/* Mobile Brand Header */}
+          <div className="mb-5 flex items-center justify-between lg:hidden">
+            <Link
+              to="/"
+              className="inline-flex items-center rounded-2xl border border-white/55 bg-white/45 px-3.5 py-1.5 shadow-[0_10px_28px_-10px_rgba(2,12,28,0.45)] ring-1 ring-inset ring-white/40 backdrop-blur-xl transition-colors duration-200 hover:bg-white/55"
+              aria-label="Q Techx Hospital home"
+            >
+              <img
+                src="/images/Q%20Techx%20Hospital%20Healthcare%20Logo.png"
+                alt="Q Techx Hospital"
+                className="h-10 sm:h-11 w-auto object-contain"
+              />
+            </Link>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#041730]/35 px-3 py-1.5 text-[11px] font-semibold text-white/95 ring-1 ring-inset ring-white/10 backdrop-blur-xl">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#5FE3D4]" aria-hidden="true" />
+              Secure Portal
+            </span>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Mobile Hero Card */}
+          <div className="relative mb-6 overflow-hidden rounded-2xl border border-white/20 shadow-[0_18px_40px_-15px_rgba(2,12,28,0.65)] lg:hidden">
+            <img
+              src="/images/login-hero.jpg"
+              alt="Q Techx Hospital care team"
+              className="block aspect-[16/10] w-full object-cover object-[50%_18%]"
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#041730]/85 to-transparent" />
+            <p className="absolute bottom-3 left-4 text-xs font-semibold tracking-wide text-white">
+              Your Health, Our Priority
+            </p>
+          </div>
 
-            {/* Username, email, or mobile */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5 ml-1 tracking-wide">
-                Username / Email / Mobile Number
-              </label>
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                  <svg className="h-5 w-5 text-gray-400 group-focus-within:text-primary transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                  </svg>
-                </div>
-                <input
-                  name="identifier"
-                  type="text"
-                  placeholder="Enter your username, email, or mobile number"
-                  value={form.identifier}
-                  onChange={handleChange}
-                  className="w-full pl-12 p-3.5 rounded-xl bg-white border border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all text-sm font-medium text-gray-700"
-                  required
-                />
+          {/* Full-Width Frosted Glass Card */}
+          <div className="relative w-full overflow-hidden rounded-[26px] border border-white/20 bg-gradient-to-br from-white/[0.12] via-[#072346]/48 to-[#041730]/58 p-6 sm:p-8 [@media(min-height:800px)]:p-9 xl:[@media(min-height:800px)]:p-10 shadow-[0_32px_80px_-20px_rgba(0,10,24,0.78)] ring-1 ring-inset ring-white/[0.12] backdrop-blur-2xl">
+            {/* Specular glass top edge & soft corner sheen */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#5FE3D4]/85 to-transparent" />
+            <div className="pointer-events-none absolute -top-24 -left-24 h-60 w-60 rounded-full bg-[#35C9B9]/[0.12] blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -right-24 h-60 w-60 rounded-full bg-[#087EBD]/[0.14] blur-3xl" />
+
+            <div className="relative z-10 mb-5 [@media(min-height:760px)]:mb-7 flex items-start justify-between gap-4">
+              <div>
+                <p className="mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#5FE3D4]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_#5FE3D4]" />
+                  Secure Sign In
+                </p>
+                <h2 className="text-[28px] [@media(min-height:760px)]:text-[34px] font-bold tracking-[-0.025em] text-white leading-tight">
+                  Welcome back
+                </h2>
+                <p className="mt-1.5 text-sm [@media(min-height:760px)]:text-[15px] text-[#C5DBED]">
+                  Sign in with your hospital account to continue.
+                </p>
               </div>
+              <Link
+                to="/"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 backdrop-blur-sm transition-all duration-150 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Home
+              </Link>
             </div>
 
-            {/* Password */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5 ml-1 tracking-wide">
-                Password
-              </label>
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                  <svg className="h-5 w-5 text-gray-400 group-focus-within:text-primary transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                  </svg>
+            {errorMessage && (
+              <div
+                role="alert"
+                className="relative z-10 mb-5 flex items-start gap-2.5 rounded-xl border border-red-400/40 bg-red-500/20 px-4 py-3 text-[13px] font-medium text-red-100 backdrop-blur-md"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
+                <span className="leading-snug">{errorMessage}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="relative z-10 w-full space-y-4 [@media(min-height:760px)]:space-y-5" noValidate>
+              {/* Username / Email / Mobile */}
+              <div>
+                <label
+                  htmlFor="login-identifier"
+                  className="mb-1.5 block text-[13px] font-semibold text-white/95"
+                >
+                  Username, Email, or Mobile
+                </label>
+                <div className="relative group">
+                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-[#9DC0DB] transition-colors group-focus-within:text-[#5FE3D4]">
+                    <User className="h-[18px] w-[18px]" aria-hidden="true" />
+                  </span>
+                  <input
+                    id="login-identifier"
+                    name="identifier"
+                    type="text"
+                    autoComplete="username"
+                    placeholder="Email, username, or mobile"
+                    value={form.identifier}
+                    onChange={handleChange}
+                    className="portal-dark-input h-12 [@media(min-height:760px)]:h-[56px] w-full rounded-xl border border-white/20 bg-white/[0.08] pl-11 pr-11 text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 hover:border-white/35 focus:border-[#5FE3D4] focus:bg-white/[0.14] focus:ring-4 focus:ring-[#35C9B9]/20"
+                    required
+                  />
+                  {form.identifier && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForm((prev) => ({ ...prev, identifier: "" }));
+                        if (errorMessage) setErrorMessage("");
+                      }}
+                      aria-label="Clear username, email, or mobile"
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-white/60 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  name="password"
-                  placeholder="Enter your password"
-                  value={form.password}
-                  onChange={handleChange}
-                  className="w-full pl-12 p-3.5 pr-12 rounded-xl bg-white border border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all text-sm font-medium text-gray-700"
-                  required
-                />
+              </div>
+
+              {/* Password */}
+              <div>
+                <label
+                  htmlFor="login-password"
+                  className="mb-1.5 block text-[13px] font-semibold text-white/95"
+                >
+                  Password
+                </label>
+                <div className="relative group">
+                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-[#9DC0DB] transition-colors group-focus-within:text-[#5FE3D4]">
+                    <Lock className="h-[18px] w-[18px]" aria-hidden="true" />
+                  </span>
+                  <input
+                    id="login-password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    value={form.password}
+                    onChange={handleChange}
+                    onKeyUp={handleCapsLock}
+                    onKeyDown={handleCapsLock}
+                    onBlur={() => setCapsLockOn(false)}
+                    className="portal-dark-input h-12 [@media(min-height:760px)]:h-[56px] w-full rounded-xl border border-white/20 bg-white/[0.08] pl-11 pr-12 text-sm font-medium text-white placeholder:text-white/50 backdrop-blur-md outline-none transition-all duration-150 hover:border-white/35 focus:border-[#5FE3D4] focus:bg-white/[0.14] focus:ring-4 focus:ring-[#35C9B9]/20"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-white/65 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-[18px] w-[18px]" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                {capsLockOn && (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
+                    <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    Caps Lock is turned on
+                  </p>
+                )}
+              </div>
+
+              {/* Remember me & Forgot password */}
+              <div className="flex items-center justify-between pt-0.5">
+                <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-[13px] font-medium text-white/85 transition-colors hover:text-white">
+                  <span className="relative flex h-[18px] w-[18px] items-center justify-center">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="peer sr-only"
+                    />
+                    <span className="h-[18px] w-[18px] rounded-[5px] border border-white/30 bg-white/[0.08] backdrop-blur-sm transition-all peer-checked:border-[#35C9B9] peer-checked:bg-[#00A99D] peer-focus-visible:ring-4 peer-focus-visible:ring-[#35C9B9]/25" />
+                    <Check
+                      className={`pointer-events-none absolute h-3 w-3 text-white transition-opacity ${
+                        rememberMe ? "opacity-100" : "opacity-0"
+                      }`}
+                      strokeWidth={3}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  Remember me
+                </label>
+
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-primary transition-colors cursor-pointer"
+                  onClick={() => setShowSupportModal(true)}
+                  className="text-[13px] font-semibold text-[#5FE3D4] transition-colors hover:text-white hover:underline cursor-pointer"
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  Forgot password?
                 </button>
+              </div>
+
+              {/* Submit Button — refined medical teal-to-blue gradient */}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="group relative flex h-11 [@media(min-height:780px)]:h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-gradient-to-r from-[#009E93] via-[#008EA8] to-[#0872B2] text-[15px] font-semibold tracking-[0.01em] text-white shadow-[0_10px_24px_-10px_rgba(0,158,147,0.52),inset_0_1px_0_rgba(255,255,255,0.26)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-[1.06] hover:shadow-[0_14px_28px_-10px_rgba(0,169,157,0.6),inset_0_1px_0_rgba(255,255,255,0.32)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 cursor-pointer"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Signing in...
+                  </>
+                ) : (
+                  <>
+                    Sign in to Portal
+                    <ArrowRight
+                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </>
+                )}
+              </button>
+
+              {/* Divider */}
+              <div className="flex items-center gap-4 pt-1">
+                <div className="h-px flex-1 bg-white/15" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">
+                  or continue with
+                </span>
+                <div className="h-px flex-1 bg-white/15" />
+              </div>
+
+              {/* Google Sign-In — sleek centered pill */}
+              <div
+                ref={googleWrapperRef}
+                className="flex w-full justify-center pt-0.5 drop-shadow-[0_8px_18px_rgba(2,12,28,0.35)]"
+              >
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={() => {
+                    const msg = "Google sign-in could not be completed.";
+                    setErrorMessage(msg);
+                    toast.error(msg);
+                  }}
+                  type="standard"
+                  theme="outline"
+                  size="large"
+                  shape="pill"
+                  text="signin_with"
+                  width={String(Math.min(340, googleBtnWidth))}
+                  logo_alignment="center"
+                />
+              </div>
+            </form>
+
+            <p className="relative z-10 mt-6 text-center text-sm text-[#C5DBED]">
+              New to Q Techx Hospital?{" "}
+              <Link
+                to="/register"
+                className="font-semibold text-[#5FE3D4] transition-colors hover:text-white hover:underline"
+              >
+                Create an account
+              </Link>
+            </p>
+          </div>
+        </section>
+      </main>
+
+      {/* Account & Password Help Modal */}
+      {showSupportModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#051B3A]/55 p-4 backdrop-blur-sm"
+          onClick={() => setShowSupportModal(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="support-modal-title"
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#DCE9EF] bg-white shadow-2xl animate-portal-enter"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#DCE9EF] bg-[#F5FAFC] px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E5F8F6] text-[#00877F]">
+                  <HelpCircle className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h3 id="support-modal-title" className="text-base font-bold text-[#082B59]">
+                  Account &amp; Password Help
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSupportModal(false)}
+                aria-label="Close help dialog"
+                className="rounded-lg p-1.5 text-[#64748B] transition-colors hover:bg-[#EAF4FC] hover:text-[#082B59] cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-4 px-6 py-5 text-sm leading-relaxed text-[#475569]">
+              <p>
+                For hospital security, password resets are handled directly by your{" "}
+                <strong className="font-semibold text-[#082B59]">
+                  Q Techx Hospital Administrator or IT Helpdesk
+                </strong>
+                .
+              </p>
+              <div className="space-y-2 rounded-xl border border-[#DCE9EF] bg-[#F8FBFD] p-4 text-[13px]">
+                <p className="font-semibold text-[#082B59]">When requesting access recovery:</p>
+                <ul className="list-disc space-y-1 pl-5 text-[#475569]">
+                  <li>Share your registered username, email, or mobile number.</li>
+                  <li>Confirm your department or patient profile details.</li>
+                  <li>If you signed up with Google, use the Google button directly.</li>
+                </ul>
               </div>
             </div>
 
-            {/* Remember & Forgot */}
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 cursor-pointer group">
-                <input type="checkbox" className="w-4 h-4 rounded border-gray-300 accent-primary" />
-                <span className="text-sm text-gray-600 group-hover:text-primary transition-colors">Remember Me</span>
-              </label>
-              <a href="#" className="text-sm font-semibold text-primary-light hover:text-primary hover:underline transition-colors">
-                Forgot Password?
-              </a>
-            </div>
-
-            {/* Login Button */}
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-3.5 rounded-xl text-white font-semibold bg-gradient-to-r from-primary to-primary-light hover:from-primary-dark hover:to-primary transition-all flex items-center justify-center gap-2 relative overflow-hidden group shadow-lg shadow-primary/30 cursor-pointer hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <span className="relative z-10 flex items-center gap-2 tracking-wide">
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                </svg>
-                {submitting ? "Signing In..." : "Secure Login"}
-              </span>
-              <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
-            </button>
-
-            {/* OR */}
-            <div className="flex items-center gap-4 my-1">
-              <div className="flex-1 h-[1px] bg-gradient-to-r from-transparent via-gray-300 to-gray-300"></div>
-              <span className="text-xs text-gray-400 font-bold tracking-widest uppercase">OR</span>
-              <div className="flex-1 h-[1px] bg-gradient-to-l from-transparent via-gray-300 to-gray-300"></div>
-            </div>
-
-            {/* Google Login */}
-            <div className="flex justify-center w-full [&>div]:w-full [&>div]:flex [&>div]:justify-center hover:scale-[1.02] transition-transform">
-              <GoogleLogin
-                onSuccess={handleSuccess}
-                onError={() => toast.error("Google sign-in could not be completed.")}
-                type="standard"
-                theme="outline"
-                size="large"
-                shape="rectangular"
-                width="100%"
-                logo_alignment="center"
-              />
-            </div>
-
-            {/* Register Link */}
-            <p className="text-center text-sm text-gray-500">
-              Don't have an account?{" "}
-              <Link to="/register" className="text-primary-light font-bold hover:underline transition-all">
-                Register Now
+            <div className="flex items-center justify-end gap-2.5 border-t border-[#DCE9EF] bg-[#F8FBFD] px-6 py-3.5">
+              <Link
+                to="/register"
+                onClick={() => setShowSupportModal(false)}
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-[#087EBD] transition-colors hover:bg-[#EAF4FC]"
+              >
+                Register new account
               </Link>
-            </p>
-
-          </form>
-        </div>
-      </div>
-
-      {/* BOTTOM FEATURES BAR */}
-      <div className="hidden lg:flex absolute bottom-0 left-0 w-[55%] h-36 bg-gradient-to-r from-primary-dark to-primary-light z-30 rounded-tr-[100px] shadow-2xl shadow-primary/30 items-center justify-evenly px-12 border-t border-r border-primary-light/50">
-
-        <div className="flex flex-col items-center justify-center text-center group">
-          <div className="p-3 bg-white/5 rounded-full mb-2 group-hover:bg-white/10 transition-colors">
-            <svg className="w-7 h-7 text-yellow-400 group-hover:scale-110 transition-transform duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
-            </svg>
+              <button
+                type="button"
+                onClick={() => setShowSupportModal(false)}
+                className="rounded-xl bg-[#082B59] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#00877F] cursor-pointer"
+              >
+                Got it
+              </button>
+            </div>
           </div>
-          <span className="text-white text-[10px] uppercase font-bold tracking-widest">Premium<br/>Quality</span>
         </div>
-
-        <div className="w-[1px] h-16 bg-gradient-to-b from-transparent via-yellow-600/30 to-transparent" />
-
-        <div className="flex flex-col items-center justify-center text-center group">
-          <div className="p-3 bg-white/5 rounded-full mb-2 group-hover:bg-white/10 transition-colors">
-            <svg className="w-7 h-7 text-yellow-400 group-hover:scale-110 transition-transform duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-            </svg>
-          </div>
-          <span className="text-white text-[10px] uppercase font-bold tracking-widest">New Arrival<br/>Every Week</span>
-        </div>
-
-        <div className="w-[1px] h-16 bg-gradient-to-b from-transparent via-yellow-600/30 to-transparent" />
-
-        <div className="flex flex-col items-center justify-center text-center group">
-          <div className="p-3 bg-white/5 rounded-full mb-2 group-hover:bg-white/10 transition-colors">
-            <svg className="w-7 h-7 text-yellow-400 group-hover:scale-110 transition-transform duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-          </div>
-          <span className="text-white text-[10px] uppercase font-bold tracking-widest">Easy<br/>Returns</span>
-        </div>
-
-      </div>
-
+      )}
     </div>
   );
 }
