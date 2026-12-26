@@ -10,18 +10,12 @@ import {
   Filter,
   RefreshCw,
   CheckCircle2,
-  AlertCircle,
   Eye,
   CheckCircle,
   Ban,
-  ArrowUpDown,
   Calendar,
   CreditCard,
-  CarFront,
-  User,
-  Phone,
-  Mail,
-  MapPin,
+  Building2,
   X,
   ChevronLeft,
   ChevronRight,
@@ -70,10 +64,10 @@ function shiftIsoDate(daysOffset) {
 }
 
 const DEMO_PAYMENT_PLANS = [
-  { id: 1, plan_name: "Starter Fleet", plan_type: "live", status: "active", monthly_price: 2999, quarterly_price: 8499, half_yearly_price: 15999, yearly_price: 29999, days_price: 499, duration_days: 7 },
-  { id: 2, plan_name: "Pro Mobility", plan_type: "live", status: "active", monthly_price: 5999, quarterly_price: 16499, half_yearly_price: 31499, yearly_price: 59999, days_price: 799, duration_days: 7 },
-  { id: 3, plan_name: "Enterprise Chauffeur", plan_type: "lifetime", status: "active", lifetime_price: 149999 },
-  { id: 4, plan_name: "7-Day Fleet Trial", plan_type: "trial", status: "active", trial_days: 7, trial_amount: 0 }
+  { id: 1, plan_name: "Starter Clinic", plan_type: "live", status: "active", monthly_price: 2999, quarterly_price: 8499, half_yearly_price: 15999, yearly_price: 29999, days_price: 499, duration_days: 7 },
+  { id: 2, plan_name: "Multi-Specialty Pro", plan_type: "live", status: "active", monthly_price: 5999, quarterly_price: 16499, half_yearly_price: 31499, yearly_price: 59999, days_price: 799, duration_days: 7 },
+  { id: 3, plan_name: "Enterprise Hospital", plan_type: "lifetime", status: "active", lifetime_price: 149999 },
+  { id: 4, plan_name: "7-Day Hospital Trial", plan_type: "trial", status: "active", trial_days: 7, trial_amount: 0 }
 ];
 
 function buildDemoPayments() {
@@ -84,17 +78,17 @@ function buildDemoPayments() {
   return [
     {
       id: 301,
-      paymentId: "PAY-301",
+      paymentId: "PAY-QT-301",
       hasPaymentRecord: true,
       shopId: 101,
-      shopCode: "AG-DRV-101",
-      shopName: "MetroRide Mobility Pvt Ltd",
-      ownerName: "Arjun Karthik",
-      email: "ops@metroride.in",
+      shopCode: "QT-HP-001",
+      shopName: "Q Techx Hospital — Main Campus",
+      ownerName: "Dr. Arjun Menon",
+      email: "main@qtechxhospital.in",
       mobile: "9840123456",
       gst: "33AABCU9603R1ZM",
       planId: 2,
-      planName: "Pro Mobility",
+      planName: "Multi-Specialty Pro",
       subscriptionDuration: "yearly",
       subscriptionStartDate: "2026-01-15",
       subscriptionEndDate: "2027-01-14",
@@ -113,17 +107,17 @@ function buildDemoPayments() {
     },
     {
       id: 302,
-      paymentId: "PAY-302",
+      paymentId: "PAY-QT-302",
       hasPaymentRecord: true,
       shopId: 102,
-      shopCode: "AG-DRV-102",
-      shopName: "ApexCab Express Fleet",
-      ownerName: "Divya Narayanan",
-      email: "fleet@apexcab.co.in",
+      shopCode: "QT-HP-002",
+      shopName: "Q Techx Hospital — Anna Nagar",
+      ownerName: "Dr. Priya Nair",
+      email: "annanagar@qtechxhospital.in",
       mobile: "9884511223",
       gst: "29AABCA4567B1Z2",
       planId: 1,
-      planName: "Starter Fleet",
+      planName: "Starter Clinic",
       subscriptionDuration: "monthly",
       subscriptionStartDate: todayStr,
       subscriptionEndDate: shiftIsoDate(30),
@@ -142,17 +136,17 @@ function buildDemoPayments() {
     },
     {
       id: 303,
-      paymentId: "PAY-303",
+      paymentId: "PAY-QT-303",
       hasPaymentRecord: true,
       shopId: 103,
-      shopCode: "AG-DRV-103",
-      shopName: "GreenWheel Rentals",
-      ownerName: "Suresh Babu",
-      email: "hello@greenwheel.in",
+      shopCode: "QT-HP-003",
+      shopName: "Q Techx Hospital — RS Puram",
+      ownerName: "Dr. Karthik Raja",
+      email: "rspuram@qtechxhospital.in",
       mobile: "9790112244",
       gst: "33AAACG7890L1Z5",
       planId: 3,
-      planName: "Enterprise Chauffeur",
+      planName: "Enterprise Hospital",
       subscriptionDuration: "lifetime",
       subscriptionStartDate: "2025-11-01",
       subscriptionEndDate: null,
@@ -165,23 +159,23 @@ function buildDemoPayments() {
       transactionId: "CASH-COIM-2025",
       paymentDate: "2025-11-01T11:45:00.000Z",
       createdAt: "2025-11-01T11:00:00.000Z",
-      notes: "Lifetime SaaS license verified",
+      notes: "Lifetime hospital license verified",
       daysRemaining: null,
       viewBucket: "all"
     },
     {
       id: 304,
-      paymentId: "PAY-304",
+      paymentId: "PAY-QT-304",
       hasPaymentRecord: true,
       shopId: 105,
-      shopCode: "AG-DRV-105",
-      shopName: "CityCruise Cabs",
-      ownerName: "Praveen Kumar",
-      email: "billing@citycruise.in",
+      shopCode: "QT-HP-005",
+      shopName: "Q Techx Hospital — Adyar Care",
+      ownerName: "Dr. Praveen Kumar",
+      email: "adyar@qtechxhospital.in",
       mobile: "9842211900",
       gst: "33AAACC4455K1Z1",
       planId: 2,
-      planName: "Pro Mobility",
+      planName: "Multi-Specialty Pro",
       subscriptionDuration: "monthly",
       subscriptionStartDate: shiftIsoDate(-27),
       subscriptionEndDate: plus3Days,
@@ -200,17 +194,17 @@ function buildDemoPayments() {
     },
     {
       id: 305,
-      paymentId: "PAY-305",
+      paymentId: "PAY-QT-305",
       hasPaymentRecord: true,
       shopId: 106,
-      shopCode: "AG-DRV-106",
-      shopName: "RoyalRide Chauffeur",
-      ownerName: "Anitha Raj",
-      email: "accounts@royalride.co.in",
+      shopCode: "QT-HP-006",
+      shopName: "Q Techx Hospital — Velachery Clinic",
+      ownerName: "Dr. Anitha Raj",
+      email: "velachery@qtechxhospital.in",
       mobile: "9789055443",
       gst: "33AAACR9988D1Z8",
       planId: 1,
-      planName: "Starter Fleet",
+      planName: "Starter Clinic",
       subscriptionDuration: "monthly",
       subscriptionStartDate: shiftIsoDate(-25),
       subscriptionEndDate: plus5Days,
@@ -229,17 +223,17 @@ function buildDemoPayments() {
     },
     {
       id: 306,
-      paymentId: "PAY-306",
+      paymentId: "PAY-QT-306",
       hasPaymentRecord: true,
       shopId: 104,
-      shopCode: "AG-DRV-104",
-      shopName: "SwiftTaxi Corporate Hubs",
-      ownerName: "Meenakshi Sundaram",
-      email: "admin@swifttaxi.in",
+      shopCode: "QT-HP-004",
+      shopName: "Q Techx Hospital — Madurai Wing",
+      ownerName: "Dr. Meenakshi Sundaram",
+      email: "madurai@qtechxhospital.in",
       mobile: "9443210987",
       gst: "33AAACS1122F1Z9",
       planId: 1,
-      planName: "Starter Fleet",
+      planName: "Starter Clinic",
       subscriptionDuration: "quarterly",
       subscriptionStartDate: shiftIsoDate(-100),
       subscriptionEndDate: minus10Days,
@@ -258,17 +252,17 @@ function buildDemoPayments() {
     },
     {
       id: 307,
-      paymentId: "PAY-307",
+      paymentId: "PAY-QT-307",
       hasPaymentRecord: true,
       shopId: 107,
-      shopCode: "AG-DRV-107",
-      shopName: "HighwayHopper Taxis",
-      ownerName: "Vikram Seth",
-      email: "finance@highwayhopper.in",
+      shopCode: "QT-HP-007",
+      shopName: "Q Techx Hospital — Salem Center",
+      ownerName: "Dr. Vikram Seth",
+      email: "salem@qtechxhospital.in",
       mobile: "9551234567",
       gst: "33AAACH2233E1Z4",
       planId: 2,
-      planName: "Pro Mobility",
+      planName: "Multi-Specialty Pro",
       subscriptionDuration: "monthly",
       subscriptionStartDate: shiftIsoDate(-30),
       subscriptionEndDate: todayStr,
@@ -282,7 +276,7 @@ function buildDemoPayments() {
       paymentDate: null,
       createdAt: `${todayStr}T08:45:00.000Z`,
       notes: "UTR mismatch on automated check",
-      rejectionReason: "UTR not credited to DriveNow merchant bank statement.",
+      rejectionReason: "UTR not credited to Q Techx Hospital merchant bank statement.",
       daysRemaining: 0,
       viewBucket: "today-expired"
     }
@@ -321,44 +315,44 @@ function summarizePayments(items) {
 
 const paymentCardThemes = {
   forest: {
-    card: "border-teal-200/80 bg-gradient-to-br from-white via-teal-50/40 to-teal-50/90",
-    icon: "bg-gradient-to-br from-[#051B3A] to-[#00A99D] text-white shadow-teal-900/20",
-    detail: "text-teal-700",
-    dot: "bg-[#00A99D]",
-    glow: "bg-teal-300/35",
-    bar: "from-[#00A99D] to-[#5FE3D4]"
+    card: "superadmin-stat-card-purple",
+    icon: "superadmin-metric-forest",
+    detail: "text-[var(--color-primary-dark)]",
+    dot: "superadmin-metric-dot-forest",
+    glow: "superadmin-metric-glow-forest",
+    bar: "superadmin-stat-bar-purple"
   },
   gold: {
-    card: "border-amber-200/80 bg-gradient-to-br from-white via-amber-50/35 to-amber-50/85",
-    icon: "bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-amber-900/20",
-    detail: "text-amber-700",
-    dot: "bg-amber-500",
-    glow: "bg-amber-300/35",
-    bar: "from-amber-400 to-amber-500"
+    card: "superadmin-stat-card-emerald",
+    icon: "superadmin-metric-gold",
+    detail: "text-[#0F7A4F]",
+    dot: "superadmin-metric-dot-gold",
+    glow: "superadmin-metric-glow-gold",
+    bar: "superadmin-stat-bar-emerald"
   },
   blue: {
-    card: "border-sky-200/80 bg-gradient-to-br from-white via-sky-50/35 to-sky-50/85",
-    icon: "bg-gradient-to-br from-sky-600 to-sky-700 text-white shadow-sky-900/20",
-    detail: "text-sky-700",
-    dot: "bg-sky-500",
-    glow: "bg-sky-300/35",
-    bar: "from-sky-400 to-sky-600"
+    card: "superadmin-stat-card-amber",
+    icon: "superadmin-metric-blue",
+    detail: "text-amber-700",
+    dot: "superadmin-metric-dot-blue",
+    glow: "superadmin-metric-glow-blue",
+    bar: "superadmin-stat-bar-amber"
   },
   rust: {
-    card: "border-rose-200/80 bg-gradient-to-br from-white via-rose-50/35 to-rose-50/85",
-    icon: "bg-gradient-to-br from-rose-600 to-rose-700 text-white shadow-rose-900/20",
+    card: "superadmin-stat-card-rose",
+    icon: "superadmin-metric-rust",
     detail: "text-rose-700",
-    dot: "bg-rose-500",
-    glow: "bg-rose-300/35",
-    bar: "from-rose-400 to-rose-600"
+    dot: "superadmin-metric-dot-rust",
+    glow: "superadmin-metric-glow-rust",
+    bar: "superadmin-stat-bar-rose"
   },
   slate: {
-    card: "border-cyan-200/80 bg-gradient-to-br from-white via-cyan-50/35 to-cyan-50/85",
-    icon: "bg-gradient-to-br from-cyan-600 to-cyan-700 text-white shadow-cyan-900/20",
-    detail: "text-cyan-700",
-    dot: "bg-cyan-500",
-    glow: "bg-cyan-300/35",
-    bar: "from-cyan-400 to-cyan-600"
+    card: "border-violet-200/80 bg-gradient-to-br from-white via-violet-50/35 to-violet-50/85",
+    icon: "superadmin-metric-burgundy",
+    detail: "text-violet-700",
+    dot: "superadmin-metric-dot-burgundy",
+    glow: "superadmin-metric-glow-burgundy",
+    bar: "bg-violet-500"
   }
 };
 
@@ -391,10 +385,10 @@ function PaymentOverviewCard({ label, value, fullValue, note, icon: Icon, loadin
             )}
         </p>
         <span className="flex shrink-0 items-end gap-0.5 opacity-60" aria-hidden="true">
-          <span className={`h-2 w-1 rounded-full bg-gradient-to-t ${colors.bar}`} />
-          <span className={`h-3.5 w-1 rounded-full bg-gradient-to-t ${colors.bar}`} />
-          <span className={`h-2.5 w-1 rounded-full bg-gradient-to-t ${colors.bar}`} />
-          <span className={`h-4 w-1 rounded-full bg-gradient-to-t ${colors.bar}`} />
+          <span className={`h-2 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-3.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-2.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-4 w-1 rounded-full ${colors.bar}`} />
         </span>
       </div>
     </article>
@@ -428,10 +422,10 @@ function PaymentDetailField({ label, value, mono = false, accent = false, classN
 
 export default function PaymentManagement({ shopType = "all" }) {
   const shopTypeLabel = {
-    all: "All Agencies",
-    trial: "Trial Agencies",
-    expired: "Expired Agencies",
-    "today-expired": "Today Expired Agencies"
+    all: "All Hospitals",
+    trial: "Hospitals Ending Soon",
+    expired: "Expired Hospitals",
+    "today-expired": "Hospitals Expiring Today"
   }[shopType];
   const isPlanShopView = shopType === "trial" || shopType === "expired" || shopType === "today-expired";
 
@@ -566,9 +560,13 @@ export default function PaymentManagement({ shopType = "all" }) {
         if (!isPlanShopView && dateFilter && String(item.paymentDate || item.createdAt || "").slice(0, 10) !== dateFilter) return false;
         return true;
       });
+      const totalFiltered = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(totalFiltered / 10));
+      const safePage = Math.min(page, totalPages);
+      const startIndex = (safePage - 1) * 10;
       setIsPreviewMode(true);
-      setPayments(filtered);
-      setPagination({ page: 1, totalPages: Math.max(1, Math.ceil(filtered.length / 10)), total: filtered.length });
+      setPayments(filtered.slice(startIndex, startIndex + 10));
+      setPagination({ page: safePage, totalPages, total: totalFiltered });
       if (!isPlanShopView) setOverview(summarizePayments(previewRecords));
       setPlans((current) => (current.length ? current : DEMO_PAYMENT_PLANS));
     } finally {
@@ -849,6 +847,19 @@ export default function PaymentManagement({ shopType = "all" }) {
             <RotateCcw className="h-3 w-3" /> Refunded
           </span>
         );
+      case "expired":
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-800">
+            <XCircle className="h-3 w-3" /> Expired
+          </span>
+        );
+      case "ending today":
+      case "plan ending":
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 capitalize">
+            <Clock className="h-3 w-3" /> {status}
+          </span>
+        );
       case "cancelled":
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-300">
@@ -887,30 +898,30 @@ export default function PaymentManagement({ shopType = "all" }) {
   return (
     <div className="space-y-6 pb-12 font-sans">
       {/* ── TOP HEADER ──────────────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden rounded-3xl border border-teal-900/10 bg-gradient-to-br from-[#051B3A] via-[#082B59] to-[#00877F] px-5 py-5 text-white shadow-lg shadow-teal-950/10 sm:px-7 sm:py-6">
-        <span aria-hidden="true" className="absolute -right-10 -top-20 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
-        <span aria-hidden="true" className="absolute bottom-[-5rem] right-1/3 h-40 w-40 rounded-full bg-[#5FE3D4]/15 blur-3xl" />
+      <div className="superadmin-profile-hero relative overflow-hidden rounded-3xl border px-5 py-5 text-white sm:px-7 sm:py-6">
+        <span aria-hidden="true" className="superadmin-profile-hero-ring pointer-events-none absolute -right-14 -top-24 h-64 w-64 rounded-full border-[28px]" />
+        <span aria-hidden="true" className="superadmin-profile-hero-glow-gold pointer-events-none absolute bottom-[-5rem] right-1/3 h-40 w-40 rounded-full blur-3xl" />
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#5FE3D4]/30 bg-[#00A99D]/20 text-[#5FE3D4] shadow-inner">
+            <span className="superadmin-profile-code-icon flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
               <Wallet className="h-6 w-6" />
             </span>
             <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#5FE3D4]">Super Admin | Fleet Finance</p>
-              <h1 className="mt-1 text-xl font-black tracking-tight text-white sm:text-2xl">
+              <p className="superadmin-dashboard-accent text-[10px] font-extrabold uppercase tracking-[0.2em]">Super Admin · Hospital Finance</p>
+              <h1 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
                 {shopType === "trial"
                   ? "Plans Ending Soon"
                   : shopType === "expired"
-                    ? "Fully Expired Agencies"
+                    ? "Expired Hospitals"
                     : shopType === "today-expired" ? "Plans Expiring Today" : "Payment Management"}
               </h1>
-              <p className="mt-1 max-w-2xl text-xs font-medium leading-5 text-teal-50/80 sm:text-sm">
+              <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs font-medium leading-5 sm:text-sm">
                 {shopType === "trial"
-                  ? "Plans with more than 0 and up to 6 days remaining"
+                  ? "Hospital plans with 1 to 6 days remaining"
                   : shopType === "expired"
-                    ? "Only plans whose end date is before today"
+                    ? "Only hospital plans whose end date is before today"
                     : shopType === "today-expired"
-                      ? "Only plans whose end date is today"
+                      ? "Only hospital plans whose end date is today"
                     : `Review, approve, reject, and manage subscription payments for ${shopTypeLabel.toLowerCase()}`}
               </p>
             </div>
@@ -921,9 +932,9 @@ export default function PaymentManagement({ shopType = "all" }) {
             onClick={() => {
               if (!isPlanShopView) loadOverview();
               loadPayments();
-              toast.success(isPlanShopView ? "Agencies refreshed" : "Payments refreshed");
+              toast.success(isPlanShopView ? "Hospitals refreshed" : "Payments refreshed");
             }}
-            className="self-start inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-white/20 active:scale-95 sm:self-auto"
+            className="superadmin-hero-secondary-button self-start inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-extrabold backdrop-blur-md transition active:scale-95 sm:self-auto"
           >
             <RefreshCw className="h-4 w-4 text-[#5FE3D4]" />
             <span>Refresh List</span>
@@ -981,24 +992,24 @@ export default function PaymentManagement({ shopType = "all" }) {
       </div>}
 
       {/* ── 5. SEARCH & FILTERS BAR ─────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-3 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-500">
-          <Filter className="h-3.5 w-3.5 text-[#00A99D]" />
-          <span>{isPlanShopView ? "Find an agency" : "Find a transaction"}</span>
+      <div className="superadmin-dashboard-panel rounded-2xl border p-4 sm:p-5">
+        <div className="superadmin-text-subtle mb-3 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.14em]">
+          <Filter className="h-3.5 w-3.5 text-[var(--color-primary)]" />
+          <span>{isPlanShopView ? "Find a hospital" : "Find a transaction"}</span>
         </div>
         <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${isPlanShopView ? "xl:grid-cols-2" : "xl:grid-cols-5"}`}>
-          {/* Search by Agency Name / Txn ID */}
+          {/* Search by Hospital Name / Txn ID */}
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="superadmin-icon-muted absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4" />
             <input
               type="text"
-              placeholder={isPlanShopView ? "Search agency, operator, code..." : "Search payment, agency, operator, txn ID..."}
+              placeholder={isPlanShopView ? "Search hospital, admin, code..." : "Search payment, hospital, admin, txn ID..."}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-xs font-medium text-slate-800 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
+              className="superadmin-profile-input w-full rounded-xl border py-2.5 pl-9 pr-3 text-xs font-medium outline-none transition"
             />
           </div>
 
@@ -1096,43 +1107,43 @@ export default function PaymentManagement({ shopType = "all" }) {
               <CreditCard className="h-5 w-5" strokeWidth={2.2} />
             </span>
             <div>
-              <h2 className="text-sm font-black tracking-tight text-slate-900 sm:text-base">
+              <h2 className="superadmin-heading text-sm font-black tracking-tight sm:text-base">
                 {shopType === "trial"
-                  ? "Agencies with plans ending in 1 to 6 days"
+                  ? "Hospitals with plans ending in 1 to 6 days"
                   : shopType === "expired"
-                    ? "Fully expired agencies"
-                    : shopType === "today-expired" ? "Agencies whose plans end today" : "Payment transactions"}
+                    ? "Expired hospitals"
+                    : shopType === "today-expired" ? "Hospitals whose plans end today" : "Payment transactions"}
               </h2>
-              <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+              <p className="superadmin-text-muted mt-0.5 text-[11px] font-medium">
                 {shopType === "trial"
-                  ? "Plans ending soon, including agencies without a payment record"
+                  ? "Plans ending soon, including hospitals without a payment record"
                   : shopType === "expired"
                     ? "Only subscriptions that ended before today"
                     : shopType === "today-expired"
                       ? "Only subscriptions ending today"
-                    : "Review payment details and manage transaction actions"}
+                    : "Review hospital payment details and manage transaction actions"}
               </p>
             </div>
           </div>
           {pagination && (
-            <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-teal-100 bg-teal-50 px-3.5 py-1.5 text-[11px] font-extrabold text-teal-800 sm:self-auto">
-              <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
-              {pagination.total || 0} {isPlanShopView ? "agencies" : "records"}
+            <span className="superadmin-dashboard-badge-primary inline-flex items-center gap-1.5 self-start rounded-full border px-3.5 py-1.5 text-[11px] font-extrabold sm:self-auto">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-primary)]" />
+              {pagination.total || 0} {isPlanShopView ? "hospitals" : "records"}
             </span>
           )}
         </div>
-        <div className="overflow-x-auto overscroll-x-contain bg-slate-50/60 px-3 pb-2 sm:px-4">
+        <div className="overflow-x-auto overscroll-x-contain bg-[var(--color-background)] px-3 pb-2 sm:px-4">
           <table className="w-full min-w-[1180px] border-separate border-spacing-x-0 border-spacing-y-2 text-left text-xs">
             <thead>
-              <tr className="bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00A99D] font-extrabold uppercase tracking-[0.08em] text-white shadow-sm">
-                <th className="whitespace-nowrap rounded-tl-xl px-4 py-4 text-[10px]">Payment ID</th>
-                <th className="whitespace-nowrap px-4 py-4 text-[10px]">Agency ID</th>
-                <th className="whitespace-nowrap px-4 py-3.5 text-[10px]">Fleet Agency</th>
+              <tr className="bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00877F] font-extrabold uppercase tracking-[0.08em] text-white shadow-sm">
+                <th className="whitespace-nowrap rounded-l-xl px-4 py-4 text-[10px]">Payment ID</th>
+                <th className="whitespace-nowrap px-4 py-4 text-[10px]">Hospital ID</th>
+                <th className="whitespace-nowrap px-4 py-3.5 text-[10px]">Hospital Branch</th>
                 <th className="whitespace-nowrap px-4 py-3.5 text-[10px]">Subscription plan</th>
                 <th className="whitespace-nowrap px-4 py-3.5 text-center text-[10px]">Plan status</th>
                 <th className="whitespace-nowrap px-4 py-3.5 text-right text-[10px]">Amount</th>
                 <th className="whitespace-nowrap px-4 py-3.5 text-center text-[10px]">Payment status</th>
-                <th className="whitespace-nowrap rounded-tr-xl px-4 py-4 text-center text-[10px]">Actions</th>
+                <th className="whitespace-nowrap rounded-r-xl px-4 py-4 text-center text-[10px]">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1157,12 +1168,12 @@ export default function PaymentManagement({ shopType = "all" }) {
                     <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-400 shadow-sm">
                       <Wallet className="h-7 w-7 stroke-[1.5]" />
                     </span>
-                    <p className="text-sm font-extrabold text-slate-700">
+                    <p className="superadmin-heading text-sm font-extrabold">
                       {shopType === "trial"
-                        ? "No agencies with plans ending in 1 to 6 days"
+                        ? "No hospitals with plans ending in 1 to 6 days"
                         : shopType === "expired"
-                          ? "No fully expired agencies"
-                          : shopType === "today-expired" ? "No agencies whose plans end today" : "No payment records found"}
+                          ? "No expired hospitals"
+                          : shopType === "today-expired" ? "No hospitals whose plans end today" : "No payment records found"}
                     </p>
                     <p className="mt-1 text-xs font-medium text-slate-400">
                       {isPlanShopView ? "Try changing your search or plan filter" : "Try modifying your search or filters"}
@@ -1172,26 +1183,26 @@ export default function PaymentManagement({ shopType = "all" }) {
               ) : (
                 payments.map((p) => (
                   <tr key={p.id ?? p.shopId} className="group">
-                    <td className="whitespace-nowrap border-y border-l border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
+                    <td className="whitespace-nowrap rounded-l-xl border-y border-l border-[var(--color-border)] bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
                       <span className="inline-flex rounded-lg border border-sky-100 bg-sky-50 px-2.5 py-1.5 font-mono text-[10px] font-black tracking-wide text-sky-800">
                         {p.paymentId || "—"}
                       </span>
                     </td>
 
-                    <td className="whitespace-nowrap border-y border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
-                      <span className="inline-flex rounded-lg border border-teal-100 bg-teal-50 px-2.5 py-1.5 font-mono text-[10px] font-black tracking-wide text-teal-800">
+                    <td className="whitespace-nowrap border-y border-[var(--color-border)] bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
+                      <span className="superadmin-table-cell-accent inline-flex rounded-lg border px-2.5 py-1.5 font-mono text-[10px] font-black tracking-wide">
                         {p.shopCode}
                       </span>
                     </td>
 
-                    <td className="border-y border-slate-100 bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
+                    <td className="border-y border-[var(--color-border)] bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#051B3A] to-[#00A99D] text-white shadow-sm shadow-teal-900/15">
-                          <CarFront className="h-4 w-4" />
+                        <span className="superadmin-metric-forest flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+                          <Building2 className="h-4 w-4" />
                         </span>
                         <div className="min-w-0">
-                          <p className="max-w-[190px] truncate text-xs font-extrabold text-slate-900">{p.shopName}</p>
-                          <p className="mt-1 max-w-[190px] truncate text-[10px] font-medium text-slate-500">{p.email || "Email not provided"}</p>
+                          <p className="superadmin-heading max-w-[190px] truncate text-xs font-extrabold">{p.shopName}</p>
+                          <p className="superadmin-text-muted mt-1 max-w-[190px] truncate text-[10px] font-medium">{p.email || "Email not provided"}</p>
                         </div>
                       </div>
                     </td>
@@ -1239,7 +1250,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                         : p.paymentStatus)}
                     </td>
 
-                    <td className="whitespace-nowrap border-y border-r border-slate-100 bg-white px-4 py-4 text-center transition-colors group-hover:bg-teal-50/60">
+                    <td className="whitespace-nowrap rounded-r-xl border-y border-r border-[var(--color-border)] bg-white px-4 py-4 text-center transition-colors group-hover:bg-teal-50/60">
                       <div className="flex items-center justify-center gap-1.5">
                         {p.hasPaymentRecord && <button
                           type="button"
@@ -1303,7 +1314,7 @@ export default function PaymentManagement({ shopType = "all" }) {
         {pagination && pagination.totalPages > 1 && (
           <div className="flex flex-col gap-3 border-t border-slate-100 bg-white px-4 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <span className="font-medium">
-              Showing page {pagination.page || 1} of {pagination.totalPages || 1} ({pagination.total || 0} total {isPlanShopView ? "agencies" : "payments"})
+              Showing page {pagination.page || 1} of {pagination.totalPages || 1} ({pagination.total || 0} total {isPlanShopView ? "hospitals" : "payments"})
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -1378,7 +1389,7 @@ export default function PaymentManagement({ shopType = "all" }) {
               ) : (
                 fullDetail && (
                   <div className="space-y-4">
-                    <section className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-teal-950 via-teal-800 to-teal-700 p-5 text-white shadow-lg shadow-teal-950/15 sm:flex-row sm:items-center sm:px-6">
+                    <section className="superadmin-profile-hero relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border p-5 text-white sm:flex-row sm:items-center sm:px-6">
                       <span aria-hidden="true" className="absolute -right-8 -top-12 h-36 w-36 rounded-full bg-white/10 blur-2xl" />
                       <div className="relative">
                         <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-teal-100/75">Payment status</p>
@@ -1416,10 +1427,10 @@ export default function PaymentManagement({ shopType = "all" }) {
                       )}
                     </PaymentDetailSection>
 
-                    <PaymentDetailSection title="Agency information" icon={CarFront}>
-                      <PaymentDetailField label="Agency name" value={fullDetail.shop.name} />
-                      <PaymentDetailField label="Agency ID" value={fullDetail.shop.code} mono accent />
-                      <PaymentDetailField label="Operator name" value={fullDetail.shop.owner} />
+                    <PaymentDetailSection title="Hospital information" icon={Building2}>
+                      <PaymentDetailField label="Hospital name" value={fullDetail.shop.name} />
+                      <PaymentDetailField label="Hospital ID" value={fullDetail.shop.code} mono accent />
+                      <PaymentDetailField label="Administrator name" value={fullDetail.shop.owner} />
                       <PaymentDetailField label="Contact number" value={fullDetail.shop.mobile} />
                       {fullDetail.shop.email && (
                         <PaymentDetailField label="Email" value={fullDetail.shop.email} />
@@ -1460,7 +1471,7 @@ export default function PaymentManagement({ shopType = "all" }) {
       {/* ── 4B. APPROVE PAYMENT DIALOG ───────────────────────────────────────── */}
       {approveTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-          <div className="relative w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-slate-100 p-6 space-y-5">
+          <div role="dialog" aria-modal="true" aria-label="Approve payment" className="relative w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-slate-100 p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -1471,6 +1482,7 @@ export default function PaymentManagement({ shopType = "all" }) {
               <button
                 type="button"
                 onClick={() => setApproveTarget(null)}
+                aria-label="Close approve payment dialog"
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
@@ -1551,7 +1563,7 @@ export default function PaymentManagement({ shopType = "all" }) {
       {/* ── 4C. RENEW SUBSCRIPTION DIALOG ───────────────────────────────────── */}
       {renewTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="relative w-full max-w-lg rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+          <div role="dialog" aria-modal="true" aria-label="Renew subscription" className="relative w-full max-w-lg rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
@@ -1677,7 +1689,7 @@ export default function PaymentManagement({ shopType = "all" }) {
       {/* ── 4D. REJECT PAYMENT DIALOG ────────────────────────────────────────── */}
       {rejectTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-          <div className="relative w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-slate-100 p-6 space-y-4">
+          <div role="dialog" aria-modal="true" aria-label="Reject payment" className="relative w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-slate-100 p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
@@ -1688,6 +1700,7 @@ export default function PaymentManagement({ shopType = "all" }) {
               <button
                 type="button"
                 onClick={() => setRejectTarget(null)}
+                aria-label="Close reject payment dialog"
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />

@@ -75,6 +75,7 @@ async function initializeDatabase(pool) {
       shop_name VARCHAR(191) NOT NULL,
       owner_name VARCHAR(150) NOT NULL,
       owner_user_id BIGINT UNSIGNED NULL,
+      pending_username VARCHAR(150) NULL,
       mobile VARCHAR(32) NOT NULL,
       email VARCHAR(191) NOT NULL,
       aadhaar_number VARCHAR(12) NULL,
@@ -101,6 +102,16 @@ async function initializeDatabase(pool) {
       CONSTRAINT hospital_branch_plan_fk FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [hospitalColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_branches'`,
+  );
+  const existingHospitalColumns = new Set(hospitalColumns.map((column) => column.COLUMN_NAME));
+  if (!existingHospitalColumns.has("pending_username")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN pending_username VARCHAR(150) NULL AFTER owner_name");
+  }
 
   const [columns] = await pool.execute(
     `SELECT COLUMN_NAME

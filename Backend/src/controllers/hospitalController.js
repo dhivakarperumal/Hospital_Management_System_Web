@@ -27,7 +27,7 @@ function createHospitalController(hospitalService) {
     async create(request, response, next) {
       try {
         const result = await hospitalService.create(request.hospitalPayload, request.profileImage);
-        response.status(201).json({ message: "Hospital branch created.", shop: result.shop, credentials: result.credentials });
+        response.status(201).json({ message: "Hospital branch created. User account will be created after approval.", shop: result.shop });
       } catch (error) {
         if (error.code === "ER_DUP_ENTRY") return response.status(409).json({ message: "A branch with this email or mobile number already exists." });
         next(error);
@@ -54,12 +54,17 @@ function createHospitalController(hospitalService) {
     },
     async approve(request, response, next) {
       try {
-        const shop = await hospitalService.approve(request.params.id);
-        if (!shop) return response.status(404).json({ message: "Hospital branch was not found." });
+        const result = await hospitalService.approve(request.params.id);
+        if (!result?.shop) return response.status(404).json({ message: "Hospital branch was not found." });
+        const shop = result.shop;
         response.json({
           message: "Hospital branch approved.",
           shop,
-          credentials: { identifier: shop.email, username: shop.owner_username, password: shop.mobile },
+          credentials: {
+            identifier: shop.email,
+            username: shop.owner_username,
+            temporaryPassword: result.temporaryPassword,
+          },
         });
       } catch (error) {
         next(error);

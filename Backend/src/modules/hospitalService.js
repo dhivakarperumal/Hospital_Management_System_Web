@@ -84,14 +84,17 @@ function createHospitalService(pool) {
         throw error;
       }
 
-      const userId = randomUUID();
-      const password = String(credentials.password || mobile);
-      const username = String(credentials.username || ownerName).trim();
-      const passwordHash = await bcrypt.hash(password, 12);
-      const [userResult] = await pool.execute(
-        "INSERT INTO users (user_id, username, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, 'admin', 'active')",
-        [userId, username, email, mobile, passwordHash],
+      const [existingUsers] = await pool.execute(
+        "SELECT id FROM users WHERE email = ? OR phone = ? LIMIT 1",
+        [email, mobile],
       );
+      if (existingUsers[0]) {
+        const error = new Error("A user account with this email or mobile number already exists.");
+        error.status = 409;
+        throw error;
+      }
+
+      const username = String(credentials.username || ownerName).trim();
 
       const [settings] = await pool.execute(
         "SELECT shop_prefix, separator_value, codes FROM code_settings WHERE scope = 'superadmin' LIMIT 1",
@@ -115,13 +118,13 @@ function createHospitalService(pool) {
 
       const [result] = await pool.execute(
         `INSERT INTO hospital_branches
-         (shop_code, shop_name, owner_name, owner_user_id, mobile, email, aadhaar_number, gst_number, address, city, district, state, pincode, profile_image, notes, status, approval_status, plan_id, subscription_duration, subscription_start_date, subscription_end_date, subscription_status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, 'pending')`,
+         (shop_code, shop_name, owner_name, owner_user_id, pending_username, mobile, email, aadhaar_number, gst_number, address, city, district, state, pincode, profile_image, notes, status, approval_status, plan_id, subscription_duration, subscription_start_date, subscription_end_date, subscription_status)
+         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, 'pending')`,
         [
           branchCode,
           String(payload.shopName).trim(),
           ownerName,
-          userResult.insertId,
+          username,
           mobile,
           email,
           payload.aadhaarNumber || null,
@@ -140,7 +143,7 @@ function createHospitalService(pool) {
         ],
       );
       const shop = await this.get(result.insertId);
-      return { shop, credentials: { identifier: email, username, password } };
+      return { shop, credentials: null };
     },
 
     async nextSequence() {
@@ -194,14 +197,29 @@ function createHospitalService(pool) {
     async approve(id) {
       const shop = await this.get(id);
       if (!shop) return null;
-      await pool.execute(
-        "UPDATE hospital_branches SET status = 'active', approval_status = 'approved' WHERE id = ?",
-        [id],
-      );
       if (shop.owner_user_id) {
         await pool.execute("UPDATE users SET status = 'active', role = 'admin' WHERE id = ?", [shop.owner_user_id]);
+        await pool.execute("UPDATE hospital_branches SET status = 'active', approval_status = 'approved' WHERE id = ?", [id]);
+        return { shop: await this.get(id), temporaryPassword: null };
       }
-      return this.get(id);
+
+      const username = shop.pending_username || String(shop.owner_name || "").trim();
+      const password = String(shop.mobile || "").replace(/\D/g, "");
+      if (!password) {
+        const error = new Error("A mobile number is required to create the hospital login password.");
+        error.status = 400;
+        throw error;
+      }
+      const passwordHash = await bcrypt.hash(password, 12);
+      const [userResult] = await pool.execute(
+        "INSERT INTO users (user_id, username, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, 'admin', 'active')",
+        [randomUUID(), username, shop.email, shop.mobile, passwordHash],
+      );
+      await pool.execute(
+        "UPDATE hospital_branches SET owner_user_id = ?, pending_username = NULL, status = 'active', approval_status = 'approved' WHERE id = ?",
+        [userResult.insertId, id],
+      );
+      return { shop: await this.get(id), temporaryPassword: password };
     },
 
     async archive(id) {
