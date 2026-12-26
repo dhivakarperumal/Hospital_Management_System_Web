@@ -33,7 +33,7 @@ const NAV_GROUPS = [
     items: [
       { label: "Patients", icon: Users, soon: true },
       { label: "Appointments", icon: CalendarCheck, soon: true },
-      { label: "Doctors", icon: Stethoscope, soon: true },
+      
       {
         label: "Employee Management",
         icon: Users,
@@ -42,7 +42,6 @@ const NAV_GROUPS = [
           { path: "/admin/employees/add", label: "Add Employee", exact: true },
         ],
       },
-      { label: "Departments", icon: Building2, soon: true },
       { label: "Lab Reports", icon: FlaskConical, soon: true },
     ],
   },
