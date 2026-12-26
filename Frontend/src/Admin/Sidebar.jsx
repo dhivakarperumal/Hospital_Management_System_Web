@@ -224,19 +224,27 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
               <ul className="space-y-2.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
-                  const active = isActiveRoute(item);
+                  const hasActiveChild = Boolean(
+                    item.children?.some((child) => isActiveRoute(child))
+                  );
+                  const active = isActiveRoute(item) || hasActiveChild;
+                  const isExpanded = Boolean(openDropdowns[item.label]);
 
                   const itemBaseClass = collapsed
                     ? "group relative mx-auto flex h-12 w-12 items-center justify-center rounded-xl transition-all duration-200"
-                    : "group relative flex w-full items-center gap-3.5 overflow-hidden rounded-xl py-2.5 pl-3 pr-3.5 text-sm transition-all duration-200";
+                    : `group relative flex w-full items-center gap-3.5 overflow-hidden rounded-xl ${hasActiveChild && isExpanded ? "py-3.5" : "py-2.5"} pl-3 pr-3.5 text-sm transition-all duration-200`;
 
                   const stateClass = active
                     ? collapsed
                       ? "border border-[#5FE3D4]/50 bg-gradient-to-br from-[#27D7C7] via-[#00A99D] to-[#087EBD] text-white shadow-[0_10px_24px_-8px_rgba(0,196,182,0.8),inset_0_1px_0_rgba(255,255,255,0.35)] ring-2 ring-[#5FE3D4]/20"
-                      : "border border-[#5FE3D4]/30 bg-gradient-to-r from-[#00A99D]/26 via-[#087EBD]/14 to-white/[0.03] font-semibold text-white shadow-[0_12px_28px_-14px_rgba(0,169,157,0.75),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm"
+                      : hasActiveChild && isExpanded
+                        ? "border border-[#5FE3D4]/25 bg-gradient-to-r from-[#00A99D]/18 via-[#087EBD]/10 to-white/[0.02] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(0,169,157,0.55),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-sm"
+                        : "border border-[#5FE3D4]/30 bg-gradient-to-r from-[#00A99D]/26 via-[#087EBD]/14 to-white/[0.03] font-semibold text-white shadow-[0_12px_28px_-14px_rgba(0,169,157,0.75),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm"
                     : item.soon
                       ? "border border-transparent font-medium text-white/55 hover:border-white/10 hover:bg-white/[0.05] hover:text-white/90"
-                      : "border border-transparent font-medium text-white/75 hover:border-white/10 hover:bg-white/[0.07] hover:text-white";
+                      : isExpanded
+                        ? "border border-white/10 bg-white/[0.04] font-medium text-white/90 hover:border-white/15 hover:bg-white/[0.07] hover:text-white"
+                        : "border border-transparent font-medium text-white/75 hover:border-white/10 hover:bg-white/[0.07] hover:text-white";
 
                   const iconWrapClass = collapsed
                     ? "flex items-center justify-center"
@@ -244,7 +252,9 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                       ? "relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#27D7C7] via-[#00A99D] to-[#087EBD] text-white shadow-[0_6px_16px_-6px_rgba(0,196,182,0.9),inset_0_1px_0_rgba(255,255,255,0.38)] ring-1 ring-white/25"
                       : item.soon
                         ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.03] text-[#9DC0DB]/75 transition-colors duration-200 group-hover:bg-white/[0.08] group-hover:text-[#9DC0DB]"
-                        : "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-[#9DC0DB] transition-colors duration-200 group-hover:bg-white/[0.1] group-hover:text-[#7BE9DD]";
+                        : isExpanded
+                          ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.08] text-[#7BE9DD] transition-colors duration-200 group-hover:bg-white/[0.12] group-hover:text-[#8FF3E7]"
+                          : "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-[#9DC0DB] transition-colors duration-200 group-hover:bg-white/[0.1] group-hover:text-[#7BE9DD]";
 
                   return (
                     <li key={item.label} className="relative">
@@ -261,47 +271,105 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                           <button
                             type="button"
                             title={collapsed ? item.label : undefined}
-                            aria-expanded={openDropdowns[item.label] || false}
-                            onClick={() => setOpenDropdowns((current) => ({
-                              ...current,
-                              [item.label]: !current[item.label],
-                            }))}
+                            aria-label={collapsed ? item.label : undefined}
+                            aria-expanded={collapsed ? undefined : isExpanded}
+                            onClick={() => {
+                              if (collapsed) {
+                                const firstChildPath = item.children[0]?.path;
+                                if (firstChildPath) navigate(firstChildPath);
+                                if (isOpen) onClose?.();
+                              } else {
+                                setOpenDropdowns((current) => ({
+                                  ...current,
+                                  [item.label]: !current[item.label],
+                                }));
+                              }
+                            }}
                             className={`${itemBaseClass} ${stateClass} cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4]`}
                           >
+                            {active && !collapsed && (
+                              <>
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute left-0 top-1/2 h-7 w-[3.5px] -translate-y-1/2 rounded-r-full bg-gradient-to-b from-[#8FF3E7] via-[#00D1C1] to-[#38BDF8] shadow-[0_0_12px_rgba(95,227,212,0.95)]"
+                                />
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute -left-3 top-1/2 h-16 w-24 -translate-y-1/2 rounded-full bg-[#00D1C1]/20 blur-xl"
+                                />
+                              </>
+                            )}
                             <span className={iconWrapClass}>
-                              <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                              <Icon
+                                className={`h-[18px] w-[18px] shrink-0 ${
+                                  active ? "text-white" : ""
+                                }`}
+                                aria-hidden="true"
+                              />
                             </span>
                             {!collapsed && (
                               <>
-                                <span className="relative z-10 flex-1 truncate tracking-[0.01em] text-left">
+                                <span
+                                  className={`relative z-10 flex-1 truncate tracking-[0.01em] text-left ${
+                                    active ? "text-white" : ""
+                                  }`}
+                                >
                                   {item.label}
                                 </span>
                                 <ChevronDown
-                                  className={`h-4 w-4 shrink-0 transition-transform ${
-                                    openDropdowns[item.label] ? "rotate-180" : ""
+                                  aria-hidden="true"
+                                  className={`relative z-10 h-4 w-4 shrink-0 transition-all duration-200 ${
+                                    isExpanded ? "rotate-180" : ""
+                                  } ${
+                                    active || isExpanded
+                                      ? "text-[#5FE3D4]"
+                                      : "text-[#9DC0DB]/80 group-hover:text-white"
                                   }`}
                                 />
                               </>
                             )}
                           </button>
 
-                          {!collapsed && openDropdowns[item.label] && (
-                            <ul className="mt-1.5 space-y-1 border-l border-white/10 pl-4 ml-5">
+                          {!collapsed && isExpanded && (
+                            <ul className="ml-[30px] mt-2 space-y-2 border-l border-white/12 py-1 pl-4">
                               {item.children.map((child) => {
                                 const childActive = isActiveRoute(child);
                                 return (
-                                  <li key={child.path}>
+                                  <li key={child.path} className="relative">
+                                    {childActive && (
+                                      <span
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute -left-[17.5px] top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full bg-gradient-to-b from-[#8FF3E7] via-[#00D1C1] to-[#38BDF8] shadow-[0_0_10px_rgba(95,227,212,0.9)]"
+                                      />
+                                    )}
                                     <NavLink
                                       to={child.path}
                                       end={child.exact}
+                                      aria-current={childActive ? "page" : undefined}
                                       onClick={() => isOpen && onClose?.()}
-                                      className={`flex items-center rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                                      className={`group/child relative flex items-center gap-2.5 overflow-hidden rounded-xl border px-3 ${childActive ? "py-3" : "py-2"} text-[13px] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4] ${
                                         childActive
-                                          ? "bg-[#00A99D]/20 text-[#7BE9DD]"
-                                          : "text-white/70 hover:bg-white/[0.06] hover:text-white"
+                                          ? "border-[#5FE3D4]/35 bg-gradient-to-r from-[#00A99D]/28 via-[#087EBD]/16 to-white/[0.04] font-semibold text-white shadow-[0_8px_20px_-10px_rgba(0,169,157,0.75),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm"
+                                          : "border-transparent font-medium text-white/65 hover:border-white/10 hover:bg-white/[0.06] hover:text-white"
                                       }`}
                                     >
-                                      {child.label}
+                                      {childActive && (
+                                        <span
+                                          aria-hidden="true"
+                                          className="pointer-events-none absolute -left-2 top-1/2 h-10 w-14 -translate-y-1/2 rounded-full bg-[#00D1C1]/20 blur-lg"
+                                        />
+                                      )}
+                                      <span
+                                        aria-hidden="true"
+                                        className={`relative z-10 h-1.5 w-1.5 shrink-0 rounded-full transition-all duration-200 ${
+                                          childActive
+                                            ? "bg-[#5FE3D4] shadow-[0_0_8px_rgba(95,227,212,0.95)] ring-[3px] ring-[#5FE3D4]/20"
+                                            : "bg-white/25 group-hover/child:bg-[#7BE9DD]/85 group-hover/child:shadow-[0_0_6px_rgba(95,227,212,0.6)]"
+                                        }`}
+                                      />
+                                      <span className="relative z-10 flex-1 truncate tracking-[0.01em]">
+                                        {child.label}
+                                      </span>
                                     </NavLink>
                                   </li>
                                 );

@@ -7,11 +7,15 @@ export default function AllEmployees() {
   const navigate = useNavigate();
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     api.get("/admin/employees")
       .then(({ data }) => setEmployees(Array.isArray(data?.employees) ? data.employees : []))
-      .catch(() => setEmployees([]))
+      .catch((requestError) => {
+        console.error("Could not load employees:", requestError);
+        setError(requestError.response?.data?.message || "Could not load employees. Please try again.");
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -31,6 +35,8 @@ export default function AllEmployees() {
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         {loading ? (
           <p className="p-10 text-center text-sm text-slate-500">Loading employees...</p>
+        ) : error ? (
+          <p role="alert" className="p-10 text-center text-sm font-medium text-rose-700">{error}</p>
         ) : employees.length === 0 ? (
           <div className="p-12 text-center">
             <UsersIcon className="mx-auto h-10 w-10 text-slate-300" />

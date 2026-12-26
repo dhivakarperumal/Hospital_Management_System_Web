@@ -4,13 +4,10 @@ const { randomUUID } = require("node:crypto");
 function createEmployeeService(pool) {
   return {
     async list(actorUserId) {
-      await pool.execute(
-        `UPDATE hospital_employees
-         SET created_by = COALESCE(created_by, ?), updated_by = COALESCE(updated_by, ?)
-         WHERE created_by IS NULL OR updated_by IS NULL`,
-        [actorUserId, actorUserId],
+      const [employees] = await pool.execute(
+        "SELECT * FROM hospital_employees WHERE created_by = ? ORDER BY created_at DESC",
+        [actorUserId],
       );
-      const [employees] = await pool.execute("SELECT * FROM hospital_employees ORDER BY created_at DESC");
       return employees.map((employee) => ({
         ...employee,
         education: typeof employee.education === "string" ? JSON.parse(employee.education) : employee.education,
