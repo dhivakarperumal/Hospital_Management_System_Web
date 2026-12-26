@@ -56,18 +56,17 @@ function createHospitalRouter(hospitalController) {
   };
 
   router.post("/public/hospital-branches", parseBranch, hospitalController.create);
-  router.use(requireSuperAdmin);
 
-  router.get("/super-admin/hospital-branches", hospitalController.list);
-  router.post("/super-admin/hospital-branches", parseBranch, hospitalController.create);
-  router.get("/super-admin/hospital-branches/:id", hospitalController.get);
-  router.put("/super-admin/hospital-branches/:id", parseBranch, hospitalController.update);
-  router.patch("/super-admin/hospital-branches/:id/status", hospitalController.status);
-  router.post("/super-admin/hospital-branches/:id/approve", hospitalController.approve);
-  router.post("/super-admin/hospital-branches/:id/reject", hospitalController.reject);
-  router.delete("/super-admin/hospital-branches/:id", hospitalController.archive);
-  router.get("/super-admin/hospital-branches/:id/payment", hospitalController.getPayment);
-  router.put("/super-admin/hospital-branches/:id/payment/verify", hospitalController.verifyPayment);
+  router.get("/super-admin/hospital-branches", requireSuperAdmin, hospitalController.list);
+  router.post("/super-admin/hospital-branches", requireSuperAdmin, parseBranch, hospitalController.create);
+  router.get("/super-admin/hospital-branches/:id", requireSuperAdmin, hospitalController.get);
+  router.put("/super-admin/hospital-branches/:id", requireSuperAdmin, parseBranch, hospitalController.update);
+  router.patch("/super-admin/hospital-branches/:id/status", requireSuperAdmin, hospitalController.status);
+  router.post("/super-admin/hospital-branches/:id/approve", requireSuperAdmin, hospitalController.approve);
+  router.post("/super-admin/hospital-branches/:id/reject", requireSuperAdmin, hospitalController.reject);
+  router.delete("/super-admin/hospital-branches/:id", requireSuperAdmin, hospitalController.archive);
+  router.get("/super-admin/hospital-branches/:id/payment", requireSuperAdmin, hospitalController.getPayment);
+  router.put("/super-admin/hospital-branches/:id/payment/verify", requireSuperAdmin, hospitalController.verifyPayment);
 
   return router;
 }

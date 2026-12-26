@@ -42,7 +42,9 @@ function planPayload(body = {}) {
 
 function createSubscriptionPlanService(pool) {
   return {
-    async list({ page, pageSize, search, status }) {
+    async list({ page = 1, pageSize = 10, search = "", status = "all", planType = "all" }) {
+      const safePage = Math.max(1, Math.floor(Number(page) || 1));
+      const safePageSize = Math.min(Math.max(1, Math.floor(Number(pageSize) || 10)), 100);
       const clauses = [];
       const values = [];
       if (search) {
@@ -53,10 +55,16 @@ function createSubscriptionPlanService(pool) {
         clauses.push("status = ?");
         values.push(status);
       }
+      if (planType === "trial") {
+        clauses.push("(plan_type = 'trial' OR (plan_type <> 'lifetime' AND COALESCE(trial_days, 0) > 0))");
+      } else if (planType === "live" || planType === "lifetime") {
+        clauses.push("plan_type = ?");
+        values.push(planType);
+      }
       const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-      const offset = (page - 1) * pageSize;
+      const offset = (safePage - 1) * safePageSize;
       const [plans] = await pool.execute(
-        `SELECT * FROM subscription_plans ${where} ORDER BY display_order DESC, created_at DESC LIMIT ${pageSize} OFFSET ${offset}`,
+        `SELECT * FROM subscription_plans ${where} ORDER BY display_order DESC, created_at DESC LIMIT ${safePageSize} OFFSET ${offset}`,
         values,
       );
       const [[summary]] = await pool.execute(
@@ -72,7 +80,7 @@ function createSubscriptionPlanService(pool) {
           inactive_plans: Number(summary.inactive_plans || 0),
           total_shops_using: 0,
         },
-        pagination: { page, pageSize, total, totalPages: Math.max(Math.ceil(total / pageSize), 1) },
+        pagination: { page: safePage, pageSize: safePageSize, total, totalPages: Math.max(Math.ceil(total / safePageSize), 1) },
       };
     },
 

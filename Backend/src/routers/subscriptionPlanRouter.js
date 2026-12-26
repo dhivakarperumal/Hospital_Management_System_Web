@@ -20,15 +20,14 @@ function requireSuperAdmin(request, response, next) {
 function createSubscriptionPlanRouter(controller) {
   const router = express.Router();
   router.get("/public/subscription-plans", controller.list);
-  router.use(requireSuperAdmin);
 
-  router.get("/super-admin/subscription-plans", controller.list);
-  router.post("/super-admin/subscription-plans", controller.create);
-  router.get("/super-admin/subscription-plans/:id", controller.get);
-  router.put("/super-admin/subscription-plans/:id", controller.update);
-  router.patch("/super-admin/subscription-plans/:id/status", controller.status);
-  router.post("/super-admin/subscription-plans/:id/duplicate", controller.duplicate);
-  router.delete("/super-admin/subscription-plans/:id", controller.remove);
+  router.get("/super-admin/subscription-plans", requireSuperAdmin, controller.list);
+  router.post("/super-admin/subscription-plans", requireSuperAdmin, controller.create);
+  router.get("/super-admin/subscription-plans/:id", requireSuperAdmin, controller.get);
+  router.put("/super-admin/subscription-plans/:id", requireSuperAdmin, controller.update);
+  router.patch("/super-admin/subscription-plans/:id/status", requireSuperAdmin, controller.status);
+  router.post("/super-admin/subscription-plans/:id/duplicate", requireSuperAdmin, controller.duplicate);
+  router.delete("/super-admin/subscription-plans/:id", requireSuperAdmin, controller.remove);
 
   return router;
 }

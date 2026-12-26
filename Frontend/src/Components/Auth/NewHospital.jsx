@@ -30,9 +30,16 @@ function matchIndianState(value) {
 }
 
 function formatDate(value) {
+  if (!isValidIsoDate(value)) return "Not available";
   const [year, month, day] = value.split("-");
   const monthName = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(month) - 1];
   return `${day} ${monthName} ${year}`;
+}
+
+function formatNumericDate(value) {
+  if (!isValidIsoDate(value)) return "Not available";
+  const [year, month, day] = value.split("-");
+  return `${day}-${month}-${year}`;
 }
 
 function isValidIsoDate(value) {
@@ -182,17 +189,23 @@ function createInitialForm(shop) {
 }
 
 const inputClass = "superadmin-profile-input mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition";
+const glassInputClass = "portal-dark-input mt-1.5 w-full rounded-xl border border-white/20 bg-white/[0.08] px-3.5 py-2.5 text-sm font-medium text-white placeholder:text-white/45 backdrop-blur-md outline-none transition hover:border-white/35 focus:border-[#5FE3D4] focus:bg-white/[0.14] focus:ring-4 focus:ring-[#35C9B9]/20";
 const labelClass = "superadmin-profile-label text-xs font-semibold uppercase tracking-wide";
+const glassLabelClass = "text-[11px] font-semibold uppercase tracking-[0.08em] text-white/85";
 
 function Field({
   label, name, value, onChange, onBlur, error, required, type = "text", placeholder,
-  min, max, maxLength, inputMode, autoCapitalize, list
+  min, max, maxLength, inputMode, autoCapitalize, list, glass = false
 }) {
+  const activeInput = glass ? glassInputClass : inputClass;
+  const activeErrorBorder = glass
+    ? "border-rose-400/70 focus:border-rose-400 focus:ring-rose-400/20"
+    : "border-rose-500 focus:border-rose-500 focus:ring-rose-100";
   return (
-    <label className={labelClass}>
-      {label}{required && <span className="ml-1 text-rose-600">*</span>}
+    <label className={glass ? glassLabelClass : labelClass}>
+      {label}{required && <span className={`ml-1 ${glass ? "text-rose-400" : "text-rose-600"}`}>*</span>}
       <input
-        className={`${inputClass} ${error ? "border-rose-500 focus:border-rose-500 focus:ring-rose-100" : ""}`}
+        className={`${activeInput} ${type === "date" && glass ? "[color-scheme:dark]" : ""} ${error ? activeErrorBorder : ""}`}
         type={type}
         name={name}
         value={value}
@@ -209,7 +222,7 @@ function Field({
         autoCapitalize={autoCapitalize}
         list={list}
       />
-      <span id={`${name}-error`} aria-live="polite" className={`mt-0.5 block h-6 overflow-hidden text-[11px] leading-3 font-medium normal-case tracking-normal ${error ? "text-rose-700" : "invisible"}`}>{error || " "}</span>
+      <span id={`${name}-error`} aria-live="polite" className={`mt-0.5 block h-5 overflow-hidden text-[11px] leading-4 font-medium normal-case tracking-normal ${error ? (glass ? "text-rose-300" : "text-rose-700") : "invisible"}`}>{error || " "}</span>
     </label>
   );
 }
@@ -217,14 +230,14 @@ function Field({
 function FileField({ label, name, accept, multiple = false, files, onChange, hint, registrationMode = false, className = "" }) {
   const selectedFiles = Array.isArray(files) ? files : files ? [files] : [];
   return (
-    <label className={`block text-xs font-semibold text-stone-700 ${className}`}>
+    <label className={`block text-xs font-semibold ${registrationMode ? "uppercase tracking-[0.08em] text-white/85" : "text-stone-700"} ${className}`}>
       {label}
       {registrationMode ? (
-        <span className="superadmin-shop-dropzone relative mt-1.5 flex min-h-[76px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-3 py-2 text-center transition">
+        <span className="relative mt-1.5 flex min-h-[84px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#5FE3D4]/45 bg-[#5FE3D4]/[0.08] px-4 py-3 text-center text-[#DFFBF7] normal-case tracking-normal backdrop-blur-md transition hover:border-[#5FE3D4]/75 hover:bg-[#5FE3D4]/[0.14]">
           <input className="absolute inset-0 h-full w-full cursor-pointer opacity-0" type="file" name={name} accept={accept} multiple={multiple} onChange={onChange} />
-          <UploadCloud size={23} aria-hidden="true" />
-          <span className="mt-0.5 text-sm font-semibold">Choose File</span>
-          <span className="superadmin-text-muted text-[11px] font-normal">{selectedFiles.length ? selectedFiles.map((file) => file.name).join(", ") : "No file chosen"}</span>
+          <UploadCloud size={24} className="text-[#5FE3D4]" aria-hidden="true" />
+          <span className="mt-1 text-sm font-semibold text-white">Choose File</span>
+          <span className="mt-0.5 text-[11px] font-normal text-[#C5DBED]">{selectedFiles.length ? selectedFiles.map((file) => file.name).join(", ") : "No file chosen · JPG or PNG, up to 5 MB"}</span>
         </span>
       ) : (
         <input
@@ -246,13 +259,17 @@ function FileField({ label, name, accept, multiple = false, files, onChange, hin
   );
 }
 
-function PasswordField({ label, name, value, onChange, onBlur, error, visible, onToggle, placeholder }) {
+function PasswordField({ label, name, value, onChange, onBlur, error, visible, onToggle, placeholder, glass = false }) {
+  const activeInput = glass ? glassInputClass : inputClass;
+  const activeErrorBorder = glass
+    ? "border-rose-400/70 focus:border-rose-400 focus:ring-rose-400/20"
+    : "border-rose-500 focus:border-rose-500 focus:ring-rose-100";
   return (
-    <label className={`block ${labelClass}`}>
-      {label}<span className="ml-1 text-rose-600">*</span>
+    <label className={`block ${glass ? glassLabelClass : labelClass}`}>
+      {label}<span className={`ml-1 ${glass ? "text-rose-400" : "text-rose-600"}`}>*</span>
       <span className="relative block">
         <input
-          className={`${inputClass} pr-11 ${error ? "border-rose-500 focus:border-rose-500 focus:ring-rose-100" : ""}`}
+          className={`${activeInput} pr-11 ${error ? activeErrorBorder : ""}`}
           type={visible ? "text" : "password"}
           name={name}
           value={value}
@@ -269,12 +286,14 @@ function PasswordField({ label, name, value, onChange, onBlur, error, visible, o
           onClick={onToggle}
           aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
           aria-pressed={visible}
-          className="superadmin-profile-eye-btn absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 focus:outline-none"
+          className={glass
+            ? "absolute right-2 top-[calc(50%+3px)] -translate-y-1/2 cursor-pointer rounded-lg p-2 text-white/65 transition hover:bg-white/15 hover:text-white focus:outline-none"
+            : "superadmin-profile-eye-btn absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 focus:outline-none"}
         >
           {visible ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </span>
-      <span id={`${name}-error`} aria-live="polite" className={`mt-0.5 block h-6 overflow-hidden text-[11px] leading-3 font-medium normal-case tracking-normal ${error ? "text-rose-700" : "invisible"}`}>{error || " "}</span>
+      <span id={`${name}-error`} aria-live="polite" className={`mt-0.5 block h-5 overflow-hidden text-[11px] leading-4 font-medium normal-case tracking-normal ${error ? (glass ? "text-rose-300" : "text-rose-700") : "invisible"}`}>{error || " "}</span>
     </label>
   );
 }
@@ -316,8 +335,12 @@ export default function AddHospital({
   const isEditing = mode === "edit";
 
   const activePlans = useMemo(
-    () => plans.filter((plan) => String(plan.status || "active").toLowerCase() === "active"),
-    [plans],
+    () => plans.filter((plan) => {
+      const isActive = String(plan.status || "active").toLowerCase() === "active";
+      if (!isActive) return false;
+      return registrationMode ? getPlanType(plan) === "trial" : true;
+    }),
+    [plans, registrationMode],
   );
 
   const selectedPlan = useMemo(
@@ -676,13 +699,15 @@ export default function AddHospital({
     onSubmit(shop);
   };
 
+  const activeInputClass = registrationMode ? glassInputClass : inputClass;
+  const activeLabelClass = registrationMode ? glassLabelClass : labelClass;
   const sectionClass = registrationMode
-    ? "min-h-0 flex-1 rounded-2xl border-0 bg-transparent overflow-y-auto p-4 sm:p-6"
+    ? "min-h-0 flex-1 rounded-2xl border-0 bg-transparent p-4 sm:p-6"
     : "rounded-2xl border border-stone-200 bg-white p-4 sm:p-5";
   const activeTabIndex = TABS.findIndex((tab) => tab.id === activeTab);
   const tabNavigation = (
     <div className={registrationMode
-      ? "superadmin-profile-hero grid grid-cols-4 gap-1 rounded-xl p-1"
+      ? "grid grid-cols-4 gap-1.5 rounded-2xl border border-white/15 bg-white/[0.06] p-1.5 backdrop-blur-xl"
       : "superadmin-shop-view-shell grid grid-cols-4 gap-1 rounded-2xl border p-1"} role="tablist" aria-label="Hospital branch form sections">
       {TABS.map(({ id, label, icon: Icon }) => {
         const isActive = activeTab === id;
@@ -697,11 +722,11 @@ export default function AddHospital({
             disabled={shopDetailsLoading || Boolean(shopDetailsError)}
             onClick={() => { setActiveTab(id); setFormError(""); }}
             className={registrationMode
-              ? `inline-flex min-w-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-0.5 py-2 text-center text-[8px] font-semibold transition sm:gap-2 sm:px-2 sm:py-3 sm:text-xs ${isActive ? "superadmin-shop-tab-active" : "superadmin-hero-secondary-button border-0 bg-transparent"}`
+              ? `inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1.5 py-2.5 text-center text-[10px] font-semibold transition sm:gap-2 sm:px-3 sm:py-2.5 sm:text-xs ${isActive ? "bg-gradient-to-r from-[#009E93] via-[#008EA8] to-[#0872B2] text-white shadow-[0_8px_20px_-8px_rgba(0,169,157,0.7)] ring-1 ring-inset ring-white/25" : "text-white/70 hover:bg-white/[0.08] hover:text-white"}`
               : `inline-flex min-h-9 whitespace-normal items-center justify-center gap-0 rounded-xl px-0 py-1 text-[8px] font-bold transition sm:whitespace-nowrap sm:gap-1 sm:px-1 sm:text-[10px] lg:text-xs ${isActive ? "superadmin-shop-view-active" : "superadmin-text-muted hover:bg-white/70"}`}
           >
             {registrationMode ? (
-              <><Icon size={15} className="hidden shrink-0 sm:block" /><span>{label}</span></>
+              <><Icon size={15} className="hidden shrink-0 sm:block" /><span className="truncate">{label}</span></>
             ) : (
               <><Icon size={15} />{label}</>
             )}
@@ -712,17 +737,40 @@ export default function AddHospital({
   );
 
   return (
-    <div className={registrationMode ? "w-full lg:h-full lg:min-h-0" : "superadmin-modal-backdrop fixed inset-0 z-[120] flex h-screen items-center justify-center overflow-hidden backdrop-blur-sm [height:100dvh]"}>
+    <div className={registrationMode ? "relative z-10 flex max-h-[90dvh] w-full flex-col overflow-hidden" : "superadmin-modal-backdrop fixed inset-0 z-[120] flex h-screen items-center justify-center overflow-hidden backdrop-blur-sm [height:100dvh]"}>
       <section
         role={registrationMode ? "region" : "dialog"}
         aria-modal={registrationMode ? undefined : "true"}
         aria-label={registrationMode ? "Hospital branch registration form" : undefined}
         aria-labelledby={registrationMode ? undefined : "gold-shop-form-title"}
         className={registrationMode
-          ? "mx-auto flex w-full flex-col lg:h-full lg:min-h-0 lg:overflow-hidden"
+          ? "flex max-h-[90dvh] w-full flex-col overflow-hidden"
           : "superadmin-modal-shell flex h-[90vh] min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-none sm:rounded-3xl [height:90dvh]"}
       >
-        {!registrationMode && (
+        {registrationMode ? (
+          <header className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-5 pb-4 pt-5 sm:px-7">
+            <div>
+              <p className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#5FE3D4]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_#5FE3D4]" />
+                Q Techx Hospital Onboarding
+              </p>
+              <h2 className="mt-1 text-xl font-bold tracking-tight text-white sm:text-2xl">
+                Register New Hospital
+              </h2>
+              <p className="mt-0.5 text-xs text-[#C5DBED] sm:text-sm">
+                Submit your branch details for Super Admin review and activation.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Close registration modal"
+              className="shrink-0 cursor-pointer rounded-full border border-white/15 bg-white/[0.07] p-2 text-white/80 backdrop-blur-sm transition hover:border-white/30 hover:bg-white/[0.15] hover:text-white"
+            >
+              <X size={18} />
+            </button>
+          </header>
+        ) : (
           <header className="superadmin-modal-header flex shrink-0 items-start justify-between gap-4 px-5 py-5 sm:px-7">
             <div>
               <p className="superadmin-dashboard-accent text-xs font-semibold uppercase tracking-[0.18em]">Hospital Branch Management</p>
@@ -739,26 +787,26 @@ export default function AddHospital({
           </header>
         )}
 
-        <form noValidate onSubmit={(event) => submit(event)} className={`flex flex-1 flex-col ${registrationMode ? "lg:min-h-0 lg:overflow-hidden" : "min-h-0 overflow-hidden"}`}>
-          {registrationMode && <div className="shrink-0 px-1 pb-2 pt-2 sm:px-2">{tabNavigation}</div>}
+        <form noValidate onSubmit={(event) => submit(event)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {registrationMode && <div className="shrink-0 px-5 pt-4 sm:px-7">{tabNavigation}</div>}
           {!registrationMode && <div className="shrink-0 border-b border-stone-200 px-4 py-3 sm:px-6">{tabNavigation}</div>}
-          <div className={`min-h-0 ${registrationMode ? "space-y-3 px-1 pt-1 sm:px-2 lg:flex lg:flex-1 lg:flex-col lg:overflow-y-auto" : "flex flex-1 flex-col overflow-y-auto p-4 sm:p-6"}`}>
+          <div className={registrationMode ? "min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-7" : "flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-6"}>
           <div className={registrationMode ? "space-y-3" : "w-full space-y-3"}>
           {shopDetailsLoading && <p role="status" className="rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-600">Loading full branch details…</p>}
           {shopDetailsError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">Could not load full branch details. Close the form and try again.</p>}
           <fieldset disabled={shopDetailsLoading || Boolean(shopDetailsError)} className="contents">
           {(!registrationMode || formError) && (
-            <p role="alert" aria-live="polite" className={`flex h-9 items-center overflow-hidden rounded-xl border px-3 text-xs ${formError ? "border-rose-200 bg-rose-50 text-rose-800" : "invisible border-transparent"}`}>{formError || " "}</p>
+            <p role="alert" aria-live="polite" className={`flex min-h-9 items-center overflow-hidden rounded-xl border px-3 py-2 text-xs ${formError ? (registrationMode ? "border-rose-400/40 bg-rose-500/20 text-red-100 backdrop-blur-md" : "border-rose-200 bg-rose-50 text-rose-800") : "invisible border-transparent"}`}>{formError || " "}</p>
           )}
 
-          <div className={registrationMode ? "flex h-[600px] flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-[0_8px_24px_rgba(27,39,33,0.08)] sm:h-[520px] lg:h-full lg:min-h-0 lg:flex-1" : "contents"}>
+          <div className={registrationMode ? "flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-white/[0.05] shadow-[0_12px_32px_-12px_rgba(2,12,28,0.45)] backdrop-blur-xl" : "contents"}>
             <section id="gold-shop-panel-personal" role="tabpanel" aria-labelledby="gold-shop-tab-personal" hidden={activeTab !== "personal"} className={sectionClass}>
               {!registrationMode && <h3 className="mb-4 font-bold text-stone-800">Personal Details</h3>}
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Field label="Manager Name" name="ownerName" value={form.ownerName} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.ownerName} required maxLength={150} placeholder="Full name" />
-                <Field label="Mobile number" name="mobile" value={form.mobile} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.mobile} required type="text" inputMode="numeric" maxLength={10} placeholder="9876543210" />
-                <Field label="Email ID" name="email" value={form.email} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.email} required={!isEditing} type="email" maxLength={255} placeholder="branch@qtechxhospital.in" />
-                <Field label="Aadhaar number" name="aadhaarNumber" value={form.aadhaarNumber} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.aadhaarNumber} required type="text" inputMode="numeric" maxLength={12} placeholder="12-digit Aadhaar number" />
+              <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                <Field glass={registrationMode} label="Manager Name" name="ownerName" value={form.ownerName} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.ownerName} required maxLength={150} placeholder="Full name" />
+                <Field glass={registrationMode} label="Mobile number" name="mobile" value={form.mobile} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.mobile} required type="text" inputMode="numeric" maxLength={10} placeholder="9876543210" />
+                <Field glass={registrationMode} label="Email ID" name="email" value={form.email} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.email} required={!isEditing} type="email" maxLength={255} placeholder="branch@qtechxhospital.in" />
+                <Field glass={registrationMode} label="Aadhaar number" name="aadhaarNumber" value={form.aadhaarNumber} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.aadhaarNumber} required type="text" inputMode="numeric" maxLength={12} placeholder="12-digit Aadhaar number" />
                 <FileField label="Profile photo" name="profilePhoto" accept="image/png,image/jpeg,.png,.jpg,.jpeg" files={files.profilePhoto} onChange={(event) => handleFileChange("profilePhoto", event)} hint="JPG or PNG, up to 5 MB." registrationMode={registrationMode} className="sm:col-span-2" />
               </div>
             </section>
@@ -768,31 +816,32 @@ export default function AddHospital({
                 <div className="mb-4 flex items-center justify-between gap-4">
                   <div>
                     {!registrationMode && <><h3 className="font-bold text-stone-800">Hospital Branch Details</h3><p className="mt-1 text-xs text-stone-500">Code uses your configured Q Techx Hospital prefix and sequence (for example, QT-HP-001).</p></>}
+                    {registrationMode && <p className="text-xs text-[#C5DBED]">Branch code will be auto-generated after registration.</p>}
                   </div>
-                  <span className="superadmin-dashboard-badge-accent rounded-full border px-3 py-1 text-xs font-bold tracking-wide">AUTO-ID</span>
+                  <span className={registrationMode ? "rounded-full border border-[#5FE3D4]/35 bg-[#5FE3D4]/15 px-3 py-1 text-[10px] font-bold tracking-wider text-[#7BE9DD]" : "superadmin-dashboard-badge-accent rounded-full border px-3 py-1 text-xs font-bold tracking-wide"}>AUTO-ID</span>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <Field label="Branch name" name="shopName" value={form.shopName} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.shopName} required maxLength={150} placeholder="e.g. Q Techx Hospital Anna Nagar Branch" />
-                  <Field label="GST number" name="gstNumber" value={form.gstNumber} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.gstNumber} maxLength={15} autoCapitalize="characters" placeholder="15-character GSTIN" />
-                  <div className="grid gap-2 sm:col-span-2 lg:grid-cols-3">
-                    <Field label="City" name="city" value={form.city} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.city} required maxLength={100} placeholder="City" />
-                    <Field label="District" name="district" value={form.district} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.district} required maxLength={100} placeholder="District" />
-                    <Field label="State" name="state" value={form.state} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.state} required list="indian-state-options" placeholder="Type to search states" />
+                <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                  <Field glass={registrationMode} label="Branch name" name="shopName" value={form.shopName} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.shopName} required maxLength={150} placeholder="e.g. Q Techx Hospital Anna Nagar Branch" />
+                  <Field glass={registrationMode} label="GST number" name="gstNumber" value={form.gstNumber} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.gstNumber} maxLength={15} autoCapitalize="characters" placeholder="15-character GSTIN" />
+                  <div className="grid gap-x-4 gap-y-2 sm:col-span-2 sm:grid-cols-2">
+                    <Field glass={registrationMode} label="City" name="city" value={form.city} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.city} required maxLength={100} placeholder="City" />
+                    <Field glass={registrationMode} label="District" name="district" value={form.district} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.district} required maxLength={100} placeholder="District" />
+                    <Field glass={registrationMode} label="State" name="state" value={form.state} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.state} required list="indian-state-options" placeholder="Type to search states" />
                     <datalist id="indian-state-options">
                       {INDIAN_STATES_AND_UTS.map((state) => <option key={state} value={state} />)}
                     </datalist>
-                    <Field label="Pincode" name="pincode" value={form.pincode} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.pincode} required={!isEditing} inputMode="numeric" maxLength={6} placeholder="6-digit pincode" />
+                    <Field glass={registrationMode} label="Pincode" name="pincode" value={form.pincode} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.pincode} required={!isEditing} inputMode="numeric" maxLength={6} placeholder="6-digit pincode" />
                   </div>
-                  <label className={`${labelClass} sm:col-span-2`}>
+                  <label className={`${activeLabelClass} sm:col-span-2`}>
                     <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span>Branch address<span className="ml-1 text-rose-600">*</span></span>
-                      <button type="button" onClick={fetchCurrentLocation} disabled={fetchingLocation} className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold normal-case tracking-normal transition disabled:cursor-wait disabled:opacity-60">
+                      <span>Branch address<span className={`ml-1 ${registrationMode ? "text-rose-400" : "text-rose-600"}`}>*</span></span>
+                      <button type="button" onClick={fetchCurrentLocation} disabled={fetchingLocation} className={registrationMode ? "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#5FE3D4]/40 bg-[#5FE3D4]/12 px-2.5 py-1.5 text-[11px] font-bold normal-case tracking-normal text-[#7BE9DD] transition hover:bg-[#5FE3D4]/20 disabled:cursor-wait disabled:opacity-60" : "superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold normal-case tracking-normal transition disabled:cursor-wait disabled:opacity-60"}>
                         <MapPin size={13} />{fetchingLocation ? "Fetching location…" : "Fetch current location"}
                       </button>
                     </span>
-                    <textarea aria-invalid={Boolean(fieldErrors.address)} aria-describedby={fieldErrors.address ? "address-error" : undefined} required maxLength={5000} className={`${inputClass} min-h-24 resize-y ${fieldErrors.address ? "border-rose-500 focus:border-rose-500 focus:ring-rose-100" : ""}`} name="address" value={form.address} onChange={handleChange} onBlur={handleFieldBlur} rows={3} placeholder="Street address / hospital branch" />
-                    <span id="address-error" aria-live="polite" className={`mt-0.5 block h-6 overflow-hidden text-[11px] leading-3 font-medium normal-case tracking-normal ${fieldErrors.address ? "text-rose-700" : "invisible"}`}>{fieldErrors.address || " "}</span>
-                    {currentLocation && <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-stone-500">{currentLocation} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="font-semibold underline">© OpenStreetMap contributors</a></span>}
+                    <textarea aria-invalid={Boolean(fieldErrors.address)} aria-describedby={fieldErrors.address ? "address-error" : undefined} required maxLength={5000} className={`${activeInputClass} min-h-24 resize-y ${fieldErrors.address ? (registrationMode ? "border-rose-400/70 focus:border-rose-400 focus:ring-rose-400/20" : "border-rose-500 focus:border-rose-500 focus:ring-rose-100") : ""}`} name="address" value={form.address} onChange={handleChange} onBlur={handleFieldBlur} rows={3} placeholder="Street address / hospital branch" />
+                    <span id="address-error" aria-live="polite" className={`mt-0.5 block h-5 overflow-hidden text-[11px] leading-4 font-medium normal-case tracking-normal ${fieldErrors.address ? (registrationMode ? "text-rose-300" : "text-rose-700") : "invisible"}`}>{fieldErrors.address || " "}</span>
+                    {currentLocation && <span className={`mt-1 block text-[11px] font-normal normal-case tracking-normal ${registrationMode ? "text-[#B8D0E4]" : "text-stone-500"}`}>{currentLocation} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="font-semibold underline">© OpenStreetMap contributors</a></span>}
                   </label>
                   {!registrationMode && (
                     <label className={`${labelClass} sm:col-span-2`}>
@@ -827,54 +876,59 @@ export default function AddHospital({
                   Subscription changes are managed from the branch subscription actions.
                 </p>
               ) : (
-                <div className="rounded-2xl border border-teal-100 bg-teal-50/40 p-4">
+                <div className={registrationMode ? "rounded-2xl border border-[#5FE3D4]/25 bg-[#5FE3D4]/[0.07] p-4 backdrop-blur-md" : "rounded-2xl border border-teal-100 bg-teal-50/40 p-4"}>
                   <div className="mb-3 flex items-start justify-between gap-3">
                     <div>
-                      <h4 className="text-sm font-extrabold text-stone-800">Subscription Plan</h4>
-                      <p className="mt-0.5 text-xs text-stone-500">Choose the plan assigned to this hospital branch.</p>
+                      <h4 className={`text-sm font-extrabold ${registrationMode ? "text-white" : "text-stone-800"}`}>
+                        {registrationMode ? "Trial Plan" : "Subscription Plan"}
+                      </h4>
+                      <p className={`mt-0.5 text-xs ${registrationMode ? "text-[#C5DBED]" : "text-stone-500"}`}>
+                        {registrationMode ? "Select a trial plan to get started with this hospital branch." : "Choose the plan assigned to this hospital branch."}
+                      </p>
                     </div>
                     {selectedPlan && (
-                      <span className="rounded-full border border-teal-200 bg-white px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-teal-700">
+                      <span className={registrationMode ? "rounded-full border border-[#5FE3D4]/35 bg-[#5FE3D4]/15 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#7BE9DD]" : "rounded-full border border-teal-200 bg-white px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-teal-700"}>
                         {selectedPlan.plan_type || "Live"}
                       </span>
                     )}
                   </div>
                   {activePlans.length ? (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className={labelClass}>
+                    <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+                      <label className={activeLabelClass}>
                         Subscription plan
                         <select
                           name="planId"
                           value={form.planId}
                           onChange={handleChange}
-                          className={`${inputClass} cursor-pointer`}
+                          className={`${activeInputClass} cursor-pointer`}
                           required
                         >
-                          <option value="" disabled>Select a plan</option>
+                          <option value="" disabled className={registrationMode ? "bg-[#082B59] text-white/60" : undefined}>Select a plan</option>
                           {activePlans.map((plan) => (
-                            <option key={plan.id} value={plan.id}>
+                            <option key={plan.id} value={plan.id} className={registrationMode ? "bg-[#082B59] text-white" : undefined}>
                               {plan.plan_name} ({plan.plan_code})
                             </option>
                           ))}
                         </select>
                       </label>
                       {durationOptions.length > 0 && (
-                        <label className={labelClass}>
+                        <label className={activeLabelClass}>
                           Billing cycle
                           <select
                             name="duration"
                             value={form.duration}
                             onChange={handleChange}
-                            className={`${inputClass} cursor-pointer`}
+                            className={`${activeInputClass} cursor-pointer`}
                             required
                           >
                             {durationOptions.map((option) => (
-                              <option key={option.value} value={option.value}>{option.label}</option>
+                              <option key={option.value} value={option.value} className={registrationMode ? "bg-[#082B59] text-white" : undefined}>{option.label}</option>
                             ))}
                           </select>
                         </label>
                       )}
                       <Field
+                        glass={registrationMode}
                         label="Subscription start date"
                         name="startDate"
                         value={form.startDate}
@@ -885,22 +939,26 @@ export default function AddHospital({
                         type="date"
                       />
                       {selectedPlanType !== "lifetime" && (
-                        <div className="block text-xs font-semibold uppercase tracking-wide text-stone-600">
+                        <div className={`block ${activeLabelClass}`}>
                           Subscription end date
-                          <div className={`${inputClass} flex min-h-[46px] items-center bg-stone-100 text-sm font-bold normal-case tracking-normal text-stone-700`}>
-                            {estimatedEndDate(
-                              form.startDate,
-                              form.duration,
-                              selectedPlanType === "trial" ? Number(selectedPlan?.trial_days || 0) : 0,
-                              form.duration === "days" ? Number(selectedPlan?.duration_days || 0) : 0,
-                            ) || "Not available"}
+                          <div className={`${activeInputClass} flex min-h-[44px] items-center normal-case tracking-normal font-bold ${registrationMode ? "bg-white/[0.05] text-white/90" : "bg-stone-100 text-stone-700"}`}>
+                            {formatNumericDate(
+                              estimatedEndDate(
+                                form.startDate,
+                                form.duration,
+                                selectedPlanType === "trial" ? Number(selectedPlan?.trial_days || 0) : 0,
+                                form.duration === "days" ? Number(selectedPlan?.duration_days || 0) : 0,
+                              ) || ""
+                            )}
                           </div>
                         </div>
                       )}
                     </div>
                   ) : (
-                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800">
-                      No active subscription plans are available. Create a plan in Subscription Plans first.
+                    <p className={registrationMode ? "rounded-xl border border-amber-300/35 bg-amber-400/12 px-3 py-2.5 text-xs font-semibold text-amber-100 backdrop-blur-sm" : "rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800"}>
+                      {registrationMode
+                        ? "No active trial plans are available right now. Please contact Q Techx Hospital support."
+                        : "No active subscription plans are available. Create a plan in Subscription Plans first."}
                     </p>
                   )}
                 </div>
@@ -918,15 +976,15 @@ export default function AddHospital({
                   </div>
                 </div>
               ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className={labelClass}>
+                <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                  <label className={activeLabelClass}>
                     Email ID
-                    <input className={inputClass} type="email" value={form.email} readOnly aria-readonly="true" />
+                    <input className={`${activeInputClass} ${registrationMode ? "bg-white/[0.05] text-white/80" : ""}`} type="email" value={form.email} placeholder="branch@qtechxhospital.in" readOnly aria-readonly="true" />
                   </label>
-                  <Field label="Username" name="loginUsername" value={form.loginUsername} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.loginUsername} required maxLength={150} placeholder="e.g. qtechx-branch-admin" />
-                  <PasswordField label="Password" name="loginPassword" value={form.loginPassword} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.loginPassword} visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} placeholder="At least 8 characters" />
-                  <PasswordField label="Confirm password" name="confirmPassword" value={form.confirmPassword} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.confirmPassword} visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} placeholder="Re-enter the password" />
-                  <p className="text-xs text-stone-500 sm:col-span-2">
+                  <Field glass={registrationMode} label="Username" name="loginUsername" value={form.loginUsername} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.loginUsername} required maxLength={150} placeholder="e.g. qtechx-branch-admin" />
+                  <PasswordField glass={registrationMode} label="Password" name="loginPassword" value={form.loginPassword} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.loginPassword} visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} placeholder="At least 8 characters" />
+                  <PasswordField glass={registrationMode} label="Confirm password" name="confirmPassword" value={form.confirmPassword} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.confirmPassword} visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} placeholder="Re-enter the password" />
+                  <p className={`text-xs leading-5 sm:col-span-2 ${registrationMode ? "text-[#B8D0E4]" : "text-stone-500"}`}>
                     {registrationMode
                       ? "Email is filled from Personal Details, and the username is filled from the manager name. Your login account will be created only after Super Admin approval."
                       : "Email is filled from Personal Details, and the username is filled from the manager name. The mobile number is used as the default password and updates automatically when the number changes. You can enter a different password. Using a phone number as a password is less secure."}
@@ -934,28 +992,42 @@ export default function AddHospital({
                 </div>
               )}
             </section>
-            {registrationMode && (
-              <div className="flex shrink-0 justify-between gap-3 px-4 pb-4 pt-2 sm:px-6">
-                <button type="button" disabled={shopDetailsLoading || Boolean(shopDetailsError) || activeTabIndex === 0} onClick={() => { setActiveTab(TABS[activeTabIndex - 1].id); setFormError(""); }} className="superadmin-action-pill inline-flex min-h-12 min-w-[132px] items-center justify-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:min-w-[150px]">
-                  <ArrowLeft size={16} /> Previous
-                </button>
-                {activeTabIndex === TABS.length - 1 ? (
-                  <button type="submit" disabled={submitting || shopDetailsLoading || Boolean(shopDetailsError)} className="superadmin-dashboard-accent-button inline-flex min-h-12 min-w-[160px] items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 sm:min-w-[184px]">
-                    {submitting && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                    {isEditing ? "Save Changes" : "Save Branch"}
-                    {!submitting && <ArrowRight size={17} />}
-                  </button>
-                ) : (
-                  <button type="submit" disabled={shopDetailsLoading || Boolean(shopDetailsError)} className="superadmin-profile-primary-btn inline-flex min-h-12 min-w-[160px] items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[184px]">
-                    Save &amp; Next <ArrowRight size={17} />
-                  </button>
-                )}
-              </div>
-            )}
           </div>
           </fieldset>
           </div>
           </div>
+
+          {registrationMode && (
+            <footer className="flex shrink-0 justify-between gap-3 border-t border-white/10 bg-[#041730]/35 px-5 py-4 backdrop-blur-md sm:px-7">
+              <button
+                type="button"
+                disabled={shopDetailsLoading || Boolean(shopDetailsError) || activeTabIndex === 0}
+                onClick={() => { setActiveTab(TABS[activeTabIndex - 1].id); setFormError(""); }}
+                className="inline-flex h-11 min-w-[132px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-5 text-sm font-semibold text-white/90 backdrop-blur-md transition hover:border-white/35 hover:bg-white/[0.15] disabled:cursor-not-allowed disabled:opacity-40 sm:min-w-[148px]"
+              >
+                <ArrowLeft size={16} /> Previous
+              </button>
+              {activeTabIndex === TABS.length - 1 ? (
+                <button
+                  type="submit"
+                  disabled={submitting || shopDetailsLoading || Boolean(shopDetailsError)}
+                  className="inline-flex h-11 min-w-[160px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/15 bg-gradient-to-r from-[#009E93] via-[#008EA8] to-[#0872B2] px-6 text-sm font-bold text-white shadow-[0_10px_24px_-10px_rgba(0,158,147,0.55),inset_0_1px_0_rgba(255,255,255,0.26)] transition hover:-translate-y-0.5 hover:brightness-[1.06] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 sm:min-w-[184px]"
+                >
+                  {submitting && <LoaderCircle className="h-4 w-4 animate-spin" />}
+                  {isEditing ? "Save Changes" : "Save Branch"}
+                  {!submitting && <ArrowRight size={17} />}
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={shopDetailsLoading || Boolean(shopDetailsError)}
+                  className="inline-flex h-11 min-w-[160px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/15 bg-gradient-to-r from-[#009E93] via-[#008EA8] to-[#0872B2] px-6 text-sm font-bold text-white shadow-[0_10px_24px_-10px_rgba(0,158,147,0.55),inset_0_1px_0_rgba(255,255,255,0.26)] transition hover:-translate-y-0.5 hover:brightness-[1.06] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 sm:min-w-[184px]"
+                >
+                  Save &amp; Next <ArrowRight size={17} />
+                </button>
+              )}
+            </footer>
+          )}
 
           {!registrationMode && (
             <footer className="superadmin-modal-footer flex shrink-0 justify-between gap-3 px-4 py-4 sm:px-6">

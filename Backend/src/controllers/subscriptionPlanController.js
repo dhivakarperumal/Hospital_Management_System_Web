@@ -2,13 +2,14 @@ function createSubscriptionPlanController(service) {
   return {
     async list(request, response, next) {
       try {
-        const page = Math.max(Number(request.query.page || 1), 1);
-        const pageSize = Math.min(Math.max(Number(request.query.pageSize || 10), 1), 100);
+        const page = Math.max(Math.floor(Number(request.query.page || 1) || 1), 1);
+        const pageSize = Math.min(Math.max(Math.floor(Number(request.query.pageSize || 10) || 10), 1), 100);
         response.json(await service.list({
           page,
           pageSize,
           search: String(request.query.search || "").trim(),
           status: request.query.status || "all",
+          planType: String(request.query.planType || "all").toLowerCase(),
         }));
       } catch (error) {
         next(error);
