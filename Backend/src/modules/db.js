@@ -116,6 +116,12 @@ async function initializeDatabase(pool) {
       prescription_code VARCHAR(64) NOT NULL UNIQUE,
       prescription_date DATE NOT NULL,
       prescription_image VARCHAR(512) NULL,
+      patient_name VARCHAR(191) NULL,
+      patient_id VARCHAR(64) NULL,
+      patient_age TINYINT UNSIGNED NULL,
+      patient_gender VARCHAR(32) NULL,
+      patient_mobile VARCHAR(32) NULL,
+      patient_blood_group VARCHAR(8) NULL,
       medicine_items JSON NOT NULL,
       pharmacist_id BIGINT UNSIGNED NOT NULL,
       pharmacist_name VARCHAR(191) NOT NULL,
@@ -131,6 +137,26 @@ async function initializeDatabase(pool) {
       KEY prescriptions_superadmin_idx (superadmin_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [prescriptionColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'prescriptions'`,
+  );
+  const existingPrescriptionColumns = new Set(prescriptionColumns.map((column) => column.COLUMN_NAME));
+  const patientColumnMigrations = [
+    ["patient_name", "VARCHAR(191) NULL"],
+    ["patient_id", "VARCHAR(64) NULL"],
+    ["patient_age", "TINYINT UNSIGNED NULL"],
+    ["patient_gender", "VARCHAR(32) NULL"],
+    ["patient_mobile", "VARCHAR(32) NULL"],
+    ["patient_blood_group", "VARCHAR(8) NULL"],
+  ];
+  for (const [column, definition] of patientColumnMigrations) {
+    if (!existingPrescriptionColumns.has(column)) {
+      await pool.query(`ALTER TABLE prescriptions ADD COLUMN ${column} ${definition}`);
+    }
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS pharmacy_orders (

@@ -1,5 +1,7 @@
 const FREQUENCIES = new Set(["morning", "afternoon", "evening", "night"]);
 const PAYMENT_STATUSES = new Set(["unpaid", "paid", "partial"]);
+const GENDERS = new Set(["female", "male", "other", "prefer_not_to_say"]);
+const BLOOD_GROUPS = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "UNKNOWN"]);
 const MAX_TOTAL_AMOUNT = 9999999999.99;
 
 function validationError(message) {
@@ -38,6 +40,17 @@ function readDate(value) {
     throw validationError("Prescription date must be a valid date.");
   }
   return value;
+}
+
+function readPatientAge(value) {
+  if (value === undefined || value === null || value === "" || typeof value === "boolean") {
+    throw validationError("Patient age is required.");
+  }
+  const age = Number(value);
+  if (!Number.isInteger(age) || age < 0 || age > 150) {
+    throw validationError("Patient age must be a whole number between 0 and 150.");
+  }
+  return age;
 }
 
 function parseItems(value) {
@@ -82,6 +95,12 @@ function parseRow(row) {
     prescriptionId: row.prescription_code,
     date: row.prescription_date,
     image: row.prescription_image,
+    patientName: row.patient_name,
+    patientId: row.patient_id,
+    patientAge: row.patient_age,
+    patientGender: row.patient_gender,
+    patientMobile: row.patient_mobile,
+    patientBloodGroup: row.patient_blood_group,
     medicines: items,
     pharmacistId: row.pharmacist_id,
     pharmacistName: row.pharmacist_name,
@@ -118,6 +137,21 @@ function createPrescriptionController(service) {
         if (!PAYMENT_STATUSES.has(body.paymentStatus)) {
           throw validationError("Payment status must be unpaid, paid, or partial.");
         }
+        const patientName = readText(body.patientName, "Patient name", { required: true });
+        const patientId = readText(body.patientId, "Patient ID", { required: true, max: 64 });
+        const patientAge = readPatientAge(body.patientAge);
+        const patientGender = readText(body.patientGender, "Patient gender", { required: true, max: 32 });
+        if (!GENDERS.has(patientGender)) {
+          throw validationError("Select a valid patient gender.");
+        }
+        const patientMobile = readText(body.patientMobile, "Patient mobile number", { required: true, max: 32 });
+        if (!/^\+?[0-9][0-9\s()-]{5,30}$/.test(patientMobile)) {
+          throw validationError("Enter a valid patient mobile number.");
+        }
+        const patientBloodGroup = readText(body.patientBloodGroup, "Patient blood group", { required: true, max: 8 }).toUpperCase();
+        if (!BLOOD_GROUPS.has(patientBloodGroup)) {
+          throw validationError("Select a valid patient blood group.");
+        }
         const image = readText(body.image, "Prescription image", { max: 512 });
         const medicineItems = parseItems(body.medicines);
         const rawTotal = medicineItems.reduce(
@@ -131,6 +165,12 @@ function createPrescriptionController(service) {
         const prescription = {
           date: readDate(body.date),
           image,
+          patientName,
+          patientId,
+          patientAge,
+          patientGender,
+          patientMobile,
+          patientBloodGroup,
           medicineItems,
           totalAmount,
           paymentStatus: body.paymentStatus,

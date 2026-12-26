@@ -112,8 +112,8 @@ export default function SalesBilling() {
             setCustomerName(response.data.order.customerName);
             setCustomerPhone(response.data.order.customerPhone || "");
           } else {
-            setCustomerName("");
-            setCustomerPhone("");
+            setCustomerName(sourcePrescription.patientName || "");
+            setCustomerPhone(sourcePrescription.patientMobile || "");
           }
         }
       } catch (requestError) {

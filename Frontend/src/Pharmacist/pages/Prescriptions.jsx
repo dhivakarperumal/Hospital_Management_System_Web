@@ -8,6 +8,13 @@ import { getPharmacistIdentity } from "../utils/identity";
 import { PageHeading } from "../components/SectionPage";
 
 const FREQUENCIES = ["morning", "afternoon", "evening", "night"];
+const GENDERS = [
+  ["female", "Female"],
+  ["male", "Male"],
+  ["other", "Other"],
+  ["prefer_not_to_say", "Prefer not to say"],
+];
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"];
 const frequencyLabels = {
   morning: "Morning",
   afternoon: "Afternoon",
@@ -36,17 +43,22 @@ function createMedicineRow() {
   };
 }
 
+function createPatientDetails() {
+  return { name: "", id: "", age: "", gender: "", mobile: "", bloodGroup: "" };
+}
+
 function money(value) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(value) || 0);
 }
 
-function Field({ label, value, onChange, type = "text", readOnly = false, required = false, min, step = "any", placeholder = `Enter ${label.toLowerCase()}` }) {
+function Field({ label, value, onChange, type = "text", readOnly = false, required = false, min, max, step = "any", placeholder = `Enter ${label.toLowerCase()}` }) {
   return (
     <label className="block text-xs font-semibold text-slate-700">
       {label}{required && <span className="ml-1 text-rose-500">*</span>}
       <input
         className={`mt-2 h-10 w-full rounded-xl border px-3 text-sm font-normal outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 ${readOnly ? "border-slate-200 bg-slate-50 text-slate-500" : "border-slate-200 bg-white text-slate-800"}`}
         min={min}
+        max={max}
         onChange={onChange}
         placeholder={placeholder}
         readOnly={readOnly}
@@ -69,6 +81,7 @@ export default function Prescriptions() {
   const [date, setDate] = useState(localDate);
   const [image, setImage] = useState(null);
   const [paymentStatus, setPaymentStatus] = useState("");
+  const [patient, setPatient] = useState(createPatientDetails);
   const [medicineRows, setMedicineRows] = useState(() => [createMedicineRow()]);
   const [isCreating, setIsCreating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -105,6 +118,11 @@ export default function Prescriptions() {
     setError("");
   };
 
+  const updatePatient = (field, value) => {
+    setPatient((current) => ({ ...current, [field]: value }));
+    setError("");
+  };
+
   const selectMedicine = (key, medicineId) => {
     const medicine = medicines.find((item) => item.id === medicineId);
     const type = medicineTypes.find((item) => item.name === medicine?.medicineType);
@@ -127,6 +145,7 @@ export default function Prescriptions() {
     setDate(localDate());
     setImage(null);
     setPaymentStatus("");
+    setPatient(createPatientDetails());
     setMedicineRows([createMedicineRow()]);
     setError("");
   };
@@ -152,6 +171,12 @@ export default function Prescriptions() {
         date,
         image: imagePath,
         paymentStatus,
+        patientName: patient.name,
+        patientId: patient.id,
+        patientAge: Number(patient.age),
+        patientGender: patient.gender,
+        patientMobile: patient.mobile,
+        patientBloodGroup: patient.bloodGroup,
         medicines: medicineRows.map((row) => ({
           medicineId: row.medicineId,
           dosage: row.dosage,
@@ -203,6 +228,31 @@ export default function Prescriptions() {
             <Field label="Date" type="date" value={date} placeholder="Select prescription date" onChange={(event) => setDate(event.target.value)} required />
             <Field label="Pharmacist" value={pharmacist.name} placeholder="Automatically filled from your account" readOnly />
           </div>
+
+          <section className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+            <div className="mb-4">
+              <h3 className="text-sm font-bold text-slate-800">Patient details</h3>
+              <p className="mt-1 text-xs text-slate-500">Enter patient information manually for now. It is saved with this prescription.</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Patient name" value={patient.name} placeholder="Enter patient's full name" onChange={(event) => updatePatient("name", event.target.value)} required />
+              <Field label="Patient ID" value={patient.id} placeholder="Enter patient ID" onChange={(event) => updatePatient("id", event.target.value)} required />
+              <Field label="Age (years)" type="number" min="0" max="150" step="1" value={patient.age} placeholder="Enter age in years" onChange={(event) => updatePatient("age", event.target.value)} required />
+              <label className="block text-xs font-semibold text-slate-700">Gender<span className="ml-1 text-rose-500">*</span>
+                <select className="mt-2 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10" onChange={(event) => updatePatient("gender", event.target.value)} required value={patient.gender}>
+                  <option value="">Select gender</option>
+                  {GENDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <Field label="Mobile number" type="tel" value={patient.mobile} placeholder="Enter patient's mobile number" onChange={(event) => updatePatient("mobile", event.target.value)} required />
+              <label className="block text-xs font-semibold text-slate-700">Blood group<span className="ml-1 text-rose-500">*</span>
+                <select className="mt-2 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10" onChange={(event) => updatePatient("bloodGroup", event.target.value)} required value={patient.bloodGroup}>
+                  <option value="">Select blood group</option>
+                  {BLOOD_GROUPS.map((bloodGroup) => <option key={bloodGroup} value={bloodGroup}>{bloodGroup}</option>)}
+                </select>
+              </label>
+            </div>
+          </section>
 
           <label className="block text-xs font-semibold text-slate-700">
             Prescription image
@@ -316,17 +366,23 @@ export default function Prescriptions() {
           <p className="mt-1 text-xs text-slate-500">{prescriptions.length} prescriptions</p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-left">
+          <table className="w-full min-w-[1250px] text-left">
             <thead className="bg-slate-50/80">
-              <tr>{["Prescription ID", "Date", "Image", "Medicines", "Pharmacist", "Total", "Payment", "Created / updated", "SuperAdmin ID", "Billing"].map((column) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500" key={column}>{column}</th>)}</tr>
+              <tr>{["Prescription ID", "Date", "Patient", "Image", "Medicines", "Pharmacist", "Total", "Payment", "Created / updated", "SuperAdmin ID", "Billing"].map((column) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500" key={column}>{column}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
-                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="10">Loading prescriptions…</td></tr>
+                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="11">Loading prescriptions…</td></tr>
               ) : prescriptions.length ? prescriptions.map((prescription) => (
                 <tr className="align-top transition hover:bg-slate-50/70" key={prescription.id}>
                   <td className="px-4 py-4 text-xs font-semibold text-slate-800">{prescription.prescriptionId}</td>
                   <td className="px-4 py-4 text-xs text-slate-600">{String(prescription.date).slice(0, 10)}</td>
+                  <td className="px-4 py-4 text-[10px] text-slate-600">
+                    <span className="block font-semibold text-slate-800">{prescription.patientName || "—"}</span>
+                    <span className="mt-1 block">ID: {prescription.patientId || "—"} · Age: {prescription.patientAge ?? "—"}</span>
+                    <span className="block">Gender: {prescription.patientGender || "—"} · Blood: {prescription.patientBloodGroup || "—"}</span>
+                    <span className="block">Mobile: {prescription.patientMobile || "—"}</span>
+                  </td>
                   <td className="px-4 py-4 text-xs">{prescription.image ? <a className="font-semibold text-teal-700 hover:underline" href={resolveMediaUrl(prescription.image)} rel="noreferrer" target="_blank">View image</a> : <span className="text-slate-400">—</span>}</td>
                   <td className="max-w-xs px-4 py-4 text-xs text-slate-600">{(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity})`).join(", ")}</td>
                   <td className="px-4 py-4 text-xs text-slate-600">{prescription.pharmacistName}</td>
@@ -345,7 +401,7 @@ export default function Prescriptions() {
                   </td>
                 </tr>
               )) : (
-                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="10">{isLoading ? "Loading prescriptions…" : "No prescriptions yet. Select New prescription to create one."}</td></tr>
+                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="11">{isLoading ? "Loading prescriptions…" : "No prescriptions yet. Select New prescription to create one."}</td></tr>
               )}
             </tbody>
           </table>

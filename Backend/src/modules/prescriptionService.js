@@ -53,15 +53,23 @@ function createPrescriptionService(pool) {
         const prescriptionCode = `RX-${id.toUpperCase()}`;
         await connection.execute(
           `INSERT INTO prescriptions (
-            id, prescription_code, prescription_date, prescription_image, medicine_items,
+            id, prescription_code, prescription_date, prescription_image,
+            patient_name, patient_id, patient_age, patient_gender, patient_mobile, patient_blood_group,
+            medicine_items,
             pharmacist_id, pharmacist_name, total_amount, payment_status,
             created_by, updated_by, superadmin_id
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (${Array(18).fill("?").join(", ")})`,
           [
             id,
             prescriptionCode,
             prescription.date,
             prescription.image,
+            prescription.patientName,
+            prescription.patientId,
+            prescription.patientAge,
+            prescription.patientGender,
+            prescription.patientMobile,
+            prescription.patientBloodGroup,
             JSON.stringify(medicineItems),
             actorId,
             users[0].username,
