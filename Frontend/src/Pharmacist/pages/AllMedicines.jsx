@@ -233,8 +233,8 @@ export default function AllMedicines() {
             { value: "stock", label: "Stock (low first)" },
           ]} />
           <div className="flex h-10 shrink-0 items-center self-end rounded-xl border border-slate-200 p-1">
-            <button aria-label="Table view" aria-pressed={view === "table"} className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition ${view === "table" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("table")}><Table2 className="h-3.5 w-3.5" /> Table</button>
-            <button aria-label="Card view" aria-pressed={view === "cards"} className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition ${view === "cards" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("cards")}><LayoutGrid className="h-3.5 w-3.5" /> Cards</button>
+            <button aria-label="Table view" aria-pressed={view === "table"} title="Table view" className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "table" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("table")}><Table2 className="h-4 w-4" /></button>
+            <button aria-label="Card view" aria-pressed={view === "cards"} title="Card view" className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "cards" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("cards")}><LayoutGrid className="h-4 w-4" /></button>
           </div>
         </div>
       </section>
