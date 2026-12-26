@@ -23,6 +23,7 @@ const { createEmployeeService } = require("./src/modules/employeeService");
 const { createEmployeeController } = require("./src/controllers/employeeController");
 const createEmployeeRouter = require("./src/routers/employeeRouter");
 const createAdminDashboardRouter = require("./src/routers/adminDashboardRouter");
+const createSuperDashboardRouter = require("./src/routers/superDashboardRouter");
 const createAdminSettingsRouter = require("./src/routers/adminSettingsRouter");
 
 const port = Number(process.env.PORT || 5000);
@@ -65,6 +66,7 @@ app.use("/api", createHospitalRouter(hospitalController));
 app.use("/api", createPaymentRouter(paymentController));
 app.use("/api", createEmployeeRouter(employeeController));
 app.use("/api", createAdminDashboardRouter(pool));
+app.use("/api", createSuperDashboardRouter(pool));
 app.use("/api", createAdminSettingsRouter(pool));
 
 const DEFAULT_CODE_SETTINGS = {

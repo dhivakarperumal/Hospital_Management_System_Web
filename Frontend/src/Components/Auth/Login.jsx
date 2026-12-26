@@ -192,7 +192,13 @@ function Login() {
         ...(credentials ? { credentials } : {}),
         ...(subscription ? { subscription } : {}),
       }));
-      if (documents?.profilePhoto) formData.append("profilePhoto", documents.profilePhoto);
+      Object.entries(documents || {}).forEach(([fieldName, value]) => {
+        if (Array.isArray(value)) {
+          value.forEach((file) => formData.append(fieldName, file));
+        } else if (value) {
+          formData.append(fieldName, value);
+        }
+      });
       await api.post("/public/hospital-branches", formData);
       toast.success("Hospital registration submitted for Super Admin approval.");
       setNewHospitalOpen(false);
