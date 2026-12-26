@@ -140,6 +140,12 @@ function createUploadRouter(authService) {
     createUploadHandler({ field: "image", maxCount: 1, category: "medicine-types" }),
   );
   router.post(
+    "/medicines/upload-images",
+    requireAuthentication,
+    requirePharmacistAccess,
+    createUploadHandler({ field: "images", maxCount: 10, category: "medicines" }),
+  );
+  router.post(
     "/uploads/profile-image",
     requireAuthentication,
     createUploadHandler({

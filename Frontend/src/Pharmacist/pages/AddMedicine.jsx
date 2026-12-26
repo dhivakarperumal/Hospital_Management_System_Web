@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Boxes, ImagePlus, Plus, Trash2 } from "lucide-react";
+import api from "../../api";
 import { FormActions, FormField, StatusToggle } from "../components/FormControls";
 import { PageHeading } from "../components/SectionPage";
 
@@ -48,7 +49,7 @@ function ImageGalleryUpload({ images, onChange }) {
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 shadow-sm"><ImagePlus className="h-5 w-5" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-xs font-semibold text-slate-700">Upload medicine images</span>
-          <span className="mt-1 block text-[10px] font-normal text-slate-500">Select one or more PNG, JPG or WEBP images. Preview only.</span>
+          <span className="mt-1 block text-[10px] font-normal text-slate-500">Select up to 10 PNG, JPG or WEBP images. They will be saved with this medicine.</span>
         </span>
         <span className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-600">Browse files</span>
         <input accept="image/png,image/jpeg,image/webp" className="sr-only" multiple onChange={addImages} type="file" />
@@ -100,10 +101,41 @@ export default function AddMedicine() {
   const [isActive, setIsActive] = useState(true);
   const [prescriptionRequired, setPrescriptionRequired] = useState(false);
   const [saved, setSaved] = useState("");
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoadingOptions, setIsLoadingOptions] = useState(true);
+  const [categories, setCategories] = useState([]);
+  const [medicineTypes, setMedicineTypes] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api.get("/medicine-categories"), api.get("/medicine-types")])
+      .then(([categoryResponse, typeResponse]) => {
+        if (cancelled) return;
+        setCategories((categoryResponse.data.categories || [])
+          .filter((category) => category.status === "active")
+          .map((category) => category.name));
+        setMedicineTypes((typeResponse.data.medicineTypes || [])
+          .filter((type) => type.status === "active")
+          .map((type) => type.name));
+      })
+      .catch((requestError) => {
+        if (!cancelled) {
+          setError(requestError.response?.data?.message || "Could not load medicine categories and types.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingOptions(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const updateForm = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
     setSaved("");
+    setError("");
   };
 
   const resetForm = () => {
@@ -113,11 +145,40 @@ export default function AddMedicine() {
     setIsActive(true);
     setPrescriptionRequired(false);
     setSaved("");
+    setError("");
   };
 
-  const submitForm = (event) => {
+  const submitForm = async (event) => {
     event.preventDefault();
-    setSaved("Medicine form validated. No data was sent to a backend.");
+    setIsSubmitting(true);
+    setSaved("");
+    setError("");
+    try {
+      let imagePaths = [];
+      if (images.length) {
+        const imageData = new FormData();
+        images.forEach((image) => imageData.append("images", image));
+        const uploadResponse = await api.post("/medicines/upload-images", imageData);
+        imagePaths = uploadResponse.data?.images;
+        if (!Array.isArray(imagePaths) || imagePaths.length !== images.length) {
+          throw new Error("The server did not return all uploaded medicine image paths.");
+        }
+      }
+
+      const { data } = await api.post("/medicines", {
+        ...form,
+        status: isActive ? "active" : "inactive",
+        prescriptionRequired,
+        sideEffects: sideEffects.map((effect) => effect.trim()).filter(Boolean),
+        images: imagePaths,
+      });
+      resetForm();
+      setSaved(`Medicine ${data.medicine.code} saved successfully.`);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || "Could not save the medicine.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -133,17 +194,17 @@ export default function AddMedicine() {
               <h3 className="text-sm font-bold text-slate-800">Medicine information</h3>
               <p className="mt-1 text-xs text-slate-500">Basic identification and catalogue details.</p>
             </div>
-            <span className="rounded-full bg-teal-50 px-3 py-1 text-[10px] font-semibold text-teal-700">UI preview · local only</span>
+            <span className="rounded-full bg-teal-50 px-3 py-1 text-[10px] font-semibold text-teal-700">Saved to database</span>
           </div>
           <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-            <FormField label="Medicine code" name="code" value="MED-0001" readOnly hint="Automatically generated preview" />
+            <FormField label="Medicine code" name="code" value="Assigned when saved" readOnly hint="Automatically generated" />
             <FormField label="Medicine name" name="name" value={form.name} onChange={updateForm} placeholder="Enter medicine name" required />
             <FormField label="Generic name" name="genericName" value={form.genericName} onChange={updateForm} placeholder="Enter generic name" />
             <FormField label="Hospital ID" name="hospitalId" value={form.hospitalId} onChange={updateForm} placeholder="Enter hospital ID" />
             <FormField label="Hospital name" name="hospitalName" value={form.hospitalName} onChange={updateForm} placeholder="Enter hospital name" />
             <FormField label="Brand name" name="brandName" value={form.brandName} onChange={updateForm} placeholder="Enter brand name" />
-            <SelectField label="Category" name="category" value={form.category} onChange={updateForm} options={["Pain relief", "Antibiotics", "Diabetes care", "Vitamins", "Allergy relief", "Other"]} required />
-            <SelectField label="Medicine type" name="medicineType" value={form.medicineType} onChange={updateForm} options={["Tablet", "Capsule", "Syrup", "Injection", "Topical", "Drops", "Inhaler", "Other"]} required />
+            <SelectField label="Category" name="category" value={form.category} onChange={updateForm} options={categories} required />
+            <SelectField label="Medicine type" name="medicineType" value={form.medicineType} onChange={updateForm} options={medicineTypes} required />
             <FormField label="Pack size" name="packSize" value={form.packSize} onChange={updateForm} placeholder="e.g. 10 tablets per strip" />
             <FormField label="Supplier name" name="supplierName" value={form.supplierName} onChange={updateForm} placeholder="Enter supplier name" />
           </div>
@@ -156,6 +217,12 @@ export default function AddMedicine() {
               value={form.description}
             />
           </label>
+          {isLoadingOptions && <p className="mt-3 text-xs text-slate-500">Loading active medicine categories and types…</p>}
+          {!isLoadingOptions && (!categories.length || !medicineTypes.length) && (
+            <p className="mt-3 text-xs text-amber-700" role="status">
+              Add an active category and medicine type before saving a medicine.
+            </p>
+          )}
         </section>
 
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
@@ -274,11 +341,12 @@ export default function AddMedicine() {
             <h3 className="text-sm font-bold text-slate-800">Medicine images</h3>
             <p className="mt-1 text-xs text-slate-500">Upload one or more images for this medicine.</p>
           </div>
-          <ImageGalleryUpload images={images} onChange={setImages} />
+          <ImageGalleryUpload images={images} onChange={(update) => { setImages(update); setError(""); }} />
         </section>
 
         <section className="rounded-2xl border border-teal-100 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
-          <FormActions onReset={resetForm} saved={saved} submitLabel="Save medicine" />
+          {error && <p className="mb-4 text-xs text-rose-700" role="alert">{error}</p>}
+          <FormActions disabled={isSubmitting || isLoadingOptions} onReset={resetForm} saved={saved || (isSubmitting ? "Saving medicine…" : "")} submitLabel={isSubmitting ? "Saving…" : "Save medicine"} />
         </section>
       </form>
     </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
@@ -19,28 +19,18 @@ import {
   X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-
-const demoMedicines = [
-  { id: 1, name: "Amoxicillin", generic: "Amoxicillin", category: "Antibiotics", type: "Capsule", strength: "500 mg", stock: 320, price: 120, status: "Active", tone: "bg-rose-100 text-rose-700" },
-  { id: 2, name: "Paracetamol", generic: "Paracetamol", category: "Pain Relief", type: "Tablet", strength: "650 mg", stock: 540, price: 45, status: "Active", tone: "bg-blue-100 text-blue-700" },
-  { id: 3, name: "Metformin", generic: "Metformin", category: "Antidiabetic", type: "Tablet", strength: "500 mg", stock: 210, price: 60, status: "Active", tone: "bg-violet-100 text-violet-700" },
-  { id: 4, name: "Vitamin D3", generic: "Cholecalciferol", category: "Vitamins", type: "Tablet", strength: "1000 IU", stock: 180, price: 75, status: "Active", tone: "bg-amber-100 text-amber-700" },
-  { id: 5, name: "Cefixime", generic: "Cefixime", category: "Antibiotics", type: "Suspension", strength: "100 mg/5ml", stock: 15, price: 98, status: "Low Stock", tone: "bg-sky-100 text-sky-700" },
-  { id: 6, name: "Cetirizine", generic: "Cetirizine", category: "Allergy Relief", type: "Tablet", strength: "10 mg", stock: 68, price: 32, status: "Low Stock", tone: "bg-fuchsia-100 text-fuchsia-700" },
-  { id: 7, name: "Azithromycin", generic: "Azithromycin", category: "Antibiotics", type: "Tablet", strength: "500 mg", stock: 110, price: 86, status: "Active", tone: "bg-orange-100 text-orange-700" },
-  { id: 8, name: "Omeprazole", generic: "Omeprazole", category: "Gastro Care", type: "Capsule", strength: "20 mg", stock: 154, price: 55, status: "Active", tone: "bg-indigo-100 text-indigo-700" },
-  { id: 9, name: "Insulin Glargine", generic: "Insulin Glargine", category: "Diabetes Care", type: "Injection", strength: "100 IU/ml", stock: 8, price: 640, status: "Low Stock", tone: "bg-cyan-100 text-cyan-700" },
-  { id: 10, name: "Aspirin", generic: "Acetylsalicylic acid", category: "Pain Relief", type: "Tablet", strength: "75 mg", stock: 0, price: 24, status: "Expired", tone: "bg-emerald-100 text-emerald-700" },
-];
+import api from "../../api";
+import { resolveMediaUrl } from "../../utils/media";
 
 const statusStyles = {
   Active: "bg-emerald-50 text-emerald-700",
   "Low Stock": "bg-amber-50 text-amber-700",
   Expired: "bg-rose-50 text-rose-700",
+  Inactive: "bg-slate-100 text-slate-600",
 };
 
 function StatusBadge({ status }) {
-  const dotColor = status === "Active" ? "bg-emerald-500" : status === "Low Stock" ? "bg-amber-500" : "bg-rose-500";
+  const dotColor = status === "Active" ? "bg-emerald-500" : status === "Low Stock" ? "bg-amber-500" : status === "Expired" ? "bg-rose-500" : "bg-slate-400";
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyles[status]}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />{status}
@@ -50,8 +40,10 @@ function StatusBadge({ status }) {
 
 function MedicineThumbnail({ medicine }) {
   return (
-    <span className={`flex h-9 w-11 shrink-0 items-center justify-center rounded-lg ${medicine.tone}`}>
-      <Pill className="h-5 w-5" />
+    <span className="flex h-9 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-teal-50 text-teal-700">
+      {medicine.images[0]
+        ? <img alt="" className="h-full w-full object-cover" src={resolveMediaUrl(medicine.images[0])} />
+        : <Pill className="h-5 w-5" />}
     </span>
   );
 }
@@ -98,6 +90,9 @@ function FilterSelect({ label, value, options, onChange }) {
 }
 
 export default function AllMedicines() {
+  const [medicines, setMedicines] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [type, setType] = useState("");
@@ -109,26 +104,69 @@ export default function AllMedicines() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [notice, setNotice] = useState("");
 
+  useEffect(() => {
+    let cancelled = false;
+    api.get("/medicines")
+      .then(({ data }) => {
+        if (!cancelled) setMedicines(data.medicines || []);
+      })
+      .catch((requestError) => {
+        if (!cancelled) setLoadError(requestError.response?.data?.message || "Could not load medicines.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const filteredMedicines = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    const medicines = demoMedicines.filter((medicine) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const displayMedicines = medicines.map((medicine) => {
+      const stock = Number(medicine.stockQuantity || 0);
+      const expiryDate = medicine.expiryDate ? String(medicine.expiryDate).slice(0, 10) : "";
+      let displayStatus = medicine.status === "inactive" ? "Inactive" : "Active";
+      if (displayStatus === "Active" && expiryDate && expiryDate < today) displayStatus = "Expired";
+      else if (displayStatus === "Active" && stock < 20) displayStatus = "Low Stock";
+      return {
+        ...medicine,
+        generic: medicine.genericName || "—",
+        type: medicine.medicineType || "—",
+        strength: medicine.packSize || "—",
+        stock,
+        price: Number(medicine.sellingPrice ?? medicine.packPrice ?? 0),
+        status: displayStatus,
+        images: Array.isArray(medicine.images) ? medicine.images : [],
+      };
+    });
+    const matchingMedicines = displayMedicines.filter((medicine) => {
       const matchesSearch = !normalizedQuery || [
         medicine.name,
         medicine.generic,
         medicine.category,
         medicine.type,
         medicine.strength,
-      ].some((value) => value.toLowerCase().includes(normalizedQuery));
+      ].some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
       return matchesSearch
         && (!category || medicine.category === category)
         && (!type || medicine.type === type)
         && (!status || medicine.status === status);
     });
 
-    if (sort === "name") medicines.sort((a, b) => a.name.localeCompare(b.name));
-    if (sort === "stock") medicines.sort((a, b) => a.stock - b.stock);
-    return medicines;
-  }, [category, query, sort, status, type]);
+    if (sort === "name") matchingMedicines.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === "stock") matchingMedicines.sort((a, b) => a.stock - b.stock);
+    return matchingMedicines;
+  }, [category, medicines, query, sort, status, type]);
+
+  const lowStockCount = medicines.filter((medicine) => (
+    medicine.status === "active" && Number(medicine.stockQuantity || 0) < 20
+  )).length;
+  const expiredCount = medicines.filter((medicine) => (
+    medicine.expiryDate && String(medicine.expiryDate).slice(0, 10) < new Date().toISOString().slice(0, 10)
+  )).length;
+  const inStockCount = medicines.filter((medicine) => Number(medicine.stockQuantity || 0) > 0).length;
 
   const pageCount = Math.max(1, Math.ceil(filteredMedicines.length / pageSize));
   const pageMedicines = filteredMedicines.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -150,28 +188,28 @@ export default function AllMedicines() {
 
   const exportCsv = () => {
     const rows = [
-      ["Medicine Name", "Generic Name", "Category", "Type", "Strength", "Stock", "Price", "Status"],
-      ...filteredMedicines.map(({ name, generic, category: itemCategory, type: itemType, strength, stock, price, status: itemStatus }) => [
-        name, generic, itemCategory, itemType, strength, stock, price, itemStatus,
+      ["Medicine Code", "Medicine Name", "Generic Name", "Category", "Type", "Pack Size", "Stock", "Price", "Status"],
+      ...filteredMedicines.map(({ code, name, generic, category: itemCategory, type: itemType, strength, stock, price, status: itemStatus }) => [
+        code, name, generic, itemCategory, itemType, strength, stock, price, itemStatus,
       ]),
     ];
     const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "medicine-list-preview.csv";
+    link.download = "medicine-list.csv";
     link.click();
     URL.revokeObjectURL(url);
   };
 
   const handleImport = (event) => {
     const file = event.target.files?.[0];
-    if (file) setNotice(`${file.name} selected. Import is UI preview only.`);
+    if (file) setNotice(`${file.name} selected. CSV import is not available yet.`);
     event.target.value = "";
   };
 
   const showActionNotice = (action, medicine) => {
-    setNotice(`${action} for ${medicine.name} is a UI preview only.`);
+    setNotice(`${action} is not available for ${medicine.name} yet.`);
   };
 
   return (
@@ -182,7 +220,7 @@ export default function AllMedicines() {
           <div className="flex items-center gap-4">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-teal-100 text-teal-700"><Pill className="h-7 w-7" /></span>
             <div>
-              <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider text-teal-700 ring-1 ring-teal-100">Sample data · UI preview</div>
+              <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider text-teal-700 ring-1 ring-teal-100">Live database</div>
               <h2 className="text-2xl font-bold tracking-tight text-slate-900">All Medicines</h2>
               <p className="mt-1 text-xs text-slate-600 sm:text-sm">Manage and view medicines in the pharmacy inventory.</p>
             </div>
@@ -193,11 +231,13 @@ export default function AllMedicines() {
         </div>
       </section>
 
+      {loadError && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">{loadError}</p>}
+
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Total Medicines" value="2,450" trend="8.2%" icon={Pill} tone="teal" />
-        <Metric label="In Stock" value="1,820" trend="5.1%" icon={Package} tone="blue" />
-        <Metric label="Low Stock" value="28" trend="12%" icon={AlertTriangle} tone="amber" direction="down" />
-        <Metric label="Expired" value="12" trend="0%" icon={CalendarDays} tone="rose" direction="down" />
+        <Metric label="Total Medicines" value={medicines.length} trend="records" icon={Pill} tone="teal" />
+        <Metric label="In Stock" value={inStockCount} trend="with stock" icon={Package} tone="blue" />
+        <Metric label="Low Stock" value={lowStockCount} trend="below 20 units" icon={AlertTriangle} tone="amber" direction="down" />
+        <Metric label="Expired" value={expiredCount} trend="past expiry date" icon={CalendarDays} tone="rose" direction="down" />
       </section>
 
       <section className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm shadow-slate-200/40 sm:p-4">
@@ -215,17 +255,18 @@ export default function AllMedicines() {
           </label>
           <FilterSelect label="CATEGORY" value={category} onChange={updateFilter(setCategory)} options={[
             { value: "", label: "All Categories" },
-            ...Array.from(new Set(demoMedicines.map((medicine) => medicine.category))).sort().map((value) => ({ value, label: value })),
+            ...Array.from(new Set(medicines.map((medicine) => medicine.category).filter(Boolean))).sort().map((value) => ({ value, label: value })),
           ]} />
           <FilterSelect label="TYPE" value={type} onChange={updateFilter(setType)} options={[
             { value: "", label: "All Types" },
-            ...Array.from(new Set(demoMedicines.map((medicine) => medicine.type))).sort().map((value) => ({ value, label: value })),
+            ...Array.from(new Set(medicines.map((medicine) => medicine.medicineType).filter(Boolean))).sort().map((value) => ({ value, label: value })),
           ]} />
           <FilterSelect label="STATUS" value={status} onChange={updateFilter(setStatus)} options={[
             { value: "", label: "All Status" },
             { value: "Active", label: "Active" },
             { value: "Low Stock", label: "Low Stock" },
             { value: "Expired", label: "Expired" },
+            { value: "Inactive", label: "Inactive" },
           ]} />
           <FilterSelect label="SORT BY" value={sort} onChange={updateFilter(setSort)} options={[
             { value: "recent", label: "Recently Added" },
@@ -243,7 +284,7 @@ export default function AllMedicines() {
         <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
           <div className="flex items-center gap-2.5">
             <span className="rounded-lg bg-teal-50 p-2 text-teal-700"><Package className="h-4 w-4" /></span>
-            <div><h3 className="text-sm font-bold text-slate-800">Medicine List <span className="font-medium text-slate-500">({filteredMedicines.length} preview records)</span></h3><p className="mt-0.5 text-[10px] text-slate-500">{selectedIds.length ? `${selectedIds.length} selected` : "Medicine catalogue preview"}</p></div>
+            <div><h3 className="text-sm font-bold text-slate-800">Medicine List <span className="font-medium text-slate-500">({filteredMedicines.length} records)</span></h3><p className="mt-0.5 text-[10px] text-slate-500">{selectedIds.length ? `${selectedIds.length} selected` : "Medicine catalogue"}</p></div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 px-3 py-2 text-[10px] font-semibold text-teal-700 transition hover:bg-teal-50">
@@ -261,7 +302,9 @@ export default function AllMedicines() {
           </div>
         )}
 
-        {view === "table" ? (
+        {isLoading ? (
+          <p className="px-5 py-14 text-center text-sm text-slate-500">Loading medicines…</p>
+        ) : view === "table" ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1040px] text-left">
               <thead className="bg-slate-50/80">
@@ -314,7 +357,7 @@ export default function AllMedicines() {
         )}
 
         <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 text-[10px] text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <span>Showing {firstRecord}–{lastRecord} of {filteredMedicines.length} demo records</span>
+          <span>Showing {firstRecord}–{lastRecord} of {filteredMedicines.length} records</span>
           <div className="flex flex-wrap items-center gap-1.5">
             <button aria-label="Previous page" disabled={currentPage === 1} className="rounded-lg border border-slate-200 p-1.5 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}><ChevronLeft className="h-3.5 w-3.5" /></button>
             <span className="min-w-7 rounded-lg bg-teal-600 px-2 py-1.5 text-center font-bold text-white">{currentPage}</span>
@@ -328,7 +371,7 @@ export default function AllMedicines() {
           </div>
         </div>
       </section>
-      <p className="text-center text-[10px] text-slate-400">All medicines, stock counts, and pricing shown are illustrative preview data only.</p>
+      <p className="text-center text-[10px] text-slate-400">Medicine details, stock counts, and pricing are loaded from the database.</p>
     </div>
   );
 }

@@ -72,6 +72,44 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS medicines (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      code VARCHAR(64) NOT NULL UNIQUE,
+      name VARCHAR(191) NOT NULL,
+      generic_name VARCHAR(191) NULL,
+      status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+      hospital_id VARCHAR(64) NULL,
+      hospital_name VARCHAR(191) NULL,
+      brand_name VARCHAR(191) NULL,
+      category VARCHAR(191) NOT NULL,
+      medicine_type VARCHAR(191) NOT NULL,
+      pack_size VARCHAR(191) NULL,
+      pack_price DECIMAL(12,2) NULL,
+      stock_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+      description TEXT NULL,
+      manufacturing_date DATE NULL,
+      expiry_date DATE NULL,
+      purchase_date DATE NULL,
+      supplier_name VARCHAR(191) NULL,
+      prescription_required BOOLEAN NOT NULL DEFAULT FALSE,
+      side_effects JSON NOT NULL,
+      dosage_instruction TEXT NULL,
+      images JSON NOT NULL,
+      mrp DECIMAL(12,2) NULL,
+      offer_percentage DECIMAL(5,2) NULL,
+      selling_price DECIMAL(12,2) NULL,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY medicines_superadmin_idx (superadmin_id),
+      KEY medicines_category_idx (category),
+      KEY medicines_type_idx (medicine_type)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   for (const tableName of ["medicine_category", "medicine_type"]) {
     const [columns] = await pool.execute(
       `SELECT COLUMN_NAME, COLUMN_TYPE
