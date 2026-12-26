@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { MetricCard } from "../components/SectionPage";
+import { useAuth } from "../../PrivateRouter/AuthContext";
+import { getPharmacistIdentity } from "../utils/identity";
 
 const sales = [32, 46, 38, 55, 48, 64, 51, 72, 58, 79, 62, 88, 68, 82, 70, 94, 76, 87, 65, 98, 81, 90, 73, 100, 86, 96, 77, 91];
 
@@ -24,6 +26,9 @@ const activity = [
 ];
 
 export default function Dashboard() {
+  const { user } = useAuth();
+  const { name } = getPharmacistIdentity(user);
+
   return (
     <div className="space-y-6 animate-in fade-in">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#092b49] via-[#0b4660] to-[#087f7c] px-6 py-7 text-white shadow-xl shadow-teal-950/10 sm:px-9 sm:py-9">
@@ -33,7 +38,7 @@ export default function Dashboard() {
           <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-teal-200/20 bg-white/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-teal-100">
             <span className="h-1.5 w-1.5 rounded-full bg-teal-300" /> Pharmacy overview · Friday, 26 December
           </div>
-          <h2 className="text-2xl font-bold tracking-tight sm:text-[32px]">Good morning, Jordan <span aria-hidden="true">✦</span></h2>
+          <h2 className="text-2xl font-bold tracking-tight sm:text-[32px]">Good morning, {name} <span aria-hidden="true">✦</span></h2>
           <p className="mt-2 max-w-xl text-sm leading-6 text-slate-200">Here’s what’s happening at your pharmacy today. Keep prescriptions moving and stay ahead of stock alerts.</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link to="/pharmacist/sales" className="inline-flex items-center gap-2 rounded-xl bg-teal-400 px-4 py-2.5 text-xs font-bold text-[#07334a] shadow-lg shadow-teal-950/20 transition hover:bg-teal-300"><Plus className="h-4 w-4" /> New sale</Link>

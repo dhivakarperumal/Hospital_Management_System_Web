@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { useAuth } from "../../PrivateRouter/AuthContext";
+import { getPharmacistIdentity } from "../utils/identity";
 
 const navigation = [
   { label: "Dashboard", path: "/pharmacist", icon: LayoutDashboard, end: true },
@@ -44,6 +46,8 @@ const navigation = [
 
 export default function PharmacistSidebar({ isOpen, onClose }) {
   const { pathname } = useLocation();
+  const { user } = useAuth();
+  const { name, email, roleLabel, initials, avatarUrl } = getPharmacistIdentity(user);
   const [medicinesOpen, setMedicinesOpen] = useState(() =>
     window.location.pathname.startsWith("/pharmacist/medicines")
   );
@@ -152,12 +156,15 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
 
       <div className="border-t border-white/10 p-4">
         <div className="flex items-center gap-3 rounded-xl bg-white/[0.05] p-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-500/20 text-sm font-bold text-teal-200">JD</div>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-white">Jordan Davis</p>
-            <p className="mt-0.5 text-[10px] text-slate-400">Licensed pharmacist</p>
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-teal-500/20 text-sm font-bold text-teal-200">
+            {avatarUrl ? <img alt="" className="h-full w-full object-cover" src={avatarUrl} /> : initials}
           </div>
-          <PackageSearch className="ml-auto h-4 w-4 text-slate-500" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-white">{name}</p>
+            <p className="mt-0.5 truncate text-[10px] text-slate-400" title={email || "Email not provided"}>{email || "Email not provided"}</p>
+            <p className="mt-0.5 truncate text-[10px] text-teal-300">{roleLabel}</p>
+          </div>
+          <PackageSearch className="h-4 w-4 shrink-0 text-slate-500" />
         </div>
       </div>
     </aside>

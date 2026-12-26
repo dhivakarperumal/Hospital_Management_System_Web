@@ -1,5 +1,7 @@
 import { Bell, ChevronDown, Menu, Search } from "lucide-react";
 import { useLocation } from "react-router-dom";
+import { useAuth } from "../../PrivateRouter/AuthContext";
+import { getPharmacistIdentity } from "../utils/identity";
 
 const pageNames = {
   "/pharmacist": "Dashboard",
@@ -20,6 +22,8 @@ const pageNames = {
 
 export default function PharmacistHeader({ onMenuClick }) {
   const { pathname } = useLocation();
+  const { user } = useAuth();
+  const { name, email, roleLabel, initials, avatarUrl } = getPharmacistIdentity(user);
   const title = pageNames[pathname] || "Pharmacy";
 
   return (
@@ -52,11 +56,13 @@ export default function PharmacistHeader({ onMenuClick }) {
           <Bell className="h-[18px] w-[18px]" />
           <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-rose-500 ring-2 ring-white" />
         </button>
-        <button className="flex items-center gap-2 rounded-xl border border-slate-200 p-1.5 pr-2.5 transition hover:bg-slate-50">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-100 text-xs font-bold text-teal-800">JD</span>
+        <button aria-label={`Signed in as ${name}`} className="flex items-center gap-2 rounded-xl border border-slate-200 p-1.5 pr-2.5 transition hover:bg-slate-50">
+          <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-teal-100 text-xs font-bold text-teal-800">
+            {avatarUrl ? <img alt="" className="h-full w-full object-cover" src={avatarUrl} /> : initials}
+          </span>
           <span className="hidden text-left sm:block">
-            <span className="block text-xs font-semibold text-slate-800">Jordan Davis</span>
-            <span className="block text-[10px] text-slate-500">Pharmacist</span>
+            <span className="block max-w-36 truncate text-xs font-semibold text-slate-800">{name}</span>
+            <span className="block max-w-40 truncate text-[10px] text-slate-500" title={email || roleLabel}>{email || roleLabel}</span>
           </span>
           <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" />
         </button>
