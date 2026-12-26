@@ -26,10 +26,10 @@ import AddIceCreamShop from "./AddHospital.jsx";
 import { formatCurrency } from "../../utils/currency.js";
 
 const DEMO_PLANS = [
-  { id: 1, plan_name: "Starter Parlor", plan_type: "live", status: "active", monthly_price: 2999, quarterly_price: 8499, half_yearly_price: 15999, yearly_price: 29999, days_price: 499, duration_days: 7, free_trial_days: 0 },
-  { id: 2, plan_name: "Pro Scoop Lounge", plan_type: "live", status: "active", monthly_price: 5999, quarterly_price: 16499, half_yearly_price: 31499, yearly_price: 59999, days_price: 799, duration_days: 7, free_trial_days: 7 },
-  { id: 3, plan_name: "Enterprise Franchise", plan_type: "lifetime", status: "active", lifetime_price: 149999 },
-  { id: 4, plan_name: "7-Day Parlor Trial", plan_type: "trial", status: "active", trial_days: 7, trial_amount: 0 }
+  { id: 1, plan_name: "Starter Clinic", plan_type: "live", status: "active", monthly_price: 2999, quarterly_price: 8499, half_yearly_price: 15999, yearly_price: 29999, days_price: 499, duration_days: 7, free_trial_days: 0 },
+  { id: 2, plan_name: "Multi-Specialty Pro", plan_type: "live", status: "active", monthly_price: 5999, quarterly_price: 16499, half_yearly_price: 31499, yearly_price: 59999, days_price: 799, duration_days: 7, free_trial_days: 7 },
+  { id: 3, plan_name: "Enterprise Hospital", plan_type: "lifetime", status: "active", lifetime_price: 149999 },
+  { id: 4, plan_name: "7-Day Hospital Trial", plan_type: "trial", status: "active", trial_days: 7, trial_amount: 0 }
 ];
 
 const DEMO_BRANCHES = [
@@ -37,11 +37,11 @@ const DEMO_BRANCHES = [
     id: 101,
     shop_uuid: "mm-br-001-chennai",
     shop_code: "MM-BR-001",
-    shop_name: "MIC Monaco Marina Parlor",
+    shop_name: "Q Techx Hospital — Main Campus",
     owner_name: "Arjun Karthik",
     owner_username: "arjun.marina",
     mobile: "9840123456",
-    email: "marina@micmonaco.in",
+    email: "main@qtechxhospital.in",
     city: "Chennai",
     district: "Chennai",
     state: "Tamil Nadu",
@@ -54,7 +54,7 @@ const DEMO_BRANCHES = [
     approval_status: "approved",
     approved_at: "2026-01-15T10:00:00.000Z",
     plan_id: 2,
-    plan_name: "Pro Scoop Lounge",
+    plan_name: "Multi-Specialty Pro",
     account_plan_type: "live",
     current_subscription_id: 201,
     subscription_id: 201,
@@ -67,7 +67,7 @@ const DEMO_BRANCHES = [
     current_payment_status: "paid",
     subscription_is_current: 1,
     is_lifetime: 0,
-    notes: "Flagship MIC Monaco ice cream shop branch in Chennai.",
+    notes: "Flagship Q Techx Hospital hospital branch in Chennai.",
     created_at: "2026-01-15T09:15:00.000Z",
     updated_at: "2026-12-01T11:20:00.000Z"
   },
@@ -75,11 +75,11 @@ const DEMO_BRANCHES = [
     id: 102,
     shop_uuid: "mm-br-002-bengaluru",
     shop_code: "MM-BR-002",
-    shop_name: "MIC Monaco Indiranagar Lounge",
+    shop_name: "Q Techx Hospital — Indiranagar",
     owner_name: "Divya Narayanan",
     owner_username: "divya.indiranagar",
     mobile: "9884511223",
-    email: "indiranagar@micmonaco.in",
+    email: "indiranagar@qtechxhospital.in",
     city: "Bengaluru",
     district: "Bengaluru Urban",
     state: "Karnataka",
@@ -92,7 +92,7 @@ const DEMO_BRANCHES = [
     approval_status: "pending",
     approved_at: null,
     plan_id: 1,
-    plan_name: "Starter Parlor",
+    plan_name: "Starter Clinic",
     account_plan_type: "live",
     current_subscription_id: 202,
     subscription_id: 202,
@@ -113,11 +113,11 @@ const DEMO_BRANCHES = [
     id: 103,
     shop_uuid: "mm-br-003-coimbatore",
     shop_code: "MM-BR-003",
-    shop_name: "MIC Monaco RS Puram Scoop Bar",
+    shop_name: "Q Techx Hospital — RS Puram",
     owner_name: "Suresh Babu",
     owner_username: "suresh.rspuram",
     mobile: "9790112244",
-    email: "rspuram@micmonaco.in",
+    email: "rspuram@qtechxhospital.in",
     city: "Coimbatore",
     district: "Coimbatore",
     state: "Tamil Nadu",
@@ -130,7 +130,7 @@ const DEMO_BRANCHES = [
     approval_status: "approved",
     approved_at: "2025-11-01T09:00:00.000Z",
     plan_id: 3,
-    plan_name: "Enterprise Franchise",
+    plan_name: "Enterprise Hospital",
     account_plan_type: "lifetime",
     current_subscription_id: 203,
     subscription_id: 203,
@@ -143,7 +143,7 @@ const DEMO_BRANCHES = [
     current_payment_status: "paid",
     subscription_is_current: 1,
     is_lifetime: 1,
-    notes: "Signature gelato & dessert lounge serving western Tamil Nadu.",
+    notes: "Multi-specialty hospital wing serving western Tamil Nadu.",
     created_at: "2025-11-01T08:00:00.000Z",
     updated_at: "2026-10-18T15:10:00.000Z"
   },
@@ -151,11 +151,11 @@ const DEMO_BRANCHES = [
     id: 104,
     shop_uuid: "mm-br-004-madurai",
     shop_code: "MM-BR-004",
-    shop_name: "MIC Monaco Anna Nagar Outlet",
+    shop_name: "Q Techx Hospital — Anna Nagar",
     owner_name: "Meenakshi Sundaram",
     owner_username: "meenakshi.annanagar",
     mobile: "9443210987",
-    email: "annanagar@micmonaco.in",
+    email: "annanagar@qtechxhospital.in",
     city: "Madurai",
     district: "Madurai",
     state: "Tamil Nadu",
@@ -168,7 +168,7 @@ const DEMO_BRANCHES = [
     approval_status: "approved",
     approved_at: "2026-06-01T11:00:00.000Z",
     plan_id: 1,
-    plan_name: "Starter Parlor",
+    plan_name: "Starter Clinic",
     account_plan_type: "expired",
     current_subscription_id: 204,
     subscription_id: 204,
@@ -376,7 +376,7 @@ const shopInformationFields = (shop) => [
   ["Address", shop.address],
   ["City / District / State", [shop.city, shop.district, shop.state].filter(Boolean).join(", ")],
   ["Pincode", shop.pincode],
-  ["Maximum outlets / counters", shop.max_branches],
+  ["Maximum departments / wards", shop.max_branches],
   ["Maximum staff", shop.max_staff],
   ["Created by", shop.created_by_name],
   ["Updated by", shop.updated_by_name],
@@ -403,7 +403,7 @@ function ShopDetails({ shop, loading }) {
       </div>
 
       <section>
-        <h3 className="mb-3 font-bold text-stone-800">Ice cream shop branch information</h3>
+        <h3 className="mb-3 font-bold text-stone-800">Hospital branch information</h3>
         <dl className="grid gap-3 sm:grid-cols-2">
           {detailFields.map(([label, value]) => (
             <div key={label} className="rounded-xl border border-stone-200 bg-white p-3">
@@ -531,7 +531,7 @@ export default function AllGoldsShop() {
     })
       .then(({ data }) => {
         if (!Array.isArray(data?.shops) || !data?.pagination || !data?.summary) {
-          throw new TypeError("Ice cream shop branch list response is invalid");
+          throw new TypeError("Hospital branch list response is invalid");
         }
         setIsPreviewMode(false);
         setShops(data.shops);
@@ -541,7 +541,7 @@ export default function AllGoldsShop() {
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          console.error("Failed to load ice cream shop branches:", error);
+          console.error("Failed to load hospital branches:", error);
           const query = debouncedSearch.trim().toLowerCase();
           const filtered = DEMO_BRANCHES.filter((agency) => {
             const matchesSearch = !query || [agency.shop_name, agency.shop_code, agency.owner_name, agency.mobile]
@@ -578,14 +578,14 @@ export default function AllGoldsShop() {
     })
       .then(({ data }) => {
         if (!Array.isArray(data?.shops) || !data?.pagination) {
-          throw new TypeError("Ice cream shop branch chooser response is invalid");
+          throw new TypeError("Hospital branch chooser response is invalid");
         }
         setBuyPlanShops(data.shops);
         setBuyPlanPagination(data.pagination);
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          console.error("Failed to load ice cream shop branches for plan purchase:", error);
+          console.error("Failed to load hospital branches for plan purchase:", error);
           const query = buyPlanSearch.trim().toLowerCase();
           const fallback = DEMO_BRANCHES.filter((agency) => !query || [agency.shop_name, agency.shop_code, agency.owner_name, agency.mobile].some((field) => String(field || "").toLowerCase().includes(query)));
           setBuyPlanShops(fallback);
@@ -606,7 +606,7 @@ export default function AllGoldsShop() {
       .then(({ data }) => setSelectedShop(data.shop))
       .catch((error) => {
         if (!controller.signal.aborted) {
-          console.error("Failed to load ice cream shop branch details:", error);
+          console.error("Failed to load hospital branch details:", error);
           toast.error(error.response?.data?.message || "Could not load branch details.");
         }
       })
@@ -650,7 +650,7 @@ export default function AllGoldsShop() {
       const response = modal === "edit"
         ? await api.put(`/super-admin/gold-shops/${selectedShop.id}`, formData)
         : await api.post("/super-admin/gold-shops", formData);
-      toast.success(response.data?.message || (modal === "edit" ? "Ice cream shop branch updated." : "Ice cream shop branch created."));
+      toast.success(response.data?.message || (modal === "edit" ? "Hospital branch updated." : "Hospital branch created."));
       if (addAnother) {
         setFormKey((key) => key + 1);
       } else {
@@ -658,8 +658,8 @@ export default function AllGoldsShop() {
       }
       refreshList();
     } catch (error) {
-      console.error("Failed to save ice cream shop branch.", { status: error.response?.status });
-      toast.error(error.response?.data?.message || "Could not save this ice cream shop branch.");
+      console.error("Failed to save hospital branch.", { status: error.response?.status });
+      toast.error(error.response?.data?.message || "Could not save this hospital branch.");
     } finally {
       setSubmitting(false);
     }
@@ -783,7 +783,7 @@ export default function AllGoldsShop() {
       toast.success(data.message || `Branch ${action}d.`);
       refreshList();
     } catch (error) {
-      console.error(`Failed to ${action} ice cream shop branch:`, error);
+      console.error(`Failed to ${action} hospital branch:`, error);
       toast.error(error.response?.data?.message || `Could not ${action} this branch.`);
     }
   };
@@ -815,7 +815,7 @@ export default function AllGoldsShop() {
           : item
       )));
       setPendingApproval(null);
-      toast.success("Preview updated: ice cream shop branch approved.");
+      toast.success("Preview updated: hospital branch approved.");
       return;
     }
     setApprovalSubmitting(true);
@@ -830,10 +830,10 @@ export default function AllGoldsShop() {
         temporaryPassword: data.credentials?.temporaryPassword || ""
       });
       setPendingApproval(null);
-      toast.success(data.message || "Ice cream shop branch approved.");
+      toast.success(data.message || "Hospital branch approved.");
       refreshList();
     } catch (error) {
-      toast.error(error.response?.data?.message || "Could not approve this ice cream shop branch.");
+      toast.error(error.response?.data?.message || "Could not approve this hospital branch.");
     } finally {
       setApprovalSubmitting(false);
     }
@@ -845,17 +845,17 @@ export default function AllGoldsShop() {
       setShops((current) => current.map((item) => (
         item.id === shop.id ? { ...item, approval_status: "rejected", status: "rejected" } : item
       )));
-      toast.success("Preview updated: ice cream shop branch rejected.");
+      toast.success("Preview updated: hospital branch rejected.");
       return;
     }
     setRejectingShopId(shop.id);
     try {
       const { data } = await api.post(`/super-admin/gold-shops/${shop.id}/reject`);
-      toast.success(data.message || "Ice cream shop branch rejected.");
+      toast.success(data.message || "Hospital branch rejected.");
       refreshList();
     } catch (error) {
-      console.error("Failed to reject ice cream shop branch:", error);
-      toast.error(error.response?.data?.message || "Could not reject this ice cream shop branch.");
+      console.error("Failed to reject hospital branch:", error);
+      toast.error(error.response?.data?.message || "Could not reject this hospital branch.");
     } finally {
       setRejectingShopId(null);
     }
@@ -865,15 +865,15 @@ export default function AllGoldsShop() {
     if (!window.confirm(`Archive ${shop.shop_name}? Its record and history will be retained.`)) return;
     if (isPreviewMode) {
       setShops((current) => current.filter((item) => item.id !== shop.id));
-      toast.success("Preview updated: ice cream shop branch archived.");
+      toast.success("Preview updated: hospital branch archived.");
       return;
     }
     try {
       const { data } = await api.delete(`/super-admin/gold-shops/${shop.id}`);
-      toast.success(data.message || "Ice cream shop branch archived.");
+      toast.success(data.message || "Hospital branch archived.");
       refreshList();
     } catch (error) {
-      console.error("Failed to archive ice cream shop branch:", error);
+      console.error("Failed to archive hospital branch:", error);
       toast.error(error.response?.data?.message || "Could not archive this branch.");
     }
   };
@@ -943,9 +943,9 @@ export default function AllGoldsShop() {
               <Store size={23} />
             </span>
             <div>
-              <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">Super Admin · MIC Monaco</p>
-              <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">Ice Cream Shop Branches</h2>
-              <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">Manage ice cream shop branch onboarding, approvals, and branch operations from one place.</p>
+              <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">Super Admin · Q Techx Hospital</p>
+              <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">Hospital Branches</h2>
+              <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">Manage hospital branch onboarding, approvals, and branch operations from one place.</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 sm:justify-end">
@@ -958,7 +958,7 @@ export default function AllGoldsShop() {
               onClick={() => { setSelectedShop(null); setModal("create"); }}
               className="superadmin-dashboard-accent-button inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
             >
-              <Plus size={17} /> Add Ice Cream Branch
+              <Plus size={17} /> Add Hospital Branch
             </button>
           </div>
         </div>
@@ -969,7 +969,7 @@ export default function AllGoldsShop() {
           <div className="flex items-center gap-2.5">
             <span className="superadmin-dashboard-accent-bg h-2.5 w-2.5 animate-pulse rounded-full" />
             <span className="superadmin-dashboard-accent font-bold">Preview Mode:</span>
-            <span className="superadmin-profile-hero-email">Showing sample MIC Monaco ice cream shop branches while live branch API endpoints are unavailable.</span>
+            <span className="superadmin-profile-hero-email">Showing sample Q Techx Hospital hospital branches while live branch API endpoints are unavailable.</span>
           </div>
           <button
             type="button"
@@ -981,8 +981,8 @@ export default function AllGoldsShop() {
         </div>
       )}
 
-      <section aria-label="Ice cream shop branch summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total Branches" value={summary.total_shops} note="All ice cream shop branches" icon={Store} theme="emerald" />
+      <section aria-label="Hospital branch summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total Branches" value={summary.total_shops} note="All hospital branches" icon={Store} theme="emerald" />
         <StatCard label="Pending" value={summary.pending_shops} note="Awaiting activation" icon={Clock3} theme="amber" />
         <StatCard label="Active" value={summary.active_shops} note="Operating branches" icon={CheckCircle2} theme="sky" />
         <StatCard label="Inactive" value={summary.inactive_shops} note="Inactive branches" icon={ShieldAlert} theme="rose" />
@@ -991,7 +991,7 @@ export default function AllGoldsShop() {
       <section aria-label="Branch search and filters" className="superadmin-dashboard-section rounded-2xl border p-3 sm:p-4">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <label className="relative min-w-0 flex-1">
-            <span className="sr-only">Search ice cream shop branches</span>
+            <span className="sr-only">Search hospital branches</span>
             <Search className="superadmin-icon-muted absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" />
             <input
               value={search}
@@ -1047,15 +1047,15 @@ export default function AllGoldsShop() {
         ) : !shops.length ? (
           <div className="flex min-h-64 flex-col items-center justify-center px-5 py-12 text-center">
             <span className="superadmin-empty-icon flex h-14 w-14 items-center justify-center rounded-2xl"><Store size={25} /></span>
-            <h3 className="superadmin-heading mt-4 text-sm font-extrabold">{hasFilters ? "No branches match these filters" : "No ice cream shop branches yet"}</h3>
-            <p className="superadmin-text-muted mt-1 max-w-sm text-xs leading-5">{hasFilters ? "Try changing the search or filters to find the branch you’re looking for." : "Register the first ice cream shop branch to begin managing operations."}</p>
+            <h3 className="superadmin-heading mt-4 text-sm font-extrabold">{hasFilters ? "No branches match these filters" : "No hospital branches yet"}</h3>
+            <p className="superadmin-text-muted mt-1 max-w-sm text-xs leading-5">{hasFilters ? "Try changing the search or filters to find the branch you’re looking for." : "Register the first hospital branch to begin managing operations."}</p>
             {hasFilters ? (
               <button type="button" onClick={() => { setSearch(""); setStatusFilter("all"); setPlanFilter("all"); setPage(1); setLoading(true); }} className="superadmin-action-pill mt-4 inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-bold transition">
                 <RotateCcw size={14} /> Clear filters
               </button>
             ) : (
               <button type="button" onClick={() => { setSelectedShop(null); setModal("create"); }} className="superadmin-dashboard-accent-button mt-4 inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold transition">
-                <Plus size={15} /> Add Ice Cream Branch
+                <Plus size={15} /> Add Hospital Branch
               </button>
             )}
           </div>
@@ -1126,7 +1126,7 @@ export default function AllGoldsShop() {
             <table className="w-full min-w-[920px] table-auto border-separate border-spacing-0 text-left text-sm">
               <thead className="superadmin-table-header text-[10px] font-extrabold uppercase tracking-[0.08em]">
                 <tr>
-                  <th className="whitespace-nowrap px-4 py-4">Branch ID</th><th className="px-4 py-4">Ice Cream Branch</th><th className="px-4 py-4">Manager</th><th className="px-4 py-4">Approval status</th><th className="px-4 py-4">Review</th><th className="px-4 py-4">Actions</th>
+                  <th className="whitespace-nowrap px-4 py-4">Branch ID</th><th className="px-4 py-4">Hospital Branch</th><th className="px-4 py-4">Manager</th><th className="px-4 py-4">Approval status</th><th className="px-4 py-4">Review</th><th className="px-4 py-4">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1223,7 +1223,7 @@ export default function AllGoldsShop() {
           }}
         >
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">Confirm the ice cream shop branch and manager details before approving. This creates the Branch Admin account.</p>
+            <p className="text-sm text-slate-600">Confirm the hospital branch and administrator details before approving. This creates the Hospital admin account.</p>
             <section>
               <h3 className="mb-3 font-bold text-slate-800">Branch information</h3>
               <dl className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">

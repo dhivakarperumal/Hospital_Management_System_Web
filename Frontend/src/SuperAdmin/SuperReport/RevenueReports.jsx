@@ -30,10 +30,10 @@ import RevenueComingSoon from "./RevenueComingSoon";
 import { exportToCsv, exportToExcel, printElement } from "./exportUtils";
 
 const DEMO_REVENUE_PLANS = [
-  { id: 1, plan_name: "Starter Fleet" },
+  { id: 1, plan_name: "Starter Clinic" },
   { id: 2, plan_name: "Pro Mobility" },
   { id: 3, plan_name: "Enterprise Chauffeur" },
-  { id: 4, plan_name: "7-Day Fleet Trial" }
+  { id: 4, plan_name: "7-Day Hospital Trial" }
 ];
 
 const DEMO_REVENUE_OVERVIEW = {
@@ -119,7 +119,7 @@ const DEMO_SUBSCRIPTION_REVENUE = {
     },
     {
       planId: 1,
-      planName: "Starter Fleet",
+      planName: "Starter Clinic",
       monthlyPrice: 2999,
       subscribersCount: 16,
       activeSubscriptions: 14,
@@ -129,7 +129,7 @@ const DEMO_SUBSCRIPTION_REVENUE = {
     },
     {
       planId: 4,
-      planName: "7-Day Fleet Trial",
+      planName: "7-Day Hospital Trial",
       monthlyPrice: 0,
       subscribersCount: 8,
       activeSubscriptions: 6,
@@ -187,10 +187,10 @@ const DEMO_SHOP_REVENUE = [
     sNo: 3,
     shopId: 105,
     shopCode: "AG-DRV-105",
-    shopName: "CityCruise Cabs",
+    shopName: "Q Techx Hospital — Main Campus",
     ownerName: "Praveen Kumar",
     mobile: "9842211900",
-    email: "billing@citycruise.in",
+    email: "billing@qtechxhospital.in",
     gst: "33AAACC4455K1Z1",
     address: "19 Race Course Road",
     city: "Bengaluru",
@@ -208,16 +208,16 @@ const DEMO_SHOP_REVENUE = [
     sNo: 4,
     shopId: 102,
     shopCode: "AG-DRV-102",
-    shopName: "ApexCab Express Fleet",
+    shopName: "Q Techx Hospital — Express Care",
     ownerName: "Divya Narayanan",
     mobile: "9884511223",
-    email: "fleet@apexcab.co.in",
+    email: "express@qtechxhospital.in",
     gst: "29AABCA4567B1Z2",
     address: "18 MG Road, Indiranagar",
     city: "Bengaluru",
     state: "Karnataka",
     planId: 1,
-    planName: "Starter Fleet",
+    planName: "Starter Clinic",
     subscriptionDuration: "monthly",
     totalAmount: 2999,
     paidAmount: 0,
@@ -279,10 +279,10 @@ const DEMO_PAYMENT_HISTORY = [
     transactionId: "UTR99123044512",
     invoiceNumber: "INV-0304",
     shopCode: "AG-DRV-105",
-    shopName: "CityCruise Cabs",
+    shopName: "Q Techx Hospital — Main Campus",
     owner: "Praveen Kumar",
     mobile: "9842211900",
-    email: "billing@citycruise.in",
+    email: "billing@qtechxhospital.in",
     gst: "33AAACC4455K1Z1",
     address: "19 Race Course Road",
     city: "Bengaluru",
@@ -302,15 +302,15 @@ const DEMO_PAYMENT_HISTORY = [
     transactionId: "PENDING",
     invoiceNumber: "INV-0302",
     shopCode: "AG-DRV-102",
-    shopName: "ApexCab Express Fleet",
+    shopName: "Q Techx Hospital — Express Care",
     owner: "Divya Narayanan",
     mobile: "9884511223",
-    email: "fleet@apexcab.co.in",
+    email: "express@qtechxhospital.in",
     gst: "29AABCA4567B1Z2",
     address: "18 MG Road, Indiranagar",
     city: "Bengaluru",
     planId: 1,
-    planName: "Starter Fleet",
+    planName: "Starter Clinic",
     duration: "monthly",
     startDate: "2026-12-15",
     endDate: "2027-01-14",
@@ -649,7 +649,7 @@ export default function RevenueReports() {
       ? "payment-history-table-container"
       : "revenue-reports-main-content";
 
-    printElement(targetId, `DriveNow Revenue Report - ${new Date().toLocaleDateString("en-IN")}`);
+    printElement(targetId, `Q Techx Hospital Revenue Report - ${new Date().toLocaleDateString("en-IN")}`);
   };
 
   // If user explicitly views the Coming Soon preview screen:
@@ -664,7 +664,7 @@ export default function RevenueReports() {
         <span aria-hidden="true" className="pointer-events-none absolute -right-6 -top-14 h-48 w-48 rounded-full bg-white/10 blur-3xl" />
         <span aria-hidden="true" className="pointer-events-none absolute bottom-[-4rem] right-1/3 h-36 w-36 rounded-full bg-[#2ADB79]/15 blur-3xl" />
         <img
-          src="/images/dwelcome.png"
+          src="/images/Welcome%20Banner.png"
           alt=""
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-4 right-4 hidden h-32 w-auto select-none object-contain opacity-15 lg:block"
@@ -676,12 +676,12 @@ export default function RevenueReports() {
               <BarChart3 className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#2ADB79]">Super Admin | Fleet Finance</p>
+              <p className="text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#2ADB79]">Super Admin | Hospital Finance</p>
               <h1 className="mt-1 text-xl font-black tracking-tight text-white sm:text-2xl">
                 Revenue Reports
               </h1>
               <p className="mt-1 max-w-2xl text-xs font-medium leading-5 text-emerald-50/80 sm:text-sm">
-                Super Admin financial analytics, fleet subscription income, and verified transaction ledgers
+                Super Admin financial analytics, hospital subscription income, and verified transaction ledgers
               </p>
             </div>
           </div>
@@ -901,7 +901,7 @@ export default function RevenueReports() {
           <div className="flex items-center gap-2.5">
             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#2ADB79]" />
             <span className="font-semibold text-[#EAFBEE]">Preview Mode:</span>
-            <span className="text-emerald-100/85">Displaying interactive DriveNow financial analytics while live SuperAdmin API authentication is unavailable.</span>
+            <span className="text-emerald-100/85">Displaying interactive Q Techx Hospital financial analytics while live SuperAdmin API authentication is unavailable.</span>
           </div>
           <button
             type="button"

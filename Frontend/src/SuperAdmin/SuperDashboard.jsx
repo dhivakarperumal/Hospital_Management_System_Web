@@ -23,11 +23,9 @@ import {
   ExternalLink,
   IndianRupee,
   LoaderCircle,
-  Navigation,
   RefreshCw,
   ShieldCheck,
   Store,
-  TrendingUp,
   Users,
   X,
   XCircle
@@ -831,38 +829,6 @@ export default function SuperDashboard() {
             </div>
           </div>
 
-          <div className="superadmin-hero-stat-group grid grid-cols-3 gap-2.5 rounded-2xl border p-3.5 backdrop-blur-xl lg:min-w-[330px]">
-            <div className="superadmin-hero-stat-card rounded-xl p-3">
-              <div className="superadmin-hero-stat-label flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
-                <Building2 size={13} />
-                <span>Branches</span>
-              </div>
-              <p className="superadmin-hero-stat-value mt-1.5 text-lg font-black tabular-nums">
-                {formatCompactCount(stats?.activeGoldShops ?? 0)}
-              </p>
-              <p className="superadmin-hero-stat-caption text-[10px]">Active branches</p>
-            </div>
-            <div className="superadmin-hero-stat-card rounded-xl p-3">
-              <div className="superadmin-hero-stat-label-soft flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
-                <Navigation size={13} />
-                <span>Stock</span>
-              </div>
-              <p className="superadmin-hero-stat-value mt-1.5 text-lg font-black tabular-nums">
-                {formatCompactCount(stats?.activeSubscriptions ?? 0)}
-              </p>
-              <p className="superadmin-hero-stat-caption text-[10px]">Active materials</p>
-            </div>
-            <div className="superadmin-hero-stat-card rounded-xl p-3">
-              <div className="superadmin-hero-stat-label-accent flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
-                <TrendingUp size={13} />
-                <span>Health</span>
-              </div>
-              <p className="superadmin-hero-stat-value mt-1.5 text-lg font-black tabular-nums">
-                {activeAgencyPct}%
-              </p>
-              <p className="superadmin-hero-stat-caption text-[10px]">Active ratio</p>
-            </div>
-          </div>
         </div>
       </section>
 

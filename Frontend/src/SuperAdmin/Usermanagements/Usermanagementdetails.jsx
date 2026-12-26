@@ -161,7 +161,7 @@ function ShopDataState({ loading, error, shop, onRetry, children }) {
         return (
             <div role="status" className="flex min-h-48 items-center justify-center text-sm font-medium text-slate-500">
                 <span className="mr-2 h-5 w-5 animate-spin rounded-full border-2 border-emerald-200 border-t-emerald-700" />
-                Loading agency details…
+                Loading hospital details…
             </div>
         );
     }
@@ -175,7 +175,7 @@ function ShopDataState({ loading, error, shop, onRetry, children }) {
             </div>
         );
     }
-    if (!shop) return <EmptyState>No fleet agency is linked to this account.</EmptyState>;
+    if (!shop) return <EmptyState>No hospital branch is linked to this account.</EmptyState>;
     return children;
 }
 
@@ -233,16 +233,16 @@ export default function Usermanagementdetails() {
                     const { data: shopData } = await api.get(`/super-admin/gold-shops/${shopId}`, {
                         signal: controller.signal,
                     });
-                    if (!shopData?.shop) throw new TypeError("Fleet agency details response is invalid");
+                    if (!shopData?.shop) throw new TypeError("Hospital branch details response is invalid");
                     setShopDetails({ id: shopId, shop: shopData.shop, loading: false, error: "" });
                 } catch (shopError) {
                     if (controller.signal.aborted) return;
-                    console.error("Failed to load linked fleet agency details:", shopError);
+                    console.error("Failed to load linked hospital branch details:", shopError);
                     setShopDetails({
                         id: shopId,
                         shop: null,
                         loading: false,
-                        error: shopError.response?.data?.message || "Could not load this agency's details.",
+                        error: shopError.response?.data?.message || "Could not load this hospital's details.",
                     });
                 }
             } catch (error) {
@@ -356,12 +356,12 @@ export default function Usermanagementdetails() {
                             <div role="tablist" aria-label="User detail sections" className="flex gap-1.5 overflow-x-auto border-t border-slate-100 pt-2 lg:flex-col">
                                 {[
                                     { id: "account", label: "Account details", icon: UserRound },
-                                    { id: "shop-overview", label: "Agency overview", icon: CarFront },
+                                    { id: "shop-overview", label: "Hospital overview", icon: CarFront },
                                     { id: "subscriptions", label: "Subscriptions", icon: CreditCard },
                                     { id: "payments", label: "Payments", icon: Wallet },
                                     { id: "documents", label: "Documents", icon: FileText },
                                     { id: "activity", label: "Activity history", icon: History },
-                                    { id: "counts", label: "Fleet & booking counts", icon: ClipboardList },
+                                    { id: "counts", label: "Hospital & appointment counts", icon: ClipboardList },
                                 ].map(({ id: tabId, label, icon: Icon }) => (
                                     <button
                                         key={tabId}
@@ -408,7 +408,7 @@ export default function Usermanagementdetails() {
                                         <DetailCard label="Phone number" value={user.phone} />
                                         <DetailCard label="Role" value={user.role} />
                                         <DetailCard label="Account status" value={<StatusBadge status={user.status} />} />
-                                        <DetailCard label="Fleet agency ID" value={user.gold_shop_id} />
+                                        <DetailCard label="Hospital branch ID" value={user.gold_shop_id} />
                                         <DetailCard label="Address" value={user.address} wide />
                                         <DetailCard label="Created" value={formatDate(user.created_at)} />
                                         <DetailCard label="Last updated" value={formatDate(user.updated_at)} />
@@ -423,13 +423,13 @@ export default function Usermanagementdetails() {
                                 >
                                     {shop && (
                                         <>
-                                            <SectionHeading icon={CarFront} title="Agency overview" description="Agency identity, operator, contact, and location details." />
+                                            <SectionHeading icon={CarFront} title="Hospital overview" description="Hospital identity, administrator, contact, and location details." />
                                             <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                                                <DetailCard label="Agency name" value={shop.shop_name} />
-                                                <DetailCard label="Agency code" value={shop.shop_code} />
+                                                <DetailCard label="Hospital name" value={shop.shop_name} />
+                                                <DetailCard label="Hospital code" value={shop.shop_code} />
                                                 <DetailCard label="Operator name" value={shop.owner_name} />
                                                 <DetailCard label="Mobile" value={shop.mobile} />
-                                                <DetailCard label="Agency email" value={shop.email} />
+                                                <DetailCard label="Hospital email" value={shop.email} />
                                                 <DetailCard label="Operator account email" value={shop.owner_email} />
                                                 <DetailCard label="Operator login username" value={shop.owner_username} />
                                                 <DetailCard label="GST number" value={shop.gst_number} />
@@ -479,7 +479,7 @@ export default function Usermanagementdetails() {
                                                         </tbody>
                                                     </table>
                                                 </div>
-                                            ) : <EmptyState>No subscription history is recorded for this agency.</EmptyState>}
+                                            ) : <EmptyState>No subscription history is recorded for this hospital.</EmptyState>}
                                         </div>
                                     )}
                                 </ShopDataState>
@@ -517,7 +517,7 @@ export default function Usermanagementdetails() {
                                                         </tbody>
                                                     </table>
                                                 </div>
-                                            ) : <EmptyState>No payments are recorded for this agency.</EmptyState>}
+                                            ) : <EmptyState>No payments are recorded for this hospital.</EmptyState>}
                                         </div>
                                     )}
                                 </ShopDataState>
@@ -530,7 +530,7 @@ export default function Usermanagementdetails() {
                                 >
                                     {shop && (
                                         <div className="space-y-5">
-                                            <SectionHeading icon={FileText} title="Documents" description="Private files uploaded for this agency." />
+                                            <SectionHeading icon={FileText} title="Documents" description="Private files uploaded for this hospital." />
                                             {shop.documents?.length ? (
                                                 <ul className="space-y-3">
                                                     {shop.documents.map((document) => (
@@ -550,7 +550,7 @@ export default function Usermanagementdetails() {
                                                         </li>
                                                     ))}
                                                 </ul>
-                                            ) : <EmptyState>No documents have been uploaded for this agency.</EmptyState>}
+                                            ) : <EmptyState>No documents have been uploaded for this hospital.</EmptyState>}
                                         </div>
                                     )}
                                 </ShopDataState>
@@ -563,7 +563,7 @@ export default function Usermanagementdetails() {
                                 >
                                     {shop && (
                                         <div className="space-y-5">
-                                            <SectionHeading icon={History} title="Activity history" description="Recent changes and actions for this agency." />
+                                            <SectionHeading icon={History} title="Activity history" description="Recent changes and actions for this hospital." />
                                             {shop.activity?.length ? (
                                                 <ol className="relative space-y-3 before:absolute before:bottom-5 before:left-[19px] before:top-5 before:w-px before:bg-slate-200">
                                                     {shop.activity.map((event) => (
@@ -578,7 +578,7 @@ export default function Usermanagementdetails() {
                                                         </li>
                                                     ))}
                                                 </ol>
-                                            ) : <EmptyState>No activity has been recorded for this agency.</EmptyState>}
+                                            ) : <EmptyState>No activity has been recorded for this hospital.</EmptyState>}
                                         </div>
                                     )}
                                 </ShopDataState>
@@ -589,16 +589,16 @@ export default function Usermanagementdetails() {
                                             <ClipboardList size={20} />
                                         </span>
                                         <div>
-                                            <h2 className="text-lg font-bold text-slate-900">Fleet &amp; booking counts</h2>
+                                            <h2 className="text-lg font-bold text-slate-900">Hospital &amp; appointment counts</h2>
                                             <p className="mt-1 text-sm text-slate-500">Mobility records associated with this operator account.</p>
                                         </div>
                                     </div>
                                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                                        <CountCard label="Bookings" count={user.usage_counts?.loans} icon={WalletCards} />
+                                        <CountCard label="Appointments" count={user.usage_counts?.loans} icon={WalletCards} />
                                         <CountCard label="Invoices & Billing" count={user.usage_counts?.billings} icon={ReceiptText} />
                                         <CountCard label="Scheduled Rides" count={user.usage_counts?.tack_orders} icon={ClipboardList} />
-                                        <CountCard label="Riders & Customers" count={user.usage_counts?.customers} icon={UsersRound} />
-                                        <CountCard label="Fleet Vehicles" count={user.usage_counts?.products} icon={CarFront} />
+                                        <CountCard label="Patients & Users" count={user.usage_counts?.customers} icon={UsersRound} />
+                                        <CountCard label="Resources" count={user.usage_counts?.products} icon={CarFront} />
                                     </div>
                                 </>
                             )}

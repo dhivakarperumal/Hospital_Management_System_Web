@@ -77,24 +77,24 @@ const DEMO_OPERATORS = [
     {
         id: 502,
         user_id: "usr-drv-502",
-        username: "divya.apexcab",
+        username: "divya.qtechx",
         name: "Divya Narayanan",
-        email: "fleet@apexcab.co.in",
+        email: "express@qtechxhospital.in",
         phone: "9884511223",
         address: "18 MG Road, Indiranagar, Bengaluru, Karnataka",
         role: "admin",
         status: "Active",
         gold_shop_id: 102,
-        shop_name: "ApexCab Express Fleet",
+        shop_name: "Q Techx Hospital — Express Care",
         shop_code: "AG-DRV-102",
         created_at: "2026-12-10T11:30:00.000Z",
         previewShop: {
             id: 102,
             shop_code: "AG-DRV-102",
-            shop_name: "ApexCab Express Fleet",
+            shop_name: "Q Techx Hospital — Express Care",
             owner_name: "Divya Narayanan",
             mobile: "9884511223",
-            email: "fleet@apexcab.co.in",
+            email: "express@qtechxhospital.in",
             address: "18 MG Road, Indiranagar",
             city: "Bengaluru",
             district: "Bengaluru Urban",
@@ -103,7 +103,7 @@ const DEMO_OPERATORS = [
             gst_number: "29AABCA4567B1Z2",
             approval_status: "pending",
             status: "pending",
-            plan_name: "Starter Fleet",
+            plan_name: "Starter Clinic",
             subscription_status: "pending",
             payment_status: "pending",
             account_start_date: "2026-12-10",
@@ -111,14 +111,14 @@ const DEMO_OPERATORS = [
             max_branches: 2,
             max_staff: 16,
             subscriptions: [
-                { id: 202, plan_name: "Starter Fleet", duration: "monthly", amount: 2999, start_date: "2026-12-10", end_date: "2027-01-09", subscription_status: "pending", payment_status: "pending" }
+                { id: 202, plan_name: "Starter Clinic", duration: "monthly", amount: 2999, start_date: "2026-12-10", end_date: "2027-01-09", subscription_status: "pending", payment_status: "pending" }
             ],
             payments: [
                 { id: 302, transaction_id: "UTR77319022419", payment_method: "upi", amount: 2999, payment_status: "pending", created_at: "2026-12-10T11:30:00.000Z" }
             ],
             documents: [],
             activity: [
-                { id: 2, action: "agency.created", actor_name: "Super Admin", created_at: "2026-12-10T11:30:00.000Z", details: { plan_name: "Starter Fleet" } }
+                { id: 2, action: "agency.created", actor_name: "Super Admin", created_at: "2026-12-10T11:30:00.000Z", details: { plan_name: "Starter Clinic" } }
             ]
         }
     },
@@ -197,7 +197,7 @@ const DEMO_OPERATORS = [
             gst_number: "33AAACS1122F1Z9",
             approval_status: "approved",
             status: "inactive",
-            plan_name: "Starter Fleet",
+            plan_name: "Starter Clinic",
             subscription_status: "expired",
             payment_status: "paid",
             account_start_date: "2026-06-01",
@@ -205,7 +205,7 @@ const DEMO_OPERATORS = [
             max_branches: 1,
             max_staff: 9,
             subscriptions: [
-                { id: 204, plan_name: "Starter Fleet", duration: "quarterly", amount: 8499, start_date: "2026-06-01", end_date: "2026-08-31", subscription_status: "expired", payment_status: "paid" }
+                { id: 204, plan_name: "Starter Clinic", duration: "quarterly", amount: 8499, start_date: "2026-06-01", end_date: "2026-08-31", subscription_status: "expired", payment_status: "paid" }
             ],
             payments: [],
             documents: [],
@@ -428,7 +428,7 @@ const Usersmanagements = () => {
             }
             return normalizedUsers;
         } catch (fetchError) {
-            console.error("Failed to fetch fleet operators:", fetchError);
+            console.error("Failed to fetch hospital admins:", fetchError);
             if (requestId.current === currentRequestId) {
                 setIsPreviewMode(true);
                 setUsers(DEMO_OPERATORS);
@@ -523,7 +523,7 @@ const Usersmanagements = () => {
                     : item
             )));
             setIsModalOpen(false);
-            toast.success("Preview updated: agency admin saved.");
+            toast.success("Preview updated: hospital admin saved.");
             return;
         }
         setSubmitLoading(true);
@@ -537,12 +537,12 @@ const Usersmanagements = () => {
                 role: "admin",
             };
             await api.put(`/auth/users/${editUserId}`, payload);
-            toast.success("Agency admin updated successfully.");
+            toast.success("Hospital admin updated successfully.");
             setIsModalOpen(false);
             await fetchUsers();
         } catch (error) {
             console.error("Failed to save operator:", error);
-            toast.error(error.response?.data?.message || "Could not update this agency admin.");
+            toast.error(error.response?.data?.message || "Could not update this hospital admin.");
         } finally {
             setSubmitLoading(false);
         }
@@ -550,7 +550,7 @@ const Usersmanagements = () => {
 
     const handleDeleteUser = async (user) => {
         if (refreshing) return;
-        if (!window.confirm(`Delete ${user.name} from the fleet operators list? This cannot be undone.`)) return;
+        if (!window.confirm(`Delete ${user.name} from the hospital admins list? This cannot be undone.`)) return;
         if (isPreviewMode) {
             setUsers((currentUsers) => currentUsers.filter((item) => String(item.id) !== String(user.id)));
             toast.success("Preview updated: operator removed.");
@@ -594,15 +594,15 @@ const Usersmanagements = () => {
             ));
             toast.success(`${user.name} status changed to ${status.toLowerCase()}.`);
         } catch (error) {
-            console.error("Failed to update fleet operator status:", error);
-            toast.error(error.response?.data?.message || "Could not update fleet operator status.");
+            console.error("Failed to update hospital admin status:", error);
+            toast.error(error.response?.data?.message || "Could not update hospital admin status.");
         } finally {
             setStatusUpdatingUserId(null);
         }
     };
 
     const statCards = [
-        { label: "Total Agency Admins", value: users.length, note: "Registered agency accounts", icon: FiUserPlus, tone: "forest" },
+        { label: "Total Hospital Admins", value: users.length, note: "Registered hospital accounts", icon: FiUserPlus, tone: "forest" },
         { label: "New Today", value: todayCount, note: "Joined today", icon: FiUserCheck, tone: "gold" },
         { label: "Active Operators", value: activeCount, note: "Active accounts", icon: FiUser, tone: "blue" },
         { label: "Inactive Operators", value: inactiveCount, note: "Inactive accounts", icon: FiUserX, tone: "rust" },
@@ -615,7 +615,7 @@ const Usersmanagements = () => {
                     <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 h-64 w-64 rounded-full border border-white/10 bg-white/5" />
                     <div aria-hidden="true" className="pointer-events-none absolute -right-2 -top-14 h-44 w-44 rounded-full border border-[#2ADB79]/25 bg-[#1AA728]/15 blur-sm" />
                     <img
-                        src="/images/dwelcome.png"
+                        src="/images/Welcome%20Banner.png"
                         alt=""
                         aria-hidden="true"
                         className="pointer-events-none absolute -bottom-4 right-6 hidden h-32 w-auto select-none object-contain opacity-15 lg:block"
@@ -626,9 +626,9 @@ const Usersmanagements = () => {
                                 <FiUserCheck size={22} />
                             </span>
                             <div>
-                                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#2ADB79]">Super Admin · Fleet Operators</p>
-                                <h2 className="mt-1 text-xl font-black tracking-tight sm:text-2xl">Fleet operators &amp; agency admins</h2>
-                                <p className="mt-1 max-w-2xl text-xs leading-5 text-emerald-50/80 sm:text-sm">Review registered agency operator accounts, verify linked fleet hubs, and control access status.</p>
+                                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#2ADB79]">Super Admin · Hospital Admins</p>
+                                <h2 className="mt-1 text-xl font-black tracking-tight sm:text-2xl">Hospital administrators &amp; staff</h2>
+                                <p className="mt-1 max-w-2xl text-xs leading-5 text-emerald-50/80 sm:text-sm">Review registered hospital administrator accounts, verify linked hospital branches, and control access status.</p>
                             </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 sm:justify-end">
@@ -641,7 +641,7 @@ const Usersmanagements = () => {
                                 onClick={() => navigate("/superadmin/branches", { state: { openAddShop: true } })}
                                 className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1AA728] to-[#2ADB79] px-4 py-2.5 text-sm font-extrabold text-[#071210] shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:brightness-105"
                             >
-                                <FiPlus size={16} /> Add Fleet Agency
+                                <FiPlus size={16} /> Add Hospital Branch
                             </button>
                         </div>
                     </div>
@@ -652,7 +652,7 @@ const Usersmanagements = () => {
                         <div className="flex items-center gap-2.5">
                             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#2ADB79]" />
                             <span className="font-semibold text-[#EAFBEE]">Preview Mode:</span>
-                            <span className="text-emerald-100/85">Showing sample DriveNow agency operators while live SuperAdmin API authentication is unavailable.</span>
+                            <span className="text-emerald-100/85">Showing sample Q Techx Hospital administrators while live SuperAdmin API authentication is unavailable.</span>
                         </div>
                         <button
                             type="button"
@@ -711,7 +711,7 @@ const Usersmanagements = () => {
                             <input
                                 value={searchTerm}
                                 onChange={(event) => setSearchTerm(event.target.value)}
-                                placeholder="Search fleet operators by name, phone, email, or ID..."
+                                placeholder="Search hospital admins by name, phone, email, or ID..."
                                 className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-3 text-xs outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-[#1AA728] focus:bg-white focus:ring-4 focus:ring-emerald-100/70"
                             />
                         </label>
@@ -764,7 +764,7 @@ const Usersmanagements = () => {
                                 onClick={() => navigate("/superadmin/branches", { state: { openAddShop: true } })}
                                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#102925] to-[#1AA728] px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-900/15 transition hover:-translate-y-0.5 hover:shadow-lg"
                             >
-                                <FiPlus /> Add Agency
+                                <FiPlus /> Add Hospital
                             </button>
                         </div>
                     </div>
@@ -774,7 +774,7 @@ const Usersmanagements = () => {
                                 <thead>
                                     <tr className="bg-gradient-to-r from-[#071210] via-[#102925] to-[#1AA728] text-[10px] font-extrabold uppercase tracking-[0.12em] text-white">
                                         <th className="rounded-tl-xl px-4 py-4">S No</th>
-                                        <th className="px-4 py-4">Agency Admin</th>
+                                        <th className="px-4 py-4">Hospital Admin</th>
                                         <th className="px-4 py-4">Contact</th>
                                         <th className="px-4 py-4">Role</th>
                                         <th className="px-4 py-4">Status</th>
@@ -784,9 +784,9 @@ const Usersmanagements = () => {
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                     {loading ? (
-                                        <tr><td colSpan="7" className="px-4 py-12 text-center text-sm text-slate-400">Loading fleet operators...</td></tr>
+                                        <tr><td colSpan="7" className="px-4 py-12 text-center text-sm text-slate-400">Loading hospital admins...</td></tr>
                                     ) : currentItems.length === 0 ? (
-                                        <tr><td colSpan="7" className="px-4 py-12 text-center text-sm text-slate-400">No fleet operators match your search.</td></tr>
+                                        <tr><td colSpan="7" className="px-4 py-12 text-center text-sm text-slate-400">No hospital admins match your search.</td></tr>
                                     ) : currentItems.map((user, index) => (
                                         <tr
                                             key={user.id ?? `${user.email}-${index}`}
@@ -820,9 +820,9 @@ const Usersmanagements = () => {
                                             <td className="px-3 py-3 text-xs text-slate-500">{formatJoinDate(user.created_at, { day: "2-digit", month: "short", year: "numeric" })}</td>
                                             <td className="px-3 py-3">
                                                 <div className="flex justify-end gap-1.5">
-                                                    <button type="button" title="View agency admin" aria-label={`View ${user.name}`} onClick={(event) => { event.stopPropagation(); openUserDetails(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-[#1AA728]"><FiEye size={14} /></button>
-                                                    <button type="button" disabled={refreshing} title="Edit agency admin" aria-label={`Edit ${user.name}`} onClick={(event) => { event.stopPropagation(); openEditModal(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><FiEdit2 size={14} /></button>
-                                                    <button type="button" disabled={refreshing} title="Delete agency admin" aria-label={`Delete ${user.name}`} onClick={(event) => { event.stopPropagation(); handleDeleteUser(user); }} className="rounded-md border border-rose-100 p-2 text-rose-500 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"><FiTrash2 size={14} /></button>
+                                                    <button type="button" title="View hospital admin" aria-label={`View ${user.name}`} onClick={(event) => { event.stopPropagation(); openUserDetails(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-[#1AA728]"><FiEye size={14} /></button>
+                                                    <button type="button" disabled={refreshing} title="Edit hospital admin" aria-label={`Edit ${user.name}`} onClick={(event) => { event.stopPropagation(); openEditModal(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><FiEdit2 size={14} /></button>
+                                                    <button type="button" disabled={refreshing} title="Delete hospital admin" aria-label={`Delete ${user.name}`} onClick={(event) => { event.stopPropagation(); handleDeleteUser(user); }} className="rounded-md border border-rose-100 p-2 text-rose-500 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"><FiTrash2 size={14} /></button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -832,9 +832,9 @@ const Usersmanagements = () => {
                         </div> : (
                             <div className="p-4">
                                 {loading ? (
-                                    <p className="py-12 text-center text-sm text-slate-400">Loading fleet operators...</p>
+                                    <p className="py-12 text-center text-sm text-slate-400">Loading hospital admins...</p>
                                 ) : currentItems.length === 0 ? (
-                                    <p className="py-12 text-center text-sm text-slate-400">No fleet operators match your search.</p>
+                                    <p className="py-12 text-center text-sm text-slate-400">No hospital admins match your search.</p>
                                 ) : (
                                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                                         {currentItems.map((user) => (
@@ -847,7 +847,7 @@ const Usersmanagements = () => {
                                                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#071210] to-[#1AA728] text-xs font-extrabold text-white shadow-sm">{getInitials(user.name)}</div>
                                                         <div className="min-w-0">
                                                             <p className="truncate text-sm font-bold text-slate-800">{user.name}</p>
-                                                            <p className="text-[10px] text-slate-400">Agency Admin #{user.id ?? "—"}</p>
+                                                            <p className="text-[10px] text-slate-400">Hospital Admin #{user.id ?? "—"}</p>
                                                         </div>
                                                     </div>
                                                     <span className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-bold ${user.status === "Active" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{user.status}</span>
@@ -858,9 +858,9 @@ const Usersmanagements = () => {
                                                     <p className="capitalize text-slate-500">{user.role} · Joined {formatJoinDate(user.created_at, { day: "2-digit", month: "short", year: "numeric" })}</p>
                                                 </div>
                                                 <div className="mt-3 flex justify-end gap-1.5 border-t border-slate-100 pt-3">
-                                                    <button type="button" title="View agency admin" aria-label={`View ${user.name}`} onClick={(event) => { event.stopPropagation(); openUserDetails(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-[#1AA728]"><FiEye size={14} /></button>
-                                                    <button type="button" disabled={refreshing} title="Edit agency admin" aria-label={`Edit ${user.name}`} onClick={(event) => { event.stopPropagation(); openEditModal(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><FiEdit2 size={14} /></button>
-                                                    <button type="button" disabled={refreshing} title="Delete agency admin" aria-label={`Delete ${user.name}`} onClick={(event) => { event.stopPropagation(); handleDeleteUser(user); }} className="rounded-md border border-rose-100 p-2 text-rose-500 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"><FiTrash2 size={14} /></button>
+                                                    <button type="button" title="View hospital admin" aria-label={`View ${user.name}`} onClick={(event) => { event.stopPropagation(); openUserDetails(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-[#1AA728]"><FiEye size={14} /></button>
+                                                    <button type="button" disabled={refreshing} title="Edit hospital admin" aria-label={`Edit ${user.name}`} onClick={(event) => { event.stopPropagation(); openEditModal(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><FiEdit2 size={14} /></button>
+                                                    <button type="button" disabled={refreshing} title="Delete hospital admin" aria-label={`Delete ${user.name}`} onClick={(event) => { event.stopPropagation(); handleDeleteUser(user); }} className="rounded-md border border-rose-100 p-2 text-rose-500 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"><FiTrash2 size={14} /></button>
                                                 </div>
                                             </article>
                                         ))}
@@ -871,7 +871,7 @@ const Usersmanagements = () => {
 
                         <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-xs text-slate-500">
-                                Showing {filteredUsers.length ? (safePage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(safePage * PAGE_SIZE, filteredUsers.length)} of {filteredUsers.length} fleet operators
+                                Showing {filteredUsers.length ? (safePage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(safePage * PAGE_SIZE, filteredUsers.length)} of {filteredUsers.length} hospital admins
                             </p>
                             <div className="flex items-center justify-end gap-1">
                                 <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={safePage <= 1 || loading} aria-label="Previous page" className="rounded-md border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:opacity-40"><FiChevronLeft /></button>
@@ -900,9 +900,9 @@ const Usersmanagements = () => {
                                     <FiUserPlus size={22} />
                                 </span>
                                 <div className="min-w-0">
-                                    <p className="text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#2ADB79]">Agency admin account</p>
-                                    <h2 id="shop-admin-modal-title" className="mt-1 truncate text-lg font-extrabold sm:text-xl">Edit Agency Admin</h2>
-                                    <p className="mt-1 text-xs text-emerald-50/80">Update the fleet operator profile and contact details.</p>
+                                    <p className="text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#2ADB79]">Hospital admin account</p>
+                                    <h2 id="shop-admin-modal-title" className="mt-1 truncate text-lg font-extrabold sm:text-xl">Edit Hospital Admin</h2>
+                                    <p className="mt-1 text-xs text-emerald-50/80">Update the hospital administrator profile and contact details.</p>
                                 </div>
                             </div>
                             <button type="button" onClick={() => setIsModalOpen(false)} aria-label="Close dialog" className="shrink-0 rounded-xl p-2.5 text-white/80 transition hover:bg-white/10 hover:text-white"><FiX size={19} /></button>
@@ -912,7 +912,7 @@ const Usersmanagements = () => {
                                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-[10px] font-black text-emerald-800">01</span>
                                 <div>
                                     <h3 className="text-xs font-extrabold text-slate-800">Profile information</h3>
-                                    <p className="mt-0.5 text-[10px] text-slate-500">Update the agency admin&apos;s profile information.</p>
+                                    <p className="mt-0.5 text-[10px] text-slate-500">Update the hospital admin&apos;s profile information.</p>
                                 </div>
                             </div>
                             {[
