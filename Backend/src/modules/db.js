@@ -37,6 +37,57 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS receipt_settings (
+      branch_key VARCHAR(64) NOT NULL PRIMARY KEY,
+      settings JSON NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS gst_settings (
+      branch_key VARCHAR(64) NOT NULL PRIMARY KEY,
+      settings JSON NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS coupons (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      code VARCHAR(64) NOT NULL UNIQUE,
+      title VARCHAR(191) NOT NULL,
+      description TEXT NULL,
+      discount_type ENUM('Percentage', 'Fixed') NOT NULL DEFAULT 'Percentage',
+      discount_value DECIMAL(12,2) NOT NULL DEFAULT 0,
+      min_booking_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      max_discount_amount DECIMAL(12,2) NULL,
+      valid_from DATE NULL,
+      valid_until DATE NULL,
+      usage_limit INT UNSIGNED NULL,
+      used_count INT UNSIGNED NOT NULL DEFAULT 0,
+      applicable_categories JSON NULL,
+      status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS offers (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      title VARCHAR(160) NOT NULL,
+      offer_percentage DECIMAL(5,2) NOT NULL DEFAULT 0,
+      description TEXT NULL,
+      icon VARCHAR(64) NOT NULL DEFAULT 'Tag',
+      status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+      show_in_header BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS subscription_plans (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       plan_code VARCHAR(64) NOT NULL UNIQUE,

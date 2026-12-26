@@ -11,22 +11,23 @@ import {
   FiTrash2,
   FiX,
 } from "react-icons/fi";
+import { LoaderCircle } from "lucide-react";
 import api from "../../api";
 
-const PRODUCT_CATEGORIES = [
-  "All Products",
-  "Scoops",
-  "Family Tubs",
-  "Cones",
-  "Sundaes",
-  "Milkshakes",
+const SERVICE_CATEGORIES = [
+  "All Services",
+  "OPD Consultation",
+  "Diagnostics & Lab",
+  "Pharmacy",
+  "Health Packages",
+  "Inpatient Care",
   "Special Offers",
 ];
 
 const inputClass =
-  "mt-1.5 w-full rounded-xl border border-[#3B075B]/15 bg-[#FCF9FF] px-3.5 py-2.5 text-sm font-medium text-[#26033D] outline-none transition placeholder:text-[#9684A3] hover:border-[#3B075B]/30 focus:border-[#D4A017] focus:bg-white focus:ring-4 focus:ring-[#D4A017]/15";
+  "superadmin-profile-input mt-2 w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition";
 const labelClass =
-  "block text-[11px] font-bold uppercase tracking-[0.14em] text-[#563B65]";
+  "superadmin-profile-label block text-[10px] font-extrabold uppercase tracking-[0.12em]";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("en-IN", {
@@ -55,28 +56,36 @@ const Coupons = () => {
     valid_from: "",
     valid_until: "",
     usage_limit: "",
-    applicable_categories: ["All Products"],
+    applicable_categories: ["All Services"],
     status: "Active",
   });
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     api
-      .get("/coupons")
+      .get("/coupons", { signal: controller.signal })
       .then(({ data }) => {
-        if (active) setCoupons(Array.isArray(data) ? data : []);
+        if (!controller.signal.aborted) setCoupons(Array.isArray(data) ? data : []);
       })
       .catch((error) => {
+        if (controller.signal.aborted) return;
         console.error("Failed to load coupons:", error);
         toast.error(error.response?.data?.message || "Could not load coupons.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!modalOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape" && !saving) setModalOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [modalOpen, saving]);
 
   const filteredCoupons = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -102,7 +111,7 @@ const Coupons = () => {
       valid_from: "",
       valid_until: "",
       usage_limit: "",
-      applicable_categories: ["All Products"],
+      applicable_categories: ["All Services"],
       status: "Active",
     });
     setModalOpen(true);
@@ -117,15 +126,14 @@ const Coupons = () => {
       discount_type: coupon.discount_type || "Percentage",
       discount_value: String(coupon.discount_value ?? 10),
       min_booking_amount: String(coupon.min_booking_amount ?? 0),
-      max_discount_amount: coupon.max_discount_amount
-        ? String(coupon.max_discount_amount)
-        : "",
+      max_discount_amount: coupon.max_discount_amount ? String(coupon.max_discount_amount) : "",
       valid_from: coupon.valid_from || "",
       valid_until: coupon.valid_until || "",
       usage_limit: coupon.usage_limit ? String(coupon.usage_limit) : "",
-      applicable_categories: Array.isArray(coupon.applicable_categories)
-        ? coupon.applicable_categories
-        : ["All Products"],
+      applicable_categories:
+        Array.isArray(coupon.applicable_categories) && coupon.applicable_categories.length > 0
+          ? coupon.applicable_categories
+          : ["All Services"],
       status: coupon.status || "Active",
     });
     setModalOpen(true);
@@ -133,19 +141,17 @@ const Coupons = () => {
 
   const toggleCategory = (cat) => {
     setForm((prev) => {
-      if (cat === "All Products") {
-        return { ...prev, applicable_categories: ["All Products"] };
+      if (cat === "All Services") {
+        return { ...prev, applicable_categories: ["All Services"] };
       }
       const withoutAll = prev.applicable_categories.filter(
-        (c) => c !== "All Products" && c !== "All Vehicles"
+        (c) => c !== "All Services" && c !== "All Products" && c !== "All Vehicles",
       );
       const exists = withoutAll.includes(cat);
-      const next = exists
-        ? withoutAll.filter((c) => c !== cat)
-        : [...withoutAll, cat];
+      const next = exists ? withoutAll.filter((c) => c !== cat) : [...withoutAll, cat];
       return {
         ...prev,
-        applicable_categories: next.length > 0 ? next : ["All Products"],
+        applicable_categories: next.length > 0 ? next : ["All Services"],
       };
     });
   };
@@ -184,60 +190,55 @@ const Coupons = () => {
   };
 
   return (
-    <div className="mx-auto max-w-[1360px] space-y-6 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* ========== HERO HEADER ========== */}
-      <header className="admin-dash-inventory-card relative isolate overflow-hidden rounded-3xl border px-6 py-6 text-white sm:px-8 sm:py-7">
-        <div className="pointer-events-none absolute -right-12 -top-24 h-64 w-64 rounded-full bg-[#FFD76A]/18 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-14 left-1/4 h-36 w-36 rounded-full bg-[#6A1686]/45 blur-3xl" />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-28 h-72 w-72 rounded-full border border-[#FFD76A]/12"
-        />
+    <main className="mx-auto w-full max-w-[1400px] space-y-6 pb-10">
+      <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-[28px] border p-6 sm:p-8">
+        <div aria-hidden="true" className="superadmin-profile-hero-ring absolute -right-20 -top-32 -z-10 h-80 w-80 rounded-full border-[34px]" />
+        <div aria-hidden="true" className="superadmin-profile-hero-glow-gold absolute -bottom-28 right-1/3 -z-10 h-56 w-56 rounded-full blur-3xl" />
+        <div aria-hidden="true" className="superadmin-profile-hero-glow-primary absolute -left-20 -top-24 -z-10 h-64 w-64 rounded-full blur-3xl" />
 
-        <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="max-w-2xl space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 to="/admin/settings"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#F8E7C2]/25 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F8E7C2] backdrop-blur-md transition hover:border-[#FFD76A]/55 hover:bg-white/18 hover:text-[#FFD76A]"
+                className="superadmin-hero-secondary-button inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md transition"
               >
-                <FiArrowLeft size={12} /> Back to Settings
+                <FiArrowLeft size={12} />
+                Back to Settings
               </Link>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFD76A]/35 bg-[#D4A017]/20 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#FFD76A]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#FFD76A]" />
+              <span className="superadmin-profile-role-badge rounded-full border px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.16em]">
                 Promotions &amp; Discounts
               </span>
             </div>
-            <h1 className="mt-2.5 text-2xl font-black tracking-tight sm:text-3xl">
-              Coupon <span className="admin-dash-gold-text">Management</span>
+
+            <h1 className="superadmin-profile-hero-name text-2xl font-black tracking-tight sm:text-4xl">
+              Coupon <span className="superadmin-dashboard-accent">Management</span>
             </h1>
-            <p className="mt-1 max-w-2xl text-xs text-[#F8E7C2]/80 sm:text-sm">
-              Create promo codes, validity periods, usage limits, and ice cream
-              category eligibility rules.
+            <p className="superadmin-profile-hero-email text-xs leading-relaxed sm:text-sm">
+              Create promo codes, validity periods, usage limits, and hospital service category eligibility rules.
             </p>
           </div>
 
           <button
             type="button"
             onClick={openCreateModal}
-            className="admin-dash-cta-gold inline-flex cursor-pointer items-center gap-2 self-start rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5 sm:self-auto"
+            className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-2 self-start rounded-xl px-5 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5 sm:self-auto"
           >
             <FiPlus size={15} />
             Create Coupon
           </button>
         </div>
-      </header>
+      </section>
 
-      {/* ========== FILTERS ========== */}
-      <div className="admin-dash-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
+      <section className="superadmin-dashboard-panel flex flex-wrap items-center justify-between gap-3 rounded-3xl border p-4 sm:px-5">
         <div className="relative w-full sm:w-80">
-          <FiSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7A6889]" />
+          <FiSearch className="superadmin-icon-muted pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search coupon code or title..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="w-full rounded-xl border border-[#3B075B]/15 bg-[#FCF9FF] py-2.5 pl-10 pr-4 text-sm font-medium text-[#26033D] outline-none transition placeholder:text-[#9684A3] focus:border-[#D4A017] focus:bg-white focus:ring-4 focus:ring-[#D4A017]/15"
+            className="superadmin-profile-input w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm font-medium outline-none transition"
           />
         </div>
 
@@ -245,109 +246,87 @@ const Coupons = () => {
           value={statusFilter}
           onChange={(event) => setStatusFilter(event.target.value)}
           aria-label="Filter coupons by status"
-          className="cursor-pointer rounded-xl border border-[#3B075B]/15 bg-[#FCF9FF] px-4 py-2.5 text-sm font-bold text-[#3B075B] outline-none focus:border-[#D4A017] focus:bg-white"
+          className="superadmin-profile-input cursor-pointer rounded-xl border px-4 py-2.5 text-sm font-bold outline-none"
         >
           <option value="All">All Statuses</option>
           <option value="Active">Active</option>
           <option value="Inactive">Inactive</option>
         </select>
-      </div>
+      </section>
 
-      {/* ========== TABLE ========== */}
-      <div className="admin-dash-panel overflow-hidden rounded-2xl border">
+      <section className="superadmin-dashboard-panel overflow-hidden rounded-3xl border p-4 sm:p-5">
         {loading ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-20">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#3B075B]/15 border-t-[#D4A017]" />
-            <p className="text-xs font-bold uppercase tracking-widest text-[#7A6889]">
+          <div role="status" className="space-y-4 py-12 text-center">
+            <div className="superadmin-skeleton mx-auto h-12 max-w-md animate-pulse rounded-xl" />
+            <p className="superadmin-text-muted flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-widest">
+              <LoaderCircle size={15} className="animate-spin" />
               Loading coupons...
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
+          <div className="superadmin-table-wrapper overflow-x-auto rounded-2xl border">
+            <table className="w-full border-separate border-spacing-0 text-left text-sm">
               <thead>
-                <tr className="admin-dash-table-head">
-                  <th className="px-5 py-4 text-[11px] font-bold uppercase tracking-wider">
-                    Code
-                  </th>
-                  <th className="px-4 py-4 text-[11px] font-bold uppercase tracking-wider">
-                    Offer Details
-                  </th>
-                  <th className="px-4 py-4 text-[11px] font-bold uppercase tracking-wider">
-                    Discount
-                  </th>
-                  <th className="px-4 py-4 text-[11px] font-bold uppercase tracking-wider">
-                    Validity &amp; Usage
-                  </th>
-                  <th className="px-4 py-4 text-[11px] font-bold uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-5 py-4 text-right text-[11px] font-bold uppercase tracking-wider">
-                    Actions
-                  </th>
+                <tr className="superadmin-table-header text-[10px] font-extrabold uppercase tracking-[0.12em]">
+                  <th className="rounded-tl-xl border-b px-5 py-4">Code</th>
+                  <th className="border-b px-4 py-4">Offer Details</th>
+                  <th className="border-b px-4 py-4">Discount</th>
+                  <th className="border-b px-4 py-4">Validity &amp; Usage</th>
+                  <th className="border-b px-4 py-4">Status</th>
+                  <th className="rounded-tr-xl border-b px-5 py-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#3B075B]/[0.07]">
+              <tbody>
                 {filteredCoupons.length === 0 ? (
                   <tr>
                     <td
                       colSpan={6}
-                      className="px-6 py-16 text-center text-sm font-medium text-[#7A6889]"
+                      className="superadmin-text-muted px-6 py-16 text-center text-sm font-medium"
                     >
-                      No coupons found. Click &ldquo;Create Coupon&rdquo; to add
-                      one.
+                      No coupons found. Click &ldquo;Create Coupon&rdquo; to add one.
                     </td>
                   </tr>
                 ) : (
                   filteredCoupons.map((coupon) => (
-                    <tr
-                      key={coupon.id}
-                      className="bg-white transition-colors even:bg-[#3B075B]/[0.02] hover:bg-[#FFD76A]/[0.12]"
-                    >
+                    <tr key={coupon.id} className="superadmin-table-row transition-colors">
                       <td className="whitespace-nowrap px-5 py-4 align-top">
-                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4A017]/35 bg-[#FFD76A]/18 px-2.5 py-1 font-mono text-xs font-black text-[#26033D]">
-                          <FiTag className="text-[#A66B00]" /> {coupon.code}
+                        <span className="superadmin-table-cell-accent inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-xs font-black">
+                          <FiTag className="superadmin-header-accent-text" /> {coupon.code}
                         </span>
                       </td>
                       <td className="px-4 py-4 align-top">
-                        <p className="font-extrabold text-[#26033D]">
-                          {coupon.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[#6B5B78]">
-                          {coupon.applicable_categories?.join(", ") ||
-                            "All Products"}
+                        <p className="superadmin-heading font-extrabold">{coupon.title}</p>
+                        <p className="superadmin-text-muted mt-0.5 text-xs">
+                          {coupon.applicable_categories?.join(", ") || "All Services"}
                         </p>
                       </td>
                       <td className="whitespace-nowrap px-4 py-4 align-top">
-                        <p className="font-black text-[#3B075B] tabular-nums">
+                        <p className="superadmin-header-accent-text font-black tabular-nums">
                           {coupon.discount_type === "Percentage"
                             ? `${coupon.discount_value}% OFF`
                             : `${formatMoney(coupon.discount_value)} OFF`}
                         </p>
                         {coupon.min_booking_amount > 0 && (
-                          <p className="mt-0.5 text-[11px] text-[#7A6889]">
+                          <p className="superadmin-text-subtle mt-0.5 text-[11px]">
                             Min {formatMoney(coupon.min_booking_amount)}
                           </p>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4 align-top text-xs text-[#563B65]">
+                      <td className="superadmin-text-body whitespace-nowrap px-4 py-4 align-top text-xs">
                         <p>
-                          {coupon.valid_from || "Anytime"} →{" "}
-                          {coupon.valid_until || "No expiry"}
+                          {coupon.valid_from || "Anytime"} → {coupon.valid_until || "No expiry"}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-[#7A6889]">
+                        <p className="superadmin-text-subtle mt-0.5 text-[11px]">
                           Used {coupon.used_count}
-                          {coupon.usage_limit
-                            ? ` / ${coupon.usage_limit}`
-                            : " (Unlimited)"}
+                          {coupon.usage_limit ? ` / ${coupon.usage_limit}` : " (Unlimited)"}
                         </p>
                       </td>
                       <td className="whitespace-nowrap px-4 py-4 align-top">
                         <span
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${
                             coupon.status === "Active"
-                              ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border border-[#3B075B]/15 bg-[#3B075B]/[0.06] text-[#563B65]"
+                              ? "superadmin-badge-success"
+                              : "superadmin-badge-muted"
                           }`}
                         >
                           {coupon.status}
@@ -359,7 +338,7 @@ const Coupons = () => {
                             type="button"
                             onClick={() => openEditModal(coupon)}
                             aria-label={`Edit ${coupon.code}`}
-                            className="cursor-pointer rounded-lg border border-[#3B075B]/15 p-2 text-[#50066F] transition hover:border-[#3B075B] hover:bg-[#3B075B] hover:text-[#FFD76A]"
+                            className="superadmin-table-action cursor-pointer rounded-lg border p-2 transition"
                           >
                             <FiEdit2 size={14} />
                           </button>
@@ -367,7 +346,7 @@ const Coupons = () => {
                             type="button"
                             onClick={() => void handleDelete(coupon)}
                             aria-label={`Delete ${coupon.code}`}
-                            className="cursor-pointer rounded-lg border border-[#3B075B]/15 p-2 text-rose-600 transition hover:border-rose-200 hover:bg-rose-50"
+                            className="superadmin-table-action-danger cursor-pointer rounded-lg border p-2 transition"
                           >
                             <FiTrash2 size={14} />
                           </button>
@@ -380,36 +359,37 @@ const Coupons = () => {
             </table>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* ========== CREATE / EDIT MODAL ========== */}
       {modalOpen &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#180226]/70 p-4 backdrop-blur-sm">
-            <div className="max-h-[90vh] w-full max-w-lg overflow-hidden rounded-3xl border border-[#D4A017]/25 bg-white shadow-[0_30px_90px_rgba(24,2,38,0.45)] flex flex-col">
-              <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-[#26033D] via-[#3B075B] to-[#50066F] px-6 py-4 text-white">
+          <div
+            className="superadmin-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !saving) setModalOpen(false);
+            }}
+          >
+            <div className="superadmin-modal-shell flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border">
+              <div className="superadmin-modal-header flex shrink-0 items-center justify-between px-6 py-4">
                 <div>
-                  <h2 className="text-lg font-black">
+                  <h2 className="superadmin-profile-hero-name text-lg font-black">
                     {editingId ? "Edit Coupon" : "Create Coupon"}
                   </h2>
-                  <p className="text-[11px] text-[#F8E7C2]/75">
-                    Configure discount rules and eligibility
+                  <p className="superadmin-profile-hero-email text-[11px]">
+                    Configure discount rules and service eligibility
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
                   aria-label="Close coupon modal"
-                  className="cursor-pointer rounded-xl border border-white/15 bg-white/10 p-1.5 text-[#F8E7C2] transition hover:bg-white/20"
+                  className="superadmin-modal-close cursor-pointer rounded-xl border p-1.5 transition"
                 >
                   <FiX size={18} />
                 </button>
               </div>
 
-              <form
-                onSubmit={handleSubmit}
-                className="flex-1 space-y-4 overflow-y-auto p-6"
-              >
+              <form onSubmit={handleSubmit} className="flex-1 space-y-4 overflow-y-auto p-6">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <label className="block">
                     <span className={labelClass}>Coupon Code *</span>
@@ -423,7 +403,7 @@ const Coupons = () => {
                           code: event.target.value.toUpperCase(),
                         }))
                       }
-                      placeholder="MONACO10"
+                      placeholder="QTECHX10"
                       className={`${inputClass} font-mono font-bold uppercase`}
                     />
                   </label>
@@ -434,12 +414,9 @@ const Coupons = () => {
                       required
                       value={form.title}
                       onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          title: event.target.value,
-                        }))
+                        setForm((prev) => ({ ...prev, title: event.target.value }))
                       }
-                      placeholder="Weekend Scoop Offer"
+                      placeholder="Health Checkup Offer"
                       className={inputClass}
                     />
                   </label>
@@ -451,10 +428,7 @@ const Coupons = () => {
                     <select
                       value={form.discount_type}
                       onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          discount_type: event.target.value,
-                        }))
+                        setForm((prev) => ({ ...prev, discount_type: event.target.value }))
                       }
                       className={inputClass}
                     >
@@ -471,10 +445,7 @@ const Coupons = () => {
                       required
                       value={form.discount_value}
                       onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          discount_value: event.target.value,
-                        }))
+                        setForm((prev) => ({ ...prev, discount_value: event.target.value }))
                       }
                       className={inputClass}
                     />
@@ -484,10 +455,7 @@ const Coupons = () => {
                     <select
                       value={form.status}
                       onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          status: event.target.value,
-                        }))
+                        setForm((prev) => ({ ...prev, status: event.target.value }))
                       }
                       className={inputClass}
                     >
@@ -499,16 +467,13 @@ const Coupons = () => {
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <label className="block">
-                    <span className={labelClass}>Min Order (₹)</span>
+                    <span className={labelClass}>Min Bill (₹)</span>
                     <input
                       type="number"
                       min="0"
                       value={form.min_booking_amount}
                       onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          min_booking_amount: event.target.value,
-                        }))
+                        setForm((prev) => ({ ...prev, min_booking_amount: event.target.value }))
                       }
                       className={inputClass}
                     />
@@ -520,10 +485,7 @@ const Coupons = () => {
                       min="0"
                       value={form.max_discount_amount}
                       onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          max_discount_amount: event.target.value,
-                        }))
+                        setForm((prev) => ({ ...prev, max_discount_amount: event.target.value }))
                       }
                       placeholder="Optional"
                       className={inputClass}
@@ -536,10 +498,7 @@ const Coupons = () => {
                       min="1"
                       value={form.usage_limit}
                       onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          usage_limit: event.target.value,
-                        }))
+                        setForm((prev) => ({ ...prev, usage_limit: event.target.value }))
                       }
                       placeholder="Unlimited"
                       className={inputClass}
@@ -554,10 +513,7 @@ const Coupons = () => {
                       type="date"
                       value={form.valid_from}
                       onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          valid_from: event.target.value,
-                        }))
+                        setForm((prev) => ({ ...prev, valid_from: event.target.value }))
                       }
                       className={inputClass}
                     />
@@ -568,10 +524,7 @@ const Coupons = () => {
                       type="date"
                       value={form.valid_until}
                       onChange={(event) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          valid_until: event.target.value,
-                        }))
+                        setForm((prev) => ({ ...prev, valid_until: event.target.value }))
                       }
                       className={inputClass}
                     />
@@ -579,11 +532,9 @@ const Coupons = () => {
                 </div>
 
                 <div>
-                  <span className={`${labelClass} mb-2`}>
-                    Product Category Eligibility
-                  </span>
+                  <span className={`${labelClass} mb-2`}>Service Category Eligibility</span>
                   <div className="flex flex-wrap gap-2">
-                    {PRODUCT_CATEGORIES.map((cat) => {
+                    {SERVICE_CATEGORIES.map((cat) => {
                       const selected = form.applicable_categories.includes(cat);
                       return (
                         <button
@@ -592,8 +543,8 @@ const Coupons = () => {
                           onClick={() => toggleCategory(cat)}
                           className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                             selected
-                              ? "border-[#3B075B] bg-gradient-to-r from-[#26033D] to-[#50066F] text-[#FFD76A] shadow-sm"
-                              : "border-[#3B075B]/15 bg-[#FCF9FF] text-[#563B65] hover:border-[#D4A017]"
+                              ? "superadmin-profile-primary-btn border-transparent shadow-sm"
+                              : "superadmin-action-pill"
                           }`}
                         >
                           {cat}
@@ -609,42 +560,35 @@ const Coupons = () => {
                     rows={2}
                     value={form.description}
                     onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        description: event.target.value,
-                      }))
+                      setForm((prev) => ({ ...prev, description: event.target.value }))
                     }
                     placeholder="Optional terms or promo summary..."
                     className={`${inputClass} resize-y`}
                   />
                 </label>
 
-                <div className="flex justify-end gap-2.5 border-t border-[#3B075B]/[0.08] pt-4">
+                <div className="superadmin-modal-footer flex justify-end gap-2.5 border-t pt-4">
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="cursor-pointer rounded-xl border border-[#3B075B]/20 px-4 py-2.5 text-xs font-bold text-[#563B65] transition hover:bg-[#FAF7FC]"
+                    className="superadmin-action-pill cursor-pointer rounded-xl border px-4 py-2.5 text-xs font-bold transition"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="admin-dash-cta-gold cursor-pointer rounded-xl px-5 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5 disabled:opacity-60"
+                    className="superadmin-profile-primary-btn cursor-pointer rounded-xl px-5 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5 disabled:opacity-60"
                   >
-                    {saving
-                      ? "Saving..."
-                      : editingId
-                        ? "Update Coupon"
-                        : "Create Coupon"}
+                    {saving ? "Saving..." : editingId ? "Update Coupon" : "Create Coupon"}
                   </button>
                 </div>
               </form>
             </div>
           </div>,
-          document.body
+          document.body,
         )}
-    </div>
+    </main>
   );
 };
 

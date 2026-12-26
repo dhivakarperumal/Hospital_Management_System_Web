@@ -90,6 +90,19 @@ function createAuthService(pool) {
       return { success: true };
     },
 
+    async deactivateAccount(userId, currentPassword) {
+      const [users] = await pool.execute(
+        "SELECT password_hash FROM users WHERE id = ? LIMIT 1",
+        [userId],
+      );
+      if (!users[0]) return { error: "not_found" };
+      if (!await bcrypt.compare(currentPassword, users[0].password_hash)) {
+        return { error: "invalid_current_password" };
+      }
+      await pool.execute("UPDATE users SET status = 'inactive' WHERE id = ?", [userId]);
+      return { success: true };
+    },
+
     async updateNotificationPreferences(userId, preferences) {
       const normalizedPreferences = {
         email: preferences.email !== false,

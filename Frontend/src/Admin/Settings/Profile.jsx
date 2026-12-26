@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  CreditCard,
   Eye,
   EyeOff,
   Info,
@@ -68,10 +69,18 @@ const dateTimeLabel = (value) => {
       });
 };
 
+const currencyLabel = (value) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(value || 0));
+
 const TABS = [
-  ["personal-information", UserRound, "Personal Info"],
+  ["personal-information", UserRound, "Personal Information"],
   ["shop-information", Building2, "Shop Info"],
-  ["change-password", LockKeyhole, "Change Password"],
+  ["subscription", CreditCard, "Subscription"],
+  ["change-password", LockKeyhole, "Security"],
   ["notification-preferences", Bell, "Notifications"],
   ["activity-log", Activity, "Activity Log"],
   ["account-actions", LogOut, "Account Actions"],
@@ -92,6 +101,10 @@ const Profile = () => {
   const [shopDetails, setShopDetails] = useState(null);
   const [shopDetailsLoading, setShopDetailsLoading] = useState(true);
   const [shopDetailsError, setShopDetailsError] = useState("");
+  const [subscriptionData, setSubscriptionData] = useState(null);
+  const [subscriptionLoading, setSubscriptionLoading] = useState(false);
+  const [subscriptionError, setSubscriptionError] = useState("");
+  const [subscriptionLoaded, setSubscriptionLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -162,6 +175,22 @@ const Profile = () => {
 
   const requestShopDetails = useCallback(() => getReceiptSettings(), []);
 
+  const loadSubscription = useCallback(async () => {
+    setSubscriptionLoading(true);
+    setSubscriptionError("");
+    try {
+      const response = await api.get("/admin/dashboard");
+      setSubscriptionData(response.data?.data || response.data);
+    } catch (error) {
+      setSubscriptionError(
+        error.response?.data?.message || "Unable to load subscription details."
+      );
+    } finally {
+      setSubscriptionLoading(false);
+      setSubscriptionLoaded(true);
+    }
+  }, []);
+
   const retryShopDetails = () => {
     setShopDetailsLoading(true);
     setShopDetailsError("");
@@ -220,6 +249,7 @@ const Profile = () => {
 
   const handleLogout = () => {
     logout();
+    toast.success("Signed out successfully.");
     navigate("/login", { replace: true });
   };
 
@@ -579,35 +609,60 @@ const Profile = () => {
         </button>
       </section>
 
-      {/* ========== NAVIGATION TABS ========== */}
-      <nav
-        role="tablist"
-        aria-label="Profile sections"
-        className="admin-dash-panel flex gap-1.5 overflow-x-auto rounded-2xl border p-2 hide-scrollbar"
-      >
-        {TABS.map(([id, Icon, label]) => {
-          const active = activeSection === id;
-          return (
-            <button
-              key={id}
-              id={`profile-tab-${id}`}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              aria-controls={`profile-panel-${id}`}
-              onClick={() => setActiveSection(id)}
-              className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
-                active
-                  ? "bg-gradient-to-r from-[#26033D] via-[#3B075B] to-[#50066F] text-[#FFD76A] shadow-[0_8px_18px_rgba(38,3,61,0.22)]"
-                  : "text-[#563B65] hover:bg-[#3B075B]/[0.06] hover:text-[#26033D]"
-              }`}
-            >
-              <Icon size={15} aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <div className="grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <aside className="admin-dash-panel rounded-2xl border p-4 lg:sticky lg:top-5">
+          <h2 className="px-2 pb-3 text-[10px] font-black uppercase tracking-[0.18em] text-[#00877F]">
+            Profile Settings
+          </h2>
+          <nav role="tablist" aria-label="Profile settings" className="space-y-1.5">
+            {TABS.map(([id, Icon, label]) => {
+              const active = activeSection === id;
+              return (
+                <button
+                  key={id}
+                  id={`profile-tab-${id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls={`profile-panel-${id}`}
+                  onClick={() => {
+                    setActiveSection(id);
+                    if (
+                      id === "subscription" &&
+                      !subscriptionLoaded &&
+                      !subscriptionLoading
+                    ) {
+                      void loadSubscription();
+                    }
+                  }}
+                  className={`flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-extrabold transition ${
+                    active
+                      ? "border border-[#00A99D]/30 bg-[#00A99D]/10 text-[#062B4F]"
+                      : "text-[#62748A] hover:bg-[#00A99D]/[0.06] hover:text-[#062B4F]"
+                  }`}
+                >
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    active ? "bg-gradient-to-br from-[#00A99D] to-[#087EBD] text-white shadow-sm" : "bg-[#F3F7FA] text-[#8192A6]"
+                  }`}>
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <span className="flex-1">{label}</span>
+                  {active && <span className="h-2 w-2 rounded-full bg-[#00A99D]" />}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="mt-5 rounded-2xl border border-[#00A99D]/20 bg-[#00A99D]/[0.08] p-4">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#00877F] shadow-sm">
+              <ShieldCheck size={17} />
+            </span>
+            <p className="mt-3 text-xs font-extrabold text-[#062B4F]">Keep your account secure</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-[#62748A]">
+              Use a unique password and keep your contact details up to date.
+            </p>
+          </div>
+        </aside>
+        <div className="min-w-0 space-y-5">
 
       {/* ========== PERSONAL INFO / PASSWORD / NOTIFICATIONS ========== */}
       {(activeSection === "personal-information" ||
@@ -1132,6 +1187,146 @@ const Profile = () => {
         </section>
       )}
 
+      {/* ========== SUBSCRIPTION ========== */}
+      {activeSection === "subscription" && (
+        <section
+          id="profile-panel-subscription"
+          role="tabpanel"
+          aria-labelledby="profile-tab-subscription"
+          className="admin-dash-panel overflow-hidden rounded-2xl border"
+        >
+          <div className="admin-dash-panel-head flex items-center gap-3 border-b px-5 py-4 sm:px-6">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#26033D] to-[#50066F] text-[#FFD76A] shadow-sm">
+              <CreditCard size={18} />
+            </span>
+            <div>
+              <h2 className="text-base font-extrabold text-[#26033D]">
+                Subscription
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6B5B78]">
+                Review your hospital plan, term, status, and payment history.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6">
+            {subscriptionLoading ? (
+              <div className="flex items-center gap-2.5 py-4 text-xs font-semibold text-[#6B5B78]" role="status">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#3B075B]/20 border-t-[#D4A017]" />
+                Loading subscription details...
+              </div>
+            ) : subscriptionError ? (
+              <div className="py-2" role="alert">
+                <p className="text-xs font-semibold text-rose-700">{subscriptionError}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void loadSubscription();
+                  }}
+                  className="mt-2 cursor-pointer text-xs font-extrabold text-[#50066F] hover:underline"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : !subscriptionData?.branch ? (
+              <div className="rounded-2xl border border-dashed border-[#3B075B]/20 bg-[#FAF7FC] p-6 text-center">
+                <CreditCard className="mx-auto h-8 w-8 text-[#7A6889]" />
+                <p className="mt-3 text-sm font-extrabold text-[#26033D]">
+                  No hospital subscription is linked to this account
+                </p>
+                <p className="mt-1 text-xs text-[#6B5B78]">
+                  Contact your system administrator if this seems incorrect.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    ["Hospital", subscriptionData.branch.name || "—"],
+                    ["Plan", subscriptionData.plan?.name || "No plan assigned"],
+                    ["Status", subscriptionData.subscription?.status || "Unknown"],
+                    ["Duration", subscriptionData.subscription?.duration || "—"],
+                    ["Starts", dateLabel(subscriptionData.subscription?.startDate)],
+                    [
+                      "Expires",
+                      subscriptionData.subscription?.isLifetime
+                        ? "Lifetime"
+                        : dateLabel(subscriptionData.subscription?.endDate),
+                    ],
+                    [
+                      "Days remaining",
+                      subscriptionData.subscription?.isLifetime
+                        ? "Unlimited"
+                        : subscriptionData.subscription?.daysRemaining ?? "—",
+                    ],
+                    ["Total paid", currencyLabel(subscriptionData.summary?.totalPaidAmount)],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-2xl border border-[#3B075B]/10 bg-[#FAF7FC] p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#7A6889]">{label}</p>
+                      <p className="mt-1.5 break-words text-sm font-extrabold capitalize text-[#26033D]">{value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {subscriptionData.plan?.features &&
+                  Object.entries(subscriptionData.plan.features).some(([, enabled]) => Boolean(enabled)) && (
+                    <div>
+                      <h3 className="mb-2 text-xs font-extrabold uppercase tracking-[0.12em] text-[#563B65]">
+                        Included features
+                      </h3>
+                      <div className="flex flex-wrap gap-2">
+                        {Object.entries(subscriptionData.plan.features)
+                          .filter(([, enabled]) => Boolean(enabled))
+                          .map(([feature]) => (
+                            <span key={feature} className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold capitalize text-emerald-800">
+                              {feature.replace(/[_-]/g, " ")}
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
+                <div>
+                  <h3 className="mb-2 text-xs font-extrabold uppercase tracking-[0.12em] text-[#563B65]">
+                    Recent payments
+                  </h3>
+                  {(subscriptionData.recentPayments || []).length === 0 ? (
+                    <p className="rounded-xl bg-[#FAF7FC] px-4 py-3 text-xs font-medium text-[#6B5B78]">
+                      No payments recorded.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-2xl border border-[#3B075B]/10">
+                      <table className="w-full min-w-[600px] text-left text-xs">
+                        <thead className="bg-[#FAF7FC] text-[10px] uppercase tracking-wider text-[#7A6889]">
+                          <tr>
+                            <th className="px-4 py-3">Payment</th>
+                            <th className="px-4 py-3">Date</th>
+                            <th className="px-4 py-3">Amount</th>
+                            <th className="px-4 py-3">Status</th>
+                            <th className="px-4 py-3">Transaction</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {subscriptionData.recentPayments.map((payment) => (
+                            <tr key={payment.id} className="border-t border-[#3B075B]/[0.07]">
+                              <td className="px-4 py-3 font-bold text-[#26033D]">{payment.planName}</td>
+                              <td className="px-4 py-3 text-[#6B5B78]">{dateTimeLabel(payment.date)}</td>
+                              <td className="px-4 py-3 font-bold text-[#26033D]">{currencyLabel(payment.amount)}</td>
+                              <td className="px-4 py-3 capitalize text-[#6B5B78]">{payment.status}</td>
+                              <td className="px-4 py-3 text-[#6B5B78]">{payment.transactionId}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* ========== ACTIVITY LOG ========== */}
       {activeSection === "activity-log" && (
         <section
@@ -1245,6 +1440,8 @@ const Profile = () => {
           </article>
         </section>
       )}
+        </div>
+      </div>
 
       {/* ========== DEACTIVATION MODAL ========== */}
       {showDeactivationDialog && (

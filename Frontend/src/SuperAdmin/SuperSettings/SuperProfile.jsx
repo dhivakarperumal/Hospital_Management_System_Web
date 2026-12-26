@@ -23,6 +23,7 @@ import { toast } from "react-hot-toast";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import api from "../../api";
+import { resolveMediaUrl } from "../../utils/media";
 
 const EMPTY_PROFILE = {
   user_id: "",
@@ -32,14 +33,13 @@ const EMPTY_PROFILE = {
   phone: "",
   address: "",
   profile_image: "",
-  role: "superadmin",
+  role: "",
   status: "",
   created_at: "",
   updated_at: "",
   notification_preferences: { email: true, orders: true }
 };
 
-const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || "http://localhost:5000").replace(/\/$/, "");
 const TABS = [
   { id: "personal", label: "Personal information", icon: UserRound },
   { id: "security", label: "Security", icon: KeyRound },
@@ -47,8 +47,10 @@ const TABS = [
 ];
 
 function formatRole(value) {
-  const role = String(value || "superadmin").toLowerCase().replace(/[\s_-]/g, "");
+  const role = String(value || "").toLowerCase().replace(/[\s_-]/g, "");
   if (role === "superadmin") return "Super Admin";
+  if (role === "admin") return "Branch Admin";
+  if (!role) return "Admin";
   return role.replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
@@ -60,14 +62,11 @@ function formatDate(value) {
     : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-function photoUrl(path) {
-  if (!path) return "";
-  if (/^(https?:|data:|blob:)/i.test(path)) return path;
-  return `${BACKEND_URL}${path.startsWith("/") ? path : `/${path}`}`;
-}
-
-export default function SuperProfile() {
-  const { user, login } = useAuth();
+export default function SuperProfile({
+  homeTo = "/superadmin",
+  codeSettingsTo = "/superadmin/code-settings",
+}) {
+  const { user, updateUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [profile, setProfile] = useState(EMPTY_PROFILE);
   const [loading, setLoading] = useState(true);
@@ -85,10 +84,14 @@ export default function SuperProfile() {
   const fetchProfile = useCallback(async (signal) => {
     const { data } = await api.get("/users/me", signal ? { signal } : undefined);
     const userData = data?.user || data;
-    if (!userData?.user_id) throw new Error("Profile response is missing user details");
+    if (!userData?.user_id && !userData?.id) {
+      throw new Error("Profile response is missing user details");
+    }
     return {
       ...EMPTY_PROFILE,
       ...userData,
+      name: userData.name || userData.username || "",
+      username: userData.username || userData.name || "",
       notification_preferences: {
         ...EMPTY_PROFILE.notification_preferences,
         ...(userData.notification_preferences || {})
@@ -102,7 +105,7 @@ export default function SuperProfile() {
     try {
       setProfile(await fetchProfile());
     } catch (error) {
-      console.error("Failed to load Super Admin profile:", error);
+      console.error("Failed to load profile:", error);
       setLoadError(error.response?.data?.message || "Unable to load your profile.");
     } finally {
       setLoading(false);
@@ -115,7 +118,7 @@ export default function SuperProfile() {
       .then(setProfile)
       .catch((error) => {
         if (controller.signal.aborted) return;
-        console.error("Failed to load Super Admin profile:", error);
+        console.error("Failed to load profile:", error);
         setLoadError(error.response?.data?.message || "Unable to load your profile.");
       })
       .finally(() => {
@@ -124,12 +127,16 @@ export default function SuperProfile() {
     return () => controller.abort();
   }, [fetchProfile]);
 
-  const initials = useMemo(() => (profile.name || profile.username || "SA")
+  const effectiveRole = String(profile.role || user?.role || "").toLowerCase().replace(/[\s_-]/g, "");
+  const isSuperAdmin = effectiveRole === "superadmin";
+  const roleLabel = formatRole(profile.role || user?.role);
+
+  const initials = useMemo(() => (profile.name || profile.username || (isSuperAdmin ? "SA" : "AD"))
     .trim()
     .split(/\s+/)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
-    .join(""), [profile.name, profile.username]);
+    .join(""), [profile.name, profile.username, isSuperAdmin]);
 
   const updateField = (field, value) => {
     setProfile((current) => ({ ...current, [field]: value }));
@@ -137,24 +144,30 @@ export default function SuperProfile() {
 
   const saveProfile = async (event) => {
     event.preventDefault();
-    if (!profile.username.trim() || !profile.name.trim() || !profile.email.trim()) {
-      toast.error("Name, username, and email are required.");
+    const trimmedName = (profile.name || profile.username || "").trim();
+    const trimmedEmail = (profile.email || "").trim();
+    if (!trimmedName || !trimmedEmail) {
+      toast.error("Name and email address are required.");
       return;
     }
 
     setSavingProfile(true);
     try {
       const { data } = await api.put("/users/me", {
-        username: profile.username,
-        name: profile.name,
-        email: profile.email,
+        username: trimmedName,
+        name: trimmedName,
+        email: trimmedEmail,
         phone: profile.phone,
         address: profile.address
       });
-      const updatedProfile = { ...profile, ...(data.user || data) };
-      setProfile(updatedProfile);
-      const token = localStorage.getItem("token");
-      if (token) login({ ...user, ...(data.user || data) }, token);
+      const updatedUser = data.user || data;
+      setProfile((current) => ({
+        ...current,
+        ...updatedUser,
+        name: updatedUser.name || updatedUser.username || trimmedName,
+        username: updatedUser.username || updatedUser.name || trimmedName,
+      }));
+      updateUser({ ...user, ...updatedUser });
       toast.success(data.message || "Profile updated.");
     } catch (error) {
       toast.error(error.response?.data?.message || "Unable to save your profile.");
@@ -211,7 +224,10 @@ export default function SuperProfile() {
     setUploadingPhoto(true);
     try {
       const { data } = await api.post("/uploads/profile-image", formData);
-      setProfile((current) => ({ ...current, ...data.user }));
+      if (data?.user) {
+        setProfile((current) => ({ ...current, ...data.user }));
+        updateUser({ ...user, ...data.user });
+      }
       toast.success(data.message || "Profile photo updated.");
     } catch (error) {
       toast.error(error.response?.data?.message || "Unable to upload your photo.");
@@ -225,7 +241,10 @@ export default function SuperProfile() {
     setUploadingPhoto(true);
     try {
       const { data } = await api.delete("/users/me/photo");
-      setProfile((current) => ({ ...current, ...data.user }));
+      if (data?.user) {
+        setProfile((current) => ({ ...current, ...data.user }));
+        updateUser({ ...user, ...data.user });
+      }
       toast.success(data.message || "Profile photo removed.");
     } catch (error) {
       toast.error(error.response?.data?.message || "Unable to remove your photo.");
@@ -255,7 +274,6 @@ export default function SuperProfile() {
     }
   };
 
-  const roleLabel = formatRole(profile.role || user?.role);
   const inputBaseClass = "superadmin-profile-input w-full rounded-xl border px-4 py-3 text-sm font-medium outline-none transition";
   const inputClass = `mt-2 ${inputBaseClass}`;
   const labelClass = "superadmin-profile-label block text-[10px] font-extrabold uppercase tracking-[0.12em]";
@@ -302,7 +320,7 @@ export default function SuperProfile() {
             <div className="superadmin-profile-avatar-frame relative h-24 w-24 shrink-0 rounded-[26px] p-1">
               <div className="superadmin-profile-avatar-inner flex h-full w-full items-center justify-center overflow-hidden rounded-[22px] text-2xl font-black">
                 {profile.profile_image
-                  ? <img src={photoUrl(profile.profile_image)} alt={`${profile.name || "Super Admin"} profile`} className="h-full w-full object-cover" />
+                  ? <img src={resolveMediaUrl(profile.profile_image)} alt={`${profile.name || roleLabel} profile`} className="h-full w-full object-cover" />
                   : initials}
               </div>
               <span className="superadmin-profile-avatar-badge absolute -bottom-2 -right-2 flex h-8 w-8 items-center justify-center rounded-full border-[3px]">
@@ -333,16 +351,16 @@ export default function SuperProfile() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
-            <Link to="/superadmin" className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold backdrop-blur-md transition">
+            <Link to={homeTo} className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold backdrop-blur-md transition">
               <Home size={15} /> Dashboard
             </Link>
             <input ref={photoInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={uploadPhoto} />
-            <button type="button" disabled={uploadingPhoto} onClick={() => photoInputRef.current?.click()} className="superadmin-dashboard-accent-button inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5 disabled:opacity-60">
+            <button type="button" disabled={uploadingPhoto} onClick={() => photoInputRef.current?.click()} className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5 disabled:opacity-60">
               {uploadingPhoto ? <LoaderCircle size={15} className="animate-spin" /> : <Upload size={15} />}
               {uploadingPhoto ? "Updating..." : "Change photo"}
             </button>
             {profile.profile_image && (
-              <button type="button" disabled={uploadingPhoto} onClick={() => void removePhoto()} className="superadmin-profile-hero-remove inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:opacity-60">
+              <button type="button" disabled={uploadingPhoto} onClick={() => void removePhoto()} className="superadmin-profile-hero-remove inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:opacity-60">
                 <Trash2 size={14} /> Remove
               </button>
             )}
@@ -394,7 +412,7 @@ export default function SuperProfile() {
                 </span>
                 <div>
                   <h2 className="superadmin-heading text-xl font-extrabold tracking-tight">Personal information</h2>
-                  <p className="superadmin-text-muted mt-0.5 text-sm">Update the details associated with your Super Admin account.</p>
+                  <p className="superadmin-text-muted mt-0.5 text-sm">Update the details associated with your {roleLabel} account.</p>
                 </div>
               </div>
               <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(250px,0.65fr)]">
@@ -522,17 +540,17 @@ export default function SuperProfile() {
                 </aside>
               </div>
               <Link
-                to="/superadmin/code-settings"
+                to={codeSettingsTo}
                 className="superadmin-profile-code-banner group flex flex-col gap-4 rounded-2xl border p-5 transition hover:-translate-y-0.5 hover:shadow-xl sm:flex-row sm:items-center sm:justify-between"
               >
                 <span className="flex items-start gap-3.5">
-                  <span className="superadmin-profile-code-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                  <span className="superadmin-profile-code-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-sm">
                     <Hash size={20} />
                   </span>
                   <span>
-                    <span className="block text-sm font-extrabold text-white">Code Generation</span>
+                    <span className="superadmin-heading block text-sm font-extrabold">Code Generation</span>
                     <span className="superadmin-profile-code-text mt-1 block max-w-2xl text-xs leading-5">
-                      Manage business prefixes, record type codes, separators, and sequence length for new records.
+                      Manage hospital prefixes, record type codes, separators, and sequence length for new records.
                     </span>
                   </span>
                 </span>
@@ -556,8 +574,22 @@ export default function SuperProfile() {
               </div>
               <div className="space-y-3.5">
                 {[
-                  ["email", "Email notifications", "Receive important account and hospital platform updates by email.", "superadmin-metric-indigo"],
-                  ["orders", "Hospital & platform alerts", "Receive updates about new hospital registrations, billing, and enquiries.", "superadmin-metric-burgundy"]
+                  [
+                    "email",
+                    "Email notifications",
+                    isSuperAdmin
+                      ? "Receive important account and hospital platform updates by email."
+                      : "Receive subscription reminders, approvals, and account security emails.",
+                    "superadmin-metric-indigo",
+                  ],
+                  [
+                    "orders",
+                    isSuperAdmin ? "Hospital & platform alerts" : "Operational alerts",
+                    isSuperAdmin
+                      ? "Receive updates about new hospital registrations, billing, and enquiries."
+                      : "Get notified about hospital branch status updates and billing changes.",
+                    "superadmin-metric-burgundy",
+                  ],
                 ].map(([key, label, description, iconTone]) => (
                   <div key={key} className="superadmin-profile-pref-card flex items-center justify-between gap-5 rounded-2xl border p-4 transition-all duration-200 sm:p-5">
                     <div className="flex min-w-0 items-start gap-3.5">

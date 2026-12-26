@@ -13,6 +13,7 @@ import {
   ChevronDown,
   CreditCard,
   Globe,
+  LoaderCircle,
   Smartphone,
 } from "lucide-react";
 import api from "../../api";
@@ -23,44 +24,44 @@ const EMPTY_PAYMENTS = {
   cardPayments: true,
   onlinePayments: true,
   upiId: "",
-  paymentTerms: "Payment due on delivery",
+  paymentTerms: "Payment due at billing counter",
 };
 
 const PAYMENT_METHODS = [
   {
     name: "cashPayments",
-    label: "Cash on Delivery",
-    description: "Accept cash when the ice cream order is handed over.",
+    label: "Cash Payments",
+    description: "Accept cash at hospital billing counter or home delivery.",
     icon: Banknote,
-    iconTone: "from-emerald-600 to-teal-500 text-white",
+    tone: "superadmin-metric-gold",
   },
   {
     name: "upiPayments",
     label: "UPI Payments",
     description: "Allow Google Pay, PhonePe, Paytm, and QR code scans.",
     icon: Smartphone,
-    iconTone: "from-[#26033D] to-[#50066F] text-[#FFD76A]",
+    tone: "superadmin-metric-forest",
   },
   {
     name: "cardPayments",
     label: "Card Payments",
-    description: "Accept debit and credit cards at counter or checkout.",
+    description: "Accept debit and credit cards at reception or pharmacy.",
     icon: CreditCard,
-    iconTone: "from-blue-700 to-sky-500 text-white",
+    tone: "superadmin-metric-slate",
   },
   {
     name: "onlinePayments",
     label: "Online Gateways",
-    description: "Enable supported net banking and online payment options.",
+    description: "Enable supported net banking and online payment portals.",
     icon: Globe,
-    iconTone: "from-[#A66B00] via-[#D4A017] to-[#FFD76A] text-[#26033D]",
+    tone: "superadmin-metric-blue",
   },
 ];
 
 const inputClass =
-  "w-full rounded-xl border border-[#3B075B]/15 bg-[#FCF9FF] px-3.5 py-2.5 text-sm font-medium text-[#26033D] outline-none transition placeholder:text-[#9684A3] hover:border-[#3B075B]/30 focus:border-[#D4A017] focus:bg-white focus:ring-4 focus:ring-[#D4A017]/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
+  "superadmin-profile-input mt-2 w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition disabled:cursor-not-allowed disabled:opacity-60";
 const labelClass =
-  "block text-[11px] font-bold uppercase tracking-[0.14em] text-[#563B65]";
+  "superadmin-profile-label block text-[10px] font-extrabold uppercase tracking-[0.12em]";
 
 export default function PaymentSettings() {
   const [form, setForm] = useState(EMPTY_PAYMENTS);
@@ -69,28 +70,25 @@ export default function PaymentSettings() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     api
-      .get("/receipt-settings")
+      .get("/receipt-settings", { signal: controller.signal })
       .then(({ data }) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setReceiptSettings(data);
         setForm({
           ...EMPTY_PAYMENTS,
           ...(data.paymentMethods || {}),
         });
       })
-      .catch((error) =>
-        toast.error(
-          error.response?.data?.message || "Could not load payment settings."
-        )
-      )
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        toast.error(error.response?.data?.message || "Could not load payment settings.");
+      })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, []);
 
   const updateField = (name, value) => {
@@ -110,73 +108,69 @@ export default function PaymentSettings() {
       setForm({ ...EMPTY_PAYMENTS, ...(data.paymentMethods || {}) });
       toast.success("Payment methods saved.");
     } catch (error) {
-      toast.error(
-        error.response?.data?.message || "Could not save payment methods."
-      );
+      toast.error(error.response?.data?.message || "Could not save payment methods.");
     } finally {
       setSaving(false);
     }
   };
 
-  const enabledMethods = PAYMENT_METHODS.filter((m) => Boolean(form[m.name]));
+  const enabledMethods = PAYMENT_METHODS.filter((method) => Boolean(form[method.name]));
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-6 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* ========== HERO HEADER ========== */}
-      <header className="admin-dash-inventory-card relative isolate overflow-hidden rounded-3xl border px-6 py-6 text-white sm:px-8 sm:py-7">
-        <div className="pointer-events-none absolute -right-12 -top-24 h-64 w-64 rounded-full bg-[#FFD76A]/18 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-14 left-1/4 h-36 w-36 rounded-full bg-[#6A1686]/45 blur-3xl" />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-28 h-72 w-72 rounded-full border border-[#FFD76A]/12"
-        />
+    <main className="mx-auto w-full max-w-[1400px] space-y-6 pb-10">
+      <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-[28px] border p-6 sm:p-8">
+        <div aria-hidden="true" className="superadmin-profile-hero-ring absolute -right-20 -top-32 -z-10 h-80 w-80 rounded-full border-[34px]" />
+        <div aria-hidden="true" className="superadmin-profile-hero-glow-gold absolute -bottom-28 right-1/3 -z-10 h-56 w-56 rounded-full blur-3xl" />
+        <div aria-hidden="true" className="superadmin-profile-hero-glow-primary absolute -left-20 -top-24 -z-10 h-64 w-64 rounded-full blur-3xl" />
 
-        <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="max-w-2xl space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 to="/admin/settings"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#F8E7C2]/25 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F8E7C2] backdrop-blur-md transition hover:border-[#FFD76A]/55 hover:bg-white/18 hover:text-[#FFD76A]"
+                className="superadmin-hero-secondary-button inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md transition"
               >
-                <FiArrowLeft size={12} /> Back to Settings
+                <FiArrowLeft size={12} />
+                Back to Settings
               </Link>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFD76A]/35 bg-[#D4A017]/20 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#FFD76A]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#FFD76A]" />
+              <span className="superadmin-profile-role-badge rounded-full border px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.16em]">
                 Checkout &amp; Billing
               </span>
             </div>
-            <h1 className="mt-2.5 text-2xl font-black tracking-tight sm:text-3xl">
-              Payment <span className="admin-dash-gold-text">Methods</span>
+
+            <h1 className="superadmin-profile-hero-name text-2xl font-black tracking-tight sm:text-4xl">
+              Payment <span className="superadmin-dashboard-accent">Methods</span>
             </h1>
-            <p className="mt-1 max-w-2xl text-xs text-[#F8E7C2]/80 sm:text-sm">
-              Choose which payment options customers can use, configure your UPI
-              ID, and set default order payment terms.
+            <p className="superadmin-profile-hero-email text-xs leading-relaxed sm:text-sm">
+              Choose which payment options patients can use, configure your UPI ID, and set default billing payment terms.
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-2.5 self-start rounded-2xl border border-[#F8E7C2]/20 bg-white/10 px-4 py-2.5 backdrop-blur-md sm:self-auto">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFD76A]/20 text-[#FFD76A]">
-              <FiCreditCard size={16} />
+          <div className="superadmin-settings-hero-pill flex min-w-[180px] items-center gap-3.5 rounded-2xl border px-4 py-3.5 backdrop-blur-md">
+            <span className="superadmin-profile-code-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <FiCreditCard size={20} />
             </span>
             <div>
-              <p className="text-sm font-black leading-none text-white tabular-nums">
+              <p className="superadmin-profile-hero-name text-lg font-black leading-none tabular-nums">
                 {enabledMethods.length} / {PAYMENT_METHODS.length}
               </p>
-              <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-[#F8E7C2]/75">
-                Active
+              <p className="superadmin-profile-hero-meta mt-1 text-[10px] font-bold uppercase tracking-[0.14em]">
+                Active Methods
               </p>
             </div>
           </div>
         </div>
-      </header>
+      </section>
 
       {loading ? (
-        <div
-          className="admin-dash-panel flex flex-col items-center justify-center gap-3 rounded-2xl border py-24"
-          role="status"
-        >
-          <span className="h-10 w-10 animate-spin rounded-full border-4 border-[#3B075B]/15 border-t-[#D4A017]" />
-          <p className="text-xs font-bold uppercase tracking-widest text-[#7A6889]">
+        <div role="status" className="superadmin-dashboard-panel space-y-5 rounded-3xl border p-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {[1, 2, 3, 4].map((item) => (
+              <div key={item} className="superadmin-skeleton h-24 animate-pulse rounded-2xl" />
+            ))}
+          </div>
+          <p className="superadmin-text-muted flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-widest">
+            <LoaderCircle size={15} className="animate-spin" />
             Loading payment settings...
           </p>
         </div>
@@ -185,30 +179,28 @@ export default function PaymentSettings() {
           onSubmit={handleSubmit}
           className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]"
         >
-          {/* ========== LEFT: FORM PANELS ========== */}
           <div className="min-w-0 space-y-5">
-            {/* Accepted Methods */}
-            <section className="admin-dash-panel overflow-hidden rounded-2xl border">
-              <div className="admin-dash-panel-head flex items-center justify-between gap-3 border-b px-5 py-4 sm:px-6">
+            <section className="superadmin-dashboard-panel rounded-3xl border p-5 sm:p-6">
+              <div className="superadmin-divider mb-5 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#26033D] to-[#50066F] text-[#FFD76A] shadow-sm">
-                    <FiCreditCard size={18} />
+                  <span className="superadmin-metric-forest flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                    <FiCreditCard size={19} />
                   </span>
                   <div>
-                    <h2 className="text-base font-extrabold text-[#26033D]">
+                    <h2 className="superadmin-heading text-base font-extrabold tracking-tight">
                       Accepted Payment Options
                     </h2>
-                    <p className="mt-0.5 text-xs text-[#6B5B78]">
-                      Toggle which options appear to customers during checkout.
+                    <p className="superadmin-text-muted mt-0.5 text-xs">
+                      Toggle which options appear to patients during billing and checkout.
                     </p>
                   </div>
                 </div>
-                <span className="hidden rounded-full border border-[#D4A017]/35 bg-[#FFD76A]/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#26033D] sm:inline-flex">
+                <span className="superadmin-dashboard-badge-accent rounded-full border px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider">
                   {enabledMethods.length} Enabled
                 </span>
               </div>
 
-              <div className="grid gap-3.5 p-5 sm:grid-cols-2 sm:p-6">
+              <div className="grid gap-3.5 sm:grid-cols-2">
                 {PAYMENT_METHODS.map((method) => {
                   const Icon = method.icon;
                   const enabled = Boolean(form[method.name]);
@@ -221,25 +213,23 @@ export default function PaymentSettings() {
                       onClick={() => updateField(method.name, !enabled)}
                       className={`group flex cursor-pointer items-center justify-between gap-3.5 rounded-2xl border p-4 text-left transition-all duration-200 ${
                         enabled
-                          ? "border-[#D4A017]/55 bg-gradient-to-br from-[#3B075B]/[0.05] to-[#FFD76A]/16 shadow-xs"
-                          : "border-[#3B075B]/12 bg-[#FCF9FF] hover:border-[#3B075B]/25 hover:bg-white"
+                          ? "border-[var(--color-primary)] bg-[var(--color-primary)]/5 shadow-sm ring-2 ring-[var(--color-primary)]/10"
+                          : "border-[var(--color-border)] bg-[var(--color-background)] hover:border-[var(--color-primary)]/40"
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <span
-                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br shadow-sm transition-transform duration-200 group-hover:scale-105 ${
-                            enabled
-                              ? method.iconTone
-                              : "from-slate-200 to-slate-100 text-slate-400"
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${
+                            enabled ? method.tone : "bg-slate-200 text-slate-500"
                           }`}
                         >
                           <Icon className="h-5 w-5" />
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-extrabold text-[#26033D]">
+                          <p className="superadmin-heading truncate text-sm font-extrabold">
                             {method.label}
                           </p>
-                          <p className="mt-0.5 text-[11px] leading-4 text-[#6B5B78]">
+                          <p className="superadmin-text-muted mt-0.5 text-[11px] leading-4">
                             {method.description}
                           </p>
                         </div>
@@ -248,16 +238,12 @@ export default function PaymentSettings() {
                       <span
                         aria-hidden="true"
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                          enabled
-                            ? "bg-gradient-to-r from-[#3B075B] to-[#6A1686]"
-                            : "bg-[#3B075B]/18"
+                          enabled ? "bg-[var(--color-primary)]" : "bg-slate-300"
                         }`}
                       >
                         <span
-                          className={`inline-block h-4 w-4 transform rounded-full shadow transition-transform ${
-                            enabled
-                              ? "translate-x-6 bg-[#FFD76A]"
-                              : "translate-x-1 bg-white"
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            enabled ? "translate-x-6" : "translate-x-1"
                           }`}
                         />
                       </span>
@@ -267,110 +253,102 @@ export default function PaymentSettings() {
               </div>
             </section>
 
-            {/* UPI & Terms */}
-            <section className="admin-dash-panel overflow-hidden rounded-2xl border">
-              <div className="admin-dash-panel-head flex items-center gap-3 border-b px-5 py-4 sm:px-6">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#A66B00] via-[#D4A017] to-[#FFD76A] text-[#26033D] shadow-sm">
-                  <FiShield size={18} />
+            <section className="superadmin-dashboard-panel rounded-3xl border p-5 sm:p-6">
+              <div className="superadmin-divider mb-5 flex items-center gap-3 border-b pb-4">
+                <span className="superadmin-metric-indigo flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                  <FiShield size={19} />
                 </span>
                 <div>
-                  <h2 className="text-base font-extrabold text-[#26033D]">
+                  <h2 className="superadmin-heading text-base font-extrabold tracking-tight">
                     UPI &amp; Payment Terms
                   </h2>
-                  <p className="mt-0.5 text-xs text-[#6B5B78]">
-                    Specify your receiving UPI handle and order settlement rule.
+                  <p className="superadmin-text-muted mt-0.5 text-xs">
+                    Specify your receiving UPI handle and invoice settlement rule.
                   </p>
                 </div>
               </div>
 
-              <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
                   <span className={labelClass}>UPI ID</span>
-                  <div className="relative mt-1.5">
-                    <input
-                      value={form.upiId}
-                      disabled={!form.upiPayments}
-                      onChange={(event) =>
-                        updateField("upiId", event.target.value)
-                      }
-                      placeholder="micmonaco@upi"
-                      className={`${inputClass} font-mono`}
-                    />
-                  </div>
-                  <p className="mt-1.5 text-[11px] text-[#7A6889]">
+                  <input
+                    value={form.upiId}
+                    disabled={!form.upiPayments}
+                    onChange={(event) => updateField("upiId", event.target.value)}
+                    placeholder="qtechxhospital@upi"
+                    className={`${inputClass} font-mono`}
+                  />
+                  <p className="superadmin-text-subtle mt-1.5 text-[11px]">
                     {form.upiPayments
-                      ? "Shown to customers for direct UPI & QR transfers."
+                      ? "Shown on invoices for direct UPI & QR transfers."
                       : "Enable UPI Payments above to edit your UPI ID."}
                   </p>
                 </label>
 
                 <label className="block">
                   <span className={labelClass}>Payment Terms</span>
-                  <div className="relative mt-1.5">
+                  <div className="relative">
                     <select
                       value={form.paymentTerms}
-                      onChange={(event) =>
-                        updateField("paymentTerms", event.target.value)
-                      }
+                      onChange={(event) => updateField("paymentTerms", event.target.value)}
                       className={`${inputClass} cursor-pointer appearance-none pr-10`}
                     >
+                      <option>Payment due at billing counter</option>
+                      <option>Pay before consultation</option>
                       <option>Payment due on delivery</option>
                       <option>Pay before dispatch</option>
                       <option>Full payment required</option>
                     </select>
-                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B5B78]" />
+                    <ChevronDown className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 mt-1 h-4 w-4 -translate-y-1/2" />
                   </div>
-                  <p className="mt-1.5 text-[11px] text-[#7A6889]">
-                    Displayed on order summaries and invoices.
+                  <p className="superadmin-text-subtle mt-1.5 text-[11px]">
+                    Displayed on billing summaries and patient receipts.
                   </p>
                 </label>
               </div>
             </section>
 
-            {/* Bottom Action Bar */}
-            <div className="admin-dash-panel flex flex-col justify-between gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center">
+            <div className="superadmin-dashboard-panel flex flex-col justify-between gap-3 rounded-3xl border p-4 sm:flex-row sm:items-center sm:px-6">
               <Link
                 to="/admin/settings"
-                className="inline-flex items-center justify-center rounded-xl border border-[#3B075B]/20 px-4 py-2.5 text-xs font-bold text-[#563B65] transition hover:bg-[#FAF7FC]"
+                className="superadmin-action-pill inline-flex items-center justify-center rounded-xl border px-4 py-2.5 text-xs font-bold transition"
               >
                 Cancel
               </Link>
               <button
                 type="submit"
                 disabled={saving}
-                className="admin-dash-cta-gold inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-6 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
+                className="superadmin-profile-primary-btn inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-6 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
               >
-                <FiSave size={15} />
+                {saving ? <LoaderCircle size={14} className="animate-spin" /> : <FiSave size={15} />}
                 {saving ? "Saving..." : "Save Payment Methods"}
               </button>
             </div>
           </div>
 
-          {/* ========== RIGHT: STICKY LIVE SUMMARY ========== */}
           <aside className="space-y-5 xl:sticky xl:top-24 xl:self-start">
-            <div className="admin-dash-inventory-card relative overflow-hidden rounded-2xl border p-5 text-white">
-              <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-[#FFD76A]/18 blur-2xl" />
+            <div className="superadmin-profile-hero relative overflow-hidden rounded-3xl border p-6">
+              <div aria-hidden="true" className="superadmin-profile-hero-glow-gold pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full blur-2xl" />
               <div className="relative">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFD76A]/35 bg-[#D4A017]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#FFD76A]">
-                  <FiCreditCard size={11} /> Checkout Summary
+                <span className="superadmin-profile-role-badge inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em]">
+                  <FiCreditCard size={11} /> Billing Summary
                 </span>
-                <p className="mt-3 text-2xl font-black tracking-tight tabular-nums">
+                <p className="superadmin-profile-hero-name mt-3 text-2xl font-black tracking-tight tabular-nums">
                   {enabledMethods.length}{" "}
-                  <span className="text-sm font-semibold text-[#F8E7C2]/75">
+                  <span className="superadmin-profile-hero-email text-sm font-semibold">
                     {enabledMethods.length === 1 ? "method" : "methods"} enabled
                   </span>
                 </p>
-                <p className="mt-1.5 text-xs text-[#F8E7C2]/80">
-                  Terms:{" "}
-                  <strong className="text-white">{form.paymentTerms}</strong>
+                <p className="superadmin-profile-hero-email mt-1.5 text-xs">
+                  Terms: <strong className="superadmin-profile-hero-name">{form.paymentTerms}</strong>
                 </p>
 
                 {form.upiPayments && form.upiId.trim() && (
-                  <div className="mt-4 rounded-xl border border-[#FFD76A]/25 bg-[#D4A017]/15 px-3 py-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#FFD76A]">
+                  <div className="mt-4 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5">
+                    <p className="superadmin-dashboard-accent text-[10px] font-bold uppercase tracking-wider">
                       Active UPI ID
                     </p>
-                    <p className="mt-0.5 truncate font-mono text-xs font-bold text-white">
+                    <p className="superadmin-profile-hero-name mt-0.5 truncate font-mono text-xs font-bold">
                       {form.upiId}
                     </p>
                   </div>
@@ -378,32 +356,31 @@ export default function PaymentSettings() {
               </div>
             </div>
 
-            <div className="admin-dash-panel overflow-hidden rounded-2xl border p-5">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#26033D]">
-                Visible at Checkout
+            <div className="superadmin-dashboard-panel rounded-3xl border p-5">
+              <h3 className="superadmin-heading text-xs font-extrabold uppercase tracking-wider">
+                Visible at Billing
               </h3>
               {enabledMethods.length > 0 ? (
                 <ul className="mt-3.5 space-y-2">
                   {enabledMethods.map((method) => (
                     <li
                       key={method.name}
-                      className="flex items-center gap-2 rounded-xl border border-[#3B075B]/[0.08] bg-[#FAF7FC] px-3 py-2 text-xs font-bold text-[#26033D]"
+                      className="superadmin-heading flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 text-xs font-bold"
                     >
-                      <FiCheckCircle className="shrink-0 text-emerald-600" />
+                      <FiCheckCircle className="shrink-0 text-[var(--color-success)]" />
                       <span className="truncate">{method.label}</span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800">
-                  No payment methods are enabled. Turn on at least one option
-                  above.
+                <p className="superadmin-badge-warning mt-3 rounded-xl border px-3 py-2.5 text-xs font-semibold">
+                  No payment methods are enabled. Turn on at least one option above.
                 </p>
               )}
             </div>
           </aside>
         </form>
       )}
-    </div>
+    </main>
   );
 }

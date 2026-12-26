@@ -21,8 +21,14 @@ const Register = React.lazy(() => import("./Components/Auth/Register.jsx"));
 const AdminPanel = React.lazy(() => import("./Admin/AdminPanel.jsx"));
 const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
-const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
+const AdminLocationSettings = React.lazy(() => import("./Admin/Settings/LocationSettings.jsx"));
+const AdminDeliverySettings = React.lazy(() => import("./Admin/Settings/DeliverySettings.jsx"));
+const AdminPaymentSettings = React.lazy(() => import("./Admin/Settings/PaymentSettings.jsx"));
+const AdminReceiptSettings = React.lazy(() => import("./Admin/Settings/ReceiptSettings.jsx"));
+const AdminGstSettings = React.lazy(() => import("./Admin/Settings/GstSettings.jsx"));
+const AdminCoupons = React.lazy(() => import("./Admin/Settings/Coupons.jsx"));
+const AdminTagOffers = React.lazy(() => import("./Admin/Settings/TagOffers.jsx"));
 const AllEmployees = React.lazy(() => import("./Admin/Employees/AllEmployees.jsx"));
 const AddEmployees = React.lazy(() => import("./Admin/Employees/AddEmployees.jsx"));
 
@@ -79,7 +85,16 @@ const router = createHashRouter([
       { path: "employees", element: <AllEmployees /> },
       { path: "employees/add", element: <AddEmployees /> },
       { path: "settings", element: <AdminSettings /> },
-      { path: "profile", element: <AdminProfile /> },
+      { path: "settings/location", element: <AdminLocationSettings /> },
+      { path: "settings/delivery", element: <AdminDeliverySettings /> },
+      { path: "settings/payments", element: <AdminPaymentSettings /> },
+      { path: "settings/receipt", element: <AdminReceiptSettings /> },
+      { path: "settings/gst", element: <AdminGstSettings /> },
+      { path: "settings/codes", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
+      { path: "coupons", element: <AdminCoupons /> },
+      { path: "tagoffers", element: <AdminTagOffers /> },
+      { path: "profile", element: <SuperProfile homeTo="/admin" codeSettingsTo="/admin/code-settings" /> },
+      { path: "settings/profile", element: <SuperProfile homeTo="/admin" codeSettingsTo="/admin/code-settings" /> },
       { path: "code-settings", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
      
     ],

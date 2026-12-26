@@ -87,6 +87,27 @@ function createUserRouter(authService) {
     }
   });
 
+  router.post("/me/deactivate", requireAuthentication, async (request, response, next) => {
+    try {
+      const currentPassword = typeof request.body?.currentPassword === "string"
+        ? request.body.currentPassword
+        : "";
+      if (!currentPassword) {
+        return response.status(400).json({ message: "Enter your current password." });
+      }
+      const result = await authService.deactivateAccount(request.auth.id, currentPassword);
+      if (result.error === "not_found") {
+        return response.status(404).json({ message: "User account was not found." });
+      }
+      if (result.error === "invalid_current_password") {
+        return response.status(400).json({ message: "The current password is incorrect." });
+      }
+      return response.json({ message: "Account deactivated." });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.put("/me/notifications", requireAuthentication, async (request, response, next) => {
     try {
       const user = await authService.updateNotificationPreferences(request.auth.id, request.body || {});
