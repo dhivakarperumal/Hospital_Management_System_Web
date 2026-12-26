@@ -1,9 +1,10 @@
 import { X } from "lucide-react";
+import { createPortal } from "react-dom";
 
 export default function FormModal({ title, onClose, children }) {
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -30,6 +31,7 @@ export default function FormModal({ title, onClose, children }) {
         </div>
         {children}
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }
