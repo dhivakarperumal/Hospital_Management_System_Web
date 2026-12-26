@@ -41,7 +41,7 @@ function countExpiryAttention(medicines) {
 const navigation = [
   { label: "Dashboard", path: "/pharmacist", icon: LayoutDashboard, end: true },
   {
-    label: "Medicine Management",
+    label: "Medicine",
     icon: Pill,
     badgeKey: "medicineCount",
     children: [
