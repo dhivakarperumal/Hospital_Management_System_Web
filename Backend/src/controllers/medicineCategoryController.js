@@ -1,14 +1,34 @@
+function serializeCategory(category) {
+  return { ...category, categoryCode: category.category_code };
+}
+
+function readCategory(body = {}) {
+  const data = body && typeof body === "object" ? body : {};
+  const name = typeof data.name === "string" ? data.name.trim() : "";
+  const image = typeof data.image === "string" ? data.image.trim() : "";
+  const description = typeof data.description === "string" ? data.description.trim() : "";
+  if (!name || name.length > 191) {
+    return { error: "Category name is required and must be 191 characters or fewer." };
+  }
+  if (image.length > 512) {
+    return { error: "Category image path must be 512 characters or fewer." };
+  }
+  return {
+    value: {
+      name,
+      image,
+      description,
+      status: data.status === "inactive" ? "inactive" : "active",
+    },
+  };
+}
+
 function createMedicineCategoryController(service) {
   return {
     async list(request, response, next) {
       try {
-        const categories = await service.list();
-        return response.json({
-          categories: categories.map((category) => ({
-            ...category,
-            categoryCode: category.category_code,
-          })),
-        });
+        const categories = await service.list(request.auth.id);
+        return response.json({ categories: categories.map(serializeCategory) });
       } catch (error) {
         return next(error);
       }
@@ -16,25 +36,41 @@ function createMedicineCategoryController(service) {
 
     async create(request, response, next) {
       try {
-        const name = typeof request.body?.name === "string" ? request.body.name.trim() : "";
-        const image = typeof request.body?.image === "string" ? request.body.image.trim() : "";
-        const description = typeof request.body?.description === "string" ? request.body.description.trim() : "";
-        if (!name || name.length > 191) {
-          return response.status(400).json({ message: "Category name is required and must be 191 characters or fewer." });
-        }
-        if (image.length > 512) {
-          return response.status(400).json({ message: "Category image path must be 512 characters or fewer." });
-        }
-        const status = request.body?.status === "inactive" ? "inactive" : "active";
-        const category = await service.create(
-          { name, image, description, status },
+        const { error, value } = readCategory(request.body);
+        if (error) return response.status(400).json({ message: error });
+        const category = await service.create(value, request.auth.user_id, request.auth.id);
+        return response.status(201).json({
+          message: "Medicine category created.",
+          category: serializeCategory(category),
+        });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async update(request, response, next) {
+      try {
+        const { error, value } = readCategory(request.body);
+        if (error) return response.status(400).json({ message: error });
+        const category = await service.update(
+          request.params.id,
+          value,
           request.auth.user_id,
           request.auth.id,
         );
-        return response.status(201).json({
-          message: "Medicine category created.",
-          category: { ...category, categoryCode: category.category_code },
+        return response.json({
+          message: "Medicine category updated.",
+          category: serializeCategory(category),
         });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async remove(request, response, next) {
+      try {
+        await service.remove(request.params.id, request.auth.id);
+        return response.json({ message: "Medicine category deleted." });
       } catch (error) {
         return next(error);
       }

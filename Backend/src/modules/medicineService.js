@@ -11,8 +11,8 @@ function createMedicineService(pool) {
 
     async create(medicine, actorUserId, superadminId) {
       const [categories] = await pool.execute(
-        "SELECT id FROM medicine_category WHERE name = ? AND status = 'active' LIMIT 1",
-        [medicine.category],
+        "SELECT id FROM medicine_category WHERE name = ? AND status = 'active' AND superadmin_id = ? LIMIT 1",
+        [medicine.category, superadminId],
       );
       if (!categories[0]) {
         const error = new Error("Select an active medicine category.");
