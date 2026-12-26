@@ -313,6 +313,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [syncMeta, setSyncMeta] = useState({ dateLabel: "", timeLabel: "" });
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -322,7 +323,17 @@ export default function Dashboard() {
       if (!response.data?.data) {
         throw new TypeError("Dashboard response is invalid.");
       }
+      const now = new Date();
       setData(response.data.data);
+      setSyncMeta({
+        dateLabel: now.toLocaleDateString("en-IN", {
+          weekday: "short",
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        }),
+        timeLabel: now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+      });
       setError("");
       if (isRefresh) toast.success("Dashboard refreshed.");
     } catch (err) {
@@ -424,49 +435,87 @@ export default function Dashboard() {
     );
   }
 
+  const scrollToSection = (sectionId) => {
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
     <div className="space-y-5 pb-8">
-      {/* Welcome Hero */}
-      <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 text-white sm:p-6">
+      {/* Welcome Hero Banner */}
+      <section
+        aria-labelledby="admin-dashboard-welcome-title"
+        className="superadmin-dashboard-hero relative flex min-h-[225px] items-center overflow-hidden rounded-3xl border px-5 py-7 sm:min-h-[250px] sm:px-8"
+      >
         <img
           src="/images/Welcome%20Banner.png"
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-45"
+          alt="Q Techx Hospital welcome banner"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right"
         />
-        <div aria-hidden="true" className="superadmin-hero-overlay-x pointer-events-none absolute inset-0 -z-10" />
-        <div aria-hidden="true" className="superadmin-hero-overlay-y pointer-events-none absolute inset-0 -z-10" />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="superadmin-dashboard-accent text-[10px] font-extrabold uppercase tracking-[0.22em]">
-              Q Techx Hospital · Branch Admin
-            </p>
-            <h2 className="superadmin-profile-hero-name mt-1 text-2xl font-black tracking-tight sm:text-[28px]">
-              Welcome back, {adminName}
-            </h2>
-            <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">
-              {branch
-                ? `${branch.name} (${branch.code}) — real-time hospital summary and subscription status.`
-                : "Your Q Techx Hospital workspace is ready. Hospital branch assignment will appear here once linked."}
-            </p>
-          </div>
+        <div aria-hidden="true" className="superadmin-hero-overlay-x pointer-events-none absolute inset-0" />
+        <div aria-hidden="true" className="superadmin-hero-overlay-y pointer-events-none absolute inset-0" />
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {branch && (
-              <span className="superadmin-hero-chip inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-bold capitalize backdrop-blur">
-                <span className="superadmin-dashboard-accent-bg h-2 w-2 rounded-full" />
-                {branch.approvalStatus || branch.status || "pending"}
+        <div className="relative z-10 flex w-full flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
+          <div className="max-w-2xl space-y-3.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="superadmin-dashboard-accent-soft inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
+                <span className="superadmin-dashboard-accent-bg h-1.5 w-1.5 animate-pulse rounded-full" />
+                {branch ? `${branch.approvalStatus || branch.status || "Live"} Hospital Branch` : "Hospital Admin Portal"}
               </span>
-            )}
-            <button
-              type="button"
-              disabled={refreshing}
-              onClick={() => void loadDashboard(true)}
-              className="superadmin-hero-secondary-button inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-extrabold backdrop-blur-md transition active:scale-95 disabled:opacity-60"
-            >
-              <RefreshCw className={`h-4 w-4 text-[#5FE3D4] ${refreshing ? "animate-spin" : ""}`} />
-              <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
-            </button>
+              {syncMeta.dateLabel && (
+                <span className="superadmin-hero-chip inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-semibold backdrop-blur-md">
+                  <CalendarDays size={11} />
+                  {syncMeta.dateLabel}
+                </span>
+              )}
+              {syncMeta.timeLabel && (
+                <span className="superadmin-hero-chip rounded-full border px-3 py-1 text-[10px] font-semibold backdrop-blur-md">
+                  Synced {syncMeta.timeLabel}
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label="Refresh dashboard"
+                disabled={refreshing}
+                onClick={() => void loadDashboard(true)}
+                className="superadmin-hero-secondary-button inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md transition disabled:cursor-wait disabled:opacity-60"
+              >
+                <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} />
+                {refreshing ? "Syncing" : "Refresh"}
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <h2
+                id="admin-dashboard-welcome-title"
+                className="superadmin-dashboard-hero-title text-2xl font-black leading-tight tracking-tight drop-shadow-sm sm:text-4xl"
+              >
+                Welcome back, <span>{adminName}</span>
+              </h2>
+              <p className="superadmin-hero-subtitle max-w-xl text-xs leading-relaxed sm:text-sm">
+                {branch
+                  ? `${branch.name} — oversee patients, doctors, appointments, inpatient beds, emergency care, billing, pharmacy sales, and lab reports from one unified command center.`
+                  : "Oversee patients, doctors, appointments, inpatient beds, emergency care, billing, pharmacy sales, and lab reports from one unified hospital command center."}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => scrollToSection("admin-hospital-summary")}
+                className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5"
+              >
+                <Building2 size={15} />
+                Operations Overview
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollToSection("admin-subscription-overview")}
+                className="superadmin-hero-secondary-button inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold backdrop-blur-md transition hover:-translate-y-0.5"
+              >
+                <CreditCard size={15} />
+                Plan &amp; Billing
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -491,7 +540,7 @@ export default function Dashboard() {
       )}
 
       {/* Row 1: Patients & Clinical Team + Appointments */}
-      <div className="grid gap-5 xl:grid-cols-12">
+      <div id="admin-hospital-summary" className="grid scroll-mt-24 gap-5 xl:grid-cols-12">
         <MetricGroupPanel
           className="xl:col-span-6"
           title="Patients & Clinical Team"
@@ -580,7 +629,7 @@ export default function Dashboard() {
       </div>
 
       {/* Analytics + Subscription Plan */}
-      <section className="grid gap-5 lg:grid-cols-12">
+      <section id="admin-subscription-overview" className="grid scroll-mt-24 gap-5 lg:grid-cols-12">
         <div className="superadmin-dashboard-panel flex flex-col rounded-3xl border p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
