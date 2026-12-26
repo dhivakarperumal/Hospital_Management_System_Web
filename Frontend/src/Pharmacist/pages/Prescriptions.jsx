@@ -66,7 +66,7 @@ export default function Prescriptions() {
   const [date, setDate] = useState(localDate);
   const [image, setImage] = useState(null);
   const [paymentStatus, setPaymentStatus] = useState("unpaid");
-  const [medicineRows, setMedicineRows] = useState([createMedicineRow]);
+  const [medicineRows, setMedicineRows] = useState(() => [createMedicineRow()]);
   const [isCreating, setIsCreating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
