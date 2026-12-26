@@ -1,0 +1,62 @@
+import { Bell, ChevronDown, Menu, Search } from "lucide-react";
+import { useLocation } from "react-router-dom";
+
+const pageNames = {
+  "/pharmacist": "Dashboard",
+  "/pharmacist/medicines": "Medicine Management",
+  "/pharmacist/prescriptions": "Prescriptions",
+  "/pharmacist/inventory": "Inventory Management",
+  "/pharmacist/expiry": "Expiry Management",
+  "/pharmacist/sales": "Sales & Billing",
+  "/pharmacist/suppliers": "Suppliers",
+  "/pharmacist/purchase-orders": "Purchase Orders",
+  "/pharmacist/reports": "Reports & Analytics",
+  "/pharmacist/settings": "Settings",
+};
+
+export default function PharmacistHeader({ onMenuClick }) {
+  const { pathname } = useLocation();
+  const title = pageNames[pathname] || "Pharmacy";
+
+  return (
+    <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
+      <div className="flex min-w-0 items-center gap-3">
+        <button
+          aria-label="Open navigation"
+          className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
+          onClick={onMenuClick}
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+        <div>
+          <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{title}</h1>
+          <p className="hidden text-[11px] text-slate-500 sm:block">Pharmacy operations overview</p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 sm:gap-3">
+        <label className="hidden h-10 w-56 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 md:flex">
+          <Search className="h-4 w-4 text-slate-400" />
+          <input
+            aria-label="Search pharmacy"
+            className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
+            placeholder="Search medicines, orders..."
+          />
+          <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] text-slate-400">⌘ K</kbd>
+        </label>
+        <button aria-label="Notifications" className="relative rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:bg-slate-50 hover:text-slate-800">
+          <Bell className="h-[18px] w-[18px]" />
+          <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-rose-500 ring-2 ring-white" />
+        </button>
+        <button className="flex items-center gap-2 rounded-xl border border-slate-200 p-1.5 pr-2.5 transition hover:bg-slate-50">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-100 text-xs font-bold text-teal-800">JD</span>
+          <span className="hidden text-left sm:block">
+            <span className="block text-xs font-semibold text-slate-800">Jordan Davis</span>
+            <span className="block text-[10px] text-slate-500">Pharmacist</span>
+          </span>
+          <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" />
+        </button>
+      </div>
+    </header>
+  );
+}

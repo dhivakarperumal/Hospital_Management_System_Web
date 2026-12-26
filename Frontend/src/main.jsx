@@ -20,6 +20,17 @@ const Register = React.lazy(() => import("./Components/Auth/Register.jsx"));
 // Lazy Load Admin Components
 const AdminPanel = React.lazy(() => import("./Admin/AdminPanel.jsx"));
 const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
+const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
+const PharmacistDashboard = React.lazy(() => import("./Pharmacist/pages/Dashboard.jsx"));
+const MedicineManagement = React.lazy(() => import("./Pharmacist/pages/MedicineManagement.jsx"));
+const Prescriptions = React.lazy(() => import("./Pharmacist/pages/Prescriptions.jsx"));
+const InventoryManagement = React.lazy(() => import("./Pharmacist/pages/InventoryManagement.jsx"));
+const ExpiryManagement = React.lazy(() => import("./Pharmacist/pages/ExpiryManagement.jsx"));
+const SalesBilling = React.lazy(() => import("./Pharmacist/pages/SalesBilling.jsx"));
+const Suppliers = React.lazy(() => import("./Pharmacist/pages/Suppliers.jsx"));
+const PurchaseOrders = React.lazy(() => import("./Pharmacist/pages/PurchaseOrders.jsx"));
+const ReportsAnalytics = React.lazy(() => import("./Pharmacist/pages/ReportsAnalytics.jsx"));
+const PharmacistSettings = React.lazy(() => import("./Pharmacist/pages/Settings.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -49,6 +60,23 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Dashboard /> },
      
+    ],
+  },
+  {
+    path: "/pharmacist",
+    element: <PharmacistPanel />,
+    errorElement: <ErrorPage />,
+    children: [
+      { index: true, element: <PharmacistDashboard /> },
+      { path: "medicines", element: <MedicineManagement /> },
+      { path: "prescriptions", element: <Prescriptions /> },
+      { path: "inventory", element: <InventoryManagement /> },
+      { path: "expiry", element: <ExpiryManagement /> },
+      { path: "sales", element: <SalesBilling /> },
+      { path: "suppliers", element: <Suppliers /> },
+      { path: "purchase-orders", element: <PurchaseOrders /> },
+      { path: "reports", element: <ReportsAnalytics /> },
+      { path: "settings", element: <PharmacistSettings /> },
     ],
   },
 ]);
