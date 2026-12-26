@@ -40,16 +40,10 @@ const SuperProfile = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperPr
 const SuperSettings = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperSettings.jsx"));
 const CodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
 
-if (
-  window.location.pathname !== "/" &&
-  window.location.pathname !== "" &&
-  window.location.hash.startsWith("#/superadmin")
-) {
-  window.history.replaceState(
-    null,
-    "",
-    `${window.location.pathname.replace(/\/superadmin\/?$/, "")}/${window.location.hash}`,
-  );
+const duplicatedAdminPath = window.location.pathname.match(/^\/(admin|superadmin)\/?$/);
+const duplicatedAdminHash = window.location.hash.match(/^#(\/(?:admin|superadmin)(?:\/.*)?)$/);
+if (duplicatedAdminPath && duplicatedAdminHash) {
+  window.history.replaceState(null, "", `/${duplicatedAdminHash[1]}`);
 }
 
 const router = createHashRouter([
