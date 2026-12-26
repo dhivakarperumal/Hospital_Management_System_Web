@@ -39,7 +39,7 @@ function money(value) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(value) || 0);
 }
 
-function Field({ label, value, onChange, type = "text", readOnly = false, required = false, min, step = "any" }) {
+function Field({ label, value, onChange, type = "text", readOnly = false, required = false, min, step = "any", placeholder = `Enter ${label.toLowerCase()}` }) {
   return (
     <label className="block text-xs font-semibold text-slate-700">
       {label}{required && <span className="ml-1 text-rose-500">*</span>}
@@ -47,6 +47,7 @@ function Field({ label, value, onChange, type = "text", readOnly = false, requir
         className={`mt-2 h-10 w-full rounded-xl border px-3 text-sm font-normal outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 ${readOnly ? "border-slate-200 bg-slate-50 text-slate-500" : "border-slate-200 bg-white text-slate-800"}`}
         min={min}
         onChange={onChange}
+        placeholder={placeholder}
         readOnly={readOnly}
         required={required}
         step={step}
@@ -65,7 +66,7 @@ export default function Prescriptions() {
   const [medicineTypes, setMedicineTypes] = useState([]);
   const [date, setDate] = useState(localDate);
   const [image, setImage] = useState(null);
-  const [paymentStatus, setPaymentStatus] = useState("unpaid");
+  const [paymentStatus, setPaymentStatus] = useState("");
   const [medicineRows, setMedicineRows] = useState(() => [createMedicineRow()]);
   const [isCreating, setIsCreating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -123,7 +124,7 @@ export default function Prescriptions() {
   const resetForm = () => {
     setDate(localDate());
     setImage(null);
-    setPaymentStatus("unpaid");
+    setPaymentStatus("");
     setMedicineRows([createMedicineRow()]);
     setError("");
   };
@@ -196,9 +197,9 @@ export default function Prescriptions() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Prescription ID" value="Assigned when saved" readOnly />
-            <Field label="Date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
-            <Field label="Pharmacist" value={pharmacist.name} readOnly />
+            <Field label="Prescription ID" value="" placeholder="Generated automatically after saving" readOnly />
+            <Field label="Date" type="date" value={date} placeholder="Select prescription date" onChange={(event) => setDate(event.target.value)} required />
+            <Field label="Pharmacist" value={pharmacist.name} placeholder="Automatically filled from your account" readOnly />
           </div>
 
           <label className="block text-xs font-semibold text-slate-700">
@@ -227,22 +228,22 @@ export default function Prescriptions() {
                     <label className="block text-xs font-semibold text-slate-700">
                       Select medicine<span className="ml-1 text-rose-500">*</span>
                       <select className="mt-2 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10" onChange={(event) => selectMedicine(row.key, event.target.value)} required value={row.medicineId}>
-                        <option value="">Choose a medicine</option>
+                        <option value="">Select a medicine</option>
                         {medicines.map((medicine) => <option key={medicine.id} value={medicine.id}>{medicine.name} {medicine.genericName ? `(${medicine.genericName})` : ""}</option>)}
                       </select>
                     </label>
-                    <Field label="Medicine ID" value={selectedMedicine?.id || ""} readOnly />
-                    <Field label="Medicine name" value={selectedMedicine?.name || ""} readOnly />
-                    <Field label="Generic name" value={selectedMedicine?.genericName || ""} readOnly />
-                    <Field label="Medicine type" value={selectedMedicine?.medicineType || ""} readOnly />
-                    <Field label="Category" value={selectedMedicine?.category || ""} readOnly />
-                    <Field label="Dosage" value={row.dosage} onChange={(event) => updateRow(row.key, { dosage: event.target.value })} required />
-                    <Field label="Route of administration" value={row.route} onChange={(event) => updateRow(row.key, { route: event.target.value })} />
-                    <Field label="Duration (days)" type="number" min="1" step="1" value={row.duration} onChange={(event) => updateRow(row.key, { duration: event.target.value })} required />
-                    <Field label="Quantity (tablets/units)" type="number" min="1" step="1" value={row.quantity} onChange={(event) => updateRow(row.key, { quantity: event.target.value })} required />
-                    <Field label="Tablets per dose" type="number" min="1" step="1" value={row.tabletsPerDose} onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} required />
-                    <Field label="Price per tablet / unit (₹)" type="number" min="0.01" value={row.pricePerTablet} onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} required />
-                    <Field label="Timing" value={row.timing} onChange={(event) => updateRow(row.key, { timing: event.target.value })} />
+                    <Field label="Medicine ID" value={selectedMedicine?.id || ""} placeholder="Filled when a medicine is selected" readOnly />
+                    <Field label="Medicine name" value={selectedMedicine?.name || ""} placeholder="Filled when a medicine is selected" readOnly />
+                    <Field label="Generic name" value={selectedMedicine?.genericName || ""} placeholder="Filled when a medicine is selected" readOnly />
+                    <Field label="Medicine type" value={selectedMedicine?.medicineType || ""} placeholder="Filled when a medicine is selected" readOnly />
+                    <Field label="Category" value={selectedMedicine?.category || ""} placeholder="Filled when a medicine is selected" readOnly />
+                    <Field label="Dosage" value={row.dosage} placeholder="e.g. 1 tablet" onChange={(event) => updateRow(row.key, { dosage: event.target.value })} required />
+                    <Field label="Route of administration" value={row.route} placeholder="e.g. Oral" onChange={(event) => updateRow(row.key, { route: event.target.value })} />
+                    <Field label="Duration (days)" type="number" min="1" step="1" value={row.duration} placeholder="Enter number of days" onChange={(event) => updateRow(row.key, { duration: event.target.value })} required />
+                    <Field label="Quantity (tablets/units)" type="number" min="1" step="1" value={row.quantity} placeholder="Enter total quantity" onChange={(event) => updateRow(row.key, { quantity: event.target.value })} required />
+                    <Field label="Tablets per dose" type="number" min="1" step="1" value={row.tabletsPerDose} placeholder="Enter tablets per dose" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} required />
+                    <Field label="Price per tablet / unit (₹)" type="number" min="0.01" value={row.pricePerTablet} placeholder="Enter amount per tablet" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} required />
+                    <Field label="Timing" value={row.timing} placeholder="e.g. After meals" onChange={(event) => updateRow(row.key, { timing: event.target.value })} />
                   </div>
 
                   <fieldset className="mt-4">
@@ -284,8 +285,9 @@ export default function Prescriptions() {
           <button className="inline-flex items-center gap-2 rounded-xl border border-teal-200 px-4 py-2.5 text-xs font-semibold text-teal-700 transition hover:bg-teal-50" onClick={() => setMedicineRows((rows) => [...rows, createMedicineRow()])} type="button"><Plus className="h-4 w-4" /> Add medicine</button>
 
           <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
-            <label className="block text-xs font-semibold text-slate-700">Payment status
-              <select className="mt-2 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10" onChange={(event) => setPaymentStatus(event.target.value)} value={paymentStatus}>
+            <label className="block text-xs font-semibold text-slate-700">Payment status<span className="ml-1 text-rose-500">*</span>
+              <select className="mt-2 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10" onChange={(event) => setPaymentStatus(event.target.value)} required value={paymentStatus}>
+                <option value="">Select payment status</option>
                 <option value="unpaid">Unpaid</option>
                 <option value="partial">Partial</option>
                 <option value="paid">Paid</option>
