@@ -23,6 +23,17 @@ const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
+// Lazy Load Super Admin Components
+const SuperAdminPanel = React.lazy(() => import("./SuperAdmin/SuperAdminPanel.jsx"));
+const SuperDashboard = React.lazy(() => import("./SuperAdmin/SuperDashboard.jsx"));
+const AllIceCreamShop = React.lazy(() => import("./SuperAdmin/IceCreamShopmanegement/AllIceCreamShop.jsx"));
+const IceCreamShopDetails = React.lazy(() => import("./SuperAdmin/IceCreamShopmanegement/IceCreamShopDetails.jsx"));
+const UsersManagements = React.lazy(() => import("./SuperAdmin/Usermanagements/UsersManagements.jsx"));
+const Usermanagementdetails = React.lazy(() => import("./SuperAdmin/Usermanagements/Usermanagementdetails.jsx"));
+const RevenueReports = React.lazy(() => import("./SuperAdmin/SuperReport/RevenueReports.jsx"));
+const SuperProfile = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperProfile.jsx"));
+const SuperSettings = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperSettings.jsx"));
+
 const router = createBrowserRouter([
   {
     path: "/",
@@ -49,6 +60,26 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Dashboard /> },
      
+    ],
+  },
+  {
+    path: "/superadmin",
+    element: (
+      <PrivateRoute allowedRoles={["superadmin"]}>
+        <SuperAdminPanel />
+      </PrivateRoute>
+    ),
+    errorElement: <ErrorPage />,
+    children: [
+      { index: true, element: <SuperDashboard /> },
+      { path: "branches", element: <AllIceCreamShop /> },
+      { path: "branches/:id", element: <IceCreamShopDetails /> },
+      { path: "users", element: <UsersManagements /> },
+      { path: "users/:id", element: <Usermanagementdetails /> },
+      { path: "revenue-reports", element: <RevenueReports /> },
+      { path: "profile", element: <SuperProfile /> },
+      { path: "settings", element: <SuperSettings /> },
+      { path: "materials", element: <AllIceCreamShop /> },
     ],
   },
 ]);

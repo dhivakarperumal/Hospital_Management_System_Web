@@ -89,7 +89,10 @@ function Login() {
   };
 
   const navigateAfterAuth = (user) => {
-    if (user?.role === "admin") {
+    const role = String(user?.role || "").toLowerCase();
+    if (role === "superadmin") {
+      navigate("/superadmin", { replace: true });
+    } else if (role === "admin") {
       navigate("/admin", { replace: true });
     } else {
       navigate("/", { replace: true });

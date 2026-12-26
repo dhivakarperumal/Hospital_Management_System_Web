@@ -1,0 +1,208 @@
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import {
+  BarChart3,
+  Building2,
+  LayoutDashboard,
+  Package,
+  Settings,
+  X,
+  ChevronLeft,
+  Users,
+  UserRound,
+} from "lucide-react";
+import { useAuth } from "../PrivateRouter/AuthContext";
+
+const navItems = [
+  { path: "/superadmin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { path: "/superadmin/branches", label: "Branch Management", icon: Building2 },
+  { path: "/superadmin/users", label: "Customer Management", icon: Users },
+  { path: "/superadmin/materials", label: "Material Management", icon: Package },
+  { path: "/superadmin/revenue-reports", label: "Branch-wise Net Report", icon: BarChart3 },
+  { path: "/superadmin/profile", label: "My Profile", icon: UserRound, exact: true },
+  { path: "/superadmin/settings", label: "Settings", icon: Settings, exact: true },
+];
+
+/* ================= SIDEBAR ================= */
+const SuperSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const displayName = user?.name?.trim() || user?.username || "Super Admin";
+  const normalizedRole = String(user?.role || "superadmin").toLowerCase().replace(/[\s_-]/g, "");
+  const roleLabel = normalizedRole === "superadmin"
+    ? "Super Admin"
+    : String(user?.role || "Admin").replace(/^\w/, (letter) => letter.toUpperCase());
+  const avatarInitial = displayName.trim().charAt(0).toUpperCase() || "S";
+
+  /* ================= HELPERS & LOGIC ================= */
+  const matchesRoute = (routePath) => {
+    const currentSegments = location.pathname.split("/").filter(Boolean);
+    const routeSegments = routePath.split("/").filter(Boolean);
+    const hasDynamicSegment = routeSegments.some(segment => segment.startsWith(":"));
+
+    return (hasDynamicSegment
+      ? currentSegments.length === routeSegments.length
+      : currentSegments.length >= routeSegments.length) &&
+      routeSegments.every((segment, index) =>
+        segment.startsWith(":") || segment === currentSegments[index]
+      );
+  };
+
+  const isActiveRoute = (item) => {
+    if (!item.path) return false;
+    if (item.search) return location.pathname === item.path && location.search === item.search;
+    if (item.path === "/superadmin/settings" && location.pathname === "/superadmin/code-settings") {
+      return true;
+    }
+    if (item.path === "/superadmin/profile" && location.pathname === item.path) {
+      return !location.search || location.search === "?tab=personal";
+    }
+    return item.exact
+      ? location.pathname === item.path
+      : matchesRoute(item.path);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      console.error("Super Admin logout failed:", error);
+    }
+  };
+
+  return (
+    <>
+      {/* ========== MOBILE OVERLAY ========== */}
+      <div
+        onClick={onClose}
+        className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden
+        transition-opacity ${isOpen ? "opacity-100 visible" : "opacity-0 invisible"}`}
+      />
+
+      {/* ========== SIDEBAR ========== */}
+      <aside
+        className={`
+        fixed top-0 left-0 z-50 h-full
+        superadmin-sidebar-shell border-r
+        font-sans
+        
+        flex flex-col transition-all duration-300
+        ${isOpen ? "translate-x-0" : "-translate-x-full"}
+        lg:translate-x-0
+        ${collapsed ? "w-[min(20rem,88vw)] lg:w-20" : "w-[min(20rem,88vw)] lg:w-80"}
+      `}
+      >
+        {/* ========== LOGO ========== */}
+        <div className={`relative flex h-24 shrink-0 items-center border-b border-white/[0.08] bg-white/[0.02] ${collapsed ? "lg:justify-center px-5 lg:px-3" : "px-5"}`}>
+          <div className="superadmin-sidebar-glow pointer-events-none absolute inset-x-0 top-0 h-24" />
+          <div className={`relative flex min-w-0 items-center ${collapsed ? "lg:justify-center gap-3 lg:gap-0" : "gap-3"}`}>
+            <div className="superadmin-sidebar-logo flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white/90 transition-transform duration-200 hover:scale-[1.03]">
+              <img
+                src="/Images/logo.png"
+                alt="MIC Monaco Ice Cream"
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <div className={`min-w-0 overflow-hidden ${collapsed ? "lg:hidden" : ""}`}>
+              <p className="superadmin-brand-title">
+                MIC <span>Monaco</span>
+              </p>
+              <p className="superadmin-brand-subtitle">
+                Super Admin Panel
+              </p>
+              <div className="superadmin-brand-tagline">
+                <span className="superadmin-brand-status" />
+                <span>Ice Cream Shop Management</span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={onClose}
+            aria-label="Close navigation menu"
+            className="absolute right-3 rounded-xl border border-transparent p-2 text-white/60 transition-all hover:border-white/10 hover:bg-white/10 hover:text-white lg:hidden"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* ========== NAVIGATION ========== */}
+        <nav aria-label="Super Admin navigation" className="hide-scrollbar flex-1 space-y-2 overflow-y-auto px-4 py-5">
+          <p className={`superadmin-nav-section-label mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.2em] ${collapsed ? "lg:hidden" : ""}`}>
+            Navigation
+          </p>
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = isActiveRoute(item);
+
+            return (
+              <NavLink
+                key={`${item.path}${item.search || ""}`}
+                to={item.search ? { pathname: item.path, search: item.search } : item.path}
+                end={item.exact}
+                aria-current={isActive ? "page" : undefined}
+                title={collapsed ? item.label : undefined}
+                onClick={() => {
+                  if (isOpen) onClose();
+                }}
+                className={`
+                  superadmin-nav-link group relative flex min-h-14 items-center gap-3 rounded-2xl border
+                  ${collapsed ? "lg:justify-center lg:px-1 px-4" : "px-4"}
+                  ${isActive ? "superadmin-nav-link-active" : "superadmin-nav-link-idle"}
+                `}
+              >
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ${isActive ? "superadmin-nav-icon-active scale-[1.03]" : "superadmin-nav-icon-idle"}`}>
+                  <Icon className="superadmin-nav-icon-glyph h-5 w-5 shrink-0 transition-colors" />
+                </span>
+                <span className={`min-w-0 flex-1 text-sm leading-snug tracking-wide ${isActive ? "font-bold" : "font-semibold"} ${collapsed ? "lg:hidden" : ""}`}>{item.label}</span>
+                {isActive && (
+                  <span aria-hidden="true" className={`superadmin-nav-indicator h-2 w-2 shrink-0 rounded-full ring-4 ${collapsed ? "lg:hidden" : ""}`} />
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        <div className={`shrink-0 border-t border-white/10 ${collapsed ? "px-3 py-4 lg:px-2" : "px-4 py-4"}`}>
+          <div
+            title={collapsed ? `${displayName} - ${roleLabel}` : undefined}
+            className={`flex h-20 items-center rounded-2xl border border-white/[0.09] bg-gradient-to-br from-white/[0.07] to-white/[0.025] px-3 shadow-inner shadow-white/[0.02] ${collapsed ? "lg:justify-center lg:px-0 gap-3 lg:gap-0" : "gap-3"}`}
+          >
+            <span className="superadmin-avatar relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-base font-black ring-1 ring-white/30">
+              <span>{avatarInitial}</span>
+              <span className="superadmin-avatar-status absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2" />
+            </span>
+            <span className={`min-w-0 flex-1 ${collapsed ? "lg:hidden" : ""}`}>
+                <span className="block truncate text-sm font-bold text-white">{displayName}</span>
+                <span className="superadmin-role-badge mt-1 inline-flex max-w-full items-center truncate rounded-full border px-2 py-0.5 text-[10px] font-semibold">{roleLabel}</span>
+            </span>
+          </div>
+         
+        </div>
+
+        {/* ========== COLLAPSE BUTTON ========== */}
+        <button
+          onClick={onToggleCollapse}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="
+            hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2
+            h-7 w-7 rounded-full
+            superadmin-sidebar-collapse border
+            shadow-[0_4px_14px_rgba(0,0,0,0.35)]
+            items-center justify-center
+            transition-all hover:scale-110 z-50
+          "
+        >
+          <ChevronLeft
+            className={`w-4 h-4 transition-transform ${collapsed ? "rotate-180" : ""
+              }`}
+          />
+        </button>
+      </aside>
+    </>
+  );
+};
+
+export default SuperSidebar;

@@ -1,4 +1,6 @@
 const mysql = require("mysql2/promise");
+const bcrypt = require("bcryptjs");
+const { randomUUID } = require("node:crypto");
 const { getDatabaseConfig } = require("../config/db");
 
 function createPool() {
@@ -88,6 +90,25 @@ async function initializeDatabase(pool) {
 
   if (!userIdHasUniqueIndex) {
     await pool.query("ALTER TABLE users ADD UNIQUE KEY users_user_id_unique (user_id)");
+  }
+
+  const superAdminEmail = "superadmin@gmail.com";
+  const superAdminPasswordHash = await bcrypt.hash("Qsuperadmin@123", 12);
+  const [superAdmins] = await pool.execute(
+    "SELECT id FROM users WHERE email = ? LIMIT 1",
+    [superAdminEmail],
+  );
+
+  if (superAdmins[0]) {
+    await pool.execute(
+      "UPDATE users SET username = ?, email = ?, password_hash = ?, role = 'superadmin', status = 'active' WHERE id = ?",
+      ["Super Admin", superAdminEmail, superAdminPasswordHash, superAdmins[0].id],
+    );
+  } else {
+    await pool.execute(
+      "INSERT INTO users (user_id, username, email, phone, password_hash, role, status) VALUES (?, ?, ?, NULL, ?, 'superadmin', 'active')",
+      [randomUUID(), "Super Admin", superAdminEmail, superAdminPasswordHash],
+    );
   }
 }
 
