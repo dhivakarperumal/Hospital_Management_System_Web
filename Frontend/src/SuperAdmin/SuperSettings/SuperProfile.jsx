@@ -452,11 +452,11 @@ export default function SuperProfile({
                       <h3 className="superadmin-heading text-sm font-extrabold">Account overview</h3>
                     </div>
                   </div>
-                  <dl className="superadmin-divider mt-4 divide-y text-xs">
-                    <div className="superadmin-divider flex justify-between gap-3 py-3"><dt className="superadmin-text-muted">Role</dt><dd className="superadmin-heading font-bold">{roleLabel}</dd></div>
-                    <div className="superadmin-divider flex justify-between gap-3 py-3"><dt className="superadmin-text-muted">Account status</dt><dd className="superadmin-profile-aside-status font-bold capitalize">{profile.status || "Active"}</dd></div>
-                    <div className="superadmin-divider flex justify-between gap-3 py-3"><dt className="superadmin-text-muted">Member since</dt><dd className="superadmin-heading text-right font-semibold">{formatDate(profile.created_at)}</dd></div>
-                    <div className="superadmin-divider flex justify-between gap-3 py-3"><dt className="superadmin-text-muted">Last updated</dt><dd className="superadmin-heading text-right font-semibold">{formatDate(profile.updated_at)}</dd></div>
+                  <dl className="mt-4 space-y-2.5 text-xs">
+                    <div className="flex justify-between gap-3 rounded-xl bg-[var(--color-background)] px-3.5 py-2.5"><dt className="superadmin-text-muted">Role</dt><dd className="superadmin-heading font-bold">{roleLabel}</dd></div>
+                    <div className="flex justify-between gap-3 rounded-xl bg-[var(--color-background)] px-3.5 py-2.5"><dt className="superadmin-text-muted">Account status</dt><dd className="superadmin-profile-aside-status font-bold capitalize">{profile.status || "Active"}</dd></div>
+                    <div className="flex justify-between gap-3 rounded-xl bg-[var(--color-background)] px-3.5 py-2.5"><dt className="superadmin-text-muted">Member since</dt><dd className="superadmin-heading text-right font-semibold">{formatDate(profile.created_at)}</dd></div>
+                    <div className="flex justify-between gap-3 rounded-xl bg-[var(--color-background)] px-3.5 py-2.5"><dt className="superadmin-text-muted">Last updated</dt><dd className="superadmin-heading text-right font-semibold">{formatDate(profile.updated_at)}</dd></div>
                   </dl>
                 </aside>
               </div>

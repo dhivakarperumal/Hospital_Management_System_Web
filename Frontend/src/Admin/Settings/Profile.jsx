@@ -1,14 +1,10 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Activity,
-  Bell,
   Building2,
   CalendarDays,
   Camera,
-  CheckCircle2,
   ChevronRight,
-  Clock,
   CreditCard,
   Eye,
   EyeOff,
@@ -42,7 +38,6 @@ const EMPTY_PROFILE = {
   status: "",
   created_at: "",
   updated_at: "",
-  notification_preferences: { email: true, orders: true },
 };
 
 const dateLabel = (
@@ -89,18 +84,14 @@ const TABS = [
   ["shop-information", Building2, "Hospital Info"],
   ["subscription", CreditCard, "Subscription"],
   ["change-password", LockKeyhole, "Security"],
-  ["notification-preferences", Bell, "Notifications"],
-  ["activity-log", Activity, "Activity Log"],
   ["account-actions", LogOut, "Account Actions"],
 ];
 
 const TAB_ALIASES = {
   personal: "personal-information",
   security: "change-password",
-  notifications: "notification-preferences",
   hospital: "shop-information",
   subscription: "subscription",
-  activity: "activity-log",
   account: "account-actions",
 };
 
@@ -129,7 +120,6 @@ const Profile = () => {
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
-  const [savingPreferences, setSavingPreferences] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const [showDeactivationDialog, setShowDeactivationDialog] = useState(false);
   const [deactivationPassword, setDeactivationPassword] = useState("");
@@ -166,10 +156,6 @@ const Profile = () => {
       ...userData,
       name: userData?.name || userData?.username || "",
       username: userData?.username || userData?.name || "",
-      notification_preferences: {
-        ...EMPTY_PROFILE.notification_preferences,
-        ...(userData?.notification_preferences || {}),
-      },
     };
   }, []);
 
@@ -374,7 +360,6 @@ const Profile = () => {
         ...savedUser,
         name: savedUser?.name || savedUser?.username || trimmedName,
         username: savedUser?.username || savedUser?.name || trimmedName,
-        notification_preferences: current.notification_preferences,
       }));
       syncAuthUser(savedUser);
       toast.success("Profile saved.");
@@ -457,28 +442,6 @@ const Profile = () => {
     }
   };
 
-  const changePreference = async (key) => {
-    if (savingPreferences) return;
-    const previous = profile.notification_preferences;
-    const next = { ...previous, [key]: !previous[key] };
-    setProfile((current) => ({ ...current, notification_preferences: next }));
-    setSavingPreferences(key);
-    try {
-      const response = await api.put("/users/me/notifications", next);
-      const responseUser = response.data?.user || response.data;
-      setProfile((current) => ({
-        ...current,
-        notification_preferences: responseUser?.notification_preferences || next,
-      }));
-      toast.success("Notification preference saved.");
-    } catch (error) {
-      setProfile((current) => ({ ...current, notification_preferences: previous }));
-      toast.error(error.response?.data?.message || "Unable to save notification preference.");
-    } finally {
-      setSavingPreferences("");
-    }
-  };
-
   if (loading) {
     return (
       <div role="status" aria-label="Loading profile" className="mx-auto w-full max-w-[1400px] space-y-5 pb-10">
@@ -557,7 +520,7 @@ const Profile = () => {
               Profile &amp; <span className="superadmin-dashboard-accent">Security</span>
             </h1>
             <p className="superadmin-profile-hero-email mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm">
-              Manage your personal details, linked hospital information, subscription, password security, and notification preferences.
+              Manage your personal details, hospital information, subscription, password security, and account access.
             </p>
           </div>
 
@@ -887,18 +850,18 @@ const Profile = () => {
                   </div>
                 </div>
 
-                <dl className="superadmin-divider divide-y rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-xs">
-                  <div className="flex justify-between gap-3 py-3">
+                <dl className="space-y-2.5 text-xs">
+                  <div className="flex justify-between gap-3 rounded-xl bg-[var(--color-background)] px-4 py-3">
                     <dt className="superadmin-text-subtle font-semibold">User ID</dt>
                     <dd className="superadmin-heading break-all text-right font-mono font-extrabold">
                       {profile.user_id}
                     </dd>
                   </div>
-                  <div className="flex justify-between gap-3 py-3">
+                  <div className="flex justify-between gap-3 rounded-xl bg-[var(--color-background)] px-4 py-3">
                     <dt className="superadmin-text-subtle font-semibold">Role</dt>
                     <dd className="superadmin-heading font-extrabold">{roleLabel}</dd>
                   </div>
-                  <div className="flex justify-between gap-3 py-3">
+                  <div className="flex justify-between gap-3 rounded-xl bg-[var(--color-background)] px-4 py-3">
                     <dt className="superadmin-text-subtle font-semibold">Status</dt>
                     <dd>
                       <span className="superadmin-badge-success rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase">
@@ -906,7 +869,7 @@ const Profile = () => {
                       </span>
                     </dd>
                   </div>
-                  <div className="flex justify-between gap-3 py-3">
+                  <div className="flex justify-between gap-3 rounded-xl bg-[var(--color-background)] px-4 py-3">
                     <dt className="superadmin-text-subtle font-semibold">Member since</dt>
                     <dd className="superadmin-heading font-extrabold">{memberSince}</dd>
                   </div>
@@ -985,78 +948,6 @@ const Profile = () => {
             </form>
           )}
 
-          {activeSection === "notification-preferences" && (
-            <section
-              id="profile-panel-notification-preferences"
-              role="tabpanel"
-              aria-labelledby="profile-tab-notification-preferences"
-              className="superadmin-dashboard-panel mx-auto max-w-2xl rounded-3xl border p-5 sm:p-6"
-            >
-              <div className="superadmin-divider mb-4 flex items-start gap-3 border-b pb-4">
-                <span className="superadmin-metric-teal flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
-                  <Bell size={18} />
-                </span>
-                <div>
-                  <h2 className="superadmin-heading text-base font-extrabold">
-                    Notification Preferences
-                  </h2>
-                  <p className="superadmin-text-muted mt-0.5 text-xs">
-                    Choose which updates you want to receive.
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {[
-                  [
-                    "email",
-                    "Email Notifications",
-                    "Receive subscription reminders, approvals, and security emails.",
-                  ],
-                  [
-                    "orders",
-                    "Operational Alerts",
-                    "Get notified about hospital branch status updates and billing changes.",
-                  ],
-                ].map(([key, label, description]) => {
-                  const enabled = Boolean(profile.notification_preferences[key]);
-                  return (
-                    <div
-                      key={key}
-                      className="superadmin-profile-pref-card flex items-center justify-between gap-4 rounded-2xl border p-4"
-                    >
-                      <span>
-                        <span className="superadmin-heading block text-sm font-extrabold">
-                          {label}
-                        </span>
-                        <span className="superadmin-text-muted mt-0.5 block text-xs">
-                          {description}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={enabled}
-                        aria-label={label}
-                        disabled={Boolean(savingPreferences)}
-                        onClick={() => void changePreference(key)}
-                        className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition disabled:opacity-60 ${
-                          enabled ? "bg-[var(--color-primary)]" : "bg-slate-300"
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${
-                            enabled ? "left-6" : "left-1"
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
           {activeSection === "shop-information" && (
             <section
               id="profile-panel-shop-information"
@@ -1106,64 +997,84 @@ const Profile = () => {
                   </button>
                 </div>
               ) : (
-                <dl className="superadmin-divider divide-y rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-xs sm:px-5">
-                  <div className="grid grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] items-start gap-x-6 py-3.5 sm:gap-x-10">
-                    <dt className="superadmin-text-subtle font-semibold">Hospital name</dt>
-                    <dd className="superadmin-heading break-words font-extrabold">{hospitalName}</dd>
+                <dl className="grid gap-3.5 text-xs sm:grid-cols-2">
+                  <div className="rounded-2xl bg-[var(--color-background)] px-4 py-3.5">
+                    <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-[0.12em]">
+                      Hospital name
+                    </dt>
+                    <dd className="superadmin-heading mt-1.5 break-words text-sm font-extrabold">
+                      {hospitalName}
+                    </dd>
                   </div>
-                  <div className="grid grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] items-start gap-x-6 py-3.5 sm:gap-x-10">
-                    <dt className="superadmin-text-subtle font-semibold">Receipt logo</dt>
-                    <dd>
+                  <div className="rounded-2xl bg-[var(--color-background)] px-4 py-3.5">
+                    <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-[0.12em]">
+                      Receipt logo
+                    </dt>
+                    <dd className="mt-1.5">
                       {hospitalLogoUrl ? (
                         <img
                           src={hospitalLogoUrl}
                           alt={`${hospitalName} receipt logo`}
-                          className="h-16 max-w-36 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 object-contain"
+                          className="h-14 max-w-36 rounded-xl bg-[var(--color-surface)] p-2 object-contain shadow-xs"
                         />
                       ) : (
-                        <span className="superadmin-text-muted font-medium">Not set</span>
+                        <span className="superadmin-text-muted text-sm font-semibold">Not set</span>
                       )}
                     </dd>
                   </div>
-                  <div className="grid grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] items-start gap-x-6 py-3.5 sm:gap-x-10">
-                    <dt className="superadmin-text-subtle font-semibold">Address</dt>
-                    <dd className="superadmin-text-body whitespace-pre-line break-words font-medium leading-5">
+                  <div className="rounded-2xl bg-[var(--color-background)] px-4 py-3.5 sm:col-span-2">
+                    <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-[0.12em]">
+                      Address
+                    </dt>
+                    <dd className="superadmin-heading mt-1.5 whitespace-pre-line break-words text-sm font-semibold leading-relaxed">
                       {hospitalAddress || "Not set"}
                     </dd>
                   </div>
-                  <div className="grid grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] items-start gap-x-6 py-3.5 sm:gap-x-10">
-                    <dt className="superadmin-text-subtle font-semibold">City / State / PIN</dt>
-                    <dd className="superadmin-text-body break-words font-medium leading-5">
+                  <div className="rounded-2xl bg-[var(--color-background)] px-4 py-3.5">
+                    <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-[0.12em]">
+                      City / State / PIN
+                    </dt>
+                    <dd className="superadmin-heading mt-1.5 break-words text-sm font-semibold leading-5">
                       {hospitalCityStatePin || "Not set"}
                     </dd>
                   </div>
-                  <div className="grid grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] items-start gap-x-6 py-3.5 sm:gap-x-10">
-                    <dt className="superadmin-text-subtle font-semibold">Coordinates</dt>
-                    <dd className="superadmin-text-body break-words font-mono font-medium leading-5">
+                  <div className="rounded-2xl bg-[var(--color-background)] px-4 py-3.5">
+                    <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-[0.12em]">
+                      Coordinates
+                    </dt>
+                    <dd className="superadmin-heading mt-1.5 break-words font-mono text-sm font-semibold leading-5">
                       {hospitalCoords || "Not set"}
                     </dd>
                   </div>
-                  <div className="grid grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] items-start gap-x-6 py-3.5 sm:gap-x-10">
-                    <dt className="superadmin-text-subtle font-semibold">GSTIN</dt>
-                    <dd className="superadmin-heading break-all font-mono font-bold">
+                  <div className="rounded-2xl bg-[var(--color-background)] px-4 py-3.5">
+                    <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-[0.12em]">
+                      GSTIN
+                    </dt>
+                    <dd className="superadmin-heading mt-1.5 break-all font-mono text-sm font-bold">
                       {hospitalGstin || "Not set"}
                     </dd>
                   </div>
-                  <div className="grid grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] items-start gap-x-6 py-3.5 sm:gap-x-10">
-                    <dt className="superadmin-text-subtle font-semibold">Phone</dt>
-                    <dd className="superadmin-heading break-all font-bold">
+                  <div className="rounded-2xl bg-[var(--color-background)] px-4 py-3.5">
+                    <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-[0.12em]">
+                      Phone
+                    </dt>
+                    <dd className="superadmin-heading mt-1.5 break-all text-sm font-bold">
                       {hospitalPhone || "Not set"}
                     </dd>
                   </div>
-                  <div className="grid grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] items-start gap-x-6 py-3.5 sm:gap-x-10">
-                    <dt className="superadmin-text-subtle font-semibold">Email</dt>
-                    <dd className="superadmin-heading break-all font-bold">
+                  <div className="rounded-2xl bg-[var(--color-background)] px-4 py-3.5 sm:col-span-2">
+                    <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-[0.12em]">
+                      Email
+                    </dt>
+                    <dd className="superadmin-heading mt-1.5 break-all text-sm font-bold">
                       {hospitalEmail || "Not set"}
                     </dd>
                   </div>
-                  <div className="grid grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] items-start gap-x-6 py-3.5 sm:gap-x-10">
-                    <dt className="superadmin-text-subtle font-semibold">Receipt footer</dt>
-                    <dd className="superadmin-text-body whitespace-pre-line break-words font-medium leading-5">
+                  <div className="rounded-2xl bg-[var(--color-background)] px-4 py-3.5 sm:col-span-2">
+                    <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-[0.12em]">
+                      Receipt footer
+                    </dt>
+                    <dd className="superadmin-heading mt-1.5 whitespace-pre-line break-words text-sm font-semibold leading-relaxed">
                       {hospitalFooter || "Not set"}
                     </dd>
                   </div>
@@ -1324,57 +1235,6 @@ const Profile = () => {
                   </div>
                 </div>
               )}
-            </section>
-          )}
-
-          {activeSection === "activity-log" && (
-            <section
-              id="profile-panel-activity-log"
-              role="tabpanel"
-              aria-labelledby="profile-tab-activity-log"
-              className="superadmin-dashboard-panel rounded-3xl border p-5 sm:p-6"
-            >
-              <div className="superadmin-divider mb-5 flex items-center gap-3 border-b pb-4">
-                <span className="superadmin-metric-burgundy flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
-                  <Activity size={18} />
-                </span>
-                <div>
-                  <h2 className="superadmin-heading text-base font-extrabold">Activity Log</h2>
-                  <p className="superadmin-text-muted mt-0.5 text-xs">
-                    Key account timeline milestones available for this profile.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="flex items-center gap-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 py-4">
-                  <span className="superadmin-metric-gold flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-                    <CheckCircle2 size={18} />
-                  </span>
-                  <span>
-                    <span className="superadmin-heading block text-sm font-extrabold">
-                      Account created
-                    </span>
-                    <span className="superadmin-text-muted mt-0.5 block text-xs font-medium">
-                      {dateTimeLabel(profile.created_at)}
-                    </span>
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 py-4">
-                  <span className="superadmin-metric-slate flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-                    <Clock size={18} />
-                  </span>
-                  <span>
-                    <span className="superadmin-heading block text-sm font-extrabold">
-                      Profile last updated
-                    </span>
-                    <span className="superadmin-text-muted mt-0.5 block text-xs font-medium">
-                      {dateTimeLabel(profile.updated_at)}
-                    </span>
-                  </span>
-                </div>
-              </div>
             </section>
           )}
 
