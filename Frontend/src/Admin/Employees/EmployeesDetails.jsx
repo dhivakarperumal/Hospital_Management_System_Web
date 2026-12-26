@@ -239,11 +239,9 @@ export default function EmployeesDetails() {
             title="Employment Details"
             icon={BriefcaseBusiness}
             fields={[
-              ["Employee category", employee.employee_category],
               ["Department", employee.department],
               ["Designation", employee.designation],
               ["Role", toLabel(employee.role)],
-              ["Reporting manager", employee.reporting_manager],
               ["Employment type", employee.employment_type],
               ["Shift type", toLabel(employee.shift_type)],
               ["Work location", employee.work_location],
