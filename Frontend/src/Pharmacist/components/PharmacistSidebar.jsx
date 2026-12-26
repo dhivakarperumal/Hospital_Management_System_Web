@@ -11,7 +11,6 @@ import {
   ListChecks,
   PackageSearch,
   Pill,
-  Settings,
   ShoppingBag,
   ShoppingCart,
   Truck,
@@ -41,7 +40,6 @@ const navigation = [
   { label: "Suppliers", path: "/pharmacist/suppliers", icon: Truck },
   { label: "Purchase Orders", path: "/pharmacist/purchase-orders", icon: ShoppingBag },
   { label: "Reports & Analytics", path: "/pharmacist/reports", icon: BarChart3 },
-  { label: "Settings", path: "/pharmacist/settings", icon: Settings },
 ];
 
 export default function PharmacistSidebar({ isOpen, onClose }) {

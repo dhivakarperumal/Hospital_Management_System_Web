@@ -34,6 +34,7 @@ const Suppliers = React.lazy(() => import("./Pharmacist/pages/Suppliers.jsx"));
 const PurchaseOrders = React.lazy(() => import("./Pharmacist/pages/PurchaseOrders.jsx"));
 const ReportsAnalytics = React.lazy(() => import("./Pharmacist/pages/ReportsAnalytics.jsx"));
 const PharmacistSettings = React.lazy(() => import("./Pharmacist/pages/Settings.jsx"));
+const PharmacistProfile = React.lazy(() => import("./Pharmacist/pages/Profile.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
@@ -150,6 +151,7 @@ const router = createHashRouter([
       { path: "purchase-orders", element: <PurchaseOrders /> },
       { path: "reports", element: <ReportsAnalytics /> },
       { path: "settings", element: <PharmacistSettings /> },
+      { path: "profile", element: <PharmacistProfile /> },
     ],
   },
 ]);

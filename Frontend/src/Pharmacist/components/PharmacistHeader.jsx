@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronDown, Menu, Search, Settings } from "lucide-react";
+import { Bell, ChevronDown, Menu, Search, Settings, UserRound } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { getPharmacistIdentity } from "../utils/identity";
 
 const pageNames = {
   "/pharmacist": "Dashboard",
+  "/pharmacist/profile": "Profile",
   "/pharmacist/medicines": "Medicine Management",
   "/pharmacist/medicines/types": "Medicine Type",
   "/pharmacist/medicines/categories": "Medicine Category",
@@ -104,6 +105,14 @@ export default function PharmacistHeader({ onMenuClick }) {
                 <p className="truncate text-sm font-semibold text-slate-800">{name}</p>
                 <p className="mt-0.5 truncate text-xs text-slate-500">{email || roleLabel}</p>
               </div>
+              <Link
+                className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-teal-50 hover:text-teal-700"
+                onClick={() => setIsProfileMenuOpen(false)}
+                to="/pharmacist/profile"
+              >
+                <UserRound className="h-4 w-4" />
+                Profile
+              </Link>
               <Link
                 className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-teal-50 hover:text-teal-700"
                 onClick={() => setIsProfileMenuOpen(false)}
