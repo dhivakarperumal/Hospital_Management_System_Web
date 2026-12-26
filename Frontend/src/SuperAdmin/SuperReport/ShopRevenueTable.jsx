@@ -58,7 +58,7 @@ export default function ShopRevenueTable({
             <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-[#1AA728]">Collections overview</p>
             <h3 className="mt-0.5 text-base font-black tracking-tight text-slate-900">Agency-wise Revenue</h3>
             <p className="mt-1 text-xs text-slate-500">
-              Revenue, billing obligations, and collections by registered Fleet Agency
+              Revenue, billing obligations, and collections by registered Hospital Branch
             </p>
           </div>
         </div>
@@ -118,7 +118,7 @@ export default function ShopRevenueTable({
               <tr>
                 <td colSpan={10} className="py-12 text-center text-slate-400">
                   <CarFront className="h-10 w-10 mx-auto mb-2 text-slate-300 stroke-[1.5]" />
-                  <p className="text-sm font-semibold text-slate-600">No Fleet Agencies found</p>
+                  <p className="text-sm font-semibold text-slate-600">No Hospital Branches found</p>
                   <p className="text-xs text-slate-400 mt-1">Try modifying your search or status filter</p>
                 </td>
               </tr>
@@ -152,7 +152,7 @@ export default function ShopRevenueTable({
                         <div>
                           <div className="font-extrabold text-slate-900">{shop.shopName}</div>
                           <div className="mt-0.5 text-[10px] font-medium text-slate-500">
-                            {shop.ownerName || "Fleet operator"}{shop.city ? ` · ${shop.city}` : ""}
+                            {shop.ownerName || "Hospital administrator"}{shop.city ? ` · ${shop.city}` : ""}
                           </div>
                         </div>
                       </div>

@@ -100,12 +100,12 @@ export default function GoldShopDetails() {
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        console.error("Failed to load ice cream shop branch details:", error);
+        console.error("Failed to load hospital branch details:", error);
         setDetails({
           shopId: id,
           shop: null,
           loading: false,
-          error: error.response?.data?.message || "Could not load this ice cream shop branch."
+          error: error.response?.data?.message || "Could not load this hospital branch."
         });
       });
     return () => controller.abort();
@@ -166,7 +166,7 @@ export default function GoldShopDetails() {
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="superadmin-dashboard-accent text-[11px] font-extrabold uppercase tracking-[0.2em]">{shop.shop_code || "ICE CREAM BRANCH"}</p>
+                    <p className="superadmin-dashboard-accent text-[11px] font-extrabold uppercase tracking-[0.2em]">{shop.shop_code || "HOSPITAL BRANCH"}</p>
                     <span className="superadmin-hero-chip rounded-full border px-2.5 py-1 text-[10px] font-semibold">BRANCH PROFILE</span>
                   </div>
                   <h1 className="superadmin-profile-hero-name mt-2 break-words text-2xl font-black tracking-tight sm:text-3xl">{shop.shop_name}</h1>
@@ -198,7 +198,7 @@ export default function GoldShopDetails() {
           </header>
 
           <div className="grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-            <nav aria-label="Ice cream shop branch details" className="superadmin-profile-surface rounded-3xl border p-3.5 lg:sticky lg:top-4">
+            <nav aria-label="Hospital branch details" className="superadmin-profile-surface rounded-3xl border p-3.5 lg:sticky lg:top-4">
               <div className="px-3 pb-3 pt-1.5">
                 <p className="superadmin-profile-rail-kicker text-[10px] font-extrabold uppercase tracking-[0.18em]">Management</p>
                 <p className="superadmin-heading mt-1 text-sm font-bold">Branch information</p>
@@ -231,7 +231,7 @@ export default function GoldShopDetails() {
             >
               {activeTab === "overview" && (
                 <div className="space-y-6">
-                  <SectionHeading icon={Store} title="Branch overview" description="Manager, contact, location, and audit information for this ice cream shop branch." tone="superadmin-metric-forest" />
+                  <SectionHeading icon={Store} title="Branch overview" description="Administrator, contact, location, and audit information for this hospital branch." tone="superadmin-metric-forest" />
                   <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     <InfoCard label="Branch code" value={shop.shop_code} />
                     <InfoCard label="Branch manager name" value={shop.owner_name} />
@@ -257,7 +257,7 @@ export default function GoldShopDetails() {
 
               {activeTab === "documents" && (
                 <div className="space-y-6">
-                  <SectionHeading icon={FileText} title="Branch documents" description="Private files uploaded for this ice cream shop branch." tone="superadmin-metric-indigo" />
+                  <SectionHeading icon={FileText} title="Branch documents" description="Private files uploaded for this hospital branch." tone="superadmin-metric-indigo" />
                   {shop.documents?.length ? (
                     <ul className="space-y-3">
                       {shop.documents.map((document) => (
@@ -275,13 +275,13 @@ export default function GoldShopDetails() {
                         </li>
                       ))}
                     </ul>
-                  ) : <EmptyState>No documents have been uploaded for this ice cream shop branch.</EmptyState>}
+                  ) : <EmptyState>No documents have been uploaded for this hospital branch.</EmptyState>}
                 </div>
               )}
 
               {activeTab === "activity" && (
                 <div className="space-y-6">
-                  <SectionHeading icon={History} title="Activity history" description="Recent changes and actions for this ice cream shop branch." tone="superadmin-metric-blue" />
+                  <SectionHeading icon={History} title="Activity history" description="Recent changes and actions for this hospital branch." tone="superadmin-metric-blue" />
                   {shop.activity?.length ? (
                     <ol className="relative space-y-3 before:absolute before:bottom-5 before:left-[19px] before:top-5 before:w-px before:bg-[color-mix(in_srgb,var(--color-primary)_14%,transparent)]">
                       {shop.activity.map((event) => (
@@ -295,7 +295,7 @@ export default function GoldShopDetails() {
                         </li>
                       ))}
                     </ol>
-                  ) : <EmptyState>No activity has been recorded for this ice cream shop branch.</EmptyState>}
+                  ) : <EmptyState>No activity has been recorded for this hospital branch.</EmptyState>}
                 </div>
               )}
             </section>

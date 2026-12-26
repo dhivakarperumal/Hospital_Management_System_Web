@@ -101,9 +101,9 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
                   <h1 className="text-2xl font-black text-[#102925] tracking-tight">
                     TAX INVOICE / RECEIPT
                   </h1>
-                  <p className="text-xs text-slate-500 mt-1">DriveNow Fleet SaaS Platform Subscription</p>
+                  <p className="text-xs text-slate-500 mt-1">Q Techx Hospital Management Subscription</p>
                   <p className="text-xs text-slate-500 font-mono mt-0.5">
-                    GSTIN: 33AAECQ1234F1Z5 • Support: support@drivenow.in
+                    GSTIN: 33AAECQ1234F1Z5 • Support: support@qtechxhospital.in
                   </p>
                 </div>
                 <div className="text-right">
@@ -177,7 +177,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
                       <td className="py-3 px-3">
                         <div className="font-bold text-slate-900">{sub.planName} Subscription</div>
                         <div className="text-[11px] text-slate-500">
-                          Fleet Agency SaaS management access ({formatDate(sub.startDate)} - {formatDate(sub.endDate)})
+                          Hospital Management SaaS access ({formatDate(sub.startDate)} - {formatDate(sub.endDate)})
                         </div>
                       </td>
                       <td className="py-3 px-3 capitalize text-slate-700 font-medium">
@@ -221,7 +221,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
 
               {/* Footer Note */}
               <div className="text-center text-[11px] text-slate-400 border-t border-slate-100 pt-4">
-                This is a computer-generated invoice from DriveNow Super Admin platform. No physical signature required.
+                This is a computer-generated invoice from Q Techx Hospital Super Admin platform. No physical signature required.
               </div>
             </div>
           )}

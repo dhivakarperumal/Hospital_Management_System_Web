@@ -189,7 +189,7 @@ export function printElement(elementId, title = 'Revenue Report') {
             <p>Generated on ${new Date().toLocaleString('en-IN')}</p>
           </div>
           <div style="text-align: right;">
-            <strong style="color: #102925; font-size: 16px;">DriveNow Fleet SaaS</strong>
+            <strong style="color: #082B59; font-size: 16px;">Q Techx Hospital</strong>
             <p>Super Admin Financial Intelligence</p>
           </div>
         </div>

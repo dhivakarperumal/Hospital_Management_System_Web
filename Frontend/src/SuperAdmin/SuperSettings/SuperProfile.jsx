@@ -556,8 +556,8 @@ export default function SuperProfile() {
               </div>
               <div className="space-y-3.5">
                 {[
-                  ["email", "Email notifications", "Receive important account and fleet platform updates by email.", "superadmin-metric-indigo"],
-                  ["orders", "Booking & platform alerts", "Receive updates about new agency registrations, bookings, and enquiries.", "superadmin-metric-burgundy"]
+                  ["email", "Email notifications", "Receive important account and hospital platform updates by email.", "superadmin-metric-indigo"],
+                  ["orders", "Hospital & platform alerts", "Receive updates about new hospital registrations, billing, and enquiries.", "superadmin-metric-burgundy"]
                 ].map(([key, label, description, iconTone]) => (
                   <div key={key} className="superadmin-profile-pref-card flex items-center justify-between gap-5 rounded-2xl border p-4 transition-all duration-200 sm:p-5">
                     <div className="flex min-w-0 items-start gap-3.5">

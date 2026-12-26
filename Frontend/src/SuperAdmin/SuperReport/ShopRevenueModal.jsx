@@ -72,7 +72,7 @@ export default function ShopRevenueModal({ shopId, previewData = null, onClose }
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                {shop.shop_name || "Fleet Agency Revenue Details"}
+                {shop.shop_name || "Hospital Branch Revenue Details"}
               </h2>
               <p className="text-xs text-slate-500 font-mono">
                 {shop.shop_code} • {shop.city || "Tamil Nadu"}

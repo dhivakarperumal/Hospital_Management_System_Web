@@ -95,7 +95,7 @@ export default function RevenueSummaryCards({ data = {}, loading = false }) {
       id: "subscription_revenue",
       title: "Subscription Revenue",
       amount: data.totalSubscriptionRevenue ?? 0,
-      subtext: `${data.activeSubscribers || 0} Active Fleet Agencies`,
+      subtext: `${data.activeSubscribers || 0} Active Hospital Branches`,
       icon: CreditCard,
       tone: "teal"
     },

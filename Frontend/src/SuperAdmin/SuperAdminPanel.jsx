@@ -57,7 +57,7 @@ const SuperAdminLayout = () => {
 
                 {/* Footer */}
                 <footer className="glass-footer shrink-0 border-t border-slate-200 bg-white px-4 py-4 text-center text-xs font-medium text-slate-500">
-                    © {new Date().getFullYear()} MIC Monaco Ice Cream Shop. All rights reserved.
+                    © {new Date().getFullYear()} Q Techx Hospital. All rights reserved.
                 </footer>
 
             </div>

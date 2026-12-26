@@ -52,35 +52,35 @@ const getHeaderProductImage = (product) => {
 };
 
 const pageTitles = {
-  "/superadmin/branches": "Ice Cream Shop Branches",
-  "/superadmin/agencies": "Ice Cream Shop Branches",
-  "/superadmin/goldshop": "Ice Cream Shop Branches",
-  "/superadmin/users": "Customer Management",
+  "/superadmin/branches": "Hospital Branches",
+  "/superadmin/agencies": "Hospital Branches",
+  "/superadmin/goldshop": "Hospital Branches",
+  "/superadmin/users": "User Management",
   "/superadmin/subscription-plans": "Subscription Plan Management",
   "/superadmin/payments": "Payment Management",
   "/superadmin/payments/trial-agencies": "Plans Ending Soon",
   "/superadmin/payments/trial-shops": "Plans Ending Soon",
-  "/superadmin/payments/expired-agencies": "Fully Expired Agencies",
-  "/superadmin/payments/expired-shops": "Fully Expired Agencies",
+  "/superadmin/payments/expired-agencies": "Fully Expired Hospitals",
+  "/superadmin/payments/expired-shops": "Fully Expired Hospitals",
   "/superadmin/payments/today-expired": "Plans Expiring Today",
   "/superadmin/revenue-reports": "Revenue Analytics",
   "/superadmin/profile": "My Profile",
   "/superadmin/settings": "Settings",
   "/superadmin/code-settings": "Code Generation",
   "/admin": "Dashboard",
-  "/admin/products/all": "All Vehicles",
-  "/admin/products/add": "Add Vehicle",
-  "/admin/products/edit": "Edit Vehicle",
-  "/admin/products/category": "Vehicle Types",
-  "/admin/products": "Fleet",
-  "/admin/orders/billing": "Booking Payments",
-  "/admin/orders/shop-create": "Create Booking",
-  "/admin/users/all": "Riders & Customers",
+  "/admin/products/all": "All Resources",
+  "/admin/products/add": "Add Resource",
+  "/admin/products/edit": "Edit Resource",
+  "/admin/products/category": "Departments",
+  "/admin/products": "Resources",
+  "/admin/orders/billing": "Billing & Payments",
+  "/admin/orders/shop-create": "Create Invoice",
+  "/admin/users/all": "Patients & Users",
   "/admin/users/new": "New Users",
-  "/admin/banners": "Travel Promotions",
-  "/admin/videos": "Fleet Gallery",
-  "/admin/reviews": "Ride Reviews",
-  "/admin/dealers": "Fleet Partners",
+  "/admin/banners": "Hospital Banners",
+  "/admin/videos": "Media Gallery",
+  "/admin/reviews": "Patient Reviews",
+  "/admin/dealers": "Suppliers",
   "/admin/reports": "Reports",
   "/admin/settings": "Settings",
   "/admin/settings/receipt": "Receipt Settings",
@@ -150,7 +150,7 @@ const SuperHeader = ({ onMenuClick }) => {
     const currentPath = location.pathname.replace(/\/+$/, "") || "/";
     if (pageTitles[currentPath]) return pageTitles[currentPath];
     if (currentPath.startsWith("/superadmin/users/")) return "Operator Details";
-    if (currentPath.startsWith("/superadmin/branches/") || currentPath.startsWith("/superadmin/agencies/") || currentPath.startsWith("/superadmin/goldshop/")) return "Branch Details";
+    if (currentPath.startsWith("/superadmin/branches/") || currentPath.startsWith("/superadmin/agencies/") || currentPath.startsWith("/superadmin/goldshop/")) return "Hospital Details";
     if (currentPath.startsWith("/admin/enquiries/edit/")) return pageTitles["/admin/enquiries/edit"];
     if (/^\/admin\/products\/[^/]+$/.test(currentPath)
       && !["all", "add", "stock", "category"].includes(currentPath.split("/").at(-1))) {
@@ -209,12 +209,12 @@ const SuperHeader = ({ onMenuClick }) => {
           ...analytics.recentShops.map((shop) => ({
             id: `shop-${shop.id}`,
             type: "shop",
-            title: "Ice cream branch registered",
+            title: "Hospital branch registered",
             path: `/superadmin/branches/${shop.id}`,
             loan_number: shop.shop_name,
-            jewellery_type: shop.owner_name || shop.email || "New branch registration",
+            jewellery_type: shop.owner_name || shop.email || "New hospital registration",
             loan_status: shop.approval_status || "pending",
-            message: `${shop.shop_name || "An ice cream branch"} · ${shop.owner_name || shop.email || "New registration"}`,
+            message: `${shop.shop_name || "A hospital branch"} · ${shop.owner_name || shop.email || "New registration"}`,
             date: shop.created_at,
           })),
           ...analytics.recentPayments.map((payment) => {
@@ -231,7 +231,7 @@ const SuperHeader = ({ onMenuClick }) => {
               jewellery_type: `${payment.shop_name} · ${payment.plan_name}`,
               loan_status: paymentStatus,
               principal_amount: payment.amount,
-              message: `${payment.shop_name || "Ice cream branch"} · ${payment.plan_name || "Sale"} · ${payment.paymentId} · ${paymentStatus} · ${formatCurrency(payment.amount || 0)}`,
+              message: `${payment.shop_name || "Hospital branch"} · ${payment.plan_name || "Plan"} · ${payment.paymentId} · ${paymentStatus} · ${formatCurrency(payment.amount || 0)}`,
               date: payment.payment_date,
             };
           }),
@@ -243,7 +243,7 @@ const SuperHeader = ({ onMenuClick }) => {
             loan_number: req.shop_name,
             jewellery_type: req.message,
             loan_status: "pending",
-            message: `${req.shop_name || "Ice cream branch"} (${req.actor_name || "Admin"}): ${req.message}`,
+            message: `${req.shop_name || "Hospital branch"} (${req.actor_name || "Admin"}): ${req.message}`,
             date: req.created_at,
           })),
         ].sort((first, second) => new Date(second.date).getTime() - new Date(first.date).getTime());
@@ -352,11 +352,11 @@ const SuperHeader = ({ onMenuClick }) => {
     const loadSearchItems = async () => {
       if (isSuperAdmin) {
         setAllSearchItems([
-          { type: "page", id: "branches", title: "Branch Management", subtitle: "Manage MIC Monaco branches", meta: "Branches", path: "/superadmin/branches" },
-          { type: "page", id: "plans", title: "Subscription Plans", subtitle: "Manage fleet plans & pricing", meta: "Plans", path: "/superadmin/subscription-plans" },
-          { type: "page", id: "payments", title: "Payment Management", subtitle: "All agency transactions", meta: "Finance", path: "/superadmin/payments" },
-          { type: "page", id: "revenue", title: "Revenue Analytics", subtitle: "Platform income & reports", meta: "Reports", path: "/superadmin/revenue-reports" },
-          { type: "page", id: "users", title: "Fleet Operators", subtitle: "Agency admin accounts", meta: "Users", path: "/superadmin/users" },
+          { type: "page", id: "branches", title: "Hospital Management", subtitle: "Manage Q Techx Hospital branches", meta: "Hospitals", path: "/superadmin/branches" },
+          { type: "page", id: "plans", title: "Subscription Plans", subtitle: "Manage hospital plans & pricing", meta: "Plans", path: "/superadmin/subscription-plans" },
+          { type: "page", id: "payments", title: "Payment Management", subtitle: "All hospital transactions", meta: "Finance", path: "/superadmin/payments" },
+          { type: "page", id: "revenue", title: "Revenue Analytics", subtitle: "Hospital income & reports", meta: "Reports", path: "/superadmin/revenue-reports" },
+          { type: "page", id: "users", title: "Hospital Admins", subtitle: "Hospital administrator accounts", meta: "Users", path: "/superadmin/users" },
           { type: "page", id: "profile", title: "My Profile", subtitle: "Account & security settings", meta: "Settings", path: "/superadmin/profile" },
         ]);
         return;
@@ -569,7 +569,7 @@ const SuperHeader = ({ onMenuClick }) => {
                   value={searchQuery}
                   onChange={handleSearchInput}
                   onFocus={() => searchQuery && setShowSearchResults(true)}
-                  placeholder="Search branches, customers, bookings..."
+                  placeholder="Search hospitals, users, records..."
                   className="superadmin-header-theme-input w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2.5 text-sm focus:outline-none text-slate-700 transition-all"
                 />
                 {searchQuery && (
@@ -615,7 +615,7 @@ const SuperHeader = ({ onMenuClick }) => {
                       <div className="px-4 py-6 text-center">
                         <Search className="w-6 h-6 text-slate-200 mx-auto mb-2" />
                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">No results found</p>
-                        <p className="text-[9px] text-slate-300 mt-1">Try branch name, customer, or booking ID</p>
+                        <p className="text-[9px] text-slate-300 mt-1">Try hospital name, user, or record ID</p>
                       </div>
                     )}
                   </div>
@@ -700,7 +700,7 @@ const SuperHeader = ({ onMenuClick }) => {
                     }) : (
                       <div className="px-6 py-10 text-center">
                         <CarFront className="mx-auto w-10 h-10 opacity-10 mb-3" />
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">All fleet healthy</p>
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">All supplies healthy</p>
                       </div>
                     )}
                   </div>
@@ -772,7 +772,7 @@ const SuperHeader = ({ onMenuClick }) => {
                           <>
                             <div className="px-5 py-2 bg-slate-50/50 sticky top-0 z-10 backdrop-blur-sm">
                               <p className="superadmin-header-accent-text text-[9px] font-black uppercase tracking-[0.2em]">
-                                {isSuperAdmin ? "Today's activity" : "Today's Loans"}
+                                {isSuperAdmin ? "Today's activity" : "Today's Activity"}
                               </p>
                             </div>
                             {notifications.today.map((loan) => (
@@ -798,7 +798,7 @@ const SuperHeader = ({ onMenuClick }) => {
                                   </div>
                                   <div className="flex items-center justify-between">
                                     <p className="text-[10px] text-slate-500 font-bold truncate">
-                                      {loan.jewellery_type || "Fleet Booking"}
+                                      {loan.jewellery_type || "Hospital Activity"}
                                     </p>
                                     <span className="superadmin-header-theme-soft text-[9px] font-black px-1.5 py-0.5 rounded uppercase">
                                       {loan.loan_status || "Active"}
@@ -841,7 +841,7 @@ const SuperHeader = ({ onMenuClick }) => {
                                   </div>
                                   <div className="flex items-center justify-between">
                                     <p className="text-[10px] text-slate-400 font-bold truncate">
-                                      {loan.jewellery_type || "Fleet Booking"}
+                                      {loan.jewellery_type || "Hospital Activity"}
                                     </p>
                                     <span className="text-[9px] bg-slate-100 text-slate-500 font-black px-1.5 py-0.5 rounded uppercase">
                                       {loan.loan_status || "Active"}
@@ -868,7 +868,7 @@ const SuperHeader = ({ onMenuClick }) => {
                     onClick={() => setShowNotifications(false)}
                     className="superadmin-header-theme-soft block w-full py-3.5 text-center text-[10px] font-black uppercase tracking-[0.2em] transition-colors border-t border-slate-50"
                   >
-                    {isSuperAdmin ? "Manage Branches" : "View All Bookings"} →
+                    {isSuperAdmin ? "Manage Hospitals" : "View All Activity"} →
                   </Link>
                 </div>
             )}
@@ -1060,7 +1060,7 @@ const SuperHeader = ({ onMenuClick }) => {
               Enable superadmin desktop alerts?
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              Get notified when a fleet agency registers or a new subscription payment arrives, even while you are working in another app.
+              Get notified when a hospital branch registers or a new subscription payment arrives, even while you are working in another app.
             </p>
             {desktopNotificationError && (
               <p role="alert" className="mt-3 text-sm text-rose-700">{desktopNotificationError}</p>

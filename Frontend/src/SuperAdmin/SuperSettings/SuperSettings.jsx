@@ -191,7 +191,7 @@ export default function SuperSettings() {
     },
     {
       title: "Control Dashboard",
-      description: "Return to branch KPIs, analytics charts, and recent activity across MIC Monaco.",
+      description: "Return to hospital KPIs, analytics charts, and recent activity across Q Techx Hospital.",
       badge: "Overview",
       actionLabel: "View dashboard",
       to: "/superadmin",
@@ -263,7 +263,7 @@ export default function SuperSettings() {
             </div>
 
             <h2 className="superadmin-profile-hero-name text-2xl font-black tracking-tight sm:text-4xl">
-              MIC <span className="superadmin-dashboard-accent">Monaco</span> Settings
+              Q Techx <span className="superadmin-dashboard-accent">Hospital</span> Settings
             </h2>
             <p className="superadmin-profile-hero-email text-xs leading-relaxed sm:text-sm">
               Manage your Super Admin profile, password security, live notification preferences, and upcoming platform configurations from one place.
@@ -445,7 +445,7 @@ export default function SuperSettings() {
                 <span aria-hidden="true" className="superadmin-panel-bar mt-0.5 h-9 w-1.5 shrink-0 rounded-full" />
                 <div>
                   <h2 className="superadmin-heading text-base font-extrabold tracking-tight">Platform Configuration</h2>
-                  <p className="superadmin-text-muted mt-0.5 text-xs">Global MIC Monaco configuration modules</p>
+                  <p className="superadmin-text-muted mt-0.5 text-xs">Global Q Techx Hospital configuration modules</p>
                 </div>
               </div>
               <span className="superadmin-dashboard-badge-soft rounded-full border px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider">

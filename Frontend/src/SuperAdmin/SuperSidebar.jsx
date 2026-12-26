@@ -14,10 +14,10 @@ import { useAuth } from "../PrivateRouter/AuthContext";
 
 const navItems = [
   { path: "/superadmin", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { path: "/superadmin/branches", label: "Branch Management", icon: Building2 },
-  { path: "/superadmin/users", label: "Customer Management", icon: Users },
-  { path: "/superadmin/materials", label: "Material Management", icon: Package },
-  { path: "/superadmin/revenue-reports", label: "Branch-wise Net Report", icon: BarChart3 },
+  { path: "/superadmin/branches", label: "Hospital Management", icon: Building2 },
+  { path: "/superadmin/users", label: "User Management", icon: Users },
+  { path: "/superadmin/materials", label: "Resource Management", icon: Package },
+  { path: "/superadmin/revenue-reports", label: "Hospital Revenue Report", icon: BarChart3 },
   { path: "/superadmin/profile", label: "My Profile", icon: UserRound, exact: true },
   { path: "/superadmin/settings", label: "Settings", icon: Settings, exact: true },
 ];
@@ -97,23 +97,23 @@ const SuperSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
         <div className={`relative flex h-24 shrink-0 items-center border-b border-white/[0.08] bg-white/[0.02] ${collapsed ? "lg:justify-center px-5 lg:px-3" : "px-5"}`}>
           <div className="superadmin-sidebar-glow pointer-events-none absolute inset-x-0 top-0 h-24" />
           <div className={`relative flex min-w-0 items-center ${collapsed ? "lg:justify-center gap-3 lg:gap-0" : "gap-3"}`}>
-            <div className="superadmin-sidebar-logo flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white/90 transition-transform duration-200 hover:scale-[1.03]">
+            <div className="superadmin-sidebar-logo flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#5FE3D4]/75 transition-transform duration-200 hover:scale-[1.03]">
               <img
-                src="/Images/logo.png"
-                alt="MIC Monaco Ice Cream"
-                className="h-full w-full object-contain"
+                src="/images/tab.png"
+                alt="Q Techx Hospital"
+                className="h-full w-full scale-[1.10] object-cover"
               />
             </div>
             <div className={`min-w-0 overflow-hidden ${collapsed ? "lg:hidden" : ""}`}>
               <p className="superadmin-brand-title">
-                MIC <span>Monaco</span>
+                Q Techx <span>Hospital</span>
               </p>
               <p className="superadmin-brand-subtitle">
                 Super Admin Panel
               </p>
               <div className="superadmin-brand-tagline">
                 <span className="superadmin-brand-status" />
-                <span>Ice Cream Shop Management</span>
+                <span>Hospital Management</span>
               </div>
             </div>
           </div>

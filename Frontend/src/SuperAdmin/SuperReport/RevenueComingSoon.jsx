@@ -21,7 +21,7 @@ export default function RevenueComingSoon({ onSwitchToLive }) {
 
         {/* Description */}
         <p className="mx-auto mt-4 max-w-xl text-base text-slate-600 leading-relaxed">
-          We are engineering a robust financial intelligence suite for the DriveNow Car &amp; Taxi Fleet SaaS ecosystem.
+          We are engineering a robust financial intelligence suite for the Q Techx Hospital Management ecosystem.
           Track daily, monthly, and annual subscription revenue, analyze agency-wise performance, and export audit-ready financial statements in real time.
         </p>
 

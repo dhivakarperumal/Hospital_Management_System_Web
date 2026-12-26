@@ -2,7 +2,7 @@ import React, { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { createHashRouter, RouterProvider } from "react-router-dom";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider } from "./PrivateRouter/AuthContext.jsx";
 import { StoreProvider } from "./PrivateRouter/StoreContext.jsx";
@@ -26,15 +26,15 @@ const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 // Lazy Load Super Admin Components
 const SuperAdminPanel = React.lazy(() => import("./SuperAdmin/SuperAdminPanel.jsx"));
 const SuperDashboard = React.lazy(() => import("./SuperAdmin/SuperDashboard.jsx"));
-const AllIceCreamShop = React.lazy(() => import("./SuperAdmin/IceCreamShopmanegement/AllIceCreamShop.jsx"));
-const IceCreamShopDetails = React.lazy(() => import("./SuperAdmin/IceCreamShopmanegement/IceCreamShopDetails.jsx"));
+const AllHospital = React.lazy(() => import("./SuperAdmin/Hospitalmanegement/AllHospital.jsx"));
+const HospitalDetails = React.lazy(() => import("./SuperAdmin/Hospitalmanegement/HospitalDetails.jsx"));
 const UsersManagements = React.lazy(() => import("./SuperAdmin/Usermanagements/UsersManagements.jsx"));
 const Usermanagementdetails = React.lazy(() => import("./SuperAdmin/Usermanagements/Usermanagementdetails.jsx"));
 const RevenueReports = React.lazy(() => import("./SuperAdmin/SuperReport/RevenueReports.jsx"));
 const SuperProfile = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperProfile.jsx"));
 const SuperSettings = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperSettings.jsx"));
 
-const router = createBrowserRouter([
+const router = createHashRouter([
   {
     path: "/",
     element: <App />,
@@ -72,14 +72,14 @@ const router = createBrowserRouter([
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <SuperDashboard /> },
-      { path: "branches", element: <AllIceCreamShop /> },
-      { path: "branches/:id", element: <IceCreamShopDetails /> },
+      { path: "branches", element: <AllHospital /> },
+      { path: "branches/:id", element: <HospitalDetails /> },
       { path: "users", element: <UsersManagements /> },
       { path: "users/:id", element: <Usermanagementdetails /> },
       { path: "revenue-reports", element: <RevenueReports /> },
       { path: "profile", element: <SuperProfile /> },
       { path: "settings", element: <SuperSettings /> },
-      { path: "materials", element: <AllIceCreamShop /> },
+      { path: "materials", element: <AllHospital /> },
     ],
   },
 ]);

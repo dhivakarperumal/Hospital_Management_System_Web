@@ -557,7 +557,7 @@ export default function AddGoldShop({
     if (!validateTabs(["personal", "shop", "login"])) return;
     const requiredFields = [
       ["ownerName", "personal", "Manager name is required."],
-      ["shopName", "shop", "Ice cream shop branch name is required."]
+      ["shopName", "shop", "Hospital branch name is required."]
     ];
     const missingField = requiredFields.find(([name]) => !String(form[name] || "").trim());
     if (missingField) {
@@ -598,7 +598,7 @@ export default function AddGoldShop({
   const tabNavigation = (
     <div className={registrationMode
       ? "superadmin-profile-hero grid grid-cols-3 gap-1 rounded-xl p-1"
-      : "superadmin-shop-view-shell grid grid-cols-3 gap-1 rounded-2xl border p-1"} role="tablist" aria-label="Ice cream shop branch form sections">
+      : "superadmin-shop-view-shell grid grid-cols-3 gap-1 rounded-2xl border p-1"} role="tablist" aria-label="Hospital branch form sections">
       {TABS.map(({ id, label, icon: Icon }) => {
         const isActive = activeTab === id;
         return (
@@ -631,7 +631,7 @@ export default function AddGoldShop({
       <section
         role={registrationMode ? "region" : "dialog"}
         aria-modal={registrationMode ? undefined : "true"}
-        aria-label={registrationMode ? "Ice cream shop branch registration form" : undefined}
+        aria-label={registrationMode ? "Hospital branch registration form" : undefined}
         aria-labelledby={registrationMode ? undefined : "gold-shop-form-title"}
         className={registrationMode
           ? "mx-auto flex w-full flex-col lg:h-full lg:min-h-0 lg:overflow-hidden"
@@ -640,12 +640,12 @@ export default function AddGoldShop({
         {!registrationMode && (
           <header className="superadmin-modal-header flex shrink-0 items-start justify-between gap-4 px-5 py-5 sm:px-7">
             <div>
-              <p className="superadmin-dashboard-accent text-xs font-semibold uppercase tracking-[0.18em]">Ice Cream Shop Branch Management</p>
+              <p className="superadmin-dashboard-accent text-xs font-semibold uppercase tracking-[0.18em]">Hospital Branch Management</p>
               <h2 id="gold-shop-form-title" className="mt-1 text-xl font-bold text-white sm:text-2xl">
-                {isEditing ? "Edit Ice Cream Shop Branch" : "Add Ice Cream Shop Branch"}
+                {isEditing ? "Edit Hospital Branch" : "Add Hospital Branch"}
               </h2>
               <p className="superadmin-profile-hero-email mt-1 text-sm">
-                {isEditing ? "Update manager, address, branch, and document information." : "Register a MIC Monaco ice cream shop branch and login details."}
+                {isEditing ? "Update administrator, address, hospital, and document information." : "Register a Q Techx Hospital branch and login details."}
               </p>
             </div>
             <button type="button" onClick={onCancel} aria-label="Close form" className="superadmin-modal-close rounded-full p-2 transition">
@@ -672,7 +672,7 @@ export default function AddGoldShop({
               <div className="grid gap-2 sm:grid-cols-2">
                 <Field label="Manager Name" name="ownerName" value={form.ownerName} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.ownerName} required maxLength={150} placeholder="Full name" />
                 <Field label="Mobile number" name="mobile" value={form.mobile} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.mobile} required type="text" inputMode="numeric" maxLength={10} placeholder="9876543210" />
-                <Field label="Email ID" name="email" value={form.email} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.email} required={!isEditing} type="email" maxLength={255} placeholder="branch@micmonaco.in" />
+                <Field label="Email ID" name="email" value={form.email} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.email} required={!isEditing} type="email" maxLength={255} placeholder="branch@qtechxhospital.in" />
                 <Field label="Aadhaar number" name="aadhaarNumber" value={form.aadhaarNumber} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.aadhaarNumber} required type="text" inputMode="numeric" maxLength={12} placeholder="12-digit Aadhaar number" />
                 <FileField label="Profile photo" name="profilePhoto" accept="image/png,image/jpeg,.png,.jpg,.jpeg" files={files.profilePhoto} onChange={(event) => handleFileChange("profilePhoto", event)} hint="JPG or PNG, up to 5 MB." registrationMode={registrationMode} className="sm:col-span-2" />
               </div>
@@ -682,12 +682,12 @@ export default function AddGoldShop({
               <div className={sectionClass}>
                 <div className="mb-4 flex items-center justify-between gap-4">
                   <div>
-                    {!registrationMode && <><h3 className="font-bold text-stone-800">Ice Cream Shop Branch Details</h3><p className="mt-1 text-xs text-stone-500">Code uses your configured MIC Monaco prefix and sequence (for example, MM-BR-001).</p></>}
+                    {!registrationMode && <><h3 className="font-bold text-stone-800">Hospital Branch Details</h3><p className="mt-1 text-xs text-stone-500">Code uses your configured Q Techx Hospital prefix and sequence (for example, QT-HP-001).</p></>}
                   </div>
                   <span className="superadmin-dashboard-badge-accent rounded-full border px-3 py-1 text-xs font-bold tracking-wide">AUTO-ID</span>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <Field label="Branch name" name="shopName" value={form.shopName} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.shopName} required maxLength={150} placeholder="e.g. MIC Monaco Anna Nagar Branch" />
+                  <Field label="Branch name" name="shopName" value={form.shopName} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.shopName} required maxLength={150} placeholder="e.g. Q Techx Hospital Anna Nagar Branch" />
                   <Field label="GST number" name="gstNumber" value={form.gstNumber} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.gstNumber} maxLength={15} autoCapitalize="characters" placeholder="15-character GSTIN" />
                   <div className="grid gap-2 sm:col-span-2 lg:grid-cols-3">
                     <Field label="City" name="city" value={form.city} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.city} required maxLength={100} placeholder="City" />
@@ -705,14 +705,14 @@ export default function AddGoldShop({
                         <MapPin size={13} />{fetchingLocation ? "Fetching location…" : "Fetch current location"}
                       </button>
                     </span>
-                    <textarea aria-invalid={Boolean(fieldErrors.address)} aria-describedby={fieldErrors.address ? "address-error" : undefined} required maxLength={5000} className={`${inputClass} min-h-24 resize-y ${fieldErrors.address ? "border-rose-500 focus:border-rose-500 focus:ring-rose-100" : ""}`} name="address" value={form.address} onChange={handleChange} onBlur={handleFieldBlur} rows={3} placeholder="Street address / ice cream shop branch" />
+                    <textarea aria-invalid={Boolean(fieldErrors.address)} aria-describedby={fieldErrors.address ? "address-error" : undefined} required maxLength={5000} className={`${inputClass} min-h-24 resize-y ${fieldErrors.address ? "border-rose-500 focus:border-rose-500 focus:ring-rose-100" : ""}`} name="address" value={form.address} onChange={handleChange} onBlur={handleFieldBlur} rows={3} placeholder="Street address / hospital branch" />
                     <span id="address-error" aria-live="polite" className={`mt-0.5 block h-6 overflow-hidden text-[11px] leading-3 font-medium normal-case tracking-normal ${fieldErrors.address ? "text-rose-700" : "invisible"}`}>{fieldErrors.address || " "}</span>
                     {currentLocation && <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-stone-500">{currentLocation} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="font-semibold underline">© OpenStreetMap contributors</a></span>}
                   </label>
                   {!registrationMode && (
                     <label className={`${labelClass} sm:col-span-2`}>
                       Admin notes
-                      <textarea className={`${inputClass} min-h-20 resize-y`} name="notes" value={form.notes} onChange={handleChange} rows={2} placeholder="Internal notes about this ice cream shop branch" />
+                      <textarea className={`${inputClass} min-h-20 resize-y`} name="notes" value={form.notes} onChange={handleChange} rows={2} placeholder="Internal notes about this hospital branch" />
                     </label>
                   )}
                 </div>
@@ -751,7 +751,7 @@ export default function AddGoldShop({
                     Email ID
                     <input className={inputClass} type="email" value={form.email} readOnly aria-readonly="true" />
                   </label>
-                  <Field label="Username" name="loginUsername" value={form.loginUsername} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.loginUsername} required maxLength={150} placeholder="e.g. monaco-branch-manager" />
+                  <Field label="Username" name="loginUsername" value={form.loginUsername} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.loginUsername} required maxLength={150} placeholder="e.g. qtechx-branch-admin" />
                   <PasswordField label="Password" name="loginPassword" value={form.loginPassword} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.loginPassword} visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)} placeholder="At least 8 characters" />
                   <PasswordField label="Confirm password" name="confirmPassword" value={form.confirmPassword} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.confirmPassword} visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} placeholder="Re-enter the password" />
                   <p className="text-xs text-stone-500 sm:col-span-2">

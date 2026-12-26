@@ -141,45 +141,45 @@ const DEMO_DASHBOARD_ANALYTICS = {
   recentShops: [
     {
       id: 101,
-      shop_code: "MM-BR-001",
-      shop_name: "MIC Monaco Marina Parlor",
-      owner_name: "Arjun Menon",
-      email: "marina@micmonaco.in",
+      shop_code: "QT-HP-001",
+      shop_name: "Q Techx Hospital — Main Campus",
+      owner_name: "Dr. Arjun Menon",
+      email: "main@qtechxhospital.in",
       mobile: "9840123456",
-      plan_name: "Enterprise Parlor",
+      plan_name: "Enterprise Hospital",
       created_at: "2026-12-15T10:30:00Z",
       approval_status: "approved"
     },
     {
       id: 102,
-      shop_code: "MM-BR-002",
-      shop_name: "MIC Monaco Anna Nagar Outlet",
-      owner_name: "Priya Nair",
-      email: "annanagar@micmonaco.in",
+      shop_code: "QT-HP-002",
+      shop_name: "Q Techx Hospital — Anna Nagar",
+      owner_name: "Dr. Priya Nair",
+      email: "annanagar@qtechxhospital.in",
       mobile: "9845678901",
-      plan_name: "Growth Scoop Pro",
+      plan_name: "Multi-Specialty Pro",
       created_at: "2026-12-14T14:15:00Z",
       approval_status: "pending"
     },
     {
       id: 103,
-      shop_code: "MM-BR-003",
-      shop_name: "MIC Monaco RS Puram Lounge",
-      owner_name: "Karthik Raja",
-      email: "rspuram@micmonaco.in",
+      shop_code: "QT-HP-003",
+      shop_name: "Q Techx Hospital — RS Puram",
+      owner_name: "Dr. Karthik Raja",
+      email: "rspuram@qtechxhospital.in",
       mobile: "9789012345",
-      plan_name: "Enterprise Parlor",
+      plan_name: "Enterprise Hospital",
       created_at: "2026-12-12T09:45:00Z",
       approval_status: "approved"
     },
     {
       id: 104,
-      shop_code: "MM-BR-004",
-      shop_name: "MIC Monaco Madurai Scoop Bar",
-      owner_name: "Vikram Das",
-      email: "madurai@micmonaco.in",
+      shop_code: "QT-HP-004",
+      shop_name: "Q Techx Hospital — Madurai Clinic",
+      owner_name: "Dr. Vikram Das",
+      email: "madurai@qtechxhospital.in",
       mobile: "9811223344",
-      plan_name: "Starter Trial",
+      plan_name: "Starter Clinic",
       created_at: "2026-12-10T16:20:00Z",
       approval_status: "pending"
     }
@@ -187,9 +187,9 @@ const DEMO_DASHBOARD_ANALYTICS = {
   recentPayments: [
     {
       id: 501,
-      paymentId: "PAY-MM-8841",
-      shop_name: "MIC Monaco Marina Parlor",
-      plan_name: "Enterprise Parlor",
+      paymentId: "PAY-QT-8841",
+      shop_name: "Q Techx Hospital — Main Campus",
+      plan_name: "Enterprise Hospital",
       amount: 24999,
       payment_date: "2026-12-15T11:05:00Z",
       payment_method: "UPI",
@@ -197,9 +197,9 @@ const DEMO_DASHBOARD_ANALYTICS = {
     },
     {
       id: 502,
-      paymentId: "PAY-MM-8840",
-      shop_name: "MIC Monaco RS Puram Lounge",
-      plan_name: "Enterprise Parlor",
+      paymentId: "PAY-QT-8840",
+      shop_name: "Q Techx Hospital — RS Puram",
+      plan_name: "Enterprise Hospital",
       amount: 24999,
       payment_date: "2026-12-12T10:15:00Z",
       payment_method: "Bank Transfer",
@@ -207,9 +207,9 @@ const DEMO_DASHBOARD_ANALYTICS = {
     },
     {
       id: 503,
-      paymentId: "PAY-MM-8839",
-      shop_name: "MIC Monaco Anna Nagar Outlet",
-      plan_name: "Growth Scoop Pro",
+      paymentId: "PAY-QT-8839",
+      shop_name: "Q Techx Hospital — Anna Nagar",
+      plan_name: "Multi-Specialty Pro",
       amount: 12999,
       payment_date: "2026-12-11T15:40:00Z",
       payment_method: "UPI",
@@ -217,9 +217,9 @@ const DEMO_DASHBOARD_ANALYTICS = {
     },
     {
       id: 504,
-      paymentId: "PAY-MM-8838",
-      shop_name: "MIC Monaco Indiranagar Parlor",
-      plan_name: "Growth Scoop Pro",
+      paymentId: "PAY-QT-8838",
+      shop_name: "Q Techx Hospital — Indiranagar",
+      plan_name: "Multi-Specialty Pro",
       amount: 12999,
       payment_date: "2026-12-09T09:20:00Z",
       payment_method: "Card",
@@ -640,7 +640,7 @@ export default function SuperDashboard() {
   const registrationChartData = useMemo(() => ({
     labels: (analytics?.shopRegistrations || []).map((item) => item.label),
     datasets: [{
-      label: "Ice cream branches",
+      label: "Hospital branches",
       data: (analytics?.shopRegistrations || []).map((item) => item.registrations),
       borderColor: theme.primaryLight,
       backgroundColor: withAlpha(theme.primaryLight, 0.14),
@@ -769,8 +769,8 @@ export default function SuperDashboard() {
         className="superadmin-dashboard-hero relative flex min-h-[215px] items-center overflow-hidden rounded-3xl border px-5 py-7 sm:min-h-[245px] sm:px-9"
       >
         <img
-          src="/Images/Adminwelcome.png"
-          alt="MIC Monaco Ice Cream welcome banner"
+          src="/images/Welcome%20Banner.png"
+          alt="Q Techx Hospital welcome banner"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right"
         />
         <div className="superadmin-hero-overlay-x pointer-events-none absolute inset-0" />
@@ -781,7 +781,7 @@ export default function SuperDashboard() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="superadmin-dashboard-accent-soft inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
                 <span className="superadmin-dashboard-accent-bg h-1.5 w-1.5 animate-pulse rounded-full" />
-                {isDemo ? "Preview Mode" : "Live Ice Cream Platform"}
+                {isDemo ? "Preview Mode" : "Live Hospital Platform"}
               </span>
               {lastUpdated && (
                 <span className="superadmin-hero-chip rounded-full border px-3 py-1 text-[10px] font-semibold backdrop-blur-md">
@@ -807,10 +807,10 @@ export default function SuperDashboard() {
               id="dashboard-welcome-title"
               className="superadmin-dashboard-hero-title text-2xl font-black leading-tight tracking-tight drop-shadow-sm sm:text-4xl"
             >
-              MIC <span>Monaco</span> Management
+              Q Techx <span>Hospital</span> Management
             </h2>
             <p className="superadmin-hero-subtitle max-w-xl text-xs leading-relaxed sm:text-sm">
-              Manage ice cream branches, monitor customer activity, control material inventory, and review branch-wise net performance in real time.
+              Manage hospital branches, monitor user and patient operations, oversee medical resources, and review hospital-wide revenue performance in real time.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -896,7 +896,7 @@ export default function SuperDashboard() {
             <h2 id="quick-access-title" className="superadmin-heading text-xs font-extrabold uppercase tracking-[0.14em]">
               Quick Actions &amp; Shortcuts
             </h2>
-            <p className="superadmin-text-muted mt-1 text-xs">One-click access to core ice cream shop operations</p>
+            <p className="superadmin-text-muted mt-1 text-xs">One-click access to core hospital operations</p>
           </div>
           <span className="superadmin-dashboard-control rounded-full border px-3 py-1 text-[10px] font-extrabold uppercase tracking-wide">
             Super Admin Control
@@ -904,10 +904,10 @@ export default function SuperDashboard() {
         </div>
         <nav aria-label="Dashboard shortcuts" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { label: "Branch Management", detail: "Review and manage branches", badge: "Branches", to: "/superadmin/branches", icon: Building2, color: "superadmin-metric-forest" },
-            { label: "Customer Management", detail: "Manage customer accounts", badge: "Customers", to: "/superadmin/users", icon: Users, color: "superadmin-metric-slate" },
-            { label: "Material Management", detail: "Manage stock and materials", badge: "Inventory", to: "/superadmin/materials", icon: ShieldCheck, color: "superadmin-metric-indigo" },
-            { label: "Branch-wise Net Report", detail: "Review branch performance", badge: "Reports", to: "/superadmin/revenue-reports", icon: CreditCard, color: "superadmin-metric-burgundy" }
+            { label: "Hospital Management", detail: "Review and manage hospital branches", badge: "Hospitals", to: "/superadmin/branches", icon: Building2, color: "superadmin-metric-forest" },
+            { label: "User Management", detail: "Manage admin and staff accounts", badge: "Users", to: "/superadmin/users", icon: Users, color: "superadmin-metric-slate" },
+            { label: "Resource Management", detail: "Manage medical supplies and stock", badge: "Resources", to: "/superadmin/materials", icon: ShieldCheck, color: "superadmin-metric-indigo" },
+            { label: "Hospital Revenue Report", detail: "Review branch financial performance", badge: "Reports", to: "/superadmin/revenue-reports", icon: CreditCard, color: "superadmin-metric-burgundy" }
           ].map(({ label, detail, badge, to, icon: Icon, color }) => (
             <Link
               key={label}
@@ -1017,7 +1017,7 @@ export default function SuperDashboard() {
           )}
         </Panel>
 
-        <Panel title="Active vs Expired Branches" subtitle="Latest subscription status for approved ice cream shop branches">
+        <Panel title="Active vs Expired Branches" subtitle="Latest subscription status for approved hospital branches">
           {loading && !analytics ? (
             <ChartSkeleton />
           ) : (
@@ -1168,7 +1168,7 @@ export default function SuperDashboard() {
                         <Store size={20} />
                       </span>
                       <span className="superadmin-heading font-semibold">No recent branch registrations</span>
-                      <span className="superadmin-text-subtle mt-1 block text-xs">New ice cream shop branch registrations will appear here.</span>
+                      <span className="superadmin-text-subtle mt-1 block text-xs">New hospital branch registrations will appear here.</span>
                     </td>
                   </tr>
                 )}
@@ -1178,8 +1178,8 @@ export default function SuperDashboard() {
         </Panel>
 
         <Panel
-          title="Recent Sales"
-          subtitle="Latest branch transactions across MIC Monaco"
+          title="Recent Payments"
+          subtitle="Latest transactions across Q Techx Hospital"
         >
           <div className="superadmin-table-wrapper overflow-hidden rounded-2xl border">
             <div className="superadmin-table-toolbar flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
@@ -1188,8 +1188,8 @@ export default function SuperDashboard() {
                   <CreditCard size={16} />
                 </span>
                 <div>
-                  <p className="superadmin-heading text-xs font-bold">Branch transaction activity</p>
-                  <p className="superadmin-text-muted mt-0.5 text-[10px]">Latest sales across all MIC Monaco branches</p>
+                  <p className="superadmin-heading text-xs font-bold">Hospital transaction activity</p>
+                  <p className="superadmin-text-muted mt-0.5 text-[10px]">Latest payments across all Q Techx Hospital branches</p>
                 </div>
               </div>
               <span className="superadmin-table-cell-accent inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold shadow-sm">
