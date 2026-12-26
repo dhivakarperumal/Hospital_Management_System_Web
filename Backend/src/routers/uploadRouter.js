@@ -115,11 +115,30 @@ function requireAdmin(request, response, next) {
   return next();
 }
 
+function requirePharmacistAccess(request, response, next) {
+  if (!["pharmacist", "admin", "superadmin"].includes(request.auth?.role)) {
+    return response.status(403).json({ message: "Pharmacist access is required to upload this image." });
+  }
+  return next();
+}
+
 function createUploadRouter(authService) {
   const router = express.Router();
 
   router.post("/products/upload", requireAuthentication, requireAdmin, createUploadHandler({ field: "images", maxCount: 5, category: "products" }));
   router.post("/reviews/upload", requireAuthentication, createUploadHandler({ field: "image", maxCount: 1, category: "reviews" }));
+  router.post(
+    "/medicine-categories/upload-image",
+    requireAuthentication,
+    requirePharmacistAccess,
+    createUploadHandler({ field: "image", maxCount: 1, category: "medicine-categories" }),
+  );
+  router.post(
+    "/medicine-types/upload-image",
+    requireAuthentication,
+    requirePharmacistAccess,
+    createUploadHandler({ field: "image", maxCount: 1, category: "medicine-types" }),
+  );
   router.post(
     "/uploads/profile-image",
     requireAuthentication,
