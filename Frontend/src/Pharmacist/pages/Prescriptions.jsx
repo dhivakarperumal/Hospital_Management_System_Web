@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, Upload, X } from "lucide-react";
+import { Plus, Trash2, Upload } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "../../api";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { resolveMediaUrl } from "../../utils/media";
+import FormModal from "../components/FormModal";
 import { getPharmacistIdentity } from "../utils/identity";
 import { PageHeading } from "../components/SectionPage";
 
@@ -214,14 +215,18 @@ export default function Prescriptions() {
       {error && !isCreating && <p className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">{error}</p>}
 
       {isCreating && (
-        <form className="mb-6 space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6" onSubmit={submitPrescription}>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">New prescription</h3>
-              <p className="mt-1 text-xs text-slate-500">Prescription ID and medicine IDs are unique records assigned by the system.</p>
-            </div>
-            <button aria-label="Close form" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => { setIsCreating(false); setError(""); }} type="button"><X className="h-4 w-4" /></button>
-          </div>
+        <FormModal
+          title="New prescription"
+          className="max-w-6xl"
+          onClose={() => {
+            if (!isSubmitting) {
+              setIsCreating(false);
+              setError("");
+            }
+          }}
+        >
+        <form className="space-y-5 p-5 sm:p-7" onSubmit={submitPrescription}>
+          <p className="text-xs text-slate-500">Prescription ID and medicine IDs are unique records assigned by the system.</p>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Prescription ID" value="" placeholder="Generated automatically after saving" readOnly />
@@ -358,6 +363,7 @@ export default function Prescriptions() {
           </div>
           {medicines.length === 0 && <p className="text-xs text-amber-700" role="status">Add an active medicine to the catalogue before creating a prescription.</p>}
         </form>
+        </FormModal>
       )}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">

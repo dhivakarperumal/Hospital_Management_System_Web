@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 
-export default function FormModal({ title, onClose, children }) {
+export default function FormModal({ title, onClose, children, className = "max-w-3xl" }) {
   return createPortal(
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6"
@@ -12,7 +12,7 @@ export default function FormModal({ title, onClose, children }) {
       <section
         aria-labelledby="pharmacist-form-title"
         aria-modal="true"
-        className="my-auto max-h-[calc(100vh-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/20 sm:max-h-[calc(100vh-3rem)]"
+        className={`my-auto max-h-[calc(100vh-1.5rem)] w-full ${className} overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/20 sm:max-h-[calc(100vh-3rem)]`}
         role="dialog"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-5 py-4 backdrop-blur sm:px-7">
