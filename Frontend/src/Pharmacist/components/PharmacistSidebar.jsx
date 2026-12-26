@@ -16,10 +16,29 @@ import {
   Truck,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import api from "../../api";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { getPharmacistIdentity } from "../utils/identity";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function countExpiryAttention(medicines) {
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+
+  return medicines.filter((medicine) => {
+    if (Number(medicine.stockQuantity || 0) <= 0) return false;
+    if (!medicine.expiryDate) return true;
+
+    const expiryDate = String(medicine.expiryDate).slice(0, 10);
+    const expiryTime = new Date(`${expiryDate}T00:00:00.000Z`).getTime();
+    if (!Number.isFinite(expiryTime)) return false;
+    const daysUntilExpiry = Math.round((expiryTime - todayUtc) / DAY_MS);
+    return daysUntilExpiry <= 30;
+  }).length;
+}
 
 const navigation = [
   { label: "Dashboard", path: "/pharmacist", icon: LayoutDashboard, end: true },
@@ -34,8 +53,8 @@ const navigation = [
       { label: "Inventory Management", path: "/pharmacist/inventory", icon: Boxes },
     ],
   },
-  { label: "Prescriptions", path: "/pharmacist/prescriptions", icon: ClipboardList, badge: "8" },
-  { label: "Expiry Management", path: "/pharmacist/expiry", icon: Clock3, badge: "6" },
+  { label: "Prescriptions", path: "/pharmacist/prescriptions", icon: ClipboardList, badgeKey: "prescriptions" },
+  { label: "Expiry Management", path: "/pharmacist/expiry", icon: Clock3, badgeKey: "expiry" },
   { label: "Sales & Billing", path: "/pharmacist/sales", icon: ShoppingCart },
   { label: "Suppliers", path: "/pharmacist/suppliers", icon: Truck },
   { label: "Purchase Orders", path: "/pharmacist/purchase-orders", icon: ShoppingBag },
@@ -46,9 +65,43 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
   const { pathname } = useLocation();
   const { user } = useAuth();
   const { name, email, roleLabel, initials, avatarUrl } = getPharmacistIdentity(user);
+  const [sidebarCounts, setSidebarCounts] = useState({});
   const [medicinesOpen, setMedicinesOpen] = useState(() =>
     pathname.startsWith("/pharmacist/medicines") || pathname === "/pharmacist/inventory"
   );
+
+  useEffect(() => {
+    let active = true;
+
+    const loadCounts = async () => {
+      const [prescriptionsResult, medicinesResult] = await Promise.allSettled([
+        api.get("/prescriptions"),
+        api.get("/medicines"),
+      ]);
+
+      if (!active) return;
+      setSidebarCounts({
+        prescriptions: prescriptionsResult.status === "fulfilled" &&
+          Array.isArray(prescriptionsResult.value.data.prescriptions)
+          ? prescriptionsResult.value.data.prescriptions.length
+          : null,
+        expiry: medicinesResult.status === "fulfilled" &&
+          Array.isArray(medicinesResult.value.data.medicines)
+          ? countExpiryAttention(medicinesResult.value.data.medicines)
+          : null,
+      });
+    };
+
+    loadCounts();
+    const intervalId = window.setInterval(loadCounts, 60_000);
+    window.addEventListener("focus", loadCounts);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", loadCounts);
+    };
+  }, [pathname]);
 
   return (
     <aside
@@ -77,7 +130,8 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
         Workspace
       </div>
       <nav aria-label="Pharmacist navigation" className="flex-1 space-y-1 overflow-y-auto px-3 pb-5">
-        {navigation.map(({ label, path, icon: Icon, end, badge, children }) => {
+        {navigation.map(({ label, path, icon: Icon, end, badgeKey, children }) => {
+          const badge = badgeKey ? sidebarCounts[badgeKey] : undefined;
           if (children) {
             const isActive = pathname.startsWith("/pharmacist/medicines") || pathname === "/pharmacist/inventory";
             return (
@@ -140,9 +194,12 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
                   {isActive && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-teal-400" />}
                   <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-teal-300" : "text-slate-500 group-hover:text-slate-300"}`} />
                   <span className="min-w-0 flex-1">{label}</span>
-                  {badge && (
-                    <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${isActive ? "bg-teal-400/15 text-teal-200" : "bg-white/10 text-slate-400"}`}>
-                      {badge}
+                  {badge !== undefined && (
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${isActive ? "bg-teal-400/15 text-teal-200" : "bg-white/10 text-slate-400"}`}
+                      title={badge === null ? `${label} count unavailable` : `${badge} ${label.toLowerCase()}`}
+                    >
+                      {badge === null ? "!" : badge}
                     </span>
                   )}
                 </>
