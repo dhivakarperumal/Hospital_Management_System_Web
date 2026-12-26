@@ -110,6 +110,28 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS prescriptions (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      prescription_code VARCHAR(64) NOT NULL UNIQUE,
+      prescription_date DATE NOT NULL,
+      prescription_image VARCHAR(512) NULL,
+      medicine_items JSON NOT NULL,
+      pharmacist_id BIGINT UNSIGNED NOT NULL,
+      pharmacist_name VARCHAR(191) NOT NULL,
+      total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_status ENUM('unpaid', 'paid', 'partial') NOT NULL DEFAULT 'unpaid',
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY prescriptions_date_idx (prescription_date),
+      KEY prescriptions_pharmacist_idx (pharmacist_id),
+      KEY prescriptions_superadmin_idx (superadmin_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   for (const tableName of ["medicine_category", "medicine_type"]) {
     const [columns] = await pool.execute(
       `SELECT COLUMN_NAME, COLUMN_TYPE

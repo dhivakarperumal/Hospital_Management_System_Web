@@ -1,0 +1,87 @@
+const { randomUUID } = require("node:crypto");
+
+function createPrescriptionService(pool) {
+  return {
+    async list() {
+      const [rows] = await pool.execute(
+        "SELECT * FROM prescriptions ORDER BY prescription_date DESC, created_at DESC, id DESC",
+      );
+      return rows;
+    },
+
+    async create(prescription, actorUserId, actorId) {
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [users] = await connection.execute(
+          "SELECT username FROM users WHERE id = ? LIMIT 1",
+          [actorId],
+        );
+        if (!users[0]) {
+          const error = new Error("The signed-in pharmacist account was not found.");
+          error.status = 401;
+          throw error;
+        }
+
+        const medicineItems = [];
+        for (const item of prescription.medicineItems) {
+          const [medicines] = await connection.execute(
+            `SELECT id, name, generic_name, category, medicine_type
+             FROM medicines WHERE id = ? AND status = 'active' LIMIT 1`,
+            [item.medicineId],
+          );
+          if (!medicines[0]) {
+            const error = new Error("One or more selected medicines are no longer active.");
+            error.status = 400;
+            throw error;
+          }
+          medicineItems.push({
+            ...item,
+            medicineName: medicines[0].name,
+            genericName: medicines[0].generic_name,
+            category: medicines[0].category,
+            medicineType: medicines[0].medicine_type,
+            lineTotal: Number((item.quantity * item.pricePerTablet).toFixed(2)),
+          });
+        }
+
+        const id = randomUUID();
+        const prescriptionCode = `RX-${id.toUpperCase()}`;
+        await connection.execute(
+          `INSERT INTO prescriptions (
+            id, prescription_code, prescription_date, prescription_image, medicine_items,
+            pharmacist_id, pharmacist_name, total_amount, payment_status,
+            created_by, updated_by, superadmin_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            prescriptionCode,
+            prescription.date,
+            prescription.image,
+            JSON.stringify(medicineItems),
+            actorId,
+            users[0].username,
+            prescription.totalAmount,
+            prescription.paymentStatus,
+            actorUserId,
+            actorUserId,
+            actorId,
+          ],
+        );
+        const [rows] = await connection.execute(
+          "SELECT * FROM prescriptions WHERE id = ? LIMIT 1",
+          [id],
+        );
+        await connection.commit();
+        return rows[0];
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+  };
+}
+
+module.exports = { createPrescriptionService };

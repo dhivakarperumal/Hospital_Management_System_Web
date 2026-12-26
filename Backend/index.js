@@ -31,6 +31,9 @@ const createMedicineTypeRouter = require("./src/routers/medicineTypeRouter");
 const { createMedicineService } = require("./src/modules/medicineService");
 const { createMedicineController } = require("./src/controllers/medicineController");
 const createMedicineRouter = require("./src/routers/medicineRouter");
+const { createPrescriptionService } = require("./src/modules/prescriptionService");
+const { createPrescriptionController } = require("./src/controllers/prescriptionController");
+const createPrescriptionRouter = require("./src/routers/prescriptionRouter");
 
 const port = Number(process.env.PORT || 5000);
 
@@ -56,6 +59,8 @@ const medicineTypeService = createMedicineTypeService(pool);
 const medicineTypeController = createMedicineTypeController(medicineTypeService);
 const medicineService = createMedicineService(pool);
 const medicineController = createMedicineController(medicineService);
+const prescriptionService = createPrescriptionService(pool);
+const prescriptionController = createPrescriptionController(prescriptionService);
 
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
@@ -80,6 +85,7 @@ app.use("/api", createEmployeeRouter(employeeController));
 app.use("/api", createMedicineCategoryRouter(medicineCategoryController));
 app.use("/api", createMedicineTypeRouter(medicineTypeController));
 app.use("/api", createMedicineRouter(medicineController));
+app.use("/api", createPrescriptionRouter(prescriptionController));
 
 const DEFAULT_CODE_SETTINGS = {
   superadmin: {
