@@ -885,7 +885,7 @@ export default function AllHospitals() {
         ) : (
           <div className="overflow-x-auto overscroll-x-contain">
             <table className="w-full min-w-[920px] table-auto border-separate border-spacing-0 text-left text-sm">
-              <thead className="superadmin-table-header text-[10px] font-extrabold uppercase tracking-[0.08em]">
+              <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
                 <tr>
                   <th className="whitespace-nowrap px-4 py-4">Branch ID</th><th className="px-4 py-4">Hospital Branch</th><th className="px-4 py-4">Manager</th><th className="whitespace-nowrap px-4 py-4">Payment status</th><th className="whitespace-nowrap px-4 py-4">Approval status</th><th className="px-4 py-4">Review</th><th className="px-4 py-4">Actions</th>
                 </tr>

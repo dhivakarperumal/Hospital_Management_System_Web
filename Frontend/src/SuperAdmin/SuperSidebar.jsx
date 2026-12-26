@@ -20,7 +20,6 @@ const navItems = [
   { path: "/superadmin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { path: "/superadmin/branches", label: "Hospital Management", icon: Building2 },
   { path: "/superadmin/users", label: "User Management", icon: Users },
-  { path: "/superadmin/materials", label: "Resource Management", icon: Package },
   { path: "/superadmin/subscription-plans", label: "Subscription Plans", icon: Layers3 },
   {
     label: "Payment Management",
