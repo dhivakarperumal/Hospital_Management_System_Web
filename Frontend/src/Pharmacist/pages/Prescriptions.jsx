@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, Upload } from "lucide-react";
+import { CalendarDays, ClipboardList, LayoutGrid, Plus, ReceiptText, Search, Table2, Trash2, Upload, WalletCards } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "../../api";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { resolveMediaUrl } from "../../utils/media";
 import FormModal from "../components/FormModal";
 import { getPharmacistIdentity } from "../utils/identity";
-import { PageHeading } from "../components/SectionPage";
+import { MetricCard, PageHeading } from "../components/SectionPage";
 
 const FREQUENCIES = ["morning", "afternoon", "evening", "night"];
 const GENDERS = [
@@ -26,6 +26,12 @@ const frequencyLabels = {
 function localDate() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function offsetDate(dateString, offsetDays) {
+  const [year, month, day] = dateString.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + offsetDays));
+  return date.toISOString().slice(0, 10);
 }
 
 function createMedicineRow() {
@@ -79,6 +85,7 @@ export default function Prescriptions() {
   const [prescriptions, setPrescriptions] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [medicineTypes, setMedicineTypes] = useState([]);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [date, setDate] = useState(localDate);
   const [image, setImage] = useState(null);
   const [paymentStatus, setPaymentStatus] = useState("");
@@ -89,10 +96,55 @@ export default function Prescriptions() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [todayDate] = useState(localDate);
+  const [query, setQuery] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState("");
+  const [billingFilter, setBillingFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+  const [sortBy, setSortBy] = useState("date-desc");
+  const [view, setView] = useState("table");
 
   const totalAmount = useMemo(() => medicineRows.reduce((sum, row) => {
     return sum + (Number(row.quantity) || 0) * (Number(row.pricePerTablet) || 0);
   }, 0), [medicineRows]);
+  const todayCount = prescriptions.filter((prescription) => String(prescription.date || "").slice(0, 10) === todayDate).length;
+  const awaitingBillingCount = prescriptions.filter((prescription) => (
+    !prescription.billingOrder || prescription.billingOrder.orderStatus === "draft"
+  )).length;
+  const unpaidCount = prescriptions.filter((prescription) => prescription.paymentStatus !== "paid").length;
+  const statsAvailable = hasLoaded;
+  const filteredPrescriptions = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    const firstDateInRange = offsetDate(todayDate, -6);
+    return prescriptions
+      .filter((prescription) => {
+        const matchesQuery = !normalizedQuery || [
+          prescription.patientName,
+          prescription.patientId,
+          prescription.patientMobile,
+          prescription.pharmacistName,
+          ...(prescription.medicines || []).map((medicine) => medicine.medicineName),
+        ].some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
+        const matchesPayment = !paymentFilter || prescription.paymentStatus === paymentFilter;
+        const orderStatus = prescription.billingOrder?.orderStatus;
+        const matchesBilling = !billingFilter
+          || (billingFilter === "awaiting" && (!orderStatus || orderStatus === "draft"))
+          || (billingFilter === "draft" && orderStatus === "draft")
+          || (billingFilter === "confirmed" && orderStatus === "confirmed");
+        const prescriptionDate = String(prescription.date || "").slice(0, 10);
+        const matchesDate = !dateFilter
+          || (dateFilter === "today" && prescriptionDate === todayDate)
+          || (dateFilter === "week" && prescriptionDate >= firstDateInRange && prescriptionDate <= todayDate);
+        return matchesQuery && matchesPayment && matchesBilling && matchesDate;
+      })
+      .sort((first, second) => {
+        if (sortBy === "date-asc") return String(first.date || "").localeCompare(String(second.date || ""));
+        if (sortBy === "patient") return String(first.patientName || "").localeCompare(String(second.patientName || ""));
+        if (sortBy === "amount-desc") return Number(second.totalAmount || 0) - Number(first.totalAmount || 0);
+        if (sortBy === "amount-asc") return Number(first.totalAmount || 0) - Number(second.totalAmount || 0);
+        return String(second.date || "").localeCompare(String(first.date || ""));
+      });
+  }, [billingFilter, dateFilter, paymentFilter, prescriptions, query, sortBy, todayDate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,6 +154,7 @@ export default function Prescriptions() {
         setPrescriptions(prescriptionResponse.data.prescriptions || []);
         setMedicines((medicineResponse.data.medicines || []).filter((medicine) => medicine.status === "active"));
         setMedicineTypes((typeResponse.data.medicineTypes || []).filter((type) => type.status === "active"));
+        setHasLoaded(true);
       })
       .catch((requestError) => {
         if (!cancelled) setError(requestError.response?.data?.message || "Could not load prescriptions and medicine details.");
@@ -210,9 +263,48 @@ export default function Prescriptions() {
         description="Create prescriptions, select medicines from your catalogue, and track their payment and dispensing details."
         action={{ label: "New prescription", onClick: () => { setIsCreating(true); setError(""); setNotice(""); } }}
       />
+      <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Total prescriptions" value={statsAvailable ? prescriptions.length : "—"} change="Saved prescription records" icon={ClipboardList} tone="teal" />
+        <MetricCard label="Created today" value={statsAvailable ? todayCount : "—"} change="Using prescription date" icon={CalendarDays} tone="blue" />
+        <MetricCard label="Awaiting billing" value={statsAvailable ? awaitingBillingCount : "—"} change="No bill yet or bill is a draft" icon={ReceiptText} tone="amber" />
+        <MetricCard label="Not fully paid" value={statsAvailable ? unpaidCount : "—"} change="Unpaid or partially paid" icon={WalletCards} tone="rose" />
+      </section>
 
       {notice && <p className="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800" role="status">{notice}</p>}
       {error && !isCreating && <p className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">{error}</p>}
+
+      <section className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm shadow-slate-200/40 sm:p-4">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-end">
+          <label className="flex h-10 min-w-[210px] flex-[1.5] items-center gap-2 rounded-xl border border-slate-200 px-3">
+            <Search className="h-4 w-4 shrink-0 text-slate-400" />
+            <input aria-label="Search prescriptions" className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400" onChange={(event) => setQuery(event.target.value)} placeholder="Search patient, mobile, medicine, pharmacist..." value={query} />
+          </label>
+          <label className="min-w-[135px] flex-1 text-[10px] font-semibold text-slate-500">PAYMENT
+            <select className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-teal-500" onChange={(event) => setPaymentFilter(event.target.value)} value={paymentFilter}>
+              <option value="">All payment statuses</option><option value="paid">Paid</option><option value="partial">Partial</option><option value="unpaid">Unpaid</option>
+            </select>
+          </label>
+          <label className="min-w-[145px] flex-1 text-[10px] font-semibold text-slate-500">BILLING
+            <select className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-teal-500" onChange={(event) => setBillingFilter(event.target.value)} value={billingFilter}>
+              <option value="">All billing statuses</option><option value="awaiting">Awaiting billing</option><option value="draft">Draft bill</option><option value="confirmed">Confirmed bill</option>
+            </select>
+          </label>
+          <label className="min-w-[135px] flex-1 text-[10px] font-semibold text-slate-500">DATE
+            <select className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-teal-500" onChange={(event) => setDateFilter(event.target.value)} value={dateFilter}>
+              <option value="">All dates</option><option value="today">Today</option><option value="week">Last 7 days</option>
+            </select>
+          </label>
+          <label className="min-w-[145px] flex-1 text-[10px] font-semibold text-slate-500">SORT BY
+            <select className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-teal-500" onChange={(event) => setSortBy(event.target.value)} value={sortBy}>
+              <option value="date-desc">Newest date</option><option value="date-asc">Oldest date</option><option value="patient">Patient name</option><option value="amount-desc">Total (high to low)</option><option value="amount-asc">Total (low to high)</option>
+            </select>
+          </label>
+          <div aria-label="Prescription display mode" className="flex h-10 shrink-0 items-center self-end rounded-xl border border-slate-200 p-1">
+            <button aria-label="Table view" aria-pressed={view === "table"} className={`flex h-8 w-9 items-center justify-center rounded-lg ${view === "table" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("table")} title="Table view" type="button"><Table2 className="h-4 w-4" /></button>
+            <button aria-label="Card view" aria-pressed={view === "cards"} className={`flex h-8 w-9 items-center justify-center rounded-lg ${view === "cards" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("cards")} title="Card view" type="button"><LayoutGrid className="h-4 w-4" /></button>
+          </div>
+        </div>
+      </section>
 
       {isCreating && (
         <FormModal
@@ -366,46 +458,85 @@ export default function Prescriptions() {
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">
         <div className="border-b border-slate-100 p-4">
           <h3 className="text-sm font-bold text-slate-800">Prescription records</h3>
-          <p className="mt-1 text-xs text-slate-500">{prescriptions.length} prescriptions</p>
+          <p className="mt-1 text-xs text-slate-500">Showing {filteredPrescriptions.length} of {prescriptions.length} prescriptions</p>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-left">
-            <thead className="bg-slate-50/80">
-              <tr>{["Date", "Patient", "Image", "Medicines", "Pharmacist", "Total", "Payment", "Billing"].map((column) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500" key={column}>{column}</th>)}</tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="8">Loading prescriptions…</td></tr>
-              ) : prescriptions.length ? prescriptions.map((prescription) => (
-                <tr className="align-top transition hover:bg-slate-50/70" key={prescription.id}>
-                  <td className="px-4 py-4 text-xs text-slate-600">{String(prescription.date).slice(0, 10)}</td>
-                  <td className="px-4 py-4 text-[10px] text-slate-600">
-                    <span className="block font-semibold text-slate-800">{prescription.patientName || "—"}</span>
-                    <span className="mt-1 block">ID: {prescription.patientId || "—"} · Age: {prescription.patientAge ?? "—"}</span>
-                    <span className="block">Gender: {prescription.patientGender || "—"} · Blood: {prescription.patientBloodGroup || "—"}</span>
-                    <span className="block">Mobile: {prescription.patientMobile || "—"}</span>
-                  </td>
-                  <td className="px-4 py-4 text-xs">{prescription.image ? <a className="font-semibold text-teal-700 hover:underline" href={resolveMediaUrl(prescription.image)} rel="noreferrer" target="_blank">View image</a> : <span className="text-slate-400">—</span>}</td>
-                  <td className="max-w-xs px-4 py-4 text-xs text-slate-600">{(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity})`).join(", ")}</td>
-                  <td className="px-4 py-4 text-xs text-slate-600">{prescription.pharmacistName}</td>
-                  <td className="px-4 py-4 text-xs font-semibold text-slate-800">{money(prescription.totalAmount)}</td>
-                  <td className="px-4 py-4 text-xs capitalize text-slate-600">{prescription.paymentStatus}</td>
-                  <td className="px-4 py-4 text-xs">
-                    <button
-                      className="whitespace-nowrap rounded-lg border border-teal-200 px-3 py-2 font-semibold text-teal-700 transition hover:bg-teal-50"
-                      onClick={() => navigate("/pharmacist/sales", { state: { prescription } })}
-                      type="button"
-                    >
+        {isLoading ? (
+          <p className="px-4 py-10 text-center text-sm text-slate-500">Loading prescriptions…</p>
+        ) : filteredPrescriptions.length ? view === "table" ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1050px] text-left">
+              <thead className="bg-slate-50/80">
+                <tr>{["Date", "Patient", "Image", "Medicines", "Pharmacist", "Total", "Payment", "Billing"].map((column) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500" key={column}>{column}</th>)}</tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredPrescriptions.map((prescription) => (
+                  <tr className="align-top transition hover:bg-slate-50/70" key={prescription.id}>
+                    <td className="px-4 py-4 text-xs text-slate-600">{String(prescription.date || "").slice(0, 10) || "—"}</td>
+                    <td className="px-4 py-4 text-[10px] text-slate-600">
+                      <span className="block font-semibold text-slate-800">{prescription.patientName || "—"}</span>
+                      <span className="mt-1 block">ID: {prescription.patientId || "—"} · Age: {prescription.patientAge ?? "—"}</span>
+                      <span className="block">Gender: {prescription.patientGender || "—"} · Blood: {prescription.patientBloodGroup || "—"}</span>
+                      <span className="block">Mobile: {prescription.patientMobile || "—"}</span>
+                    </td>
+                    <td className="px-4 py-4 text-xs">{prescription.image ? <a className="font-semibold text-teal-700 hover:underline" href={resolveMediaUrl(prescription.image)} rel="noreferrer" target="_blank">View image</a> : <span className="text-slate-400">—</span>}</td>
+                    <td className="max-w-xs px-4 py-4 text-xs text-slate-600">{(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity})`).join(", ")}</td>
+                    <td className="px-4 py-4 text-xs text-slate-600">{prescription.pharmacistName || "—"}</td>
+                    <td className="px-4 py-4 text-xs font-semibold text-slate-800">{money(prescription.totalAmount)}</td>
+                    <td className="px-4 py-4 text-xs capitalize text-slate-600">{prescription.paymentStatus || "—"}</td>
+                    <td className="px-4 py-4 text-xs">
+                      <button className="whitespace-nowrap rounded-lg border border-teal-200 px-3 py-2 font-semibold text-teal-700 transition hover:bg-teal-50" onClick={() => navigate("/pharmacist/sales", { state: { prescription } })} type="button">
+                        {prescription.billingOrder?.invoiceNumber || "Create bill"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {filteredPrescriptions.map((prescription) => {
+              const paymentStatus = prescription.paymentStatus || "unpaid";
+              const paymentColor = paymentStatus === "paid"
+                ? "bg-teal-50 text-teal-700"
+                : paymentStatus === "partial" ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700";
+              const billingStatus = prescription.billingOrder?.orderStatus === "confirmed"
+                ? "Billed"
+                : prescription.billingOrder?.orderStatus === "draft" ? "Draft bill" : "Awaiting billing";
+              return (
+                <article key={prescription.id} className="rounded-xl border border-slate-200 p-4 transition hover:border-teal-200 hover:shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{String(prescription.date || "").slice(0, 10) || "Date unavailable"}</p>
+                      <h4 className="mt-1 truncate text-sm font-semibold text-slate-800">{prescription.patientName || "Patient details unavailable"}</h4>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold capitalize ${paymentColor}`}>{paymentStatus}</span>
+                  </div>
+                  <p className="mt-1 text-[10px] text-slate-500">Patient ID: {prescription.patientId || "—"} · Age: {prescription.patientAge ?? "—"} · {prescription.patientGender || "—"}</p>
+                  <p className="mt-1 text-[10px] text-slate-500">Mobile: {prescription.patientMobile || "—"} · Blood group: {prescription.patientBloodGroup || "—"}</p>
+                  <div className="mt-4 border-t border-slate-100 pt-3">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Medicines</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-700">{(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity})`).join(", ") || "No medicines recorded."}</p>
+                  </div>
+                  <div className="mt-3 flex items-end justify-between gap-3">
+                    <div><p className="text-[10px] text-slate-400">Pharmacist · Billing</p><p className="mt-1 text-xs font-medium text-slate-700">{prescription.pharmacistName || "—"} · {billingStatus}</p></div>
+                    <p className="shrink-0 text-sm font-bold text-slate-900">{money(prescription.totalAmount)}</p>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                    {prescription.image ? <a className="text-xs font-semibold text-teal-700 hover:underline" href={resolveMediaUrl(prescription.image)} rel="noreferrer" target="_blank">View image</a> : <span className="text-xs text-slate-400">No image</span>}
+                    <button className="rounded-lg border border-teal-200 px-3 py-2 text-xs font-semibold text-teal-700 transition hover:bg-teal-50" onClick={() => navigate("/pharmacist/sales", { state: { prescription } })} type="button">
                       {prescription.billingOrder?.invoiceNumber || "Create bill"}
                     </button>
-                  </td>
-                </tr>
-              )) : (
-                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="8">{isLoading ? "Loading prescriptions…" : "No prescriptions yet. Select New prescription to create one."}</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : prescriptions.length ? (
+          <p className="px-4 py-10 text-center text-sm text-slate-500">No prescriptions match the selected filters.</p>
+        ) : (
+          <p className="px-4 py-10 text-center text-sm text-slate-500">No prescriptions yet. Select New prescription to create one.</p>
+        )}
       </section>
     </div>
   );
