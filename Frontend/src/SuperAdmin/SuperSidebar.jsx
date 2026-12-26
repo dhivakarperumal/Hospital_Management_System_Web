@@ -176,7 +176,7 @@ const SuperSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                       }
                     }}
                     className={`
-                      superadmin-nav-link group relative flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-2xl border text-left
+                      superadmin-nav-link group relative flex ${!collapsed && isActive && isExpanded ? "min-h-16" : "min-h-14"} w-full cursor-pointer items-center gap-3 rounded-2xl border text-left
                       ${collapsed ? "lg:justify-center lg:px-1 px-4" : "px-4"}
                       ${isActive ? "superadmin-nav-link-active" : "superadmin-nav-link-idle"}
                     `}
@@ -194,7 +194,7 @@ const SuperSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                   </button>
 
                   {isExpanded && (
-                    <div className={`ml-7 space-y-1 border-l border-white/12 pl-3.5 ${collapsed ? "lg:hidden" : ""}`}>
+                    <div className={`ml-7 space-y-2 border-l border-white/12 py-1 pl-3.5 ${collapsed ? "lg:hidden" : ""}`}>
                       {item.children.map((child) => {
                         const childActive = isActiveRoute(child);
                         return (
@@ -206,7 +206,7 @@ const SuperSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                             onClick={() => {
                               if (isOpen) onClose();
                             }}
-                            className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition-all duration-150 ${
+                            className={`flex items-center gap-2.5 rounded-xl px-3 py-3 text-[13px] transition-all duration-150 ${
                               childActive
                                 ? "bg-[#00A99D]/20 font-semibold text-white ring-1 ring-[#5FE3D4]/30"
                                 : "font-medium text-white/65 hover:bg-white/[0.06] hover:text-white"
