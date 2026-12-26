@@ -12,6 +12,7 @@ import {
   Package,
   X,
   AlertTriangle,
+  Settings,
 } from "lucide-react";
 
 import { useAuth } from "../PrivateRouter/AuthContext";
@@ -696,6 +697,14 @@ const Header = ({ onMenuClick }) => {
                     className="superadmin-header-theme-hover superadmin-header-theme-link flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition"
                   >
                     <User className="superadmin-header-accent-text w-4 h-4" /> Profile
+                  </Link>
+
+                  <Link
+                    to="/admin/settings"
+                    onClick={() => setShowDropdown(false)}
+                    className="superadmin-header-theme-hover superadmin-header-theme-link flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition"
+                  >
+                    <Settings className="superadmin-header-accent-text w-4 h-4" /> Settings
                   </Link>
 
                   <button
