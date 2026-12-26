@@ -2,10 +2,10 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import api from "../../api";
+import { resolveMediaUrl } from "../../utils/media.js";
 import {
   BriefcaseBusiness,
   Building2,
-  CreditCard,
   GraduationCap,
   Landmark,
   ShieldCheck,
@@ -20,16 +20,34 @@ const TABS = [
   { id: "emergency", label: "Emergency Contact", icon: Users },
   { id: "employment", label: "Employment Details", icon: BriefcaseBusiness },
   { id: "banking", label: "Banking Details", icon: Landmark },
-  { id: "identification", label: "Identification", icon: CreditCard },
   { id: "education", label: "Educational Details", icon: GraduationCap },
   { id: "professional", label: "Professional Details", icon: ShieldCheck },
   { id: "documents", label: "Documents", icon: Upload },
   { id: "login", label: "Login & Access", icon: Building2 },
 ];
 
+const ASSIGN_ROLE_OPTIONS = [
+  "doctor",
+  "nurse",
+  "pharmacist",
+  "lab technician",
+  "receptionist",
+  "accountant",
+  "hr",
+  "admin",
+  "ward boy",
+  "housekeeping",
+  "security",
+  "ambulance driver",
+  "other staff",
+];
+
 const EMPTY = {
+  id: null,
+  user_id: null,
   profilePhoto: null,
   employeeCode: "",
+  employeeCategory: "",
   firstName: "",
   lastName: "",
   gender: "",
@@ -55,7 +73,8 @@ const EMPTY = {
   confirmationDate: "",
   employmentStatus: "Active",
   employmentType: "Full-time",
-  role: "employee",
+  shiftType: "",
+  role: "other staff",
   workLocation: "",
   salaryType: "Monthly",
   basicSalary: "",
@@ -86,6 +105,36 @@ const EMPTY = {
   accountStatus: "active",
 };
 
+function createInitialForm(employee) {
+  const form = {
+    ...EMPTY,
+    education: EMPTY.education.map((row) => ({ ...row })),
+    documents: { ...EMPTY.documents },
+    accessPermissions: [...EMPTY.accessPermissions],
+  };
+  if (!employee) return form;
+
+  const fieldAliases = {
+    driving_license_number: "drivingLicenceNumber",
+    profile_image: "profilePhoto",
+  };
+  const dateFields = new Set(["dateOfBirth", "joiningDate", "confirmationDate", "licenseExpiryDate"]);
+  for (const [column, rawValue] of Object.entries(employee)) {
+    const key = fieldAliases[column] || column.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+    if (!(key in form) || key === "temporaryPassword") continue;
+    let value = rawValue;
+    if (dateFields.has(key) && value) {
+      value = value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+    }
+    if (key === "education" && !Array.isArray(value)) value = [];
+    if (key === "documents" && (!value || typeof value !== "object" || Array.isArray(value))) value = {};
+    if (key === "accessPermissions" && !Array.isArray(value)) value = [];
+    form[key] = value == null ? "" : value;
+  }
+  form.temporaryPassword = "";
+  return form;
+}
+
 const inputClass = "mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none transition focus:border-teal-600 focus:ring-4 focus:ring-teal-100";
 const labelClass = "block text-xs font-bold uppercase tracking-wide text-slate-600";
 
@@ -113,8 +162,9 @@ function SelectField({ label, name, value, onChange, options, required = false, 
 export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("personal");
-  const [form, setForm] = useState(employee || EMPTY);
+  const [form, setForm] = useState(() => createInitialForm(employee));
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const isEditing = Boolean(employee);
   const activeIndex = TABS.findIndex((tab) => tab.id === activeTab);
   const handleClose = () => {
@@ -147,6 +197,25 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
     if (file) setForm((current) => ({ ...current, documents: { ...current.documents, [field]: file } }));
   };
 
+  const handleProfilePhoto = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const uploadData = new FormData();
+    uploadData.append("image", file);
+    setUploadingPhoto(true);
+    try {
+      const { data } = await api.post("/uploads/image", uploadData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      setForm((current) => ({ ...current, profilePhoto: data.url }));
+      toast.success("Employee photo uploaded.");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not upload employee photo.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     if (activeIndex < TABS.length - 1) {
@@ -158,10 +227,17 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
       setActiveTab("personal");
       return;
     }
+    if (!form.employeeCategory) {
+      toast.error("Select an employee category.");
+      setActiveTab("employment");
+      return;
+    }
     setSaving(true);
     const payload = { ...form, netSalary, user_id: form.user_id || null };
     try {
-      const { data } = await api.post("/admin/employees", payload);
+      const { data } = isEditing
+        ? await api.put(`/admin/employees/${employee.id}`, payload)
+        : await api.post("/admin/employees", payload);
       toast.success(data.message || (isEditing ? "Employee updated." : "Employee created."));
       onSuccess?.(data.employee || payload);
     } catch (error) {
@@ -195,6 +271,32 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
             {activeTab === "personal" && (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Field label="Employee Code" name="employeeCode" value={form.employeeCode || `EMP-${Date.now().toString().slice(-6)}`} onChange={handleChange} placeholder="Auto-generated" className="lg:col-span-1" />
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className={labelClass}>
+                    Employee Photo
+                    <div className="mt-1.5 flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-3">
+                      {form.profilePhoto && (
+                        <img
+                          src={resolveMediaUrl(form.profilePhoto)}
+                          alt="Employee"
+                          className="h-16 w-16 rounded-xl border border-slate-200 object-cover"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/gif,image/webp"
+                          onChange={handleProfilePhoto}
+                          disabled={uploadingPhoto}
+                          className="w-full text-xs normal-case tracking-normal file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-teal-800"
+                        />
+                        <span className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-slate-500">
+                          {uploadingPhoto ? "Uploading photo..." : "JPG, PNG, GIF or WEBP; maximum 5 MB."}
+                        </span>
+                      </div>
+                    </div>
+                  </label>
+                </div>
                 <Field label="First Name" name="firstName" value={form.firstName} onChange={handleChange} required />
                 <Field label="Last Name" name="lastName" value={form.lastName} onChange={handleChange} required />
                 <SelectField label="Gender" name="gender" value={form.gender} onChange={handleChange} options={["Male", "Female", "Other"]} required />
@@ -223,6 +325,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
 
             {activeTab === "employment" && (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <SelectField label="Employee Category" name="employeeCategory" value={form.employeeCategory} onChange={handleChange} options={["Doctor", "Nurse", "Pharmacist", "Lab Technician", "Receptionist", "Accountant", "HR", "Hospital Administrator", "Ward Boy", "Housekeeping", "Security", "Ambulance Driver", "Other Staff"]} required />
                 <Field label="Department" name="department" value={form.department} onChange={handleChange} required />
                 <Field label="Designation" name="designation" value={form.designation} onChange={handleChange} required />
                 <Field label="Team Lead / Reporting Manager" name="reportingManager" value={form.reportingManager} onChange={handleChange} />
@@ -230,7 +333,14 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                 <Field label="Confirmation Date" name="confirmationDate" value={form.confirmationDate} onChange={handleChange} type="date" />
                 <SelectField label="Employment Status" name="employmentStatus" value={form.employmentStatus} onChange={handleChange} options={["Active", "Probation", "Confirmed", "Inactive", "Resigned", "Terminated"]} />
                 <SelectField label="Employment Type" name="employmentType" value={form.employmentType} onChange={handleChange} options={["Full-time", "Part-time", "Contract", "Intern", "Visiting"]} />
-                <SelectField label="Role" name="role" value={form.role} onChange={handleChange} options={["employee", "doctor", "nurse", "manager", "admin"]} />
+                <SelectField label="Shift Type" name="shiftType" value={form.shiftType} onChange={handleChange} options={["Morning", "Evening", "Night", "General", "Rotational"]} />
+                <SelectField
+                  label="Assign Role"
+                  name="role"
+                  value={form.role}
+                  onChange={handleChange}
+                  options={ASSIGN_ROLE_OPTIONS.includes(form.role) ? ASSIGN_ROLE_OPTIONS : [form.role, ...ASSIGN_ROLE_OPTIONS]}
+                />
                 <Field label="Work Location" name="workLocation" value={form.workLocation} onChange={handleChange} />
               </div>
             )}
@@ -247,14 +357,6 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                 <Field label="Account Number" name="accountNumber" value={form.accountNumber} onChange={handleChange} />
                 <Field label="IFSC Code" name="ifscCode" value={form.ifscCode} onChange={handleChange} />
                 <Field label="UPI ID" name="upiId" value={form.upiId} onChange={handleChange} />
-              </div>
-            )}
-
-            {activeTab === "identification" && (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <Field label="Driving Licence Number" name="drivingLicenceNumber" value={form.drivingLicenceNumber} onChange={handleChange} />
-                <Field label="Vehicle Registration Number" name="vehicleRegistrationNumber" value={form.vehicleRegistrationNumber} onChange={handleChange} />
-                <Field label="Referral Code" name="referralCode" value={form.referralCode} onChange={handleChange} />
               </div>
             )}
 
@@ -316,8 +418,8 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
 
           <footer className="flex shrink-0 items-center justify-between border-t border-slate-200 bg-white px-5 py-4">
             <button type="button" disabled={activeIndex === 0} onClick={() => setActiveTab(TABS[activeIndex - 1].id)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 disabled:opacity-40">Previous</button>
-            <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-extrabold text-white disabled:opacity-60">
-              {saving ? "Saving..." : activeIndex === TABS.length - 1 ? "Create Employee" : "Save & Next"}
+            <button type="submit" disabled={saving || uploadingPhoto} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-extrabold text-white disabled:opacity-60">
+              {saving ? "Saving..." : activeIndex === TABS.length - 1 ? (isEditing ? "Update Employee" : "Create Employee") : "Save & Next"}
             </button>
           </footer>
         </form>

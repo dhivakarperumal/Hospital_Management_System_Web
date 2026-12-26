@@ -227,11 +227,13 @@ async function initializeDatabase(pool) {
       emergency_contact_address TEXT NULL,
       department VARCHAR(120) NULL,
       designation VARCHAR(120) NULL,
+      employee_category VARCHAR(100) NULL,
       reporting_manager VARCHAR(120) NULL,
       joining_date DATE NULL,
       confirmation_date DATE NULL,
       employment_status VARCHAR(30) NOT NULL DEFAULT 'Active',
       employment_type VARCHAR(30) NULL,
+      shift_type VARCHAR(30) NULL,
       role VARCHAR(32) NOT NULL DEFAULT 'employee',
       work_location VARCHAR(191) NULL,
       salary_type VARCHAR(30) NULL,
@@ -279,6 +281,12 @@ async function initializeDatabase(pool) {
   }
   if (!existingEmployeeColumns.has("updated_by")) {
     await pool.query("ALTER TABLE hospital_employees ADD COLUMN updated_by VARCHAR(255) NULL AFTER created_by");
+  }
+  if (!existingEmployeeColumns.has("employee_category")) {
+    await pool.query("ALTER TABLE hospital_employees ADD COLUMN employee_category VARCHAR(100) NULL AFTER designation");
+  }
+  if (!existingEmployeeColumns.has("shift_type")) {
+    await pool.query("ALTER TABLE hospital_employees ADD COLUMN shift_type VARCHAR(30) NULL AFTER employment_type");
   }
 
   const [hospitalColumns] = await pool.execute(

@@ -1,16 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  BriefcaseBusiness,
-  Building2,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
   Eye,
-  GraduationCap,
-  Landmark,
   LayoutGrid,
   List,
   Pencil,
@@ -19,18 +15,15 @@ import {
   RotateCcw,
   Search,
   ShieldAlert,
-  ShieldCheck,
   SlidersHorizontal,
   Trash2,
-  UserRound,
   Users,
-  X,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import CustomSelect from "../../Components/CustomSelect.jsx";
 import api from "../../api.js";
-import { formatCurrency } from "../../utils/currency.js";
 import { resolveMediaUrl } from "../../utils/media.js";
+import AddEmployees from "./AddEmployees.jsx";
 
 const PAGE_SIZE = 10;
 
@@ -68,30 +61,10 @@ const formatDate = (value) => {
     : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 };
 
-const maskValue = (value, visibleDigits = 4) => {
-  const str = String(value || "").trim();
-  if (!str) return "—";
-  if (str.length <= visibleDigits) return str;
-  return `${"•".repeat(Math.min(8, Math.max(4, str.length - visibleDigits)))}${str.slice(-visibleDigits)}`;
-};
-
 const toLabel = (value) => {
   const str = String(value || "").trim();
   if (!str) return "—";
   return str.charAt(0).toUpperCase() + str.slice(1).replaceAll("_", " ");
-};
-
-const parseArray = (value) => {
-  if (Array.isArray(value)) return value;
-  if (typeof value === "string" && value.trim()) {
-    try {
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
 };
 
 const getEmploymentStatusKey = (employee) =>
@@ -219,236 +192,6 @@ function StatCard({ label, value, note, icon: Icon, theme }) {
   );
 }
 
-function DetailSection({ title, icon: Icon, fields, columns = "sm:grid-cols-2 lg:grid-cols-3", wideField }) {
-  return (
-    <section>
-      <div className="mb-3 flex items-center gap-2">
-        <span className="superadmin-table-icon flex h-7 w-7 items-center justify-center rounded-lg border">
-          <Icon size={14} aria-hidden="true" />
-        </span>
-        <h3 className="superadmin-heading text-sm font-extrabold tracking-tight">{title}</h3>
-      </div>
-      <dl className={`grid gap-3 ${columns}`}>
-        {fields.map(([label, value]) => (
-          <div key={label} className="superadmin-shop-info-card rounded-xl border p-3">
-            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">{label}</dt>
-            <dd className="superadmin-heading mt-1 break-words text-sm font-semibold">{value || "—"}</dd>
-          </div>
-        ))}
-        {wideField && (
-          <div className="superadmin-shop-info-card rounded-xl border p-3 sm:col-span-2 lg:col-span-3">
-            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">{wideField[0]}</dt>
-            <dd className="superadmin-heading mt-1 whitespace-pre-wrap break-words text-sm font-medium">{wideField[1] || "—"}</dd>
-          </div>
-        )}
-      </dl>
-    </section>
-  );
-}
-
-function EmployeeDetailsModal({ employee, onClose }) {
-  useEffect(() => {
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
-  const fullName = getFullName(employee);
-  const educationRows = parseArray(employee.education).filter((row) =>
-    row && Object.values(row).some((val) => String(val || "").trim()),
-  );
-  const permissions = parseArray(employee.access_permissions);
-
-  return (
-    <div
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="superadmin-modal-backdrop fixed inset-0 z-[120] flex h-screen items-center justify-center overflow-hidden p-0 backdrop-blur-sm sm:p-4 [height:100dvh]"
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Employee details for ${fullName}`}
-        className="superadmin-modal-shell flex h-[92vh] min-h-0 w-full max-w-5xl flex-col overflow-hidden rounded-none sm:rounded-3xl [height:92dvh]"
-      >
-        <header className="superadmin-modal-header flex shrink-0 items-center justify-between gap-4 px-5 py-4 sm:px-6">
-          <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#5FE3D4]">Employee Profile</p>
-            <h2 className="mt-0.5 truncate text-lg font-black text-white sm:text-xl">{fullName}</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="superadmin-modal-close cursor-pointer rounded-full p-2 transition"
-          >
-            <X size={19} />
-          </button>
-        </header>
-
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 sm:p-6">
-          <div className="superadmin-shop-accent-box flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <EmployeeAvatar employee={employee} size="lg" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="superadmin-table-method rounded-md border px-2 py-0.5 font-mono text-[11px] font-black text-[var(--color-primary-dark)]">
-                    {employee.employee_code || "—"}
-                  </span>
-                  <span className="superadmin-table-pill rounded-full border px-2.5 py-0.5 text-[11px] font-bold capitalize">
-                    {toLabel(employee.role || employee.login_role)}
-                  </span>
-                </div>
-                <p className="superadmin-heading mt-1.5 truncate text-base font-extrabold">{fullName}</p>
-                <p className="superadmin-text-muted mt-0.5 truncate text-xs font-medium">
-                  {[employee.designation, employee.department].filter(Boolean).join(" · ") || "No designation or department assigned"}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge value={employee.employment_status || "Active"} />
-              <StatusBadge value={employee.account_status || "active"} />
-            </div>
-          </div>
-
-          <DetailSection
-            title="Personal Information"
-            icon={UserRound}
-            fields={[
-              ["Full name", fullName],
-              ["Gender", toLabel(employee.gender)],
-              ["Date of birth", formatDate(employee.date_of_birth)],
-              ["Blood group", employee.blood_group],
-              ["Marital status", toLabel(employee.marital_status)],
-              ["Nationality", employee.nationality],
-              ["Mobile number", employee.mobile_number],
-              ["Alternate mobile", employee.alternate_mobile],
-              ["Personal email", employee.personal_email],
-              ["Aadhaar number", maskValue(employee.aadhaar_number, 4)],
-              ["PAN number", maskValue(employee.pan_number, 4)],
-              ["Referral code", employee.referral_code],
-            ]}
-            wideField={["Permanent address", employee.permanent_address]}
-          />
-
-          <DetailSection
-            title="Employment Details"
-            icon={BriefcaseBusiness}
-            fields={[
-              ["Department", employee.department],
-              ["Designation", employee.designation],
-              ["Role", toLabel(employee.role)],
-              ["Reporting manager", employee.reporting_manager],
-              ["Employment type", employee.employment_type],
-              ["Work location", employee.work_location],
-              ["Joining date", formatDate(employee.joining_date)],
-              ["Confirmation date", formatDate(employee.confirmation_date)],
-              ["Employment status", toLabel(employee.employment_status)],
-            ]}
-          />
-
-          <DetailSection
-            title="Emergency Contact"
-            icon={Phone}
-            columns="sm:grid-cols-2"
-            fields={[
-              ["Contact person", employee.emergency_contact_person],
-              ["Relationship", employee.emergency_relationship],
-              ["Primary number", employee.emergency_contact_number],
-              ["Alternate number", employee.emergency_alternate_number],
-            ]}
-            wideField={["Contact address", employee.emergency_contact_address]}
-          />
-
-          <DetailSection
-            title="Compensation & Banking"
-            icon={Landmark}
-            fields={[
-              ["Salary type", employee.salary_type],
-              ["Basic salary", formatCurrency(employee.basic_salary)],
-              ["Allowances", formatCurrency(employee.allowances)],
-              ["Deductions", formatCurrency(employee.deductions)],
-              ["Net salary", formatCurrency(employee.net_salary)],
-              ["Bank name", employee.bank_name],
-              ["Account holder", employee.account_holder_name],
-              ["Account number", maskValue(employee.account_number, 4)],
-              ["IFSC code", employee.ifsc_code],
-              ["UPI ID", employee.upi_id],
-            ]}
-          />
-
-          <DetailSection
-            title="Professional & Identification"
-            icon={ShieldCheck}
-            fields={[
-              ["Registration number", employee.professional_registration_number],
-              ["Registration council", employee.registration_council],
-              ["Specialization", employee.professional_specialization],
-              ["Experience", employee.years_of_experience != null && employee.years_of_experience !== "" ? `${employee.years_of_experience} yrs` : "—"],
-              ["Previous hospital", employee.previous_hospital_name],
-              ["License expiry", formatDate(employee.license_expiry_date)],
-              ["Driving licence", employee.driving_license_number],
-              ["Vehicle number", employee.vehicle_registration_number],
-            ]}
-          />
-
-          {educationRows.length > 0 && (
-            <section>
-              <div className="mb-3 flex items-center gap-2">
-                <span className="superadmin-table-icon flex h-7 w-7 items-center justify-center rounded-lg border">
-                  <GraduationCap size={14} aria-hidden="true" />
-                </span>
-                <h3 className="superadmin-heading text-sm font-extrabold tracking-tight">Education</h3>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {educationRows.map((row, index) => (
-                  <div key={`${row.qualification || "edu"}-${index}`} className="superadmin-shop-info-card rounded-xl border p-3.5 text-sm">
-                    <p className="superadmin-heading font-bold">{row.qualification || "Qualification"}</p>
-                    <p className="superadmin-text-muted mt-0.5 text-xs">{row.institution || "Institution not specified"}</p>
-                    <div className="superadmin-text-subtle mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium">
-                      {row.specialization && <span>Specialization: {row.specialization}</span>}
-                      {row.percentage && <span>Score: {row.percentage}</span>}
-                      {row.yearOfPassing && <span>Year: {row.yearOfPassing}</span>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          <DetailSection
-            title="Login & Access"
-            icon={Building2}
-            fields={[
-              ["Username", employee.username],
-              ["Official email", employee.official_email],
-              ["Login mobile", employee.login_mobile],
-              ["Login role", toLabel(employee.login_role)],
-              ["Account status", toLabel(employee.account_status)],
-              ["Created at", formatDate(employee.created_at)],
-              ["Last updated", formatDate(employee.updated_at)],
-              ...(permissions.length ? [["Permissions", permissions.join(", ")]] : []),
-            ]}
-          />
-        </div>
-
-        <footer className="superadmin-modal-footer flex shrink-0 justify-end gap-2 px-5 py-3.5 sm:px-6">
-          <button
-            type="button"
-            onClick={onClose}
-            className="superadmin-dashboard-accent-button cursor-pointer rounded-xl px-5 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
-          >
-            Close
-          </button>
-        </footer>
-      </section>
-    </div>
-  );
-}
-
 export default function AllEmployees() {
   const navigate = useNavigate();
   const [employees, setEmployees] = useState([]);
@@ -460,7 +203,7 @@ export default function AllEmployees() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [viewMode, setViewMode] = useState("table");
   const [page, setPage] = useState(1);
-  const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const [editingEmployee, setEditingEmployee] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -648,8 +391,8 @@ export default function AllEmployees() {
 
       {/* Search & Filters Bar */}
       <section aria-label="Employee search and filters" className="superadmin-dashboard-section rounded-2xl border p-3 sm:p-4">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-          <label className="relative min-w-0 flex-1">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <label className="relative w-full min-w-0 lg:max-w-sm">
             <span className="sr-only">Search employees</span>
             <Search className="superadmin-icon-muted absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" aria-hidden="true" />
             <input
@@ -659,11 +402,11 @@ export default function AllEmployees() {
                 setPage(1);
               }}
               className="superadmin-profile-input min-h-11 w-full rounded-xl border pl-10 pr-3.5 text-sm outline-none transition"
-              placeholder="Search by employee name, code, department, email, or mobile..."
+              placeholder="Search name, code, dept, or mobile..."
             />
           </label>
 
-          <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+          <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:justify-end">
             <span className="superadmin-text-subtle inline-flex items-center gap-1.5 pr-1 text-[11px] font-bold uppercase tracking-wide">
               <SlidersHorizontal size={14} aria-hidden="true" /> Filters
             </span>
@@ -883,7 +626,7 @@ export default function AllEmployees() {
                     <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
                       <button
                         type="button"
-                        onClick={() => setSelectedEmployee(employee)}
+                        onClick={() => navigate(`/admin/employees/${employee.id}`)}
                         title="View employee details"
                         aria-label={`View details for ${name}`}
                         className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
@@ -892,7 +635,7 @@ export default function AllEmployees() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleUnavailableAction("Editing")}
+                        onClick={() => setEditingEmployee(employee)}
                         title="Edit employee"
                         aria-label={`Edit ${name}`}
                         className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
@@ -1013,7 +756,7 @@ export default function AllEmployees() {
                             type="button"
                             title="View employee details"
                             aria-label={`View employee details for ${name}`}
-                            onClick={() => setSelectedEmployee(employee)}
+                            onClick={() => navigate(`/admin/employees/${employee.id}`)}
                             className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
                           >
                             <Eye size={16} />
@@ -1022,7 +765,7 @@ export default function AllEmployees() {
                             type="button"
                             title="Edit employee"
                             aria-label={`Edit ${name}`}
-                            onClick={() => handleUnavailableAction("Editing")}
+                            onClick={() => setEditingEmployee(employee)}
                             className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
                           >
                             <Pencil size={16} />
@@ -1081,10 +824,14 @@ export default function AllEmployees() {
         </footer>
       </section>
 
-      {selectedEmployee && (
-        <EmployeeDetailsModal
-          employee={selectedEmployee}
-          onClose={() => setSelectedEmployee(null)}
+      {editingEmployee && (
+        <AddEmployees
+          employee={editingEmployee}
+          onCancel={() => setEditingEmployee(null)}
+          onSuccess={() => {
+            setEditingEmployee(null);
+            refreshList();
+          }}
         />
       )}
     </main>

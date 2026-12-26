@@ -32,6 +32,7 @@ const AdminCoupons = React.lazy(() => import("./Admin/Settings/Coupons.jsx"));
 const AdminTagOffers = React.lazy(() => import("./Admin/Settings/TagOffers.jsx"));
 const AllEmployees = React.lazy(() => import("./Admin/Employees/AllEmployees.jsx"));
 const AddEmployees = React.lazy(() => import("./Admin/Employees/AddEmployees.jsx"));
+const EmployeesDetails = React.lazy(() => import("./Admin/Employees/EmployeesDetails.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -85,6 +86,7 @@ const router = createHashRouter([
       { index: true, element: <Dashboard /> },
       { path: "employees", element: <AllEmployees /> },
       { path: "employees/add", element: <AddEmployees /> },
+      { path: "employees/:id", element: <EmployeesDetails /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },
       { path: "settings/delivery", element: <AdminDeliverySettings /> },
