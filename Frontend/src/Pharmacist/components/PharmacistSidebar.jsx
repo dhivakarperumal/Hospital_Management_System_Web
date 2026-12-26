@@ -43,12 +43,13 @@ const navigation = [
   {
     label: "Medicine Management",
     icon: Pill,
+    badgeKey: "medicineCount",
     children: [
-      { label: "All Medicines", path: "/pharmacist/medicines/all", icon: ListChecks },
+      { label: "All Medicines", path: "/pharmacist/medicines/all", icon: ListChecks, badgeKey: "medicineCount" },
       { label: "Add Medicine", path: "/pharmacist/medicines/add", icon: FilePlus2 },
-      { label: "Category", path: "/pharmacist/medicines/categories", icon: FolderKanban },
-      { label: "Medicine Type", path: "/pharmacist/medicines/types", icon: Pill },
-      { label: "Inventory Management", path: "/pharmacist/inventory", icon: Boxes },
+      { label: "Category", path: "/pharmacist/medicines/categories", icon: FolderKanban, badgeKey: "categoryCount" },
+      { label: "Medicine Type", path: "/pharmacist/medicines/types", icon: Pill, badgeKey: "medicineTypeCount" },
+      { label: "Inventory Management", path: "/pharmacist/inventory", icon: Boxes, badgeKey: "inStockMedicineCount" },
     ],
   },
   { label: "Prescriptions", path: "/pharmacist/prescriptions", icon: ClipboardList, badgeKey: "prescriptions" },
@@ -70,20 +71,35 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
     let active = true;
 
     const loadCounts = async () => {
-      const [prescriptionsResult, medicinesResult] = await Promise.allSettled([
+      const [prescriptionsResult, medicinesResult, categoriesResult, typesResult] = await Promise.allSettled([
         api.get("/prescriptions"),
         api.get("/medicines"),
+        api.get("/medicine-categories"),
+        api.get("/medicine-types"),
       ]);
 
       if (!active) return;
+      const medicines = medicinesResult.status === "fulfilled" &&
+        Array.isArray(medicinesResult.value.data.medicines)
+        ? medicinesResult.value.data.medicines
+        : null;
       setSidebarCounts({
         prescriptions: prescriptionsResult.status === "fulfilled" &&
           Array.isArray(prescriptionsResult.value.data.prescriptions)
           ? prescriptionsResult.value.data.prescriptions.length
           : null,
-        expiry: medicinesResult.status === "fulfilled" &&
-          Array.isArray(medicinesResult.value.data.medicines)
-          ? countExpiryAttention(medicinesResult.value.data.medicines)
+        medicineCount: medicines?.length ?? null,
+        inStockMedicineCount: medicines
+          ? medicines.filter((medicine) => Number(medicine.stockQuantity || 0) > 0).length
+          : null,
+        expiry: medicines ? countExpiryAttention(medicines) : null,
+        categoryCount: categoriesResult.status === "fulfilled" &&
+          Array.isArray(categoriesResult.value.data.categories)
+          ? categoriesResult.value.data.categories.length
+          : null,
+        medicineTypeCount: typesResult.status === "fulfilled" &&
+          Array.isArray(typesResult.value.data.medicineTypes)
+          ? typesResult.value.data.medicineTypes.length
           : null,
       });
     };
@@ -142,11 +158,21 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
                   {isActive && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-teal-400" />}
                   <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-teal-300" : "text-slate-500 group-hover:text-slate-300"}`} />
                   <span className="min-w-0 flex-1">{label}</span>
+                  {badge !== undefined && (
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${isActive ? "bg-teal-400/15 text-teal-200" : "bg-white/10 text-slate-400"}`}
+                      title={badge === null ? `${label} count unavailable` : `${badge} medicines`}
+                    >
+                      {badge === null ? "!" : badge}
+                    </span>
+                  )}
                   <ChevronDown className={`h-4 w-4 transition-transform ${medicinesOpen ? "rotate-180" : ""}`} />
                 </button>
                 {medicinesOpen && (
                   <div className="ml-5 mt-1 space-y-1 border-l border-white/10 py-1 pl-3">
-                    {children.map(({ label: childLabel, path: childPath, icon: ChildIcon }) => (
+                    {children.map(({ label: childLabel, path: childPath, icon: ChildIcon, badgeKey: childBadgeKey }) => {
+                      const childBadge = childBadgeKey ? sidebarCounts[childBadgeKey] : undefined;
+                      return (
                       <NavLink
                         key={childPath}
                         to={childPath}
@@ -160,11 +186,20 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
                         {({ isActive: childIsActive }) => (
                           <>
                             <ChildIcon className={`h-4 w-4 shrink-0 ${childIsActive ? "text-teal-300" : "text-slate-500"}`} />
-                            <span>{childLabel}</span>
+                            <span className="min-w-0 flex-1 truncate">{childLabel}</span>
+                            {childBadge !== undefined && (
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold ${childIsActive ? "bg-teal-400/15 text-teal-200" : "bg-white/10 text-slate-400"}`}
+                                title={childBadge === null ? `${childLabel} count unavailable` : `${childBadge} ${childLabel.toLowerCase()}`}
+                              >
+                                {childBadge === null ? "!" : childBadge}
+                              </span>
+                            )}
                           </>
                         )}
                       </NavLink>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
