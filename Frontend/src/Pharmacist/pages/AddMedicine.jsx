@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Boxes, ImagePlus, Plus, Trash2 } from "lucide-react";
 import api from "../../api";
 import { FormActions, FormField, StatusToggle } from "../components/FormControls";
@@ -95,6 +96,7 @@ function SelectField({ label, name, value, onChange, options, required = false }
 }
 
 export default function AddMedicine() {
+  const navigate = useNavigate();
   const [form, setForm] = useState(initialForm);
   const [sideEffects, setSideEffects] = useState([""]);
   const [images, setImages] = useState([]);
@@ -173,7 +175,10 @@ export default function AddMedicine() {
         images: imagePaths,
       });
       resetForm();
-      setSaved(`Medicine ${data.medicine.code} saved successfully.`);
+      navigate("/pharmacist/medicines/all", {
+        replace: true,
+        state: { notice: `Medicine ${data.medicine.code} saved successfully.` },
+      });
     } catch (requestError) {
       setError(requestError.response?.data?.message || requestError.message || "Could not save the medicine.");
     } finally {

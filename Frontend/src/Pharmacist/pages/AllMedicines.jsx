@@ -18,7 +18,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
 
@@ -90,6 +90,7 @@ function FilterSelect({ label, value, options, onChange }) {
 }
 
 export default function AllMedicines() {
+  const location = useLocation();
   const [medicines, setMedicines] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -103,6 +104,12 @@ export default function AllMedicines() {
   const [pageSize, setPageSize] = useState(5);
   const [selectedIds, setSelectedIds] = useState([]);
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (location.state?.notice) {
+      setNotice(location.state.notice);
+    }
+  }, [location.state]);
 
   useEffect(() => {
     let cancelled = false;
