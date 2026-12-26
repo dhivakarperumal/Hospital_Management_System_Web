@@ -12,7 +12,6 @@ const pageNames = {
   "/pharmacist/medicines/all": "All Medicines",
   "/pharmacist/prescriptions": "Prescriptions",
   "/pharmacist/inventory": "Inventory Management",
-  "/pharmacist/stock-update": "Stock Update",
   "/pharmacist/expiry": "Expiry Management",
   "/pharmacist/sales": "Sales & Billing",
   "/pharmacist/suppliers": "Suppliers",

@@ -32,7 +32,6 @@ const navigation = [
       { label: "Category", path: "/pharmacist/medicines/categories", icon: FolderKanban },
       { label: "Add Medicine", path: "/pharmacist/medicines/add", icon: FilePlus2 },
       { label: "All Medicines", path: "/pharmacist/medicines/all", icon: ListChecks },
-      { label: "Stock Update", path: "/pharmacist/stock-update", icon: Boxes },
     ],
   },
   { label: "Prescriptions", path: "/pharmacist/prescriptions", icon: ClipboardList, badge: "8" },
