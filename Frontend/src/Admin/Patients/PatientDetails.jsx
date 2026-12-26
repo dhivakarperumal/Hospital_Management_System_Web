@@ -111,29 +111,31 @@ function DocumentList({ patient }) {
 export default function PatientDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [patient, setPatient] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [requestState, setRequestState] = useState({ id: null, patient: null, loading: true, error: "" });
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError("");
     api.get(`/admin/patients/${id}`, { signal: controller.signal })
       .then(({ data }) => {
-        setPatient(data?.patient || null);
+        setRequestState({ id, patient: data?.patient || null, loading: false, error: "" });
       })
       .catch((requestError) => {
         if (controller.signal.aborted) return;
         console.error("Could not load patient details:", requestError);
-        setPatient(null);
-        setError(requestError.response?.data?.message || "Could not load patient details.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        setRequestState({
+          id,
+          patient: null,
+          loading: false,
+          error: requestError.response?.data?.message || "Could not load patient details.",
+        });
       });
     return () => controller.abort();
   }, [id]);
+
+  const isCurrentRequest = requestState.id === id;
+  const loading = !isCurrentRequest || requestState.loading;
+  const error = isCurrentRequest ? requestState.error : "";
+  const patient = isCurrentRequest ? requestState.patient : null;
 
   if (loading) {
     return (
@@ -306,7 +308,7 @@ export default function PatientDetails() {
           <Building2 size={15} className="superadmin-icon-muted" />
           <span className="superadmin-text-muted">Patient data is scoped to the hospital associated with the signed-in account.</span>
           <span className="superadmin-text-muted ml-auto inline-flex items-center gap-1">
-            <CalendarClock size={14} /> Updated record
+            <CalendarClock size={14} /> Registered
           </span>
           <span className="superadmin-heading font-semibold">{formatDateTime(patient.registeredAt)}</span>
           <CheckCircle2 size={15} className="text-emerald-600" />
