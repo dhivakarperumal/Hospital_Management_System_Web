@@ -44,10 +44,10 @@ const navigation = [
     label: "Medicine Management",
     icon: Pill,
     children: [
-      { label: "Medicine Type", path: "/pharmacist/medicines/types", icon: Pill },
-      { label: "Category", path: "/pharmacist/medicines/categories", icon: FolderKanban },
-      { label: "Add Medicine", path: "/pharmacist/medicines/add", icon: FilePlus2 },
       { label: "All Medicines", path: "/pharmacist/medicines/all", icon: ListChecks },
+      { label: "Add Medicine", path: "/pharmacist/medicines/add", icon: FilePlus2 },
+      { label: "Category", path: "/pharmacist/medicines/categories", icon: FolderKanban },
+      { label: "Medicine Type", path: "/pharmacist/medicines/types", icon: Pill },
       { label: "Inventory Management", path: "/pharmacist/inventory", icon: Boxes },
     ],
   },
