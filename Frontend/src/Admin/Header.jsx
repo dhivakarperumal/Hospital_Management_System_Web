@@ -1,11 +1,10 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import api from "../api";
 import {
   Menu,
   Search,
   Bell,
-  Settings,
   User,
   LogOut,
   ChevronDown,
@@ -13,7 +12,6 @@ import {
   Package,
   X,
   AlertTriangle,
-  TrendingDown,
 } from "lucide-react";
 
 import { useAuth } from "../PrivateRouter/AuthContext";
@@ -44,7 +42,7 @@ const getHeaderProductImage = (product) => {
     }
   }
   const image = getFirstImage(variants?.[0]?.images) || getFirstImage(product.images);
-  const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(product.name || "Product")}&background=EDE9FE&color=7C3AED`;
+  const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(product.name || "Product")}&background=E5F8F6&color=00877F`;
 
   if (!image || /^(https?:|data:|blob:)/i.test(image)) return image || fallback;
   return `${backendUrl}${image.startsWith("/") ? image : `/${image}`}`;
@@ -310,30 +308,26 @@ const Header = ({ onMenuClick }) => {
       : "Administrator";
 
   return (
-    <header className="sticky top-0 z-30 
-      bg-white
-      border-b border-slate-200/60
-      shadow-[0_4px_30px_rgba(0,0,0,0.04)]">
+    <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-[var(--color-surface)]/95 backdrop-blur-md shadow-[0_4px_24px_color-mix(in_srgb,var(--color-secondary)_5%,transparent)]">
 
       <div className="flex items-center justify-between px-4 py-3 sm:px-6">
 
         {/* LEFT */}
         <div className="flex items-center gap-4 min-w-0">
           <button
+            type="button"
             onClick={onMenuClick}
-            className="lg:hidden p-2 rounded-xl 
-            bg-white hover:bg-slate-50 
-            text-slate-600 border border-slate-200 shadow-sm transition-all active:scale-95"
+            aria-label="Open navigation menu"
+            className="superadmin-header-theme-neutral lg:hidden rounded-xl p-2 shadow-sm transition-all active:scale-95"
           >
-            <Menu className="w-6 h-6" />
+            <Menu className="superadmin-header-theme-icon w-6 h-6" />
           </button>
 
           <div className="hidden sm:flex flex-col">
-            <h1 className="text-xl sm:text-2xl font-black 
-              text-slate-800 tracking-tight truncate leading-none">
+            <h1 className="superadmin-heading text-xl sm:text-2xl font-black tracking-tight truncate leading-none">
               {getPageTitle()}
             </h1>
-            <p className="hidden sm:block text-[10px] text-blue-600 font-bold uppercase tracking-[0.2em] mt-1 opacity-70">
+            <p className="superadmin-header-accent-text hidden sm:block text-[10px] font-bold uppercase tracking-[0.2em] mt-1 opacity-90">
               Hi Welcome, {userName} ({userRole})
             </p>
           </div>
@@ -346,7 +340,7 @@ const Header = ({ onMenuClick }) => {
           <div className="relative flex items-center" ref={searchWrapperRef}>
             <div className={`flex items-center transition-all duration-300 overflow-visible ${showSearch ? 'w-56 sm:w-72 opacity-100 mr-2' : 'w-0 opacity-0 pointer-events-none'}`}>
               <div className="relative w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Search className="superadmin-header-theme-icon absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 opacity-70" />
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -354,50 +348,56 @@ const Header = ({ onMenuClick }) => {
                   onChange={handleSearchInput}
                   onFocus={() => searchQuery && setShowSearchResults(true)}
                   placeholder="Order ID, name, phone..."
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-3 text-sm focus:outline-none focus:ring-3 focus:ring-gray-500/10 focus:border-gray-300 text-slate-700 transition-all"
+                  className="superadmin-header-theme-input w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] pl-9 pr-8 py-2.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-secondary)] focus:bg-[var(--color-surface)] focus:outline-none transition-all"
                 />
                 {searchQuery && (
-                  <button onClick={clearSearch} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)] hover:text-[var(--color-heading)]"
+                  >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
 
                 {/* Search Results Dropdown */}
                 {showSearchResults && (
-                  <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-100 rounded-2xl shadow-2xl z-[200] overflow-hidden">
+                  <div className="absolute top-full left-0 right-0 mt-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl z-[200] overflow-hidden">
                     {searchLoading ? (
-                      <div className="px-4 py-3 text-xs text-slate-400 font-bold">Searching...</div>
+                      <div className="px-4 py-3 text-xs font-bold text-[var(--color-text-secondary)]">Searching...</div>
                     ) : searchResults.length > 0 ? (
-                      <div className="divide-y divide-slate-50 max-h-[320px] overflow-y-auto">
-                        <div className="px-4 py-2 bg-slate-50">
-                          <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{searchResults.length} Result{searchResults.length > 1 ? 's' : ''} found</p>
+                      <div className="divide-y divide-[var(--color-border)]/60 max-h-[320px] overflow-y-auto">
+                        <div className="px-4 py-2 bg-[var(--color-background)]">
+                          <p className="text-[9px] font-black text-[var(--color-text-secondary)] uppercase tracking-widest">{searchResults.length} Result{searchResults.length > 1 ? 's' : ''} found</p>
                         </div>
                         {searchResults.map(order => (
                           <button
                             key={order.id}
+                            type="button"
                             onClick={() => handleSearchResultClick(order.id)}
-                            className="w-full px-4 py-3 flex items-center gap-3 hover:bg-blue-50/50 transition-all text-left group"
+                            className="superadmin-header-theme-hover w-full px-4 py-3 flex items-center gap-3 transition-all text-left group"
                           >
                             {/* Avatar */}
-                            <div className="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center text-white text-xs font-black shrink-0 shadow">
+                            <div className="superadmin-header-theme-avatar w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black shrink-0">
                               {(order.customer_name || "?").charAt(0).toUpperCase()}
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-2">
-                                <p className="text-xs font-black text-slate-800 truncate">{order.customer_name || "Unknown"}</p>
-                                <span className="text-[9px] font-black text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded shrink-0">ORD-0{order.id}</span>
+                                <p className="superadmin-heading text-xs font-black truncate">{order.customer_name || "Unknown"}</p>
+                                <span className="superadmin-header-theme-soft text-[9px] font-black px-1.5 py-0.5 rounded shrink-0">ORD-0{order.id}</span>
                               </div>
                               <div className="flex items-center gap-2 mt-0.5">
-                                <span className="text-[10px] text-slate-400 font-bold truncate">{order.customer_phone || "No phone"}</span>
-                                <span className="text-[9px] text-slate-300">•</span>
-                                <span className="text-[10px] font-black text-emerald-600">₹{Number(order.total_amount).toLocaleString('en-IN')}</span>
+                                <span className="text-[10px] text-[var(--color-text-secondary)] font-bold truncate">{order.customer_phone || "No phone"}</span>
+                                <span className="text-[9px] text-[var(--color-border)]">•</span>
+                                <span className="superadmin-header-accent-text text-[10px] font-black">₹{Number(order.total_amount).toLocaleString('en-IN')}</span>
                               </div>
                             </div>
                             <div>
-                              <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider ${order.status === 'Order Placed' ? 'bg-blue-100 text-blue-700' :
-                                order.status === 'Delivered' ? 'bg-emerald-100 text-emerald-700' :
-                                  order.status === 'Cancelled' ? 'bg-red-100 text-red-700' :
-                                    'bg-amber-100 text-amber-700'
+                              <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider ${order.status === 'Order Placed' ? 'bg-[var(--color-light-blue)] text-[var(--color-accent-dark)]' :
+                                order.status === 'Delivered' ? 'superadmin-header-theme-soft' :
+                                  order.status === 'Cancelled' ? 'bg-rose-50 text-[var(--color-danger)]' :
+                                    'bg-amber-50 text-amber-700'
                                 }`}>{order.status}</span>
                             </div>
                           </button>
@@ -405,9 +405,9 @@ const Header = ({ onMenuClick }) => {
                       </div>
                     ) : (
                       <div className="px-4 py-6 text-center">
-                        <Search className="w-6 h-6 text-slate-200 mx-auto mb-2" />
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">No orders found</p>
-                        <p className="text-[9px] text-slate-300 mt-1">Try name, phone or order ID</p>
+                        <Search className="w-6 h-6 text-[var(--color-border)] mx-auto mb-2" />
+                        <p className="text-[10px] font-black text-[var(--color-text-secondary)] uppercase tracking-widest">No orders found</p>
+                        <p className="text-[9px] text-[var(--color-text-secondary)]/80 mt-1">Try name, phone or order ID</p>
                       </div>
                     )}
                   </div>
@@ -415,11 +415,10 @@ const Header = ({ onMenuClick }) => {
               </div>
             </div>
             <button
+              type="button"
               onClick={() => { setShowSearch(p => !p); if (showSearch) clearSearch(); }}
-              className={`p-2.5 rounded-xl transition-all active:scale-95
-              ${showSearch
-                ? 'bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-lg shadow-purple-500/30'
-                : 'bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-purple-500/20 hover:shadow-lg hover:scale-105'}`}
+              aria-label="Toggle search"
+              className={`superadmin-header-theme-button p-2.5 rounded-xl transition-all active:scale-95 hover:scale-105 ${showSearch ? "shadow-lg" : "shadow-md"}`}
             >
               <Search className="w-[18px] h-[18px]" />
             </button>
@@ -428,36 +427,35 @@ const Header = ({ onMenuClick }) => {
           {/* LOW STOCK ALERT */}
           <div className="relative" ref={lowStockRef}>
             <button
+              type="button"
               onClick={() => { setShowLowStock(p => !p); setShowNotifications(false); }}
-              className={`relative p-2.5 rounded-xl transition-all active:scale-95
-              ${showLowStock
-                ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-orange-500/30'
-                : 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-orange-500/20 hover:shadow-lg hover:scale-105'}`}
+              aria-label="Low stock alerts"
+              className={`superadmin-header-theme-button relative p-2.5 rounded-xl transition-all active:scale-95 hover:scale-105 ${showLowStock ? "shadow-lg" : "shadow-md"}`}
               title="Low Stock Alerts"
             >
               <AlertTriangle className="w-[18px] h-[18px]" />
               {lowStockItems.length > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[9px] font-black text-orange-500 ring-2 ring-orange-400">
+                <span className="superadmin-header-theme-counter absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[9px] font-black ring-2">
                   {lowStockItems.length > 9 ? '9+' : lowStockItems.length}
                 </span>
               )}
             </button>
 
             {showLowStock && (
-              <div className="absolute right-0 mt-4 w-80 bg-white border border-slate-100 rounded-2xl shadow-2xl z-50 overflow-hidden">
+              <div className="absolute right-0 mt-4 w-80 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl z-50 overflow-hidden">
 
                   {/* Header */}
-                  <div className="px-5 py-4 border-b border-slate-50 flex items-center justify-between bg-amber-50">
+                  <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between bg-[var(--color-light-teal)]/65">
                     <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-500" />
-                      <h3 className="text-sm font-black text-slate-800 uppercase tracking-tight">Low Stock</h3>
+                      <AlertTriangle className="w-4 h-4 text-[var(--color-warning)]" />
+                      <h3 className="superadmin-heading text-sm font-black uppercase tracking-tight">Low Stock</h3>
                     </div>
-                    <span className="text-[10px] font-black bg-amber-100 text-amber-700 px-2.5 py-1 rounded-lg uppercase">
+                    <span className="rounded-lg bg-amber-100/90 px-2.5 py-1 text-[10px] font-black uppercase text-amber-800">
                       {lowStockItems.length} Alert{lowStockItems.length !== 1 ? 's' : ''}
                     </span>
                   </div>
 
-                  <div className="max-h-[400px] overflow-y-auto divide-y divide-slate-50">
+                  <div className="max-h-[400px] overflow-y-auto divide-y divide-[var(--color-border)]/60">
                     {lowStockItems.length > 0 ? lowStockItems.map(product => {
                       const stock = parseInt(product.total_stock ?? product.stock ?? 0);
                       const isOut = stock <= 0;
@@ -465,30 +463,31 @@ const Header = ({ onMenuClick }) => {
                       return (
                         <button
                           key={product.id}
+                          type="button"
                           onClick={() => { navigate('/admin/products/stock'); setShowLowStock(false); }}
-                          className="w-full px-4 py-3 flex items-center gap-3 hover:bg-amber-50/40 transition-all text-left group"
+                          className="superadmin-header-theme-hover w-full px-4 py-3 flex items-center gap-3 transition-all text-left group"
                         >
                           {/* Product image */}
-                          <div className="w-10 h-10 rounded-xl overflow-hidden bg-gray-100 border border-gray-100 shrink-0">
+                          <div className="w-10 h-10 rounded-xl overflow-hidden bg-[var(--color-background)] border border-[var(--color-border)] shrink-0">
                             <img
                               src={img}
                               alt={product.name}
                               className="w-full h-full object-cover"
                               onError={(event) => {
                                 event.currentTarget.onerror = null;
-                                event.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(product.name || "Product")}&background=EDE9FE&color=7C3AED`;
+                                event.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(product.name || "Product")}&background=E5F8F6&color=00877F`;
                               }}
                             />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-xs font-black text-slate-800 truncate">{product.name}</p>
-                            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider truncate mt-0.5">{product.category || product.product_code || '—'}</p>
+                            <p className="superadmin-heading text-xs font-black truncate">{product.name}</p>
+                            <p className="text-[10px] text-[var(--color-text-secondary)] font-bold uppercase tracking-wider truncate mt-0.5">{product.category || product.product_code || '—'}</p>
                           </div>
                           <div className="text-right shrink-0">
-                            <p className={`text-sm font-black ${isOut ? 'text-red-600' : 'text-amber-600'}`}>
+                            <p className={`text-sm font-black ${isOut ? 'text-[var(--color-danger)]' : 'text-amber-600'}`}>
                               {stock}
                             </p>
-                            <span className={`text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${isOut ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'
+                            <span className={`text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${isOut ? 'bg-rose-50 text-[var(--color-danger)]' : 'bg-amber-100 text-amber-700'
                               }`}>
                               {isOut ? 'Out' : 'Low'}
                             </span>
@@ -497,8 +496,8 @@ const Header = ({ onMenuClick }) => {
                       );
                     }) : (
                       <div className="px-6 py-10 text-center">
-                        <Package className="mx-auto w-10 h-10 opacity-10 mb-3" />
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">All stock healthy</p>
+                        <Package className="mx-auto w-10 h-10 text-[var(--color-border)] mb-3" />
+                        <p className="text-[10px] font-black text-[var(--color-text-secondary)] uppercase tracking-widest">All stock healthy</p>
                       </div>
                     )}
                   </div>
@@ -506,7 +505,7 @@ const Header = ({ onMenuClick }) => {
                   <Link
                     to="/admin/products/stock"
                     onClick={() => setShowLowStock(false)}
-                    className="block w-full py-3.5 text-center text-[10px] font-black text-amber-600 uppercase tracking-[0.2em] bg-amber-50/60 hover:bg-amber-50 transition-colors border-t border-slate-50"
+                    className="superadmin-header-accent-text superadmin-header-theme-hover block w-full py-3.5 text-center text-[10px] font-black uppercase tracking-[0.2em] bg-[var(--color-background)] transition-colors border-t border-[var(--color-border)]"
                   >
                     View Full Stock Report →
                   </Link>
@@ -517,63 +516,60 @@ const Header = ({ onMenuClick }) => {
           {/* NOTIFICATION */}
           <div className="relative" ref={notifRef}>
             <button
+              type="button"
               onClick={() => setShowNotifications(p => !p)}
-              className={`relative p-2.5 rounded-xl transition-all active:scale-95
-              ${showNotifications
-                ? 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/30'
-                : 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-blue-500/20 hover:shadow-lg hover:scale-105'}`}
+              aria-label="Notifications"
+              className={`superadmin-header-theme-button relative p-2.5 rounded-xl transition-all active:scale-95 hover:scale-105 ${showNotifications ? "shadow-lg" : "shadow-md"}`}
             >
               <Bell className="w-[18px] h-[18px]" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[9px] font-black text-blue-600 ring-2 ring-blue-400">
+                <span className="superadmin-header-theme-counter absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[9px] font-black ring-2">
                   {unreadCount}
                 </span>
               )}
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-4 w-80 
-              bg-white 
-              border border-slate-100
-              rounded-2xl shadow-2xl z-50 overflow-hidden">
+              <div className="absolute right-0 mt-4 w-80 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl z-50 overflow-hidden">
 
-                  <div className="px-5 py-4 border-b border-slate-50 flex items-center justify-between bg-white sticky top-0">
-                    <h3 className="text-sm font-black text-slate-800 uppercase tracking-tight">
+                  <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between bg-[var(--color-surface)] sticky top-0">
+                    <h3 className="superadmin-heading text-sm font-black uppercase tracking-tight">
                       New Orders
                     </h3>
-                    <span className="text-[10px] font-black bg-blue-50 text-blue-600 px-2.5 py-1 rounded-lg uppercase">
+                    <span className="superadmin-header-theme-soft text-[10px] font-black px-2.5 py-1 rounded-lg uppercase">
                       {(notifications.today?.length || 0) + (notifications.earlier?.length || 0)} Pending
                     </span>
                   </div>
 
                   <div className="max-h-[450px] overflow-y-auto custom-scrollbar">
                     {notifications.today?.length > 0 || notifications.earlier?.length > 0 ? (
-                      <div className="divide-y divide-slate-50">
+                      <div className="divide-y divide-[var(--color-border)]/60">
                         {/* Today Section */}
                         {notifications.today?.length > 0 && (
                           <>
-                            <div className="px-5 py-2 bg-slate-50/50 sticky top-0 z-10 backdrop-blur-sm">
-                              <p className="text-[9px] font-black text-blue-600 uppercase tracking-[0.2em]">Today's Orders</p>
+                            <div className="px-5 py-2 bg-[var(--color-background)]/90 sticky top-0 z-10 backdrop-blur-sm">
+                              <p className="superadmin-header-accent-text text-[9px] font-black uppercase tracking-[0.2em]">Today's Orders</p>
                             </div>
                             {notifications.today.map((order) => (
                               <button
                                 key={order.id}
+                                type="button"
                                 onClick={() => handleNotificationClick(order.id)}
-                                className="w-full px-5 py-4 flex items-start gap-4 hover:bg-blue-50/30 transition-all text-left group  "
+                                className="superadmin-header-theme-hover w-full px-5 py-4 flex items-start gap-4 transition-all text-left group"
                               >
-                                <div className="w-10 h-10 rounded-xl bg-blue-100/50 flex items-center justify-center text-blue-600 shrink-0 group-hover:scale-110 transition-transform shadow-sm">
+                                <div className="superadmin-header-theme-soft w-10 h-10 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-sm">
                                   <ShoppingBag className="w-5 h-5" />
                                 </div>
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center justify-between mb-0.5">
-                                    <p className="text-sm font-black text-slate-800 tracking-tight">ORD-0{order.id}</p>
-                                    <p className="text-[12px] text-blue-600 font-black">₹{Number(order.total_amount).toLocaleString('en-IN')}</p>
+                                    <p className="superadmin-heading text-sm font-black tracking-tight">ORD-0{order.id}</p>
+                                    <p className="superadmin-header-accent-text text-[12px] font-black">₹{Number(order.total_amount).toLocaleString('en-IN')}</p>
                                   </div>
                                   <div className="flex items-center justify-between">
-                                    <p className="text-[10px] text-slate-500 font-bold truncate">
+                                    <p className="text-[10px] text-[var(--color-text-secondary)] font-bold truncate">
                                       {order.customer_name || "New Customer"}
                                     </p>
-                                    <span className="text-[9px] bg-blue-50 text-green-600 font-black px-1.5 py-0.5 rounded uppercase">
+                                    <span className="superadmin-header-theme-soft text-[9px] font-black px-1.5 py-0.5 rounded uppercase">
                                       {order.status}
                                     </span>
                                   </div>
@@ -588,32 +584,33 @@ const Header = ({ onMenuClick }) => {
                         {/* Earlier Section */}
                         {notifications.earlier?.length > 0 && (
                           <>
-                            <div className="px-5 py-2 bg-slate-50/50 sticky top-0 z-10 backdrop-blur-sm">
-                              <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em]">Earlier Pending</p>
+                            <div className="px-5 py-2 bg-[var(--color-background)]/90 sticky top-0 z-10 backdrop-blur-sm">
+                              <p className="text-[9px] font-black text-[var(--color-text-secondary)] uppercase tracking-[0.2em]">Earlier Pending</p>
                             </div>
                             {notifications.earlier.map((order) => (
                               <button
                                 key={order.id}
+                                type="button"
                                 onClick={() => handleNotificationClick(order.id)}
-                                className="w-full px-5 py-4 flex items-start gap-4 hover:bg-slate-50 transition-all text-left group opacity-80 hover:opacity-100"
+                                className="superadmin-header-theme-hover w-full px-5 py-4 flex items-start gap-4 transition-all text-left group opacity-85 hover:opacity-100"
                               >
-                                <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 shrink-0 group-hover:scale-110 transition-transform">
+                                <div className="w-10 h-10 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-text-secondary)] shrink-0 group-hover:scale-110 transition-transform">
                                   <ShoppingBag className="w-5 h-5" />
                                 </div>
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center justify-between mb-0.5">
-                                    <p className="text-sm font-black text-slate-800 tracking-tight">#ORD-0{order.id}</p>
-                                    <p className="text-[12px] text-slate-600 font-black">₹{Number(order.total_amount).toLocaleString('en-IN')}</p>
+                                    <p className="superadmin-heading text-sm font-black tracking-tight">#ORD-0{order.id}</p>
+                                    <p className="text-[12px] text-[var(--color-text)] font-black">₹{Number(order.total_amount).toLocaleString('en-IN')}</p>
                                   </div>
                                   <div className="flex items-center justify-between">
-                                    <p className="text-[10px] text-slate-400 font-bold truncate">
+                                    <p className="text-[10px] text-[var(--color-text-secondary)] font-bold truncate">
                                       {order.customer_name || "New Customer"}
                                     </p>
-                                    <span className="text-[9px] bg-slate-100 text-slate-500 font-black px-1.5 py-0.5 rounded uppercase">
+                                    <span className="text-[9px] bg-[var(--color-background)] text-[var(--color-text-secondary)] font-black px-1.5 py-0.5 rounded uppercase">
                                       {order.status}
                                     </span>
                                   </div>
-                                  <p className="text-[8px] text-slate-300 font-bold uppercase tracking-widest mt-2 flex items-center justify-between">
+                                  <p className="text-[8px] text-[var(--color-text-secondary)]/75 font-bold uppercase tracking-widest mt-2 flex items-center justify-between">
                                     <span>{new Date(order.created_at).toLocaleDateString()}</span>
                                     <span>{new Date(order.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                   </p>
@@ -625,9 +622,9 @@ const Header = ({ onMenuClick }) => {
                         )}
                       </div>
                     ) : (
-                      <div className="px-6 py-12 text-center text-slate-400">
-                        <Package className="mx-auto w-12 h-12 opacity-10 mb-3" />
-                        <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-50">
+                      <div className="px-6 py-12 text-center text-[var(--color-text-secondary)]">
+                        <Package className="mx-auto w-12 h-12 text-[var(--color-border)] mb-3" />
+                        <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-70">
                           All orders processed
                         </p>
                       </div>
@@ -638,7 +635,7 @@ const Header = ({ onMenuClick }) => {
                     <Link
                       to="/admin/orders/new"
                       onClick={() => setShowNotifications(false)}
-                      className="block w-full py-4 text-center text-[10px] font-black text-blue-600 uppercase tracking-[0.2em] bg-blue-50/50 hover:bg-blue-50 transition-colors border-t border-slate-50"
+                      className="superadmin-header-accent-text superadmin-header-theme-hover block w-full py-4 text-center text-[10px] font-black uppercase tracking-[0.2em] bg-[var(--color-background)] transition-colors border-t border-[var(--color-border)]"
                     >
                       View All Manifests
                     </Link>
@@ -650,13 +647,15 @@ const Header = ({ onMenuClick }) => {
           {/* PROFILE */}
           <div className="relative" ref={profileRef}>
             <button
+              type="button"
               onClick={() => setShowDropdown(p => !p)}
-              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-2xl transition-all active:scale-95
+              aria-expanded={showDropdown}
+              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-2xl border transition-all active:scale-95
               ${showDropdown
-                ? 'bg-gradient-to-r from-violet-500/10 to-purple-500/10 border border-violet-200 shadow-md'
-                : 'bg-slate-50 border border-slate-200 hover:bg-violet-50 hover:border-violet-200'}`}
+                ? 'superadmin-header-theme-soft border-[color-mix(in_srgb,var(--color-primary)_30%,transparent)] shadow-md'
+                : 'superadmin-header-theme-neutral'}`}
             >
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-white text-xs font-black shadow-md shadow-purple-500/30 overflow-hidden">
+              <div className="superadmin-header-theme-avatar w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black overflow-hidden">
                 {user?.profile_image ? (
                   <img src={resolveMediaUrl(user.profile_image)} alt="" className="w-full h-full object-cover" />
                 ) : (
@@ -665,58 +664,44 @@ const Header = ({ onMenuClick }) => {
               </div>
 
               <div className="hidden md:block text-left leading-tight">
-                <p className="text-xs font-black text-slate-800">
+                <p className="superadmin-heading text-xs font-black">
                   {userName}
                 </p>
-                <p className="text-[9px] text-purple-600 font-bold uppercase tracking-widest opacity-70">
+                <p className="superadmin-header-accent-text text-[9px] font-bold uppercase tracking-widest">
                   {userRole}
                 </p>
               </div>
 
               <ChevronDown
-                className={`hidden sm:block w-3.5 h-3.5 text-slate-400 transition-transform duration-300
+                className={`hidden sm:block w-3.5 h-3.5 text-[var(--color-text-secondary)] transition-transform duration-300
                 ${showDropdown ? "rotate-180" : ""}`}
               />
             </button>
 
             {showDropdown && (
-              <div className="absolute right-0 mt-4 w-52
-                  bg-white 
-                  border border-slate-100
-                  rounded-2xl shadow-2xl z-50 p-2 overflow-hidden">
+              <div className="absolute right-0 mt-4 w-52 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl z-50 p-2 overflow-hidden">
 
-                  <div className="px-3 py-2 border-b border-slate-50 mb-1">
-                    <p className="text-sm font-semibold text-black">
+                  <div className="px-3 py-2 border-b border-[var(--color-border)]/70 mb-1">
+                    <p className="superadmin-heading text-sm font-bold truncate">
                       {userName}
                     </p>
-                    <p className="text-xs text-black/60">
+                    <p className="text-xs text-[var(--color-text-secondary)] truncate">
                       {email}
                     </p>
                   </div>
 
                   <Link
                     to="/admin/profile"
-                    className="flex items-center gap-3 px-3 py-2.5 
-                    rounded-xl hover:bg-blue-50 hover:text-blue-600
-                    text-sm text-slate-600 transition font-bold"
+                    onClick={() => setShowDropdown(false)}
+                    className="superadmin-header-theme-hover superadmin-header-theme-link flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition"
                   >
-                    <User className="w-4 h-4 opacity-50" /> Profile
+                    <User className="superadmin-header-accent-text w-4 h-4" /> Profile
                   </Link>
 
-                  {/* <Link
-                    to="/admin/settings"
-                    className="flex items-center gap-3 px-3 py-2.5 
-                    rounded-xl hover:bg-blue-50 hover:text-blue-600
-                    text-sm text-slate-600 transition font-bold"
-                  >
-                    <Settings className="w-4 h-4 opacity-50" /> Settings
-                  </Link> */}
-
                   <button
+                    type="button"
                     onClick={handleLogout}
-                    className="flex items-center gap-3 px-3 py-2 
-                    rounded-xl hover:bg-red-500/20 
-                    text-sm text-red-400 w-full transition"
+                    className="mt-0.5 flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-rose-50 text-sm font-bold text-[var(--color-danger)] w-full transition"
                   >
                     <LogOut className="w-4 h-4" /> Logout
                   </button>
