@@ -19,14 +19,13 @@ function requireSuperAdmin(request, response, next) {
 
 function createPaymentRouter(paymentController) {
   const router = express.Router();
-  router.use(requireSuperAdmin);
 
-  router.get("/super-admin/payments/overview", paymentController.overview);
-  router.get("/super-admin/payments", paymentController.list);
-  router.get("/super-admin/payments/:id", paymentController.get);
-  router.post("/super-admin/payments/:id/approve", paymentController.approve);
-  router.post("/super-admin/payments/:id/reject", paymentController.reject);
-  router.post("/super-admin/hospital-branches/:id/subscription", paymentController.renew);
+  router.get("/super-admin/payments/overview", requireSuperAdmin, paymentController.overview);
+  router.get("/super-admin/payments", requireSuperAdmin, paymentController.list);
+  router.get("/super-admin/payments/:id", requireSuperAdmin, paymentController.get);
+  router.post("/super-admin/payments/:id/approve", requireSuperAdmin, paymentController.approve);
+  router.post("/super-admin/payments/:id/reject", requireSuperAdmin, paymentController.reject);
+  router.post("/super-admin/hospital-branches/:id/subscription", requireSuperAdmin, paymentController.renew);
 
   return router;
 }

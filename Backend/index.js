@@ -19,6 +19,7 @@ const createSubscriptionPlanRouter = require("./src/routers/subscriptionPlanRout
 const { createPaymentService } = require("./src/modules/paymentService");
 const { createPaymentController } = require("./src/controllers/paymentController");
 const createPaymentRouter = require("./src/routers/paymentRouter");
+const createAdminDashboardRouter = require("./src/routers/adminDashboardRouter");
 
 const port = Number(process.env.PORT || 5000);
 
@@ -56,6 +57,7 @@ app.use("/api", createUploadRouter(authService));
 app.use("/api", createSubscriptionPlanRouter(subscriptionPlanController));
 app.use("/api", createHospitalRouter(hospitalController));
 app.use("/api", createPaymentRouter(paymentController));
+app.use("/api", createAdminDashboardRouter(pool));
 
 const DEFAULT_CODE_SETTINGS = {
   superadmin: {
