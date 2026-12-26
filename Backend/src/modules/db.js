@@ -126,6 +126,8 @@ async function initializeDatabase(pool) {
       shop_name VARCHAR(191) NOT NULL,
       owner_name VARCHAR(150) NOT NULL,
       owner_user_id BIGINT UNSIGNED NULL,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
       pending_username VARCHAR(150) NULL,
       mobile VARCHAR(32) NOT NULL,
       email VARCHAR(191) NOT NULL,
@@ -262,6 +264,12 @@ async function initializeDatabase(pool) {
   const existingHospitalColumns = new Set(hospitalColumns.map((column) => column.COLUMN_NAME));
   if (!existingHospitalColumns.has("pending_username")) {
     await pool.query("ALTER TABLE hospital_branches ADD COLUMN pending_username VARCHAR(150) NULL AFTER owner_name");
+  }
+  if (!existingHospitalColumns.has("created_by")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN created_by VARCHAR(255) NULL AFTER owner_user_id");
+  }
+  if (!existingHospitalColumns.has("updated_by")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN updated_by VARCHAR(255) NULL AFTER created_by");
   }
 
   const [columns] = await pool.execute(

@@ -43,7 +43,7 @@ function createPaymentController(paymentService) {
 
     async approve(request, response, next) {
       try {
-        const result = await paymentService.approve(request.params.id, request.body || {});
+        const result = await paymentService.approve(request.params.id, request.body || {}, request.auth?.user_id || null);
         if (!result) return response.status(404).json({ message: "Payment record was not found." });
         if (result.error) return response.status(result.status || 400).json({ message: result.error });
         response.json({
@@ -71,7 +71,7 @@ function createPaymentController(paymentService) {
 
     async renew(request, response, next) {
       try {
-        const result = await paymentService.renewBranchSubscription(request.params.id, request.body || {});
+        const result = await paymentService.renewBranchSubscription(request.params.id, request.body || {}, request.auth?.user_id || null);
         if (!result) return response.status(404).json({ message: "Hospital branch was not found." });
         if (result.error) return response.status(result.status || 400).json({ message: result.error });
         response.status(201).json({

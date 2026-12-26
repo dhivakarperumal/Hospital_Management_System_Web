@@ -13,7 +13,15 @@ function safeJson(value) {
 
 function createHospitalService(pool) {
   return {
-    async list({ page = 1, pageSize = 10, search = "", status = "all", planId = "all" }) {
+    async list({ page = 1, pageSize = 10, search = "", status = "all", planId = "all", actorUserId = null }) {
+      if (actorUserId) {
+        await pool.execute(
+          `UPDATE hospital_branches
+           SET created_by = COALESCE(created_by, ?), updated_by = COALESCE(updated_by, ?)
+           WHERE created_by IS NULL OR updated_by IS NULL`,
+          [actorUserId, actorUserId],
+        );
+      }
       const safePage = Math.max(1, Math.floor(Number(page) || 1));
       const safePageSize = Math.min(Math.max(1, Math.floor(Number(pageSize) || 10)), 100);
       const clauses = [];
@@ -88,7 +96,7 @@ function createHospitalService(pool) {
       return rows[0] || null;
     },
 
-    async create(payload, profileImage = null) {
+    async create(payload, profileImage = null, actorUserId = null) {
       const credentials = payload.credentials || {};
       const subscription = payload.subscription || {};
       const ownerName = String(payload.ownerName || "").trim();
@@ -134,12 +142,14 @@ function createHospitalService(pool) {
 
       const [result] = await pool.execute(
         `INSERT INTO hospital_branches
-         (shop_code, shop_name, owner_name, owner_user_id, pending_username, mobile, email, aadhaar_number, gst_number, address, city, district, state, pincode, profile_image, notes, status, approval_status, plan_id, subscription_duration, subscription_start_date, subscription_end_date, subscription_status)
-         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, 'pending')`,
+         (shop_code, shop_name, owner_name, owner_user_id, created_by, updated_by, pending_username, mobile, email, aadhaar_number, gst_number, address, city, district, state, pincode, profile_image, notes, status, approval_status, plan_id, subscription_duration, subscription_start_date, subscription_end_date, subscription_status)
+         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, 'pending')`,
         [
           branchCode,
           String(payload.shopName).trim(),
           ownerName,
+          actorUserId,
+          actorUserId,
           username,
           mobile,
           email,
@@ -183,7 +193,7 @@ function createHospitalService(pool) {
       return row.next_id;
     },
 
-    async update(id, payload, profileImage = null) {
+    async update(id, payload, profileImage = null, actorUserId = null) {
       const shop = await this.get(id);
       if (!shop) return null;
       const profileClause = profileImage ? ", profile_image = ?" : "";
@@ -202,11 +212,12 @@ function createHospitalService(pool) {
         payload.notes || shop.notes,
       ];
       if (profileImage) values.push(profileImage);
+      values.push(actorUserId);
       values.push(id);
       await pool.execute(
         `UPDATE hospital_branches SET
          shop_name = ?, owner_name = ?, mobile = ?, email = ?, aadhaar_number = ?, gst_number = ?,
-         address = ?, city = ?, district = ?, state = ?, pincode = ?, notes = ?${profileClause}
+         address = ?, city = ?, district = ?, state = ?, pincode = ?, notes = ?${profileClause}, updated_by = ?
          WHERE id = ?`,
         values,
       );
@@ -219,14 +230,14 @@ function createHospitalService(pool) {
       return this.get(id);
     },
 
-    async setStatus(id, status) {
+    async setStatus(id, status, actorUserId = null) {
       const allowed = ["pending", "approved", "active", "inactive", "rejected", "suspended"];
       if (!allowed.includes(status)) return null;
-      const [result] = await pool.execute("UPDATE hospital_branches SET status = ?, approval_status = CASE WHEN ? = 'rejected' THEN 'rejected' WHEN ? = 'approved' OR ? = 'active' THEN 'approved' ELSE approval_status END WHERE id = ?", [status, status, status, status, id]);
+      const [result] = await pool.execute("UPDATE hospital_branches SET status = ?, approval_status = CASE WHEN ? = 'rejected' THEN 'rejected' WHEN ? = 'approved' OR ? = 'active' THEN 'approved' ELSE approval_status END, updated_by = ? WHERE id = ?", [status, status, status, status, actorUserId, id]);
       return result.affectedRows ? this.get(id) : null;
     },
 
-    async approve(id) {
+    async approve(id, actorUserId = null) {
       const shop = await this.get(id);
       if (!shop) return null;
       if (shop.plan_id) {
@@ -237,7 +248,7 @@ function createHospitalService(pool) {
       }
       if (shop.owner_user_id) {
         await pool.execute("UPDATE users SET status = 'active', role = 'admin' WHERE id = ?", [shop.owner_user_id]);
-        await pool.execute("UPDATE hospital_branches SET status = 'active', approval_status = 'approved' WHERE id = ?", [id]);
+        await pool.execute("UPDATE hospital_branches SET status = 'active', approval_status = 'approved', updated_by = ? WHERE id = ?", [actorUserId, id]);
         return { shop: await this.get(id), temporaryPassword: null };
       }
 
@@ -249,13 +260,14 @@ function createHospitalService(pool) {
         throw error;
       }
       const passwordHash = await bcrypt.hash(password, 12);
+      const ownerUserId = randomUUID();
       const [userResult] = await pool.execute(
         "INSERT INTO users (user_id, username, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, 'admin', 'active')",
-        [randomUUID(), username, shop.email, shop.mobile, passwordHash],
+        [ownerUserId, username, shop.email, shop.mobile, passwordHash],
       );
       await pool.execute(
-        "UPDATE hospital_branches SET owner_user_id = ?, pending_username = NULL, status = 'active', approval_status = 'approved' WHERE id = ?",
-        [userResult.insertId, id],
+        "UPDATE hospital_branches SET owner_user_id = ?, created_by = COALESCE(created_by, ?), pending_username = NULL, status = 'active', approval_status = 'approved', updated_by = ? WHERE id = ?",
+        [userResult.insertId, ownerUserId, actorUserId, id],
       );
       return { shop: await this.get(id), temporaryPassword: password };
     },
@@ -296,7 +308,7 @@ function createHospitalService(pool) {
       };
     },
 
-    async verifyPayment(id, paymentForm) {
+    async verifyPayment(id, paymentForm, actorUserId = null) {
       const shop = await this.get(id);
       if (!shop) return null;
       const [payments] = await pool.execute(
@@ -315,8 +327,8 @@ function createHospitalService(pool) {
         [paymentMethod, transactionId || null, String(paymentForm.verificationRemarks || "").trim() || null, payments[0].id],
       );
       await pool.execute(
-        "UPDATE hospital_branches SET subscription_status = 'active', status = CASE WHEN approval_status = 'approved' THEN 'active' ELSE status END WHERE id = ?",
-        [id],
+        "UPDATE hospital_branches SET subscription_status = 'active', status = CASE WHEN approval_status = 'approved' THEN 'active' ELSE status END, updated_by = ? WHERE id = ?",
+        [actorUserId, id],
       );
       return { shop: await this.get(id), paymentId: payments[0].id };
     },
