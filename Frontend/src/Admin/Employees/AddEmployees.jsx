@@ -111,7 +111,7 @@ const EMPTY_FORM = {
   confirmationDate: "",
   employmentStatus: "Active",
   employmentType: "Full-time",
-  role: "employee",
+  role: "other staff",
   workLocation: "",
   salaryType: "Monthly",
   basicSalary: "",
@@ -143,9 +143,9 @@ const EMPTY_FORM = {
 };
 
 const REQUIRED_BY_TAB = {
-  personal: ["firstName", "lastName", "gender", "mobileNumber"],
+  personal: ["firstName", "lastName", "gender", "mobileNumber", "personalEmail"],
   employment: ["department", "designation", "joiningDate"],
-  login: ["username", "officialEmail", "loginRole", "temporaryPassword"],
+  login: ["username", "officialEmail", "loginMobile", "loginRole", "temporaryPassword"],
 };
 
 const NUMERIC_10_FIELDS = new Set([
@@ -159,6 +159,21 @@ const NUMERIC_10_FIELDS = new Set([
 const UPPERCASE_FIELDS = new Set(["panNumber", "ifscCode", "vehicleRegistrationNumber"]);
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ASSIGN_ROLE_OPTIONS = [
+  "doctor",
+  "nurse",
+  "pharmacist",
+  "lab technician",
+  "receptionist",
+  "accountant",
+  "hr",
+  "admin",
+  "ward boy",
+  "housekeeping",
+  "security",
+  "ambulance driver",
+  "other staff",
+];
 
 const buildSuggestedUsername = (firstName, lastName) =>
   [firstName, lastName]
@@ -169,6 +184,11 @@ const buildSuggestedUsername = (firstName, lastName) =>
     .replace(/\s+/g, ".")
     .replace(/[^a-z0-9._-]/g, "")
     .slice(0, 60);
+
+const getLoginRoleForEmployeeRole = (role) => {
+  const normalizedRole = String(role || "").trim().toLowerCase();
+  return ["admin", "doctor", "nurse", "manager"].includes(normalizedRole) ? normalizedRole : "employee";
+};
 
 const formatFileSize = (bytes) => {
   const value = Number(bytes);
@@ -327,8 +347,9 @@ function validateSingleField(name, value, isEditing) {
   if (name === "emergencyAlternateNumber" && trimmed && !/^[6-9]\d{9}$/.test(trimmed)) {
     return "Enter a valid 10-digit mobile number.";
   }
-  if (name === "loginMobile" && trimmed && !/^[6-9]\d{9}$/.test(trimmed)) {
-    return "Enter a valid 10-digit mobile number.";
+  if (name === "loginMobile") {
+    if (!trimmed) return "Login mobile number is required.";
+    if (!/^[6-9]\d{9}$/.test(trimmed)) return "Enter a valid 10-digit mobile number.";
   }
   if (name === "personalEmail") {
     if (!trimmed) return "Email address is required.";
@@ -437,8 +458,32 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
           next.username = buildSuggestedUsername(next.firstName, next.lastName);
         }
       }
-      if (name === "personalEmail" && !current.officialEmail) {
-        next.officialEmail = value;
+      if (name === "personalEmail") {
+        const officialEmailTracksPersonal = !current.officialEmail
+          || current.officialEmail.trim().toLowerCase() === String(current.personalEmail || "").trim().toLowerCase();
+        if (officialEmailTracksPersonal) next.officialEmail = value;
+      }
+      if (name === "mobileNumber") {
+        const loginMobileTracksPersonal = !current.loginMobile || current.loginMobile === current.mobileNumber;
+        const passwordTracksMobile = !current.temporaryPassword
+          || current.temporaryPassword === current.loginMobile
+          || current.temporaryPassword === current.mobileNumber;
+        if (loginMobileTracksPersonal) next.loginMobile = value;
+        if (!isEditing && passwordTracksMobile) {
+          next.temporaryPassword = loginMobileTracksPersonal ? value : current.loginMobile;
+        }
+      }
+      if (name === "loginMobile" && !isEditing) {
+        const passwordTracksMobile = !current.temporaryPassword
+          || current.temporaryPassword === current.loginMobile
+          || current.temporaryPassword === current.mobileNumber;
+        if (passwordTracksMobile) next.temporaryPassword = value;
+      }
+      if (name === "role") {
+        const previousLoginRole = getLoginRoleForEmployeeRole(current.role);
+        if (!current.loginRole || current.loginRole === previousLoginRole) {
+          next.loginRole = getLoginRoleForEmployeeRole(value);
+        }
       }
       return next;
     });
@@ -1027,12 +1072,11 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                   options={["Full-time", "Part-time", "Contract", "Intern", "Visiting"]}
                 />
                 <SelectField
-                  label="Role"
+                  label="Assign Role"
                   name="role"
-                  value={form.role}
+                  value={form.role || "employee"}
                   onChange={handleChange}
-                  options={["employee", "doctor", "nurse", "manager", "admin"]}
-                  formatOption={(opt) => opt.charAt(0).toUpperCase() + opt.slice(1)}
+                  options={ASSIGN_ROLE_OPTIONS.includes(form.role || "employee") ? ASSIGN_ROLE_OPTIONS : [form.role || "employee", ...ASSIGN_ROLE_OPTIONS]}
                 />
                 <Field
                   label="Work Location"
@@ -1355,7 +1399,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                 <div className="superadmin-shop-accent-box flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-3.5 text-xs font-medium text-[var(--color-secondary)]">
                   <CheckCircle2 size={18} className="shrink-0 text-[var(--color-primary-dark)]" aria-hidden="true" />
                   <span>
-                    These credentials create the employee’s hospital portal login. Username is suggested automatically from their name, and you can customize it before saving.
+                    Username is auto-filled from the employee’s name, official email from their personal email, and login mobile/password from their mobile number. Login role follows the assigned role when supported. You can change these before saving.
                   </span>
                 </div>
 
@@ -1388,7 +1432,8 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                     inputMode="numeric"
                     maxLength={10}
                     placeholder={form.mobileNumber || "9876543210"}
-                    hint={form.mobileNumber && !form.loginMobile ? `Defaults to personal mobile (${form.mobileNumber}).` : undefined}
+                    hint="Auto-filled from personal mobile; you can change it."
+                    required
                   />
                   <SelectField
                     label="Login Role"
