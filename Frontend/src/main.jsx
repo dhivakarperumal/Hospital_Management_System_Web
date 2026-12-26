@@ -2,7 +2,7 @@ import React, { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider } from "./PrivateRouter/AuthContext.jsx";
 import { StoreProvider } from "./PrivateRouter/StoreContext.jsx";
@@ -22,7 +22,10 @@ const AdminPanel = React.lazy(() => import("./Admin/AdminPanel.jsx"));
 const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
 const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
 const PharmacistDashboard = React.lazy(() => import("./Pharmacist/pages/Dashboard.jsx"));
-const MedicineManagement = React.lazy(() => import("./Pharmacist/pages/MedicineManagement.jsx"));
+const MedicineTypeForm = React.lazy(() => import("./Pharmacist/pages/MedicineTypeForm.jsx"));
+const CategoryForm = React.lazy(() => import("./Pharmacist/pages/CategoryForm.jsx"));
+const AddMedicine = React.lazy(() => import("./Pharmacist/pages/AddMedicine.jsx"));
+const AllMedicines = React.lazy(() => import("./Pharmacist/pages/AllMedicines.jsx"));
 const Prescriptions = React.lazy(() => import("./Pharmacist/pages/Prescriptions.jsx"));
 const InventoryManagement = React.lazy(() => import("./Pharmacist/pages/InventoryManagement.jsx"));
 const ExpiryManagement = React.lazy(() => import("./Pharmacist/pages/ExpiryManagement.jsx"));
@@ -68,7 +71,11 @@ const router = createBrowserRouter([
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <PharmacistDashboard /> },
-      { path: "medicines", element: <MedicineManagement /> },
+      { path: "medicines", element: <Navigate to="/pharmacist/medicines/all" replace /> },
+      { path: "medicines/types", element: <MedicineTypeForm /> },
+      { path: "medicines/categories", element: <CategoryForm /> },
+      { path: "medicines/add", element: <AddMedicine /> },
+      { path: "medicines/all", element: <AllMedicines /> },
       { path: "prescriptions", element: <Prescriptions /> },
       { path: "inventory", element: <InventoryManagement /> },
       { path: "expiry", element: <ExpiryManagement /> },

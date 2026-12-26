@@ -4,6 +4,10 @@ import { useLocation } from "react-router-dom";
 const pageNames = {
   "/pharmacist": "Dashboard",
   "/pharmacist/medicines": "Medicine Management",
+  "/pharmacist/medicines/types": "Medicine Type",
+  "/pharmacist/medicines/categories": "Medicine Category",
+  "/pharmacist/medicines/add": "Add Medicine",
+  "/pharmacist/medicines/all": "All Medicines",
   "/pharmacist/prescriptions": "Prescriptions",
   "/pharmacist/inventory": "Inventory Management",
   "/pharmacist/expiry": "Expiry Management",
