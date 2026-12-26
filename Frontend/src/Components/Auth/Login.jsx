@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Building2,
   Check,
   Clock,
   Eye,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import api from "../../api";
 import { AuthContext } from "../../PrivateRouter/AuthContext";
+import NewHospital from "./NewHospital";
 
 const REMEMBERED_IDENTIFIER_KEY = "qtechx_remembered_identifier";
 
@@ -47,6 +49,19 @@ function Login() {
   const [errorMessage, setErrorMessage] = useState("");
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [googleBtnWidth, setGoogleBtnWidth] = useState(360);
+  const [newHospitalOpen, setNewHospitalOpen] = useState(false);
+  const [hospitalPlans, setHospitalPlans] = useState([]);
+  const [hospitalSubmitting, setHospitalSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!newHospitalOpen) return;
+    api.get("/super-admin/subscription-plans", { params: { pageSize: 50, status: "active" } })
+      .then(({ data }) => setHospitalPlans(Array.isArray(data?.plans) ? data.plans : []))
+      .catch((error) => {
+        console.error("Could not load hospital subscription plans:", error);
+        setHospitalPlans([]);
+      });
+  }, [newHospitalOpen]);
 
   // Keep Google's fixed-pixel button aligned cleanly to the form column width
   useEffect(() => {
@@ -152,6 +167,28 @@ function Login() {
         error.response?.data?.message || error.message || "Google sign-in failed.";
       setErrorMessage(msg);
       toast.error(msg);
+    }
+  };
+
+  const submitNewHospital = async (payload) => {
+    if (hospitalSubmitting) return;
+    setHospitalSubmitting(true);
+    try {
+      const { subscription, credentials, documents, ...shop } = payload;
+      const formData = new FormData();
+      formData.append("payload", JSON.stringify({
+        ...shop,
+        ...(credentials ? { credentials } : {}),
+        ...(subscription ? { subscription } : {}),
+      }));
+      if (documents?.profilePhoto) formData.append("profilePhoto", documents.profilePhoto);
+      await api.post("/public/hospital-branches", formData);
+      toast.success("Hospital registration submitted for Super Admin approval.");
+      setNewHospitalOpen(false);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not submit hospital registration.");
+    } finally {
+      setHospitalSubmitting(false);
     }
   };
 
@@ -505,9 +542,33 @@ function Login() {
                 Create an account
               </Link>
             </p>
+            <button
+              type="button"
+              onClick={() => setNewHospitalOpen(true)}
+              className="relative z-10 mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#5FE3D4]/35 bg-[#5FE3D4]/10 text-sm font-bold text-[#DFFBF7] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#5FE3D4]/60 hover:bg-[#5FE3D4]/15"
+            >
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+              Register New Hospital
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         </section>
       </main>
+
+      {newHospitalOpen && (
+        <div className="fixed inset-0 z-[120] flex h-screen items-center justify-center overflow-hidden bg-[#051B3A]/70 p-3 backdrop-blur-sm [height:100dvh]">
+          <div className="h-[94dvh] w-full max-w-5xl overflow-hidden rounded-3xl border border-white/20 bg-white shadow-2xl">
+            <NewHospital
+              mode="create"
+              plans={hospitalPlans}
+              submitting={hospitalSubmitting}
+              registrationMode
+              onCancel={() => setNewHospitalOpen(false)}
+              onSubmit={submitNewHospital}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Account & Password Help Modal */}
       {showSupportModal && (
