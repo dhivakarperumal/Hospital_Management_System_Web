@@ -151,6 +151,26 @@ function createMedicineController(service) {
         return next(error);
       }
     },
+
+    async updateStock(request, response, next) {
+      try {
+        const quantity = readNumber(request.body?.quantity, "Quantity", {
+          max: 4294967295,
+          integer: true,
+        });
+        if (quantity === null || quantity < 1) {
+          throw validationError("Quantity must be a positive integer.");
+        }
+        const row = await service.addStock(request.params.id, quantity, request.auth.user_id);
+        return response.json({
+          message: "Stock updated.",
+          medicine: toMedicine(row),
+        });
+      } catch (error) {
+        if (error.status === 400) return response.status(400).json({ message: error.message });
+        return next(error);
+      }
+    },
   };
 }
 

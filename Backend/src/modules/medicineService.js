@@ -86,6 +86,44 @@ function createMedicineService(pool) {
         connection.release();
       }
     },
+
+    async addStock(medicineId, quantity, actorUserId) {
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [existingRows] = await connection.execute(
+          "SELECT stock_quantity FROM medicines WHERE id = ? FOR UPDATE",
+          [medicineId],
+        );
+        if (!existingRows[0]) {
+          const error = new Error("Medicine not found.");
+          error.status = 404;
+          throw error;
+        }
+        const currentStock = Number(existingRows[0].stock_quantity || 0);
+        if (currentStock + quantity > 4294967295) {
+          const error = new Error("The updated stock quantity exceeds the allowed limit.");
+          error.status = 400;
+          throw error;
+        }
+
+        await connection.execute(
+          "UPDATE medicines SET stock_quantity = ?, updated_by = ? WHERE id = ?",
+          [currentStock + quantity, actorUserId, medicineId],
+        );
+        const [rows] = await connection.execute(
+          "SELECT * FROM medicines WHERE id = ? LIMIT 1",
+          [medicineId],
+        );
+        await connection.commit();
+        return rows[0];
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
   };
 }
 

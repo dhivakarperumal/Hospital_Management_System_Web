@@ -1,4 +1,5 @@
 import { AlertTriangle, Boxes, PackageCheck, PackageX } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import SectionPage from "../components/SectionPage";
 
 const inventory = [
@@ -11,10 +12,11 @@ const inventory = [
 ];
 
 export default function InventoryManagement() {
+  const navigate = useNavigate();
   return <SectionPage
     title="Inventory Management"
     description="Monitor on-hand quantities, reorder thresholds, and storage locations."
-    action={{ label: "Adjust stock", onClick: () => window.alert("UI preview only — stock adjustments will be connected to the backend later.") }}
+    action={{ label: "Update stock", onClick: () => navigate("/pharmacist/stock-update") }}
     metrics={[
       { label: "Total stock units", value: "1,284", change: "Across 216 medicines", icon: Boxes, tone: "teal" },
       { label: "Low stock items", value: "12", change: "Below reorder level", icon: AlertTriangle, tone: "amber" },
