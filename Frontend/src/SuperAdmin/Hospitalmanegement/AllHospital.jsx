@@ -454,6 +454,12 @@ export default function AllHospitals() {
         ...(subscription ? { subscription } : {})
       }));
       if (documents?.profilePhoto) formData.append("profilePhoto", documents.profilePhoto);
+      if (documents?.hospitalLogo) formData.append("hospitalLogo", documents.hospitalLogo);
+      Object.entries(documents || {}).forEach(([fieldName, selectedFiles]) => {
+        if (["profilePhoto", "hospitalLogo"].includes(fieldName)) return;
+        const files = Array.isArray(selectedFiles) ? selectedFiles : selectedFiles ? [selectedFiles] : [];
+        files.forEach((file) => formData.append(fieldName, file));
+      });
       const response = modal === "edit"
         ? await api.put(`/super-admin/hospital-branches/${selectedShop.id}`, formData)
         : await api.post("/super-admin/hospital-branches", formData);

@@ -127,6 +127,9 @@ async function initializeDatabase(pool) {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       shop_code VARCHAR(64) NOT NULL UNIQUE,
       shop_name VARCHAR(191) NOT NULL,
+      hospital_type VARCHAR(100) NULL,
+      registration_number VARCHAR(100) NULL,
+      established_year SMALLINT UNSIGNED NULL,
       owner_name VARCHAR(150) NOT NULL,
       owner_user_id BIGINT UNSIGNED NULL,
       created_by VARCHAR(255) NULL,
@@ -141,7 +144,12 @@ async function initializeDatabase(pool) {
       district VARCHAR(100) NULL,
       state VARCHAR(100) NULL,
       pincode VARCHAR(6) NULL,
+      departments JSON NULL,
+      working_days JSON NULL,
+      opening_time TIME NULL,
+      closing_time TIME NULL,
       profile_image VARCHAR(255) NULL,
+      hospital_logo VARCHAR(255) NULL,
       notes TEXT NULL,
       status ENUM('pending','approved','active','inactive','rejected','suspended') NOT NULL DEFAULT 'pending',
       approval_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
@@ -156,6 +164,20 @@ async function initializeDatabase(pool) {
       UNIQUE KEY hospital_branch_owner_email (email),
       CONSTRAINT hospital_branch_owner_fk FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL,
       CONSTRAINT hospital_branch_plan_fk FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_branch_documents (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      document_type VARCHAR(64) NOT NULL,
+      original_name VARCHAR(255) NOT NULL,
+      storage_name VARCHAR(255) NOT NULL UNIQUE,
+      created_by VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY hospital_document_branch_idx (branch_id),
+      CONSTRAINT hospital_document_branch_fk FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
@@ -273,6 +295,30 @@ async function initializeDatabase(pool) {
   }
   if (!existingHospitalColumns.has("updated_by")) {
     await pool.query("ALTER TABLE hospital_branches ADD COLUMN updated_by VARCHAR(255) NULL AFTER created_by");
+  }
+  if (!existingHospitalColumns.has("departments")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN departments JSON NULL AFTER pincode");
+  }
+  if (!existingHospitalColumns.has("working_days")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN working_days JSON NULL AFTER departments");
+  }
+  if (!existingHospitalColumns.has("opening_time")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN opening_time TIME NULL AFTER working_days");
+  }
+  if (!existingHospitalColumns.has("closing_time")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN closing_time TIME NULL AFTER opening_time");
+  }
+  if (!existingHospitalColumns.has("hospital_type")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN hospital_type VARCHAR(100) NULL AFTER shop_name");
+  }
+  if (!existingHospitalColumns.has("registration_number")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN registration_number VARCHAR(100) NULL AFTER hospital_type");
+  }
+  if (!existingHospitalColumns.has("established_year")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN established_year SMALLINT UNSIGNED NULL AFTER registration_number");
+  }
+  if (!existingHospitalColumns.has("hospital_logo")) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN hospital_logo VARCHAR(255) NULL AFTER profile_image");
   }
 
   const [columns] = await pool.execute(

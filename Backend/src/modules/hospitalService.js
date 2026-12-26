@@ -11,6 +11,34 @@ function safeJson(value) {
   }
 }
 
+function safeJsonArray(value) {
+  const parsed = safeJson(value);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function parseEstablishedYear(value) {
+  if (value === undefined || value === null || String(value).trim() === "") return null;
+  const year = Number(value);
+  const currentYear = new Date().getFullYear();
+  if (!Number.isInteger(year) || year < 1800 || year > currentYear) {
+    const error = new Error(`Established year must be between 1800 and ${currentYear}.`);
+    error.status = 400;
+    throw error;
+  }
+  return year;
+}
+
+function parseOptionalTime(value) {
+  const time = String(value || "").trim();
+  if (!time) return null;
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    const error = new Error("Opening and closing times must use a valid 24-hour time.");
+    error.status = 400;
+    throw error;
+  }
+  return `${time}:00`;
+}
+
 function createHospitalService(pool) {
   return {
     async list({ page = 1, pageSize = 10, search = "", status = "all", planId = "all", actorUserId = null }) {
@@ -93,10 +121,35 @@ function createHospitalService(pool) {
          WHERE h.id = ? LIMIT 1`,
         [id],
       );
-      return rows[0] || null;
+      if (!rows[0]) return null;
+      const [documents] = await pool.execute(
+        `SELECT id, document_type, original_name, created_at
+         FROM hospital_branch_documents WHERE branch_id = ? ORDER BY created_at DESC`,
+        [id],
+      );
+      return { ...rows[0], documents };
     },
 
-    async create(payload, profileImage = null, actorUserId = null) {
+    async getDocument(branchId, documentId) {
+      const [documents] = await pool.execute(
+        `SELECT id, branch_id, document_type, original_name, storage_name
+         FROM hospital_branch_documents WHERE id = ? AND branch_id = ? LIMIT 1`,
+        [documentId, branchId],
+      );
+      return documents[0] || null;
+    },
+
+    async insertDocuments(branchId, documents = [], actorUserId = null) {
+      for (const document of documents) {
+        await pool.execute(
+          `INSERT INTO hospital_branch_documents (branch_id, document_type, original_name, storage_name, created_by)
+           VALUES (?, ?, ?, ?, ?)`,
+          [branchId, document.documentType, document.originalName, document.storageName, actorUserId],
+        );
+      }
+    },
+
+    async create(payload, profileImage = null, hospitalLogo = null, hospitalDocuments = [], actorUserId = null) {
       const credentials = payload.credentials || {};
       const subscription = payload.subscription || {};
       const ownerName = String(payload.ownerName || "").trim();
@@ -142,11 +195,14 @@ function createHospitalService(pool) {
 
       const [result] = await pool.execute(
         `INSERT INTO hospital_branches
-         (shop_code, shop_name, owner_name, owner_user_id, created_by, updated_by, pending_username, mobile, email, aadhaar_number, gst_number, address, city, district, state, pincode, profile_image, notes, status, approval_status, plan_id, subscription_duration, subscription_start_date, subscription_end_date, subscription_status)
-         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, 'pending')`,
+         (shop_code, shop_name, hospital_type, registration_number, established_year, owner_name, owner_user_id, created_by, updated_by, pending_username, mobile, email, aadhaar_number, gst_number, address, city, district, state, pincode, departments, working_days, opening_time, closing_time, profile_image, hospital_logo, notes, status, approval_status, plan_id, subscription_duration, subscription_start_date, subscription_end_date, subscription_status)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, 'pending')`,
         [
           branchCode,
           String(payload.shopName).trim(),
+          String(payload.hospitalType || "").trim() || null,
+          String(payload.hospitalRegistrationNumber || "").trim() || null,
+          parseEstablishedYear(payload.establishedYear),
           ownerName,
           actorUserId,
           actorUserId,
@@ -160,7 +216,12 @@ function createHospitalService(pool) {
           payload.district || null,
           payload.state || null,
           payload.pincode || null,
+          JSON.stringify(Array.isArray(payload.departments) ? payload.departments : []),
+          JSON.stringify(Array.isArray(payload.workingDays) ? payload.workingDays : []),
+          parseOptionalTime(payload.openingTime),
+          parseOptionalTime(payload.closingTime),
           profileImage,
+          hospitalLogo,
           payload.notes || null,
           planId,
           subscription.duration || null,
@@ -168,6 +229,7 @@ function createHospitalService(pool) {
           subscription.endDate || null,
         ],
       );
+      await this.insertDocuments(result.insertId, hospitalDocuments, actorUserId);
       const shop = await this.get(result.insertId);
       if (planId) {
         const [plans] = await pool.execute("SELECT * FROM subscription_plans WHERE id = ? LIMIT 1", [planId]);
@@ -193,12 +255,18 @@ function createHospitalService(pool) {
       return row.next_id;
     },
 
-    async update(id, payload, profileImage = null, actorUserId = null) {
+    async update(id, payload, profileImage = null, hospitalLogo = null, hospitalDocuments = [], actorUserId = null) {
       const shop = await this.get(id);
       if (!shop) return null;
       const profileClause = profileImage ? ", profile_image = ?" : "";
+      const hospitalLogoClause = hospitalLogo ? ", hospital_logo = ?" : "";
       const values = [
         payload.shopName || shop.shop_name,
+        String(payload.hospitalType || shop.hospital_type || "").trim() || null,
+        String(payload.hospitalRegistrationNumber || shop.registration_number || "").trim() || null,
+        payload.establishedYear !== undefined
+          ? parseEstablishedYear(payload.establishedYear)
+          : shop.established_year,
         payload.ownerName || shop.owner_name,
         payload.mobile || shop.mobile,
         payload.email || shop.email,
@@ -209,18 +277,24 @@ function createHospitalService(pool) {
         payload.district || shop.district,
         payload.state || shop.state,
         payload.pincode || shop.pincode,
+        JSON.stringify(Array.isArray(payload.departments) ? payload.departments : safeJsonArray(shop.departments)),
+        JSON.stringify(Array.isArray(payload.workingDays) ? payload.workingDays : safeJsonArray(shop.working_days)),
+        payload.openingTime !== undefined ? parseOptionalTime(payload.openingTime) : shop.opening_time,
+        payload.closingTime !== undefined ? parseOptionalTime(payload.closingTime) : shop.closing_time,
         payload.notes || shop.notes,
       ];
       if (profileImage) values.push(profileImage);
+      if (hospitalLogo) values.push(hospitalLogo);
       values.push(actorUserId);
       values.push(id);
       await pool.execute(
         `UPDATE hospital_branches SET
-         shop_name = ?, owner_name = ?, mobile = ?, email = ?, aadhaar_number = ?, gst_number = ?,
-         address = ?, city = ?, district = ?, state = ?, pincode = ?, notes = ?${profileClause}, updated_by = ?
+         shop_name = ?, hospital_type = ?, registration_number = ?, established_year = ?, owner_name = ?, mobile = ?, email = ?, aadhaar_number = ?, gst_number = ?,
+         address = ?, city = ?, district = ?, state = ?, pincode = ?, departments = ?, working_days = ?, opening_time = ?, closing_time = ?, notes = ?${profileClause}${hospitalLogoClause}, updated_by = ?
          WHERE id = ?`,
         values,
       );
+      await this.insertDocuments(id, hospitalDocuments, actorUserId);
       if (shop.owner_user_id) {
         await pool.execute(
           "UPDATE users SET username = ?, email = ?, phone = ?, hospital_id = ?, updated_by = ? WHERE id = ?",

@@ -1,3 +1,5 @@
+const path = require("node:path");
+
 function createHospitalController(hospitalService) {
   return {
     async list(request, response, next) {
@@ -28,7 +30,13 @@ function createHospitalController(hospitalService) {
     },
     async create(request, response, next) {
       try {
-        const result = await hospitalService.create(request.hospitalPayload, request.profileImage, request.auth?.user_id || null);
+        const result = await hospitalService.create(
+          request.hospitalPayload,
+          request.profileImage,
+          request.hospitalLogo,
+          request.hospitalDocuments,
+          request.auth?.user_id || null,
+        );
         response.status(201).json({ message: "Hospital branch created. User account will be created after approval.", shop: result.shop });
       } catch (error) {
         if (error.code === "ER_DUP_ENTRY") return response.status(409).json({ message: "A branch with this email or mobile number already exists." });
@@ -37,11 +45,36 @@ function createHospitalController(hospitalService) {
     },
     async update(request, response, next) {
       try {
-        const shop = await hospitalService.update(request.params.id, request.hospitalPayload, request.profileImage, request.auth?.user_id || null);
+        const shop = await hospitalService.update(
+          request.params.id,
+          request.hospitalPayload,
+          request.profileImage,
+          request.hospitalLogo,
+          request.hospitalDocuments,
+          request.auth?.user_id || null,
+        );
         if (!shop) return response.status(404).json({ message: "Hospital branch was not found." });
         response.json({ message: "Hospital branch updated.", shop });
       } catch (error) {
         if (error.code === "ER_DUP_ENTRY") return response.status(409).json({ message: "This email or mobile number is already in use." });
+        next(error);
+      }
+    },
+    async downloadDocument(request, response, next) {
+      try {
+        const document = await hospitalService.getDocument(request.params.id, request.params.documentId);
+        if (!document) return response.status(404).json({ message: "Hospital document was not found." });
+        const filePath = path.resolve(
+          __dirname,
+          "..",
+          "private-uploads",
+          "hospital-documents",
+          path.basename(document.storage_name),
+        );
+        response.download(filePath, document.original_name, (error) => {
+          if (error && !response.headersSent) next(error);
+        });
+      } catch (error) {
         next(error);
       }
     },
