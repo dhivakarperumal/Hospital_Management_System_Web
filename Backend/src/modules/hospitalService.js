@@ -13,24 +13,37 @@ function safeJson(value) {
 
 function createHospitalService(pool) {
   return {
-    async list({ page = 1, pageSize = 10, search = "", status = "all" }) {
+    async list({ page = 1, pageSize = 10, search = "", status = "all", planId = "all" }) {
+      const safePage = Math.max(1, Math.floor(Number(page) || 1));
+      const safePageSize = Math.min(Math.max(1, Math.floor(Number(pageSize) || 10)), 100);
       const clauses = [];
       const values = [];
       if (search) {
-        clauses.push("(shop_name LIKE ? OR shop_code LIKE ? OR owner_name LIKE ? OR mobile LIKE ?)");
-        values.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+        clauses.push("(h.shop_name LIKE ? OR h.shop_code LIKE ? OR h.owner_name LIKE ? OR h.mobile LIKE ? OR h.email LIKE ?)");
+        values.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
       }
       if (status !== "all") {
-        clauses.push("status = ?");
+        clauses.push("h.status = ?");
         values.push(status);
       }
+      const parsedPlanId = Number(planId);
+      if (planId && planId !== "all" && Number.isSafeInteger(parsedPlanId) && parsedPlanId > 0) {
+        clauses.push("h.plan_id = ?");
+        values.push(parsedPlanId);
+      }
       const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-      const offset = (page - 1) * pageSize;
+      const offset = (safePage - 1) * safePageSize;
       const [shops] = await pool.execute(
-        `SELECT h.*, u.username AS owner_username, u.email AS owner_email
+        `SELECT h.*, u.username AS owner_username, u.email AS owner_email,
+                p.plan_name, hp.payment_status, hp.amount AS subscription_amount
          FROM hospital_branches h
          LEFT JOIN users u ON u.id = h.owner_user_id
-         ${where} ORDER BY h.created_at DESC LIMIT ${pageSize} OFFSET ${offset}`,
+         LEFT JOIN subscription_plans p ON p.id = h.plan_id
+         LEFT JOIN hospital_subscription_payments hp ON hp.id = (
+           SELECT hp2.id FROM hospital_subscription_payments hp2
+           WHERE hp2.branch_id = h.id ORDER BY hp2.created_at DESC LIMIT 1
+         )
+         ${where} ORDER BY h.created_at DESC LIMIT ${safePageSize} OFFSET ${offset}`,
         values,
       );
       const [[count]] = await pool.execute(
@@ -40,7 +53,7 @@ function createHospitalService(pool) {
       const total = Number(count.total || 0);
       return {
         shops,
-        pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
+        pagination: { page: safePage, pageSize: safePageSize, total, totalPages: Math.max(1, Math.ceil(total / safePageSize)) },
         summary: await this.summary(),
       };
     },
@@ -50,6 +63,7 @@ function createHospitalService(pool) {
         `SELECT COUNT(*) AS total_shops,
           SUM(approval_status = 'pending') AS pending_shops,
           SUM(status = 'active') AS active_shops,
+          SUM(status = 'inactive') AS inactive_shops,
           SUM(subscription_status = 'expired') AS expired_subscriptions
          FROM hospital_branches`,
       );
@@ -57,15 +71,17 @@ function createHospitalService(pool) {
         total_shops: Number(row.total_shops || 0),
         pending_shops: Number(row.pending_shops || 0),
         active_shops: Number(row.active_shops || 0),
+        inactive_shops: Number(row.inactive_shops || 0),
         expired_subscriptions: Number(row.expired_subscriptions || 0),
       };
     },
 
     async get(id) {
       const [rows] = await pool.execute(
-        `SELECT h.*, u.username AS owner_username, u.email AS owner_email
+        `SELECT h.*, u.username AS owner_username, u.email AS owner_email, p.plan_name
          FROM hospital_branches h
          LEFT JOIN users u ON u.id = h.owner_user_id
+         LEFT JOIN subscription_plans p ON p.id = h.plan_id
          WHERE h.id = ? LIMIT 1`,
         [id],
       );
@@ -143,6 +159,22 @@ function createHospitalService(pool) {
         ],
       );
       const shop = await this.get(result.insertId);
+      if (planId) {
+        const [plans] = await pool.execute("SELECT * FROM subscription_plans WHERE id = ? LIMIT 1", [planId]);
+        const plan = plans[0];
+        const duration = subscription.duration || "monthly";
+        const amount = plan
+          ? duration === "lifetime"
+            ? Number(plan.lifetime_price || 0)
+            : duration === "days"
+              ? Number(plan.days_price || 0)
+              : Number(plan[`${duration}_price`] || 0)
+          : 0;
+        await pool.execute(
+          "INSERT INTO hospital_subscription_payments (branch_id, plan_id, subscription_duration, amount, payment_status) VALUES (?, ?, ?, ?, 'pending')",
+          [result.insertId, planId, duration, amount],
+        );
+      }
       return { shop, credentials: null };
     },
 
@@ -197,6 +229,12 @@ function createHospitalService(pool) {
     async approve(id) {
       const shop = await this.get(id);
       if (!shop) return null;
+      if (shop.plan_id) {
+        const paymentResult = await this.getPayment(id);
+        if (!paymentResult?.payment || String(paymentResult.payment.payment_status).toLowerCase() !== "paid") {
+          return { error: "Payment approval is required before this hospital branch can be approved." };
+        }
+      }
       if (shop.owner_user_id) {
         await pool.execute("UPDATE users SET status = 'active', role = 'admin' WHERE id = ?", [shop.owner_user_id]);
         await pool.execute("UPDATE hospital_branches SET status = 'active', approval_status = 'approved' WHERE id = ?", [id]);
@@ -225,6 +263,62 @@ function createHospitalService(pool) {
     async archive(id) {
       const [result] = await pool.execute("DELETE FROM hospital_branches WHERE id = ?", [id]);
       return result.affectedRows > 0;
+    },
+
+    async getPayment(id) {
+      const shop = await this.get(id);
+      if (!shop) return null;
+      let [payments] = await pool.execute(
+        "SELECT * FROM hospital_subscription_payments WHERE branch_id = ? ORDER BY created_at DESC LIMIT 1",
+        [id],
+      );
+      let payment = payments[0] || null;
+      if (!payment && shop.plan_id) {
+        await pool.execute(
+          "INSERT INTO hospital_subscription_payments (branch_id, plan_id, subscription_duration, amount, payment_status) VALUES (?, ?, ?, 0, 'pending')",
+          [id, shop.plan_id, shop.subscription_duration || "monthly"],
+        );
+        [payments] = await pool.execute(
+          "SELECT * FROM hospital_subscription_payments WHERE branch_id = ? ORDER BY created_at DESC LIMIT 1",
+          [id],
+        );
+        payment = payments[0];
+      }
+      const [allPayments] = await pool.execute(
+        "SELECT * FROM hospital_subscription_payments WHERE branch_id = ? ORDER BY created_at DESC",
+        [id],
+      );
+      payment = payment ? { ...payment, subscription_id: payment.id } : null;
+      return {
+        shop: { ...shop, payment_status: payment?.payment_status || "pending", current_subscription_id: payment?.id || null },
+        payment,
+        payments: allPayments.map((item) => ({ ...item, subscription_id: item.id })),
+      };
+    },
+
+    async verifyPayment(id, paymentForm) {
+      const shop = await this.get(id);
+      if (!shop) return null;
+      const [payments] = await pool.execute(
+        "SELECT * FROM hospital_subscription_payments WHERE branch_id = ? ORDER BY created_at DESC LIMIT 1",
+        [id],
+      );
+      if (!payments[0]) return { error: "No pending subscription payment was found." };
+      const transactionId = String(paymentForm.transactionId || "").trim();
+      const paymentMethod = ["cash", "upi", "razorpay", "card", "bank", "other"].includes(paymentForm.paymentMethod)
+        ? paymentForm.paymentMethod
+        : "other";
+      await pool.execute(
+        `UPDATE hospital_subscription_payments
+         SET payment_status = 'paid', payment_method = ?, transaction_id = ?, verification_remarks = ?, verified_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [paymentMethod, transactionId || null, String(paymentForm.verificationRemarks || "").trim() || null, payments[0].id],
+      );
+      await pool.execute(
+        "UPDATE hospital_branches SET subscription_status = 'active', status = CASE WHEN approval_status = 'approved' THEN 'active' ELSE status END WHERE id = ?",
+        [id],
+      );
+      return { shop: await this.get(id), paymentId: payments[0].id };
     },
 
     toPublic(shop) {

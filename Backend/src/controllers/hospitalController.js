@@ -2,13 +2,14 @@ function createHospitalController(hospitalService) {
   return {
     async list(request, response, next) {
       try {
-        const page = Math.max(Number(request.query.page || 1), 1);
-        const pageSize = Math.min(Math.max(Number(request.query.pageSize || 10), 1), 100);
+        const page = Math.max(Math.floor(Number(request.query.page || 1) || 1), 1);
+        const pageSize = Math.min(Math.max(Math.floor(Number(request.query.pageSize || 10) || 10), 1), 100);
         const result = await hospitalService.list({
           page,
           pageSize,
           search: String(request.query.search || "").trim(),
           status: String(request.query.status || "all"),
+          planId: String(request.query.planId || "all"),
         });
         response.json(result);
       } catch (error) {
@@ -55,6 +56,7 @@ function createHospitalController(hospitalService) {
     async approve(request, response, next) {
       try {
         const result = await hospitalService.approve(request.params.id);
+        if (result?.error) return response.status(400).json({ message: result.error });
         if (!result?.shop) return response.status(404).json({ message: "Hospital branch was not found." });
         const shop = result.shop;
         response.json({
@@ -85,6 +87,25 @@ function createHospitalController(hospitalService) {
           return response.status(404).json({ message: "Hospital branch was not found." });
         }
         response.json({ message: "Hospital branch archived." });
+      } catch (error) {
+        next(error);
+      }
+    },
+    async getPayment(request, response, next) {
+      try {
+        const result = await hospitalService.getPayment(request.params.id);
+        if (!result?.shop) return response.status(404).json({ message: "Hospital branch was not found." });
+        response.json(result);
+      } catch (error) {
+        next(error);
+      }
+    },
+    async verifyPayment(request, response, next) {
+      try {
+        const result = await hospitalService.verifyPayment(request.params.id, request.body || {});
+        if (!result) return response.status(404).json({ message: "Hospital branch was not found." });
+        if (result.error) return response.status(400).json({ message: result.error });
+        response.json({ message: "Subscription payment verified.", shop: result.shop });
       } catch (error) {
         next(error);
       }

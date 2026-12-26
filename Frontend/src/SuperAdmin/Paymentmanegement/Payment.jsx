@@ -57,261 +57,20 @@ function calculateTrialEndDate(startDate, trialDays) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 }
 
-function shiftIsoDate(daysOffset) {
-  const date = new Date();
-  date.setUTCDate(date.getUTCDate() + daysOffset);
-  return date.toISOString().slice(0, 10);
-}
+const EMPTY_OVERVIEW = {
+  totalPayments: 0,
+  totalAmountCollected: 0,
+  pendingPaymentsCount: 0,
+  pendingPaymentsAmount: 0,
+  failedPaymentsCount: 0,
+  failedPaymentsAmount: 0,
+  refundedPaymentsCount: 0,
+  refundedPaymentsAmount: 0,
+  cancelledPaymentsCount: 0,
+  cancelledPaymentsAmount: 0
+};
 
-const DEMO_PAYMENT_PLANS = [
-  { id: 1, plan_name: "Starter Clinic", plan_type: "live", status: "active", monthly_price: 2999, quarterly_price: 8499, half_yearly_price: 15999, yearly_price: 29999, days_price: 499, duration_days: 7 },
-  { id: 2, plan_name: "Multi-Specialty Pro", plan_type: "live", status: "active", monthly_price: 5999, quarterly_price: 16499, half_yearly_price: 31499, yearly_price: 59999, days_price: 799, duration_days: 7 },
-  { id: 3, plan_name: "Enterprise Hospital", plan_type: "lifetime", status: "active", lifetime_price: 149999 },
-  { id: 4, plan_name: "7-Day Hospital Trial", plan_type: "trial", status: "active", trial_days: 7, trial_amount: 0 }
-];
-
-function buildDemoPayments() {
-  const todayStr = shiftIsoDate(0);
-  const plus3Days = shiftIsoDate(3);
-  const plus5Days = shiftIsoDate(5);
-  const minus10Days = shiftIsoDate(-10);
-  return [
-    {
-      id: 301,
-      paymentId: "PAY-QT-301",
-      hasPaymentRecord: true,
-      shopId: 101,
-      shopCode: "QT-HP-001",
-      shopName: "Q Techx Hospital — Main Campus",
-      ownerName: "Dr. Arjun Menon",
-      email: "main@qtechxhospital.in",
-      mobile: "9840123456",
-      gst: "33AABCU9603R1ZM",
-      planId: 2,
-      planName: "Multi-Specialty Pro",
-      subscriptionDuration: "yearly",
-      subscriptionStartDate: "2026-01-15",
-      subscriptionEndDate: "2027-01-14",
-      subscriptionStatus: "active",
-      amount: 59999,
-      refundAmount: 0,
-      paymentStatus: "paid",
-      paymentMethod: "UPI",
-      paymentReference: "UTR84920194821",
-      transactionId: "UTR84920194821",
-      paymentDate: "2026-01-15T10:15:00.000Z",
-      createdAt: "2026-01-15T10:10:00.000Z",
-      notes: "Annual settlement verified via HDFC UPI",
-      daysRemaining: 28,
-      viewBucket: "all"
-    },
-    {
-      id: 302,
-      paymentId: "PAY-QT-302",
-      hasPaymentRecord: true,
-      shopId: 102,
-      shopCode: "QT-HP-002",
-      shopName: "Q Techx Hospital — Anna Nagar",
-      ownerName: "Dr. Priya Nair",
-      email: "annanagar@qtechxhospital.in",
-      mobile: "9884511223",
-      gst: "29AABCA4567B1Z2",
-      planId: 1,
-      planName: "Starter Clinic",
-      subscriptionDuration: "monthly",
-      subscriptionStartDate: todayStr,
-      subscriptionEndDate: shiftIsoDate(30),
-      subscriptionStatus: "pending",
-      amount: 2999,
-      refundAmount: 0,
-      paymentStatus: "pending",
-      paymentMethod: "UPI",
-      paymentReference: "UTR77319022419",
-      transactionId: "UTR77319022419",
-      paymentDate: null,
-      createdAt: `${todayStr}T09:20:00.000Z`,
-      notes: "Awaiting Super Admin payment confirmation",
-      daysRemaining: 30,
-      viewBucket: "all"
-    },
-    {
-      id: 303,
-      paymentId: "PAY-QT-303",
-      hasPaymentRecord: true,
-      shopId: 103,
-      shopCode: "QT-HP-003",
-      shopName: "Q Techx Hospital — RS Puram",
-      ownerName: "Dr. Karthik Raja",
-      email: "rspuram@qtechxhospital.in",
-      mobile: "9790112244",
-      gst: "33AAACG7890L1Z5",
-      planId: 3,
-      planName: "Enterprise Hospital",
-      subscriptionDuration: "lifetime",
-      subscriptionStartDate: "2025-11-01",
-      subscriptionEndDate: null,
-      subscriptionStatus: "active",
-      amount: 149999,
-      refundAmount: 0,
-      paymentStatus: "paid",
-      paymentMethod: "Cash",
-      paymentReference: "CASH-COIM-2025",
-      transactionId: "CASH-COIM-2025",
-      paymentDate: "2025-11-01T11:45:00.000Z",
-      createdAt: "2025-11-01T11:00:00.000Z",
-      notes: "Lifetime hospital license verified",
-      daysRemaining: null,
-      viewBucket: "all"
-    },
-    {
-      id: 304,
-      paymentId: "PAY-QT-304",
-      hasPaymentRecord: true,
-      shopId: 105,
-      shopCode: "QT-HP-005",
-      shopName: "Q Techx Hospital — Adyar Care",
-      ownerName: "Dr. Praveen Kumar",
-      email: "adyar@qtechxhospital.in",
-      mobile: "9842211900",
-      gst: "33AAACC4455K1Z1",
-      planId: 2,
-      planName: "Multi-Specialty Pro",
-      subscriptionDuration: "monthly",
-      subscriptionStartDate: shiftIsoDate(-27),
-      subscriptionEndDate: plus3Days,
-      subscriptionStatus: "active",
-      amount: 5999,
-      refundAmount: 0,
-      paymentStatus: "paid",
-      paymentMethod: "UPI",
-      paymentReference: "UTR99123044512",
-      transactionId: "UTR99123044512",
-      paymentDate: `${shiftIsoDate(-27)}T12:15:00.000Z`,
-      createdAt: `${shiftIsoDate(-27)}T12:10:00.000Z`,
-      notes: "Renews in 3 days",
-      daysRemaining: 3,
-      viewBucket: "trial"
-    },
-    {
-      id: 305,
-      paymentId: "PAY-QT-305",
-      hasPaymentRecord: true,
-      shopId: 106,
-      shopCode: "QT-HP-006",
-      shopName: "Q Techx Hospital — Velachery Clinic",
-      ownerName: "Dr. Anitha Raj",
-      email: "velachery@qtechxhospital.in",
-      mobile: "9789055443",
-      gst: "33AAACR9988D1Z8",
-      planId: 1,
-      planName: "Starter Clinic",
-      subscriptionDuration: "monthly",
-      subscriptionStartDate: shiftIsoDate(-25),
-      subscriptionEndDate: plus5Days,
-      subscriptionStatus: "pending",
-      amount: 2999,
-      refundAmount: 0,
-      paymentStatus: "pending",
-      paymentMethod: "Cash",
-      paymentReference: "PENDING",
-      transactionId: "PENDING",
-      paymentDate: null,
-      createdAt: `${shiftIsoDate(-25)}T15:40:00.000Z`,
-      notes: "Pending verification",
-      daysRemaining: 5,
-      viewBucket: "trial"
-    },
-    {
-      id: 306,
-      paymentId: "PAY-QT-306",
-      hasPaymentRecord: true,
-      shopId: 104,
-      shopCode: "QT-HP-004",
-      shopName: "Q Techx Hospital — Madurai Wing",
-      ownerName: "Dr. Meenakshi Sundaram",
-      email: "madurai@qtechxhospital.in",
-      mobile: "9443210987",
-      gst: "33AAACS1122F1Z9",
-      planId: 1,
-      planName: "Starter Clinic",
-      subscriptionDuration: "quarterly",
-      subscriptionStartDate: shiftIsoDate(-100),
-      subscriptionEndDate: minus10Days,
-      subscriptionStatus: "expired",
-      amount: 8499,
-      refundAmount: 0,
-      paymentStatus: "paid",
-      paymentMethod: "UPI",
-      paymentReference: "UTR44229911002",
-      transactionId: "UTR44229911002",
-      paymentDate: `${shiftIsoDate(-100)}T10:30:00.000Z`,
-      createdAt: `${shiftIsoDate(-100)}T10:15:00.000Z`,
-      notes: "Quarterly plan expired — ready for renewal",
-      daysRemaining: 0,
-      viewBucket: "expired"
-    },
-    {
-      id: 307,
-      paymentId: "PAY-QT-307",
-      hasPaymentRecord: true,
-      shopId: 107,
-      shopCode: "QT-HP-007",
-      shopName: "Q Techx Hospital — Salem Center",
-      ownerName: "Dr. Vikram Seth",
-      email: "salem@qtechxhospital.in",
-      mobile: "9551234567",
-      gst: "33AAACH2233E1Z4",
-      planId: 2,
-      planName: "Multi-Specialty Pro",
-      subscriptionDuration: "monthly",
-      subscriptionStartDate: shiftIsoDate(-30),
-      subscriptionEndDate: todayStr,
-      subscriptionStatus: "active",
-      amount: 5999,
-      refundAmount: 0,
-      paymentStatus: "failed",
-      paymentMethod: "UPI",
-      paymentReference: "UTR66110099881",
-      transactionId: "UTR66110099881",
-      paymentDate: null,
-      createdAt: `${todayStr}T08:45:00.000Z`,
-      notes: "UTR mismatch on automated check",
-      rejectionReason: "UTR not credited to Q Techx Hospital merchant bank statement.",
-      daysRemaining: 0,
-      viewBucket: "today-expired"
-    }
-  ];
-}
-
-function summarizePayments(items) {
-  return items.reduce((acc, item) => {
-    const amount = Number(item.amount || 0);
-    acc.totalPayments += 1;
-    if (item.paymentStatus === "paid") acc.totalAmountCollected += amount;
-    else if (item.paymentStatus === "pending" || item.paymentStatus === "unpaid") {
-      acc.pendingPaymentsCount += 1;
-      acc.pendingPaymentsAmount += amount;
-    } else if (item.paymentStatus === "failed") {
-      acc.failedPaymentsCount += 1;
-      acc.failedPaymentsAmount += amount;
-    } else if (item.paymentStatus === "refunded") {
-      acc.refundedPaymentsCount += 1;
-      acc.refundedPaymentsAmount += amount;
-    }
-    return acc;
-  }, {
-    totalPayments: 0,
-    totalAmountCollected: 0,
-    pendingPaymentsCount: 0,
-    pendingPaymentsAmount: 0,
-    failedPaymentsCount: 0,
-    failedPaymentsAmount: 0,
-    refundedPaymentsCount: 0,
-    refundedPaymentsAmount: 0,
-    cancelledPaymentsCount: 0,
-    cancelledPaymentsAmount: 0
-  });
-}
+const SUPPORTED_PAYMENT_METHODS = ["upi", "razorpay", "cash", "card", "bank", "other"];
 
 const paymentCardThemes = {
   forest: {
@@ -430,18 +189,7 @@ export default function PaymentManagement({ shopType = "all" }) {
   const isPlanShopView = shopType === "trial" || shopType === "expired" || shopType === "today-expired";
 
   // Data states
-  const [overview, setOverview] = useState({
-    totalPayments: 0,
-    totalAmountCollected: 0,
-    pendingPaymentsCount: 0,
-    pendingPaymentsAmount: 0,
-    failedPaymentsCount: 0,
-    failedPaymentsAmount: 0,
-    refundedPaymentsCount: 0,
-    refundedPaymentsAmount: 0,
-    cancelledPaymentsCount: 0,
-    cancelledPaymentsAmount: 0
-  });
+  const [overview, setOverview] = useState(EMPTY_OVERVIEW);
   const [payments, setPayments] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [plans, setPlans] = useState([]);
@@ -452,16 +200,15 @@ export default function PaymentManagement({ shopType = "all" }) {
   const [planFilter, setPlanFilter] = useState("all");
   const [methodFilter, setMethodFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("");
-  const [sortBy, setSortBy] = useState("id");
-  const [sortOrder, setSortOrder] = useState("DESC");
+  const [sortBy, _setSortBy] = useState("id");
+  const [sortOrder, _setSortOrder] = useState("DESC");
   const [page, setPage] = useState(1);
   const paymentDateInputId = useId();
 
   // Loading states
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [loadingList, setLoadingList] = useState(true);
-  const [isPreviewMode, setIsPreviewMode] = useState(false);
-  const [previewRecords, setPreviewRecords] = useState(() => buildDemoPayments());
+  const [loadError, setLoadError] = useState("");
 
   // Modals state
   const [selectedPayment, setSelectedPayment] = useState(null); // for View Details modal
@@ -477,6 +224,7 @@ export default function PaymentManagement({ shopType = "all" }) {
   const [rejecting, setRejecting] = useState(false);
   const [renewTarget, setRenewTarget] = useState(null);
   const [renewForm, setRenewForm] = useState({
+    shopId: "",
     planId: "",
     duration: "monthly",
     startDate: new Date().toISOString().slice(0, 10)
@@ -503,25 +251,25 @@ export default function PaymentManagement({ shopType = "all" }) {
     setLoadingOverview(true);
     try {
       const res = await api.get("/super-admin/payments/overview", { params: { shopType } });
-      setIsPreviewMode(false);
-      setOverview(res.data.data || {});
+      setOverview({ ...EMPTY_OVERVIEW, ...(res.data?.data || {}) });
+      return true;
     } catch (err) {
       console.error("Failed to load payment overview:", err);
-      setIsPreviewMode(true);
-      setOverview(summarizePayments(previewRecords));
+      setOverview(EMPTY_OVERVIEW);
+      return false;
     } finally {
       setLoadingOverview(false);
     }
-  }, [previewRecords, shopType]);
+  }, [shopType]);
 
   // Fetch Plans for Filter Dropdown
   const loadPlans = useCallback(async () => {
     try {
       const res = await api.get("/super-admin/subscription-plans", { params: { pageSize: 50 } });
-      setPlans(res.data.plans || []);
+      setPlans(Array.isArray(res.data?.plans) ? res.data.plans : []);
     } catch (err) {
       console.error("Failed to load plans:", err);
-      setPlans((current) => (current.length ? current : DEMO_PAYMENT_PLANS));
+      setPlans([]);
     }
   }, []);
 
@@ -542,37 +290,27 @@ export default function PaymentManagement({ shopType = "all" }) {
         sortOrder
       };
       const res = await api.get("/super-admin/payments", { params });
-      setIsPreviewMode(false);
-      setPayments(res.data.data?.items || []);
-      setPagination(res.data.data?.pagination || { page: 1, totalPages: 1, total: 0 });
+      const payload = res.data?.data;
+      if (!Array.isArray(payload?.items) || !payload?.pagination) {
+        throw new TypeError("Payments response is invalid.");
+      }
+      setPayments(payload.items);
+      setPagination(payload.pagination);
+      setLoadError("");
+      return true;
     } catch (err) {
       console.error("Failed to load payments:", err);
-      const query = search.trim().toLowerCase();
-      const filtered = previewRecords.filter((item) => {
-        if (shopType === "trial" && item.viewBucket !== "trial") return false;
-        if (shopType === "expired" && item.viewBucket !== "expired" && item.subscriptionStatus !== "expired") return false;
-        if (shopType === "today-expired" && item.viewBucket !== "today-expired") return false;
-        if (query && ![item.shopName, item.shopCode, item.ownerName, item.email, item.transactionId]
-          .some((field) => String(field || "").toLowerCase().includes(query))) return false;
-        if (!isPlanShopView && statusFilter !== "all" && item.paymentStatus !== statusFilter) return false;
-        if (planFilter !== "all" && String(item.planId) !== String(planFilter)) return false;
-        if (!isPlanShopView && methodFilter !== "all" && String(item.paymentMethod || "").toLowerCase() !== methodFilter) return false;
-        if (!isPlanShopView && dateFilter && String(item.paymentDate || item.createdAt || "").slice(0, 10) !== dateFilter) return false;
-        return true;
-      });
-      const totalFiltered = filtered.length;
-      const totalPages = Math.max(1, Math.ceil(totalFiltered / 10));
-      const safePage = Math.min(page, totalPages);
-      const startIndex = (safePage - 1) * 10;
-      setIsPreviewMode(true);
-      setPayments(filtered.slice(startIndex, startIndex + 10));
-      setPagination({ page: safePage, totalPages, total: totalFiltered });
-      if (!isPlanShopView) setOverview(summarizePayments(previewRecords));
-      setPlans((current) => (current.length ? current : DEMO_PAYMENT_PLANS));
+      setPayments([]);
+      setPagination({ page: 1, totalPages: 1, total: 0 });
+      setLoadError(
+        err.response?.data?.message
+        || "Could not load payment records. Please ensure the backend server is running and you are signed in as Super Admin."
+      );
+      return false;
     } finally {
       setLoadingList(false);
     }
-  }, [dateFilter, isPlanShopView, methodFilter, page, planFilter, previewRecords, search, shopType, sortBy, sortOrder, statusFilter]);
+  }, [dateFilter, methodFilter, page, planFilter, search, shopType, sortBy, sortOrder, statusFilter]);
 
   useEffect(() => {
     if (!isPlanShopView) loadOverview();
@@ -586,45 +324,14 @@ export default function PaymentManagement({ shopType = "all" }) {
   // Open View Details Modal
   const handleViewDetails = async (payment) => {
     setSelectedPayment(payment);
-    if (isPreviewMode) {
-      setDetailLoading(false);
-      setFullDetail({
-        paymentId: payment.paymentId,
-        amount: payment.amount,
-        paymentStatus: payment.paymentStatus,
-        refundAmount: payment.refundAmount || 0,
-        transactionId: payment.transactionId,
-        invoiceNumber: payment.paymentId,
-        paymentMethod: payment.paymentMethod,
-        paymentReference: payment.paymentReference,
-        paymentDate: payment.paymentDate,
-        createdAt: payment.createdAt,
-        notes: payment.notes,
-        rejectionReason: payment.rejectionReason || null,
-        shop: {
-          name: payment.shopName,
-          code: payment.shopCode,
-          owner: payment.ownerName,
-          mobile: payment.mobile,
-          email: payment.email,
-          gst: payment.gst
-        },
-        subscription: {
-          planName: payment.planName,
-          duration: payment.subscriptionDuration,
-          status: payment.subscriptionStatus,
-          startDate: payment.subscriptionStartDate,
-          endDate: payment.subscriptionEndDate
-        }
-      });
-      return;
-    }
+    setFullDetail(null);
     setDetailLoading(true);
     try {
       const res = await api.get(`/super-admin/payments/${payment.id}`);
+      if (!res.data?.data) throw new TypeError("Payment details response is invalid.");
       setFullDetail(res.data.data);
-    } catch {
-      toast.error("Could not fetch payment details");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Could not fetch payment details");
       setSelectedPayment(null);
     } finally {
       setDetailLoading(false);
@@ -635,10 +342,12 @@ export default function PaymentManagement({ shopType = "all" }) {
   const openApproveModal = (payment) => {
     setApproveTarget(payment);
     const paymentMethod = String(payment.paymentMethod || "").toLowerCase();
+    const txn = payment.transactionId && payment.transactionId !== "PENDING" ? payment.transactionId : "";
+    const ref = payment.paymentReference && payment.paymentReference !== "—" ? payment.paymentReference : "";
     setApproveForm({
-      transactionId: payment.transactionId !== "PENDING" ? payment.transactionId : "",
-      paymentMethod: ["cash", "upi"].includes(paymentMethod) ? paymentMethod : "cash",
-      paymentReference: payment.paymentReference !== "—" ? payment.paymentReference : "",
+      transactionId: txn,
+      paymentMethod: SUPPORTED_PAYMENT_METHODS.includes(paymentMethod) ? paymentMethod : "upi",
+      paymentReference: ref,
       notes: "Payment verified and approved by Super Admin"
     });
   };
@@ -647,32 +356,12 @@ export default function PaymentManagement({ shopType = "all" }) {
   const handleApproveSubmit = async (e) => {
     e.preventDefault();
     if (!approveTarget) return;
-    if (isPreviewMode) {
-      const txn = approveForm.transactionId || approveForm.paymentReference || approveTarget.transactionId;
-      setPreviewRecords((current) => current.map((item) => (
-        item.id === approveTarget.id
-          ? {
-              ...item,
-              paymentStatus: "paid",
-              subscriptionStatus: "active",
-              paymentMethod: approveForm.paymentMethod.toUpperCase(),
-              transactionId: txn,
-              paymentReference: txn,
-              paymentDate: new Date().toISOString(),
-              notes: approveForm.notes
-            }
-          : item
-      )));
-      setApproveTarget(null);
-      toast.success("Preview updated: payment approved and subscription activated.");
-      return;
-    }
     setApproving(true);
     try {
       const res = await api.post(`/super-admin/payments/${approveTarget.id}/approve`, approveForm);
-      toast.success(res.data.message || "Payment approved and subscription activated!");
+      toast.success(res.data?.message || "Payment approved and subscription activated!");
       setApproveTarget(null);
-      loadOverview();
+      if (!isPlanShopView) loadOverview();
       loadPayments();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to approve payment");
@@ -694,25 +383,14 @@ export default function PaymentManagement({ shopType = "all" }) {
       toast.error("Please enter a rejection reason");
       return;
     }
-    if (isPreviewMode) {
-      const reason = rejectionReason.trim();
-      setPreviewRecords((current) => current.map((item) => (
-        item.id === rejectTarget.id
-          ? { ...item, paymentStatus: "failed", rejectionReason: reason, notes: reason }
-          : item
-      )));
-      setRejectTarget(null);
-      toast.success("Preview updated: payment rejected.");
-      return;
-    }
     setRejecting(true);
     try {
       const res = await api.post(`/super-admin/payments/${rejectTarget.id}/reject`, {
         rejectionReason: rejectionReason.trim()
       });
-      toast.success(res.data.message || "Payment has been rejected");
+      toast.success(res.data?.message || "Payment has been rejected");
       setRejectTarget(null);
-      loadOverview();
+      if (!isPlanShopView) loadOverview();
       loadPayments();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to reject payment");
@@ -734,6 +412,7 @@ export default function PaymentManagement({ shopType = "all" }) {
         : payment.subscriptionDuration === "lifetime" ? "monthly" : payment.subscriptionDuration || "monthly";
     setRenewTarget(payment);
     setRenewForm({
+      shopId: String(payment?.shopId || ""),
       planId: String(selectedPlan?.id || ""),
       duration,
       startDate: new Date().toISOString().slice(0, 10)
@@ -742,7 +421,11 @@ export default function PaymentManagement({ shopType = "all" }) {
 
   const handleRenewSubmit = async (e) => {
     e.preventDefault();
-    if (!renewTarget || !renewForm.planId) {
+    if (!renewTarget || !renewForm.shopId || !renewForm.planId) {
+      toast.error("Please select a hospital and subscription plan");
+      return;
+    }
+    if (!renewForm.planId) {
       toast.error("Please select a subscription plan");
       return;
     }
@@ -754,40 +437,14 @@ export default function PaymentManagement({ shopType = "all" }) {
       toast.error("The selected plan must have a valid price before renewal.");
       return;
     }
-    if (isPreviewMode) {
-      const endDate = isLifetimeRenewal
-        ? null
-        : isTrialRenewal
-          ? trialEndDate
-          : shiftIsoDate(renewForm.duration === "yearly" ? 365 : renewForm.duration === "half_yearly" ? 180 : renewForm.duration === "quarterly" ? 90 : 30);
-      setPreviewRecords((current) => current.map((item) => (
-        item.id === renewTarget.id
-          ? {
-              ...item,
-              planId: Number(renewForm.planId),
-              planName: selectedRenewPlan?.plan_name || item.planName,
-              subscriptionDuration: renewForm.duration,
-              subscriptionStartDate: renewForm.startDate,
-              subscriptionEndDate: endDate,
-              subscriptionStatus: "pending",
-              paymentStatus: "pending",
-              amount: renewalAmount,
-              viewBucket: "all"
-            }
-          : item
-      )));
-      setRenewTarget(null);
-      toast.success("Preview updated: renewal order created for verification.");
-      return;
-    }
     setRenewing(true);
     try {
-      const res = await api.post(`/super-admin/hospital-branches/${renewTarget.shopId}/subscription`, {
+      const res = await api.post(`/super-admin/hospital-branches/${renewForm.shopId}/subscription`, {
         planId: Number(renewForm.planId),
         duration: renewForm.duration,
         startDate: renewForm.startDate
       });
-      toast.success(res.data.message || "Subscription renewal payment created");
+      toast.success(res.data?.message || "Subscription renewal payment created");
       setRenewTarget(null);
       if (!isPlanShopView) loadOverview();
       loadPayments();
@@ -801,27 +458,34 @@ export default function PaymentManagement({ shopType = "all" }) {
   // Format Helpers
   const formatDate = (val) => {
     if (!val) return "—";
-    return new Date(val).toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric"
-    });
+    const date = new Date(typeof val === "string" && /^\d{4}-\d{2}-\d{2}$/.test(val) ? `${val}T00:00:00` : val);
+    return Number.isNaN(date.getTime())
+      ? "—"
+      : date.toLocaleDateString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric"
+        });
   };
 
   const formatDateTime = (val) => {
     if (!val) return "—";
-    return new Date(val).toLocaleString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit"
-    });
+    const date = new Date(val);
+    return Number.isNaN(date.getTime())
+      ? "—"
+      : date.toLocaleString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
   };
 
   // Status Badge Component
   const renderStatusBadge = (status) => {
-    switch (status) {
+    const normalized = String(status || "").toLowerCase();
+    switch (normalized) {
       case "paid":
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-800 border border-teal-200">
@@ -868,8 +532,8 @@ export default function PaymentManagement({ shopType = "all" }) {
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-            {status}
+          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 capitalize">
+            {normalized || "—"}
           </span>
         );
     }
@@ -927,18 +591,34 @@ export default function PaymentManagement({ shopType = "all" }) {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (!isPlanShopView) loadOverview();
-              loadPayments();
-              toast.success(isPlanShopView ? "Hospitals refreshed" : "Payments refreshed");
-            }}
-            className="superadmin-hero-secondary-button self-start inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-extrabold backdrop-blur-md transition active:scale-95 sm:self-auto"
-          >
-            <RefreshCw className="h-4 w-4 text-[#5FE3D4]" />
-            <span>Refresh List</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {plans.length > 0 && payments.length > 0 && (
+              <button
+                type="button"
+                onClick={() => openRenewModal(payments[0])}
+                className="inline-flex items-center gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-2.5 text-xs font-extrabold text-amber-900 transition hover:bg-amber-100 active:scale-95"
+              >
+                <RefreshCw className="h-4 w-4" />
+                Renew Plan
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={async () => {
+                const results = await Promise.all([
+                  isPlanShopView ? Promise.resolve(true) : loadOverview(),
+                  loadPayments()
+                ]);
+                if (results.every(Boolean)) {
+                  toast.success(isPlanShopView ? "Hospitals refreshed" : "Payments refreshed");
+                }
+              }}
+              className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-extrabold backdrop-blur-md transition active:scale-95"
+            >
+              <RefreshCw className="h-4 w-4 text-[#5FE3D4]" />
+              <span>Refresh List</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1067,6 +747,9 @@ export default function PaymentManagement({ shopType = "all" }) {
               <option value="upi">UPI</option>
               <option value="razorpay">Razorpay</option>
               <option value="cash">Cash</option>
+              <option value="card">Card</option>
+              <option value="bank">Bank Transfer</option>
+              <option value="other">Other</option>
             </CustomSelect>
           </div>}
 
@@ -1088,7 +771,10 @@ export default function PaymentManagement({ shopType = "all" }) {
             {dateFilter && (
               <button
                 type="button"
-                onClick={() => setDateFilter("")}
+                onClick={() => {
+                  setDateFilter("");
+                  setPage(1);
+                }}
                 className="rounded-lg p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                 title="Clear date"
               >
@@ -1162,6 +848,27 @@ export default function PaymentManagement({ shopType = "all" }) {
                     </td>
                   </tr>
                 ))
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-14 text-center">
+                    <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-3">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 text-rose-600">
+                        <XCircle className="h-6 w-6" />
+                      </span>
+                      <p className="text-sm font-semibold text-rose-700">{loadError}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isPlanShopView) loadOverview();
+                          loadPayments();
+                        }}
+                        className="superadmin-profile-primary-btn rounded-xl px-4 py-2 text-xs font-bold transition"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  </td>
+                </tr>
               ) : payments.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-16 text-center">
@@ -1182,7 +889,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                 </tr>
               ) : (
                 payments.map((p) => (
-                  <tr key={p.id ?? p.shopId} className="group">
+                  <tr key={p.id ? `pay-${p.id}` : `branch-${p.shopId}`} className="group">
                     <td className="whitespace-nowrap rounded-l-xl border-y border-l border-[var(--color-border)] bg-white px-4 py-4 transition-colors group-hover:bg-teal-50/60">
                       <span className="inline-flex rounded-lg border border-sky-100 bg-sky-50 px-2.5 py-1.5 font-mono text-[10px] font-black tracking-wide text-sky-800">
                         {p.paymentId || "—"}
@@ -1262,7 +969,7 @@ export default function PaymentManagement({ shopType = "all" }) {
                           <Eye className="h-4 w-4" />
                         </button>}
 
-                        {(shopType === "expired" || String(p.subscriptionStatus || "").toLowerCase() === "expired") && (
+                        {(p.planId || p.planName) && (
                           <button
                             type="button"
                             onClick={() => openRenewModal(p)}
@@ -1525,6 +1232,9 @@ export default function PaymentManagement({ shopType = "all" }) {
                   <option value="upi">UPI</option>
                   <option value="razorpay">Razorpay</option>
                   <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="bank">Bank Transfer</option>
+                  <option value="other">Other</option>
                 </CustomSelect>
               </div>
 
@@ -1563,23 +1273,58 @@ export default function PaymentManagement({ shopType = "all" }) {
       {/* ── 4C. RENEW SUBSCRIPTION DIALOG ───────────────────────────────────── */}
       {renewTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div role="dialog" aria-modal="true" aria-label="Renew subscription" className="relative w-full max-w-lg rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div role="dialog" aria-modal="true" aria-label="Renew subscription" className="relative w-full max-w-2xl rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+            <div className="-mx-6 -mt-6 mb-1 flex items-center justify-between rounded-t-3xl border-b border-white/10 bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00877F] px-6 py-4 text-white">
               <div className="flex items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#5FE3D4]/30 bg-white/10 text-[#5FE3D4]">
                   <RefreshCw className="h-5 w-5" />
                 </span>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Renew Subscription</h3>
-                  <p className="mt-0.5 text-[10px] text-slate-500">{renewTarget.shopName}</p>
+                  <h3 className="text-base font-bold text-white">Renew Subscription</h3>
+                  <p className="mt-0.5 text-[10px] text-teal-50/80">{renewTarget.shopName}</p>
                 </div>
               </div>
-              <button type="button" onClick={() => setRenewTarget(null)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100" aria-label="Close renewal dialog">
+              <button type="button" onClick={() => setRenewTarget(null)} className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Close renewal dialog">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <form onSubmit={handleRenewSubmit} className="mt-4 space-y-4 text-xs">
+              <label className="block font-semibold text-slate-700">
+                Hospital <span className="text-rose-500">*</span>
+                <CustomSelect
+                  required
+                  value={renewForm.shopId}
+                  onChange={(e) => setRenewForm((current) => {
+                    const selected = payments.find((payment) => String(payment.shopId) === e.target.value);
+                    const matchingPlan = plans.find((plan) => plan.plan_name === selected?.planName);
+                    const plan = matchingPlan || plans[0];
+                    return {
+                      ...current,
+                      shopId: e.target.value,
+                      planId: plan ? String(plan.id) : current.planId,
+                      duration: plan?.plan_type === "trial"
+                        ? "days"
+                        : plan?.plan_type === "lifetime"
+                          ? "lifetime"
+                          : "monthly",
+                    };
+                  })}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800"
+                >
+                  <option value="" disabled>Select hospital</option>
+                  {Array.from(new Map(payments
+                    .filter((payment) => payment.shopId)
+                    .map((payment) => [String(payment.shopId), payment]))
+                    .values())
+                    .map((payment) => (
+                      <option key={payment.shopId} value={payment.shopId}>
+                        {payment.shopName} ({payment.shopCode})
+                      </option>
+                    ))}
+                </CustomSelect>
+              </label>
+
               <label className="block font-semibold text-slate-700">
                 Subscription plan <span className="text-rose-500">*</span>
                 <CustomSelect

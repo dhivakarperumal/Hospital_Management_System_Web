@@ -65,6 +65,8 @@ function createHospitalRouter(hospitalController) {
   router.post("/super-admin/hospital-branches/:id/approve", hospitalController.approve);
   router.post("/super-admin/hospital-branches/:id/reject", hospitalController.reject);
   router.delete("/super-admin/hospital-branches/:id", hospitalController.archive);
+  router.get("/super-admin/hospital-branches/:id/payment", hospitalController.getPayment);
+  router.put("/super-admin/hospital-branches/:id/payment/verify", hospitalController.verifyPayment);
 
   return router;
 }

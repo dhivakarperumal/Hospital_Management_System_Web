@@ -103,6 +103,25 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_subscription_payments (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      plan_id BIGINT UNSIGNED NULL,
+      subscription_duration VARCHAR(32) NULL,
+      amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_status ENUM('pending','paid','failed','refunded') NOT NULL DEFAULT 'pending',
+      payment_method VARCHAR(32) NULL,
+      transaction_id VARCHAR(191) NULL,
+      verification_remarks TEXT NULL,
+      verified_at TIMESTAMP NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT hospital_payment_branch_fk FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT hospital_payment_plan_fk FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [hospitalColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS

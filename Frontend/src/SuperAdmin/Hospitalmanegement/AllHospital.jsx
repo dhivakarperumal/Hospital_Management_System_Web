@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  CreditCard,
   Eye,
   LoaderCircle,
   LayoutGrid,
@@ -24,175 +25,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import api from "../../api.js";
 import AddHospital from "./AddHospital.jsx";
 import { formatCurrency } from "../../utils/currency.js";
-
-const DEMO_PLANS = [
-  { id: 1, plan_name: "Starter Clinic", plan_type: "live", status: "active", monthly_price: 2999, quarterly_price: 8499, half_yearly_price: 15999, yearly_price: 29999, days_price: 499, duration_days: 7, free_trial_days: 0 },
-  { id: 2, plan_name: "Multi-Specialty Pro", plan_type: "live", status: "active", monthly_price: 5999, quarterly_price: 16499, half_yearly_price: 31499, yearly_price: 59999, days_price: 799, duration_days: 7, free_trial_days: 7 },
-  { id: 3, plan_name: "Enterprise Hospital", plan_type: "lifetime", status: "active", lifetime_price: 149999 },
-  { id: 4, plan_name: "7-Day Hospital Trial", plan_type: "trial", status: "active", trial_days: 7, trial_amount: 0 }
-];
-
-const DEMO_BRANCHES = [
-  {
-    id: 101,
-    shop_uuid: "mm-br-001-chennai",
-    shop_code: "MM-BR-001",
-    shop_name: "Q Techx Hospital — Main Campus",
-    owner_name: "Arjun Karthik",
-    owner_username: "arjun.marina",
-    mobile: "9840123456",
-    email: "main@qtechxhospital.in",
-    city: "Chennai",
-    district: "Chennai",
-    state: "Tamil Nadu",
-    pincode: "600001",
-    address: "42 Anna Salai, Marina Promenade",
-    gst_number: "33AABCU9603R1ZM",
-    max_branches: 4,
-    max_staff: 28,
-    status: "active",
-    approval_status: "approved",
-    approved_at: "2026-01-15T10:00:00.000Z",
-    plan_id: 2,
-    plan_name: "Multi-Specialty Pro",
-    account_plan_type: "live",
-    current_subscription_id: 201,
-    subscription_id: 201,
-    duration: "yearly",
-    subscription_amount: 59999,
-    account_start_date: "2026-01-15",
-    account_end_date: "2027-01-14",
-    subscription_status: "active",
-    payment_status: "paid",
-    current_payment_status: "paid",
-    subscription_is_current: 1,
-    is_lifetime: 0,
-    notes: "Flagship Q Techx Hospital hospital branch in Chennai.",
-    created_at: "2026-01-15T09:15:00.000Z",
-    updated_at: "2026-12-01T11:20:00.000Z"
-  },
-  {
-    id: 102,
-    shop_uuid: "mm-br-002-bengaluru",
-    shop_code: "MM-BR-002",
-    shop_name: "Q Techx Hospital — Indiranagar",
-    owner_name: "Divya Narayanan",
-    owner_username: "divya.indiranagar",
-    mobile: "9884511223",
-    email: "indiranagar@qtechxhospital.in",
-    city: "Bengaluru",
-    district: "Bengaluru Urban",
-    state: "Karnataka",
-    pincode: "560001",
-    address: "18 MG Road, Indiranagar",
-    gst_number: "29AABCA4567B1Z2",
-    max_branches: 2,
-    max_staff: 16,
-    status: "pending",
-    approval_status: "pending",
-    approved_at: null,
-    plan_id: 1,
-    plan_name: "Starter Clinic",
-    account_plan_type: "live",
-    current_subscription_id: 202,
-    subscription_id: 202,
-    duration: "monthly",
-    subscription_amount: 2999,
-    account_start_date: "2026-12-10",
-    account_end_date: "2027-01-09",
-    subscription_status: "pending",
-    payment_status: "pending",
-    current_payment_status: "pending",
-    subscription_is_current: 0,
-    is_lifetime: 0,
-    notes: "Awaiting Super Admin branch approval.",
-    created_at: "2026-12-10T11:30:00.000Z",
-    updated_at: "2026-12-10T11:30:00.000Z"
-  },
-  {
-    id: 103,
-    shop_uuid: "mm-br-003-coimbatore",
-    shop_code: "MM-BR-003",
-    shop_name: "Q Techx Hospital — RS Puram",
-    owner_name: "Suresh Babu",
-    owner_username: "suresh.rspuram",
-    mobile: "9790112244",
-    email: "rspuram@qtechxhospital.in",
-    city: "Coimbatore",
-    district: "Coimbatore",
-    state: "Tamil Nadu",
-    pincode: "641018",
-    address: "110 Avinashi Road, RS Puram",
-    gst_number: "33AAACG7890L1Z5",
-    max_branches: 3,
-    max_staff: 22,
-    status: "active",
-    approval_status: "approved",
-    approved_at: "2025-11-01T09:00:00.000Z",
-    plan_id: 3,
-    plan_name: "Enterprise Hospital",
-    account_plan_type: "lifetime",
-    current_subscription_id: 203,
-    subscription_id: 203,
-    duration: "lifetime",
-    subscription_amount: 149999,
-    account_start_date: "2025-11-01",
-    account_end_date: null,
-    subscription_status: "active",
-    payment_status: "paid",
-    current_payment_status: "paid",
-    subscription_is_current: 1,
-    is_lifetime: 1,
-    notes: "Multi-specialty hospital wing serving western Tamil Nadu.",
-    created_at: "2025-11-01T08:00:00.000Z",
-    updated_at: "2026-10-18T15:10:00.000Z"
-  },
-  {
-    id: 104,
-    shop_uuid: "mm-br-004-madurai",
-    shop_code: "MM-BR-004",
-    shop_name: "Q Techx Hospital — Anna Nagar",
-    owner_name: "Meenakshi Sundaram",
-    owner_username: "meenakshi.annanagar",
-    mobile: "9443210987",
-    email: "annanagar@qtechxhospital.in",
-    city: "Madurai",
-    district: "Madurai",
-    state: "Tamil Nadu",
-    pincode: "625001",
-    address: "24 Bypass Road, Anna Nagar",
-    gst_number: "33AAACS1122F1Z9",
-    max_branches: 1,
-    max_staff: 9,
-    status: "inactive",
-    approval_status: "approved",
-    approved_at: "2026-06-01T11:00:00.000Z",
-    plan_id: 1,
-    plan_name: "Starter Clinic",
-    account_plan_type: "expired",
-    current_subscription_id: 204,
-    subscription_id: 204,
-    duration: "quarterly",
-    subscription_amount: 8499,
-    account_start_date: "2026-06-01",
-    account_end_date: "2026-08-31",
-    subscription_status: "expired",
-    payment_status: "paid",
-    current_payment_status: "paid",
-    subscription_is_current: 0,
-    is_lifetime: 0,
-    notes: "Branch currently marked inactive.",
-    created_at: "2026-06-01T10:20:00.000Z",
-    updated_at: "2026-09-01T00:00:00.000Z"
-  }
-];
-
-const DEMO_AGENCY_SUMMARY = {
-  total_shops: 4,
-  pending_shops: 1,
-  active_shops: 2,
-  expired_subscriptions: 1
-};
 
 const PAGE_SIZE = 10;
 
@@ -439,7 +271,6 @@ export default function AllHospitals() {
   const navigate = useNavigate();
   const location = useLocation();
   const [shops, setShops] = useState([]);
-  const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [plans, setPlans] = useState([]);
   const [summary, setSummary] = useState({});
@@ -506,12 +337,8 @@ export default function AllHospitals() {
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          console.warn("Subscription plans unavailable, using preview plans:", error?.response?.status || error?.message);
-          setPlans((current) => (current.length ? current : DEMO_PLANS));
-          setSubscriptionForm((current) => ({
-            ...current,
-            planId: current.planId || String(DEMO_PLANS[0].id),
-          }));
+          console.error("Failed to load subscription plans:", error);
+          setPlans([]);
         }
       });
     return () => controller.abort();
@@ -533,7 +360,6 @@ export default function AllHospitals() {
         if (!Array.isArray(data?.shops) || !data?.pagination || !data?.summary) {
           throw new TypeError("Hospital branch list response is invalid");
         }
-        setIsPreviewMode(false);
         setShops(data.shops);
         setPagination(data.pagination);
         setSummary(data.summary);
@@ -542,25 +368,13 @@ export default function AllHospitals() {
       .catch((error) => {
         if (!controller.signal.aborted) {
           console.error("Failed to load hospital branches:", error);
-          const query = debouncedSearch.trim().toLowerCase();
-          const filtered = DEMO_BRANCHES.filter((agency) => {
-            const matchesSearch = !query || [agency.shop_name, agency.shop_code, agency.owner_name, agency.mobile]
-              .some((field) => String(field || "").toLowerCase().includes(query));
-            const matchesStatus = statusFilter === "all" || agency.status === statusFilter;
-            const matchesPlan = planFilter === "all" || String(agency.plan_id) === String(planFilter);
-            return matchesSearch && matchesStatus && matchesPlan;
-          });
-          setIsPreviewMode(true);
-          setShops(filtered);
-          setPlans((current) => (current.length ? current : DEMO_PLANS));
-          setSummary(DEMO_AGENCY_SUMMARY);
-          setPagination({
-            page: 1,
-            pageSize: PAGE_SIZE,
-            total: filtered.length,
-            totalPages: Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-          });
-          setLoadError("");
+          setShops([]);
+          setSummary({});
+          setPagination({ page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 });
+          setLoadError(
+            error.response?.data?.message
+            || "Could not load hospital branches. Please ensure the backend server is running and you are signed in as Super Admin."
+          );
         }
       })
       .finally(() => {
@@ -586,11 +400,9 @@ export default function AllHospitals() {
       .catch((error) => {
         if (!controller.signal.aborted) {
           console.error("Failed to load hospital branches for plan purchase:", error);
-          const query = buyPlanSearch.trim().toLowerCase();
-          const fallback = DEMO_BRANCHES.filter((agency) => !query || [agency.shop_name, agency.shop_code, agency.owner_name, agency.mobile].some((field) => String(field || "").toLowerCase().includes(query)));
-          setBuyPlanShops(fallback);
-          setBuyPlanPagination({ page: 1, totalPages: 1, total: fallback.length });
-          setBuyPlanError("");
+          setBuyPlanShops([]);
+          setBuyPlanPagination({ page: 1, totalPages: 0, total: 0 });
+          setBuyPlanError(error.response?.data?.message || "Could not load hospital branches.");
         }
       })
       .finally(() => {
@@ -600,7 +412,7 @@ export default function AllHospitals() {
   }, [modal, buyPlanPage, buyPlanSearch, buyPlanRetry]);
 
   useEffect(() => {
-    if (modal !== "details" || !selectedShop?.id || isPreviewMode) return undefined;
+    if (modal !== "details" || !selectedShop?.id) return undefined;
     const controller = new AbortController();
     api.get(`/super-admin/hospital-branches/${selectedShop.id}`, { signal: controller.signal })
       .then(({ data }) => setSelectedShop(data.shop))
@@ -614,7 +426,7 @@ export default function AllHospitals() {
         if (!controller.signal.aborted) setDetailLoading(false);
       });
     return () => controller.abort();
-  }, [isPreviewMode, modal, selectedShop?.id]);
+  }, [modal, selectedShop?.id]);
 
   const planOptions = useMemo(() => plans.map((plan) => ({
     ...plan,
@@ -632,11 +444,6 @@ export default function AllHospitals() {
   };
 
   const saveShop = async (payload, addAnother = false) => {
-    if (isPreviewMode) {
-      toast("Preview mode active — connect live backend to persist branch changes.", { icon: "ℹ️" });
-      setModal(null);
-      return;
-    }
     setSubmitting(true);
     try {
       const { subscription, credentials, documents, ...shop } = payload;
@@ -674,28 +481,12 @@ export default function AllHospitals() {
   };
 
   const openShopPaymentConfirmation = async (shopRow) => {
-    if (isPreviewMode) {
-      const payment = {
-        id: (shopRow.current_subscription_id || 201) + 100,
-        subscription_id: shopRow.current_subscription_id || shopRow.subscription_id || 201,
-        amount: shopRow.subscription_amount,
-        payment_status: shopRow.current_payment_status || shopRow.payment_status || "pending",
-        payment_method: "upi",
-        transaction_id: `UPI-DRV-${shopRow.id}`
-      };
-      setPaymentVerification({ shop: shopRow, payment });
-      setPaymentForm({
-        transactionId: payment.transaction_id,
-        paymentMethod: "upi",
-        verificationRemarks: ""
-      });
-      return;
-    }
     setPaymentDetailsLoadingShopId(shopRow.id);
     try {
       const { data } = await api.get(`/super-admin/hospital-branches/${shopRow.id}/payment`);
       const shop = data?.shop;
-      if (!data || !shop || !Array.isArray(shop.payments)
+      const payments = Array.isArray(shop?.payments) ? shop.payments : data?.payments;
+      if (!data || !shop || !Array.isArray(payments)
         || !Object.prototype.hasOwnProperty.call(data, "payment")) {
         throw new TypeError("Branch payment details response is invalid");
       }
@@ -720,11 +511,6 @@ export default function AllHospitals() {
     const { shop, payment } = paymentVerification;
     if (!isVerifiablePayment(shop, payment)) return;
     if (!window.confirm(`Confirm the ${formatAmount(payment.amount)} payment for ${shop.shop_name}? Only continue after independently verifying the transaction.`)) return;
-    if (isPreviewMode) {
-      toast("Preview mode active — sign in with Super Admin backend to confirm live payments.", { icon: "ℹ️" });
-      setPaymentVerification(null);
-      return;
-    }
     setPaymentSubmitting(true);
     try {
       const { data } = await api.put(
@@ -745,10 +531,6 @@ export default function AllHospitals() {
   };
 
   const openEdit = (shop) => {
-    if (isPreviewMode) {
-      toast("Preview mode active — connect live backend to edit branch records.", { icon: "ℹ️" });
-      return;
-    }
     setSelectedShop(shop);
     setModal("edit");
   };
@@ -773,11 +555,6 @@ export default function AllHospitals() {
     const nextStatus = shop.status === "active" ? "suspended" : "active";
     const action = nextStatus === "active" ? "activate" : "suspend";
     if (!window.confirm(`Are you sure you want to ${action} ${shop.shop_name}?`)) return;
-    if (isPreviewMode) {
-      setShops((current) => current.map((item) => (item.id === shop.id ? { ...item, status: nextStatus } : item)));
-      toast.success(`Preview updated: ${shop.shop_name} marked ${nextStatus}.`);
-      return;
-    }
     try {
       const { data } =       await api.patch(`/super-admin/hospital-branches/${shop.id}/status`, { status: nextStatus });
       toast.success(data.message || `Branch ${action}d.`);
@@ -789,15 +566,19 @@ export default function AllHospitals() {
   };
 
   const approveShop = async (shop) => {
-    if (isPreviewMode) {
-      setPendingApproval(shop);
-      return;
-    }
     setApprovalDetailLoadingShopId(shop.id);
     try {
-      const { data } = await api.get(`/super-admin/hospital-branches/${shop.id}`);
-      if (!data?.shop) throw new TypeError("Branch details response is invalid");
-      setPendingApproval(data.shop);
+      const [{ data: branchData }, paymentData] = await Promise.all([
+        api.get(`/super-admin/hospital-branches/${shop.id}`),
+        shop.plan_id
+          ? api.get(`/super-admin/hospital-branches/${shop.id}/payment`)
+          : Promise.resolve({ data: null }),
+      ]);
+      if (!branchData?.shop) throw new TypeError("Branch details response is invalid");
+      setPendingApproval({
+        ...branchData.shop,
+        payment_status: paymentData?.data?.payment?.payment_status || "not_required",
+      });
     } catch (error) {
       console.error("Failed to load branch details for approval:", error);
       toast.error(error.response?.data?.message || "Could not load all branch details for approval.");
@@ -808,14 +589,8 @@ export default function AllHospitals() {
 
   const confirmApproveShop = async () => {
     if (!pendingApproval || approvalSubmitting) return;
-    if (isPreviewMode) {
-      setShops((current) => current.map((item) => (
-        item.id === pendingApproval.id
-          ? { ...item, approval_status: "approved", approved_at: new Date().toISOString(), status: item.payment_status === "paid" ? "active" : "inactive" }
-          : item
-      )));
-      setPendingApproval(null);
-      toast.success("Preview updated: hospital branch approved.");
+    if (pendingApproval.plan_id && String(pendingApproval.payment_status).toLowerCase() !== "paid") {
+      toast.error("Approve the subscription payment first.");
       return;
     }
     setApprovalSubmitting(true);
@@ -841,13 +616,6 @@ export default function AllHospitals() {
 
   const rejectShop = async (shop) => {
     if (!window.confirm(`Reject ${shop.shop_name}? Its pending login credentials will be removed.`)) return;
-    if (isPreviewMode) {
-      setShops((current) => current.map((item) => (
-        item.id === shop.id ? { ...item, approval_status: "rejected", status: "rejected" } : item
-      )));
-      toast.success("Preview updated: hospital branch rejected.");
-      return;
-    }
     setRejectingShopId(shop.id);
     try {
       const { data } =       await api.post(`/super-admin/hospital-branches/${shop.id}/reject`);
@@ -863,11 +631,6 @@ export default function AllHospitals() {
 
   const archiveShop = async (shop) => {
     if (!window.confirm(`Archive ${shop.shop_name}? Its record and history will be retained.`)) return;
-    if (isPreviewMode) {
-      setShops((current) => current.filter((item) => item.id !== shop.id));
-      toast.success("Preview updated: hospital branch archived.");
-      return;
-    }
     try {
       const { data } =       await api.delete(`/super-admin/hospital-branches/${shop.id}`);
       toast.success(data.message || "Hospital branch archived.");
@@ -887,11 +650,6 @@ export default function AllHospitals() {
     }
     if (isLifetimePlan && !hasSubscriptionPrice) {
       toast.error("The selected Lifetime Plan must have a positive one-time price.");
-      return;
-    }
-    if (isPreviewMode) {
-      toast("Preview mode active — sign in with Super Admin backend to assign live plans.", { icon: "ℹ️" });
-      setModal(null);
       return;
     }
     setSubmitting(true);
@@ -1069,6 +827,15 @@ export default function AllHospitals() {
                   <div className="superadmin-shop-info-card col-span-2 rounded-xl border p-3"><dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Branch Manager</dt><dd className="superadmin-heading mt-1 font-semibold">{shop.owner_name || "—"}</dd></div>
                   <div className="superadmin-shop-info-card col-span-2 rounded-xl border p-3"><dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Mobile</dt><dd className="superadmin-heading mt-1 font-semibold">{shop.mobile || "—"}</dd></div>
                   <div className="superadmin-shop-info-card rounded-xl border p-3"><dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">City</dt><dd className="superadmin-heading mt-1 truncate font-semibold">{shop.city || "—"}</dd></div>
+                  {shop.plan_id && (
+                    <div className="superadmin-shop-info-card rounded-xl border p-3">
+                      <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Payment</dt>
+                      <dd className="mt-1 flex items-center justify-between gap-2">
+                        <StatusBadge value={shop.payment_status || "pending"} />
+                        <button type="button" onClick={() => openShopPaymentConfirmation(shop)} className="text-[10px] font-bold text-emerald-700 hover:underline">Update</button>
+                      </dd>
+                    </div>
+                  )}
                 </dl>
                 <div className="superadmin-divider mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                   {isPendingApproval && (
@@ -1094,6 +861,11 @@ export default function AllHospitals() {
                     </>
                   )}
                   <div className="flex items-center gap-1">
+                  {shop.plan_id && (
+                    <button type="button" onClick={() => openShopPaymentConfirmation(shop)} disabled={paymentDetailsLoadingShopId === shop.id} className="superadmin-shop-icon-btn-emerald rounded-lg border p-2 text-[11px] font-bold transition disabled:cursor-wait disabled:opacity-50" title="Update payment approval" aria-label={`Update payment approval for ${shop.shop_name}`}>
+                      {paymentDetailsLoadingShopId === shop.id ? <LoaderCircle size={16} className="animate-spin" /> : <CreditCard size={16} />}
+                    </button>
+                  )}
                   <button type="button" onClick={() => openDetails(shop)} className="superadmin-table-action rounded-lg border p-2 transition" title="View details" aria-label={`View details for ${shop.shop_name}`}><Eye size={16} /></button>
                   <button type="button" onClick={() => openEdit(shop)} className="superadmin-shop-icon-btn-blue rounded-lg p-2 transition" title="Edit branch" aria-label={`Edit ${shop.shop_name}`}><Pencil size={16} /></button>
                   <button type="button" title={canActivate || shop.status === "active" ? action : "Branch approval is required"} aria-label={`${action}: ${shop.shop_name}`} disabled={shop.status !== "active" && !canActivate} onClick={() => changeStatus(shop)} className="superadmin-shop-icon-btn-emerald rounded-lg p-2 transition disabled:cursor-not-allowed disabled:opacity-35"><CheckCircle2 size={16} /></button>
@@ -1109,7 +881,7 @@ export default function AllHospitals() {
             <table className="w-full min-w-[920px] table-auto border-separate border-spacing-0 text-left text-sm">
               <thead className="superadmin-table-header text-[10px] font-extrabold uppercase tracking-[0.08em]">
                 <tr>
-                  <th className="whitespace-nowrap px-4 py-4">Branch ID</th><th className="px-4 py-4">Hospital Branch</th><th className="px-4 py-4">Manager</th><th className="px-4 py-4">Approval status</th><th className="px-4 py-4">Review</th><th className="px-4 py-4">Actions</th>
+                  <th className="whitespace-nowrap px-4 py-4">Branch ID</th><th className="px-4 py-4">Hospital Branch</th><th className="px-4 py-4">Manager</th><th className="whitespace-nowrap px-4 py-4">Payment status</th><th className="whitespace-nowrap px-4 py-4">Approval status</th><th className="px-4 py-4">Review</th><th className="px-4 py-4">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1142,6 +914,18 @@ export default function AllHospitals() {
                           </div>
                         </div>
                       </td>
+                      <td className="px-4 py-4">
+                        {shop.plan_id ? (
+                          <div className="space-y-1.5">
+                            <StatusBadge value={shop.payment_status || "pending"} />
+                            <button type="button" onClick={() => openShopPaymentConfirmation(shop)} disabled={paymentDetailsLoadingShopId === shop.id} className="block text-[10px] font-bold text-emerald-700 hover:underline disabled:opacity-50">
+                              {paymentDetailsLoadingShopId === shop.id ? "Loading…" : "Update payment"}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="superadmin-text-muted text-xs">Not required</span>
+                        )}
+                      </td>
                       <td className="px-4 py-4"><StatusBadge value={approvalStatus(shop)} /></td>
                       <td className="px-4 py-4">
                         {isPendingApproval ? (
@@ -1159,6 +943,11 @@ export default function AllHospitals() {
                         <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
                           <button type="button" title="View branch details" aria-label={`View branch details for ${shop.shop_name}`} onClick={() => openDetails(shop)} className="superadmin-table-action rounded-lg border-0 p-2 transition"><Eye size={16} /></button>
                           <button type="button" title="Edit branch" aria-label={`Edit ${shop.shop_name}`} onClick={() => openEdit(shop)} className="superadmin-shop-icon-btn-blue rounded-lg p-2 transition"><Pencil size={16} /></button>
+                          {shop.plan_id && (
+                            <button type="button" title="Verify subscription payment" aria-label={`Verify payment for ${shop.shop_name}`} disabled={paymentDetailsLoadingShopId === shop.id} onClick={() => openShopPaymentConfirmation(shop)} className="superadmin-shop-icon-btn-emerald rounded-lg p-2 transition disabled:cursor-wait disabled:opacity-50">
+                              {paymentDetailsLoadingShopId === shop.id ? <LoaderCircle size={16} className="animate-spin" /> : <CreditCard size={16} />}
+                            </button>
+                          )}
                           <button type="button" title={canActivate || shop.status === "active" ? action : "Branch approval is required"} aria-label={`${action}: ${shop.shop_name}`} disabled={shop.status !== "active" && !canActivate} onClick={() => changeStatus(shop)} className="superadmin-shop-icon-btn-emerald rounded-lg p-2 transition disabled:cursor-not-allowed disabled:opacity-35"><CheckCircle2 size={16} /></button>
                           <button type="button" title="Archive branch" aria-label={`Archive ${shop.shop_name}`} onClick={() => archiveShop(shop)} className="superadmin-shop-icon-btn-rose rounded-lg p-2 transition"><Trash2 size={16} /></button>
                         </div>
@@ -1188,6 +977,74 @@ export default function AllHospitals() {
       {modal === "edit" && (
         <AddHospital mode="edit" initialShop={selectedShop} plans={plans} submitting={submitting} onCancel={() => setModal(null)} onSubmit={saveShop} />
       )}
+      {paymentVerification && (
+        <Modal
+          title="Verify subscription payment"
+          footer={(
+            <>
+              <button type="button" disabled={paymentSubmitting} onClick={() => setPaymentVerification(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 disabled:opacity-50">Cancel</button>
+              <button type="submit" form="subscription-payment-verification-form" disabled={paymentSubmitting || paymentVerification.payment?.payment_status === "paid"} className="superadmin-profile-primary-btn inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:cursor-wait disabled:opacity-60">
+                {paymentSubmitting && <LoaderCircle size={16} className="animate-spin" />}
+                {paymentSubmitting ? "Verifying…" : paymentVerification.payment?.payment_status === "paid" ? "Payment Verified" : "Verify Payment"}
+              </button>
+            </>
+          )}
+          onClose={() => {
+            if (!paymentSubmitting) setPaymentVerification(null);
+          }}
+        >
+          <form id="subscription-payment-verification-form" onSubmit={confirmSubscriptionPayment} className="space-y-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Hospital branch</p>
+              <p className="mt-1 font-extrabold text-slate-900">{paymentVerification.shop.shop_name}</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <div><p className="text-xs text-slate-500">Amount</p><p className="mt-1 font-black text-slate-900">{formatAmount(paymentVerification.payment?.amount || 0)}</p></div>
+                <div><p className="text-xs text-slate-500">Status</p><p className="mt-1 font-bold capitalize text-slate-900">{paymentVerification.payment?.payment_status || "pending"}</p></div>
+                <div><p className="text-xs text-slate-500">Plan</p><p className="mt-1 font-bold text-slate-900">{paymentVerification.shop.plan_name || "Selected plan"}</p></div>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-bold text-slate-600">
+                Payment method
+                <select
+                  value={paymentForm.paymentMethod}
+                  onChange={(event) => setPaymentForm((current) => ({ ...current, paymentMethod: event.target.value }))}
+                  disabled={paymentVerification.payment?.payment_status === "paid"}
+                  className="superadmin-profile-input mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm"
+                >
+                  <option value="">Select method</option>
+                  <option value="upi">UPI</option>
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="bank">Bank transfer</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label className="text-xs font-bold text-slate-600">
+                Transaction / Reference ID
+                <input
+                  value={paymentForm.transactionId}
+                  onChange={(event) => setPaymentForm((current) => ({ ...current, transactionId: event.target.value }))}
+                  disabled={paymentVerification.payment?.payment_status === "paid"}
+                  placeholder="Transaction reference"
+                  className="superadmin-profile-input mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm"
+                />
+              </label>
+            </div>
+            <label className="block text-xs font-bold text-slate-600">
+              Verification remarks
+              <textarea
+                rows={3}
+                value={paymentForm.verificationRemarks}
+                onChange={(event) => setPaymentForm((current) => ({ ...current, verificationRemarks: event.target.value }))}
+                disabled={paymentVerification.payment?.payment_status === "paid"}
+                placeholder="Add payment verification notes"
+                className="superadmin-profile-input mt-1.5 w-full resize-y rounded-xl border px-3 py-2.5 text-sm"
+              />
+            </label>
+          </form>
+        </Modal>
+      )}
       {pendingApproval && (
         <Modal
           title="Verify branch approval"
@@ -1195,7 +1052,7 @@ export default function AllHospitals() {
           footer={(
             <>
               <button type="button" disabled={approvalSubmitting} onClick={() => setPendingApproval(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 disabled:opacity-50">Cancel</button>
-              <button type="button" disabled={approvalSubmitting} onClick={confirmApproveShop} className="superadmin-profile-primary-btn inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:cursor-wait disabled:opacity-60">
+              <button type="button" disabled={approvalSubmitting || (pendingApproval?.plan_id && String(pendingApproval?.payment_status).toLowerCase() !== "paid")} onClick={confirmApproveShop} className="superadmin-profile-primary-btn inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:cursor-wait disabled:opacity-60">
                 {approvalSubmitting && <LoaderCircle size={16} className="animate-spin" />}
                 {approvalSubmitting ? "Approving…" : "Verify & Approve"}
               </button>
@@ -1224,7 +1081,18 @@ export default function AllHospitals() {
                 </div>
               </dl>
             </section>
-            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">The password set during registration will remain unchanged and will not be displayed.</p>
+            {pendingApproval.plan_id && (
+              <div className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${String(pendingApproval.payment_status).toLowerCase() === "paid" ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
+                <div>
+                  <p className="text-xs font-extrabold uppercase tracking-wide text-slate-600">Payment approval</p>
+                  <p className="mt-1 text-sm font-bold capitalize text-slate-800">{pendingApproval.payment_status === "paid" ? "Approved / Paid" : "Pending — update payment before approval"}</p>
+                </div>
+                {String(pendingApproval.payment_status).toLowerCase() !== "paid" && (
+                  <button type="button" onClick={() => { setPendingApproval(null); openShopPaymentConfirmation(pendingApproval); }} className="superadmin-profile-primary-btn rounded-xl px-3 py-2 text-xs font-bold">Update Payment</button>
+                )}
+              </div>
+            )}
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">The login password is the approved hospital's mobile number.</p>
           </div>
         </Modal>
       )}
