@@ -31,7 +31,7 @@ const NAV_GROUPS = [
   {
     heading: "Clinical Care",
     items: [
-      { label: "Patients", icon: Users, soon: true },
+      { path: "/admin/patients", label: "Patients", icon: Users },
       { label: "Appointments", icon: CalendarCheck, soon: true },
       
       {

@@ -1,0 +1,28 @@
+const express = require("express");
+const jwt = require("jsonwebtoken");
+
+function requireAdmin(request, response, next) {
+  const [scheme, token] = (request.get("authorization") || "").split(" ");
+  if (scheme !== "Bearer" || !token) {
+    return response.status(401).json({ message: "Sign in to register patients." });
+  }
+  try {
+    request.auth = jwt.verify(token, process.env.JWT_SECRET);
+    if (request.auth.role !== "admin") {
+      return response.status(403).json({ message: "Hospital administrator access is required." });
+    }
+    return next();
+  } catch {
+    return response.status(401).json({ message: "The access token is invalid or expired." });
+  }
+}
+
+function createPatientRouter(controller) {
+  const router = express.Router();
+  router.get("/admin/patients", requireAdmin, controller.list);
+  router.get("/admin/patients/:id", requireAdmin, controller.get);
+  router.post("/admin/patients", requireAdmin, controller.create);
+  return router;
+}
+
+module.exports = createPatientRouter;

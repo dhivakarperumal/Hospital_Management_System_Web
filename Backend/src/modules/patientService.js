@@ -1,0 +1,219 @@
+function parsePatientRow(row) {
+  const patientData = typeof row.patient_data === "string"
+    ? JSON.parse(row.patient_data)
+    : row.patient_data;
+  return {
+    ...patientData,
+    id: Number(row.id),
+    patientId: row.patient_code,
+    receiptNumber: row.receipt_number,
+    hospitalId: Number(row.hospital_id),
+    registeredBy: row.registered_by,
+    registeredAt: row.created_at,
+  };
+}
+
+function createPatientService(pool) {
+  return {
+    async create(body, actorUserId) {
+      const requiredFields = [
+        ["patientType", "Patient type"],
+        ["firstName", "First name"],
+        ["lastName", "Last name"],
+        ["gender", "Gender"],
+        ["mobileNumber", "Mobile number"],
+        ["fullAddress", "Full address"],
+        ["emergencyContactPerson", "Emergency contact name"],
+        ["emergencyRelationship", "Emergency contact relationship"],
+        ["emergencyMobileNumber", "Emergency mobile number"],
+        ["visitType", "Visit type"],
+        ["department", "Department"],
+        ["doctorName", "Doctor name"],
+        ["chiefComplaint", "Chief complaint"],
+      ];
+      for (const [field, label] of requiredFields) {
+        if (!String(body[field] || "").trim()) {
+          return { error: `${label} is required.`, status: 400 };
+        }
+      }
+
+      const email = String(body.email || "").trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return { error: "Enter a valid patient email address.", status: 400 };
+      }
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const [users] = await connection.execute(
+          "SELECT hospital_id, username FROM users WHERE user_id = ? LIMIT 1",
+          [actorUserId],
+        );
+        if (!users[0]) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "The authenticated user account was not found.", status: 401 };
+        }
+        if (!users[0].hospital_id) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Your account is not associated with a hospital.", status: 403 };
+        }
+
+        const patientData = {
+          ...body,
+          registeredBy: actorUserId,
+          registeredByName: users[0].username,
+          hospitalId: users[0].hospital_id,
+        };
+        const [result] = await connection.execute(
+          `INSERT INTO patients (
+            hospital_id, registered_by, patient_type, first_name, last_name, mobile_number, email, patient_data
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            users[0].hospital_id,
+            actorUserId,
+            String(body.patientType).trim(),
+            String(body.firstName).trim(),
+            String(body.lastName).trim(),
+            String(body.mobileNumber).trim(),
+            email || null,
+            JSON.stringify(patientData),
+          ],
+        );
+
+        const patientId = Number(result.insertId);
+        const patientCode = `PAT${String(patientId).padStart(3, "0")}`;
+        const receiptNumber = `RCT${String(patientId).padStart(3, "0")}`;
+        const finalPatientData = { ...patientData, patientId: patientCode, receiptNumber };
+        await connection.execute(
+          "UPDATE patients SET patient_code = ?, receipt_number = ?, patient_data = ? WHERE id = ?",
+          [patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
+        );
+        await connection.commit();
+        transactionStarted = false;
+        return {
+          patient: {
+            ...finalPatientData,
+            id: patientId,
+            patientId: patientCode,
+            receiptNumber,
+            registeredBy: actorUserId,
+            registeredByName: users[0].username,
+            hospitalId: users[0].hospital_id,
+          },
+        };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
+    async list(actorUserId, { search = "", patientType = "", status = "", page = 1, pageSize = 10 } = {}) {
+      const [users] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+
+      const normalizedPage = Number.isSafeInteger(Number(page)) && Number(page) > 0 ? Number(page) : 1;
+      const normalizedPageSize = Number.isSafeInteger(Number(pageSize))
+        ? Math.min(100, Math.max(1, Number(pageSize)))
+        : 10;
+      const normalizedSearch = String(search || "").trim().slice(0, 100);
+      const normalizedType = ["New Patient", "Existing Patient"].includes(patientType) ? patientType : "";
+      const rawStatus = String(status || "").trim().toLowerCase();
+      const normalizedStatus = ["active", "inactive"].includes(rawStatus) ? rawStatus : "";
+      const searchPattern = `%${normalizedSearch}%`;
+      const statusExpr = "LOWER(COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(patient_data, '$.patientStatus')), 'null'), 'active'))";
+      const where = `hospital_id = ?
+        AND (? = '' OR patient_type = ?)
+        AND (? = '' OR ${statusExpr} = ?)
+        AND (? = '' OR patient_code LIKE ? OR first_name LIKE ? OR last_name LIKE ?
+          OR CONCAT(first_name, ' ', last_name) LIKE ? OR mobile_number LIKE ? OR email LIKE ?)`;
+      const filterValues = [
+        users[0].hospital_id,
+        normalizedType,
+        normalizedType,
+        normalizedStatus,
+        normalizedStatus,
+        normalizedSearch,
+        searchPattern,
+        searchPattern,
+        searchPattern,
+        searchPattern,
+        searchPattern,
+        searchPattern,
+      ];
+      const [[summaryRow]] = await pool.execute(
+        `SELECT
+           COUNT(*) AS total,
+           SUM(CASE WHEN patient_type = 'New Patient' THEN 1 ELSE 0 END) AS new_patients,
+           SUM(CASE WHEN ${statusExpr} = 'inactive' THEN 1 ELSE 0 END) AS inactive
+         FROM patients
+         WHERE hospital_id = ?`,
+        [users[0].hospital_id],
+      );
+      const [[countRow]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM patients WHERE ${where}`,
+        filterValues,
+      );
+      const offset = (normalizedPage - 1) * normalizedPageSize;
+      const [rows] = await pool.execute(
+        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, patient_type,
+                first_name, last_name, mobile_number, email, patient_data, created_at
+         FROM patients WHERE ${where}
+         ORDER BY created_at DESC, id DESC
+         LIMIT ? OFFSET ?`,
+        [...filterValues, normalizedPageSize, offset],
+      );
+      const total = Number(countRow.total);
+      const summaryTotal = Number(summaryRow?.total || 0);
+      const summaryInactive = Number(summaryRow?.inactive || 0);
+      return {
+        patients: rows.map(parsePatientRow),
+        summary: {
+          total: summaryTotal,
+          newPatients: Number(summaryRow?.new_patients || 0),
+          active: Math.max(0, summaryTotal - summaryInactive),
+          inactive: summaryInactive,
+        },
+        pagination: {
+          page: normalizedPage,
+          pageSize: normalizedPageSize,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / normalizedPageSize)),
+        },
+      };
+    },
+
+    async get(id, actorUserId) {
+      const patientId = Number(id);
+      if (!Number.isSafeInteger(patientId) || patientId < 1) return null;
+      const [users] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+      const [rows] = await pool.execute(
+        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, patient_type,
+                first_name, last_name, mobile_number, email, patient_data, created_at
+         FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
+        [patientId, users[0].hospital_id],
+      );
+      return rows[0] ? parsePatientRow(rows[0]) : null;
+    },
+  };
+}
+
+module.exports = { createPatientService };

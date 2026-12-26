@@ -33,6 +33,9 @@ const AdminTagOffers = React.lazy(() => import("./Admin/Settings/TagOffers.jsx")
 const AllEmployees = React.lazy(() => import("./Admin/Employees/AllEmployees.jsx"));
 const AddEmployees = React.lazy(() => import("./Admin/Employees/AddEmployees.jsx"));
 const EmployeesDetails = React.lazy(() => import("./Admin/Employees/EmployeesDetails.jsx"));
+const AllPatient = React.lazy(() => import("./Admin/Patients/AllPatient.jsx"));
+const AddPatient = React.lazy(() => import("./Admin/Patients/AddPatient.jsx"));
+const PatientDetails = React.lazy(() => import("./Admin/Patients/PatientDetails.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -87,6 +90,9 @@ const router = createHashRouter([
       { path: "employees", element: <AllEmployees /> },
       { path: "employees/add", element: <AddEmployees /> },
       { path: "employees/:id", element: <EmployeesDetails /> },
+      { path: "patients", element: <AllPatient /> },
+      { path: "patients/add", element: <AddPatient /> },
+      { path: "patients/:id", element: <PatientDetails /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },
       { path: "settings/delivery", element: <AdminDeliverySettings /> },

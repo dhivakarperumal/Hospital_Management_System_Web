@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
@@ -6,6 +6,7 @@ import {
   ArrowRight,
   BriefcaseBusiness,
   Building2,
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -27,6 +28,7 @@ import {
 } from "lucide-react";
 import api from "../../api.js";
 import { formatCurrency } from "../../utils/currency.js";
+import { resolveMediaUrl } from "../../utils/media.js";
 
 const TABS = [
   { id: "personal", label: "Personal Info", hint: "Identity & contact", icon: UserRound },
@@ -189,6 +191,21 @@ const getLoginRoleForEmployeeRole = (role) => {
   const normalizedRole = String(role || "").trim().toLowerCase();
   return ["admin", "doctor", "nurse", "manager"].includes(normalizedRole) ? normalizedRole : "employee";
 };
+
+const ALLOWED_PROFILE_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+]);
+const MAX_PROFILE_IMAGE_SIZE = 5 * 1024 * 1024;
+
+const getInitials = (firstName, lastName) =>
+  [firstName, lastName]
+    .filter(Boolean)
+    .map((part) => String(part).trim()[0]?.toUpperCase())
+    .join("")
+    .slice(0, 2);
 
 const formatFileSize = (bytes) => {
   const value = Number(bytes);
@@ -393,19 +410,37 @@ function getFieldsForTab(tabId) {
 export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
   const navigate = useNavigate();
   const cardTopRef = useRef(null);
+  const profileInputRef = useRef(null);
   const [activeTab, setActiveTab] = useState("personal");
   const [completedTabs, setCompletedTabs] = useState(() => new Set());
   const [form, setForm] = useState(() => ({
     ...EMPTY_FORM,
     ...(employee || {}),
+    profilePhoto: employee?.profilePhoto ?? employee?.profile_image ?? null,
     education: Array.isArray(employee?.education) && employee.education.length
       ? employee.education
       : [{ ...EMPTY_EDUCATION_ROW }],
     documents: employee?.documents && typeof employee.documents === "object" ? employee.documents : {},
   }));
+  const [profilePhotoFile, setProfilePhotoFile] = useState(null);
+  const [profilePreviewUrl, setProfilePreviewUrl] = useState("");
+  const [profileImageError, setProfileImageError] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (profilePreviewUrl) URL.revokeObjectURL(profilePreviewUrl);
+    };
+  }, [profilePreviewUrl]);
+
+  const savedProfileImageUrl = useMemo(
+    () => (typeof form.profilePhoto === "string" ? resolveMediaUrl(form.profilePhoto) : ""),
+    [form.profilePhoto],
+  );
+  const displayedProfileUrl = !profileImageError ? (profilePreviewUrl || savedProfileImageUrl) : "";
+  const initials = getInitials(form.firstName, form.lastName);
 
   const isEditing = Boolean(employee);
   const isModal = Boolean(onCancel);
@@ -522,6 +557,32 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
     }));
   };
 
+  const handleProfilePhotoChange = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!ALLOWED_PROFILE_IMAGE_TYPES.has(file.type)) {
+      toast.error("Please select a JPG, PNG, GIF, or WEBP image.");
+      return;
+    }
+    if (file.size > MAX_PROFILE_IMAGE_SIZE) {
+      toast.error("Profile photo must be 5 MB or smaller.");
+      return;
+    }
+    const nextPreviewUrl = URL.createObjectURL(file);
+    setProfilePhotoFile(file);
+    setProfilePreviewUrl(nextPreviewUrl);
+    setProfileImageError(false);
+  };
+
+  const removeProfilePhoto = () => {
+    setProfilePhotoFile(null);
+    setProfilePreviewUrl("");
+    setProfileImageError(false);
+    setForm((current) => ({ ...current, profilePhoto: null }));
+    if (profileInputRef.current) profileInputRef.current.value = "";
+  };
+
   const handleFile = (field, event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -598,20 +659,36 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
     }
 
     setSaving(true);
-    const cleanedEducation = form.education.filter((row) =>
-      Object.values(row).some((val) => String(val || "").trim()),
-    );
-    const payload = {
-      ...form,
-      employeeCode: String(form.employeeCode || "").trim(),
-      loginMobile: form.loginMobile || form.mobileNumber,
-      education: cleanedEducation,
-      netSalary: String(netSalary),
-      user_id: form.user_id || null,
-    };
-
+    let uploadedProfilePhotoUrl = typeof form.profilePhoto === "string" ? form.profilePhoto : null;
     try {
-      const { data } = await api.post("/admin/employees", payload);
+      if (profilePhotoFile) {
+        const uploadData = new FormData();
+        uploadData.append("image", profilePhotoFile);
+        const { data: uploadResponse } = await api.post("/uploads/image", uploadData);
+        if (!uploadResponse?.url) {
+          throw new Error("Profile photo upload did not return an image URL.");
+        }
+        uploadedProfilePhotoUrl = uploadResponse.url;
+        setForm((current) => ({ ...current, profilePhoto: uploadedProfilePhotoUrl }));
+        setProfilePhotoFile(null);
+      }
+
+      const cleanedEducation = form.education.filter((row) =>
+        Object.values(row).some((val) => String(val || "").trim()),
+      );
+      const payload = {
+        ...form,
+        profilePhoto: uploadedProfilePhotoUrl,
+        employeeCode: String(form.employeeCode || "").trim(),
+        loginMobile: form.loginMobile || form.mobileNumber,
+        education: cleanedEducation,
+        netSalary: String(netSalary),
+        user_id: form.user_id || null,
+      };
+
+      const { data } = isEditing && employee?.id
+        ? await api.put(`/admin/employees/${employee.id}`, payload)
+        : await api.post("/admin/employees", payload);
       toast.success(data.message || (isEditing ? "Employee updated." : "Employee created successfully."));
       if (onSuccess) {
         onSuccess(data.employee || payload);
@@ -619,7 +696,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
         navigate("/admin/employees");
       }
     } catch (error) {
-      toast.error(error.response?.data?.message || "Could not save employee.");
+      toast.error(error.response?.data?.message || error.message || "Could not save employee.");
     } finally {
       setSaving(false);
     }
@@ -838,7 +915,90 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
           {/* Form Body */}
           <div className="p-5 sm:p-6">
             {activeTab === "personal" && (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="space-y-5">
+                {/* Profile Photo Upload */}
+                <div className="superadmin-shop-info-card flex flex-col gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                  <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                    <div className="relative shrink-0">
+                      <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl shadow-md ring-2 ring-[var(--color-primary)]/25">
+                        {displayedProfileUrl ? (
+                          <img
+                            src={displayedProfileUrl}
+                            alt="Employee profile preview"
+                            onError={() => setProfileImageError(true)}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <span className="superadmin-metric-forest flex h-full w-full items-center justify-center text-2xl font-black tracking-wide">
+                            {initials || <UserRound size={34} aria-hidden="true" />}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => profileInputRef.current?.click()}
+                        title={displayedProfileUrl ? "Change profile photo" : "Upload profile photo"}
+                        aria-label={displayedProfileUrl ? "Change profile photo" : "Upload profile photo"}
+                        className="absolute -bottom-1.5 -right-1.5 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[var(--color-border)] bg-white text-[var(--color-primary-dark)] shadow-md transition hover:scale-105 hover:bg-[var(--color-light-teal)]"
+                      >
+                        <Camera size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="superadmin-heading text-sm font-extrabold">Profile Photo</h4>
+                        <span className="superadmin-table-pill rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+                          Optional
+                        </span>
+                      </div>
+                      <p className="superadmin-text-muted mt-1 max-w-md text-xs leading-5">
+                        Upload a clear portrait photo for the staff directory and employee profile. JPG, PNG, GIF, or WEBP up to 5 MB.
+                      </p>
+                      {profilePhotoFile ? (
+                        <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-[var(--color-primary)]/25 bg-[var(--color-light-teal)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--color-primary-dark)]">
+                          <span className="truncate">{profilePhotoFile.name}</span>
+                          <span className="shrink-0 opacity-75">· {formatFileSize(profilePhotoFile.size)}</span>
+                        </p>
+                      ) : savedProfileImageUrl && !profileImageError ? (
+                        <p className="superadmin-stat-note-emerald mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold">
+                          Current photo saved
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <input
+                      ref={profileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/gif,image/webp"
+                      onChange={handleProfilePhotoChange}
+                      aria-label="Upload employee profile photo"
+                      className="sr-only"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => profileInputRef.current?.click()}
+                      className="superadmin-profile-primary-btn inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition"
+                    >
+                      <UploadCloud size={15} aria-hidden="true" />
+                      {displayedProfileUrl || profilePhotoFile ? "Change Photo" : "Upload Photo"}
+                    </button>
+                    {(displayedProfileUrl || profilePhotoFile || form.profilePhoto) && (
+                      <button
+                        type="button"
+                        onClick={removeProfilePhoto}
+                        className="superadmin-shop-btn-reject inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition"
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <Field
                   label="Employee Code"
                   name="employeeCode"
@@ -958,6 +1118,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                   placeholder="House/street, area, city, state, pincode"
                   className="sm:col-span-2 xl:col-span-3"
                 />
+                </div>
               </div>
             )}
 

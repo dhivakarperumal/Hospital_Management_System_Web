@@ -85,6 +85,9 @@ function createUploadHandler({ field, maxCount, category, allowPdf = false, onUp
         if (field === "images") {
           return response.status(201).json({ images: urls });
         }
+        if (field === "documents") {
+          return response.status(201).json({ urls });
+        }
         return response.status(201).json({ url: urls[0], ...additionalResponseData });
       } catch (error) {
         return next(error);
@@ -141,6 +144,7 @@ function createUploadRouter(authService) {
   router.post("/uploads/images", requireAuthentication, requireAdmin, createUploadHandler({ field: "images", maxCount: 10, category: "general" }));
   router.post("/uploads/image", requireAuthentication, requireAdmin, createUploadHandler({ field: "image", maxCount: 1, category: "general" }));
   router.post("/uploads/document", requireAuthentication, requireAdmin, createUploadHandler({ field: "document", maxCount: 1, category: "documents", allowPdf: true }));
+  router.post("/uploads/patient-documents", requireAuthentication, requireAdmin, createUploadHandler({ field: "documents", maxCount: 10, category: "documents", allowPdf: true }));
 
   return router;
 }

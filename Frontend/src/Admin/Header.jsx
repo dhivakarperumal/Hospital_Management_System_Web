@@ -53,6 +53,8 @@ const pageTitles = {
   "/admin": "Dashboard",
   "/admin/employees": "All Employees",
   "/admin/employees/add": "Add Employee",
+  "/admin/patients": "All Patients",
+  "/admin/patients/add": "Register Patient",
   "/admin/products/all": "All Products",
   "/admin/products/add": "Add Product",
   "/admin/products/edit": "Edit Product",

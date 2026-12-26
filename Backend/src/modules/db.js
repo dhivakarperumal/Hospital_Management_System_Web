@@ -270,6 +270,26 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS patients (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      patient_code VARCHAR(24) NULL UNIQUE,
+      receipt_number VARCHAR(24) NULL UNIQUE,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      registered_by VARCHAR(255) NOT NULL,
+      patient_type VARCHAR(32) NOT NULL,
+      first_name VARCHAR(120) NOT NULL,
+      last_name VARCHAR(120) NOT NULL,
+      mobile_number VARCHAR(32) NOT NULL,
+      email VARCHAR(191) NULL,
+      patient_data JSON NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY patients_hospital_created (hospital_id, created_at),
+      KEY patients_hospital_mobile (hospital_id, mobile_number)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [employeeColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS
