@@ -132,6 +132,83 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pharmacy_orders (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      invoice_number VARCHAR(64) NOT NULL UNIQUE,
+      prescription_id CHAR(36) NULL UNIQUE,
+      customer_id BIGINT UNSIGNED NULL,
+      customer_name VARCHAR(191) NOT NULL,
+      customer_phone VARCHAR(32) NULL,
+      order_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
+      discount_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+      tax_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+      total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      amount_paid DECIMAL(12,2) NOT NULL DEFAULT 0,
+      balance_due DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_status ENUM('unpaid', 'partial', 'paid', 'refunded') NOT NULL DEFAULT 'unpaid',
+      order_status ENUM('draft', 'confirmed', 'dispensed', 'cancelled') NOT NULL DEFAULT 'draft',
+      pharmacist_id BIGINT UNSIGNED NOT NULL,
+      pharmacist_name VARCHAR(191) NOT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY pharmacy_orders_date_idx (order_date),
+      KEY pharmacy_orders_pharmacist_idx (pharmacist_id),
+      KEY pharmacy_orders_superadmin_idx (superadmin_id),
+      CONSTRAINT pharmacy_order_prescription_fk FOREIGN KEY (prescription_id) REFERENCES prescriptions(id) ON DELETE RESTRICT,
+      CONSTRAINT pharmacy_order_customer_fk FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pharmacy_order_items (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      pharmacy_order_id CHAR(36) NOT NULL,
+      prescription_item_index INT UNSIGNED NOT NULL,
+      medicine_id CHAR(36) NULL,
+      medicine_name VARCHAR(191) NOT NULL,
+      generic_name VARCHAR(191) NULL,
+      medicine_type VARCHAR(191) NULL,
+      category VARCHAR(191) NULL,
+      dosage VARCHAR(191) NOT NULL,
+      frequency JSON NOT NULL,
+      route VARCHAR(191) NULL,
+      duration_days INT UNSIGNED NOT NULL,
+      timing VARCHAR(191) NULL,
+      instructions JSON NOT NULL,
+      tablets_per_dose INT UNSIGNED NOT NULL,
+      quantity INT UNSIGNED NOT NULL,
+      unit_price DECIMAL(12,2) NOT NULL,
+      line_total DECIMAL(12,2) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY pharmacy_order_item_unique (pharmacy_order_id, prescription_item_index),
+      KEY pharmacy_order_item_medicine_idx (medicine_id),
+      CONSTRAINT pharmacy_order_item_order_fk FOREIGN KEY (pharmacy_order_id) REFERENCES pharmacy_orders(id) ON DELETE CASCADE,
+      CONSTRAINT pharmacy_order_item_medicine_fk FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pharmacy_order_payments (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      pharmacy_order_id CHAR(36) NOT NULL,
+      amount DECIMAL(12,2) NOT NULL,
+      payment_method ENUM('cash', 'upi', 'card', 'other') NOT NULL,
+      transaction_reference VARCHAR(191) NULL,
+      payment_status ENUM('paid', 'refunded') NOT NULL DEFAULT 'paid',
+      paid_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY pharmacy_order_payment_order_idx (pharmacy_order_id),
+      CONSTRAINT pharmacy_order_payment_order_fk FOREIGN KEY (pharmacy_order_id) REFERENCES pharmacy_orders(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   for (const tableName of ["medicine_category", "medicine_type"]) {
     const [columns] = await pool.execute(
       `SELECT COLUMN_NAME, COLUMN_TYPE

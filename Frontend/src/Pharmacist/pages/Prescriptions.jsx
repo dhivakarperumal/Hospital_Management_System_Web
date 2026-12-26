@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2, Upload, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import api from "../../api";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { resolveMediaUrl } from "../../utils/media";
@@ -60,6 +61,7 @@ function Field({ label, value, onChange, type = "text", readOnly = false, requir
 
 export default function Prescriptions() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const pharmacist = getPharmacistIdentity(user);
   const [prescriptions, setPrescriptions] = useState([]);
   const [medicines, setMedicines] = useState([]);
@@ -316,11 +318,11 @@ export default function Prescriptions() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1050px] text-left">
             <thead className="bg-slate-50/80">
-              <tr>{["Prescription ID", "Date", "Image", "Medicines", "Pharmacist", "Total", "Payment", "Created / updated", "SuperAdmin ID"].map((column) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500" key={column}>{column}</th>)}</tr>
+              <tr>{["Prescription ID", "Date", "Image", "Medicines", "Pharmacist", "Total", "Payment", "Created / updated", "SuperAdmin ID", "Billing"].map((column) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500" key={column}>{column}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
-                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="9">Loading prescriptions…</td></tr>
+                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="10">Loading prescriptions…</td></tr>
               ) : prescriptions.length ? prescriptions.map((prescription) => (
                 <tr className="align-top transition hover:bg-slate-50/70" key={prescription.id}>
                   <td className="px-4 py-4 text-xs font-semibold text-slate-800">{prescription.prescriptionId}</td>
@@ -332,9 +334,18 @@ export default function Prescriptions() {
                   <td className="px-4 py-4 text-xs capitalize text-slate-600">{prescription.paymentStatus}</td>
                   <td className="px-4 py-4 text-[10px] text-slate-500">Created by {prescription.createdBy}<br />{prescription.createdAt ? new Date(prescription.createdAt).toLocaleString() : ""}<br />Updated by {prescription.updatedBy}<br />{prescription.updatedAt ? new Date(prescription.updatedAt).toLocaleString() : ""}</td>
                   <td className="px-4 py-4 text-xs text-slate-500">{prescription.superadminId}</td>
+                  <td className="px-4 py-4 text-xs">
+                    <button
+                      className="whitespace-nowrap rounded-lg border border-teal-200 px-3 py-2 font-semibold text-teal-700 transition hover:bg-teal-50"
+                      onClick={() => navigate("/pharmacist/sales", { state: { prescription } })}
+                      type="button"
+                    >
+                      {prescription.billingOrder?.invoiceNumber || "Create bill"}
+                    </button>
+                  </td>
                 </tr>
               )) : (
-                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="9">{isLoading ? "Loading prescriptions…" : "No prescriptions yet. Select New prescription to create one."}</td></tr>
+                <tr><td className="px-4 py-10 text-center text-sm text-slate-500" colSpan="10">{isLoading ? "Loading prescriptions…" : "No prescriptions yet. Select New prescription to create one."}</td></tr>
               )}
             </tbody>
           </table>

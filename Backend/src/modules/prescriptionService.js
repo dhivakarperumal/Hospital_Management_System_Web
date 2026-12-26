@@ -4,7 +4,11 @@ function createPrescriptionService(pool) {
   return {
     async list() {
       const [rows] = await pool.execute(
-        "SELECT * FROM prescriptions ORDER BY prescription_date DESC, created_at DESC, id DESC",
+        `SELECT p.*, o.id AS billing_order_id, o.invoice_number AS billing_invoice_number,
+                o.order_status AS billing_order_status, o.payment_status AS billing_payment_status
+         FROM prescriptions p
+         LEFT JOIN pharmacy_orders o ON o.prescription_id = p.id
+         ORDER BY p.prescription_date DESC, p.created_at DESC, p.id DESC`,
       );
       return rows;
     },

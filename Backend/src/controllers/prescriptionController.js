@@ -20,10 +20,10 @@ function readText(value, label, { required = false, max = 191 } = {}) {
   return text || null;
 }
 
-function readPositiveNumber(value, label, { integer = false, required = true } = {}) {
+function readPositiveNumber(value, label, { integer = false, required = true, max = 9999999999.99 } = {}) {
   if ((value === undefined || value === null || value === "") && !required) return null;
   const number = Number(value);
-  if (!Number.isFinite(number) || number <= 0 || number > 9999999999.99 || (integer && !Number.isInteger(number))) {
+  if (!Number.isFinite(number) || number <= 0 || number > max || (integer && !Number.isInteger(number))) {
     throw validationError(`${label} must be a positive ${integer ? "integer" : "number"}.`);
   }
   return number;
@@ -65,11 +65,11 @@ function parseItems(value) {
       dosage: readText(item.dosage, `${label} dosage`, { required: true }),
       frequency: [...new Set(item.frequency)],
       route: readText(item.route, `${label} route`, { max: 191 }),
-      duration: readPositiveNumber(item.duration, `${label} duration`, { integer: true }),
-      quantity: readPositiveNumber(item.quantity, `${label} quantity`, { integer: true }),
+      duration: readPositiveNumber(item.duration, `${label} duration`, { integer: true, max: 4294967295 }),
+      quantity: readPositiveNumber(item.quantity, `${label} quantity`, { integer: true, max: 4294967295 }),
       timing: readText(item.timing, `${label} timing`, { max: 191 }),
       instructions,
-      tabletsPerDose: readPositiveNumber(item.tabletsPerDose, `${label} tablets per dose`, { integer: true }),
+      tabletsPerDose: readPositiveNumber(item.tabletsPerDose, `${label} tablets per dose`, { integer: true, max: 4294967295 }),
       pricePerTablet: readPositiveNumber(item.pricePerTablet, `${label} price per tablet`),
     };
   });
@@ -92,6 +92,12 @@ function parseRow(row) {
     updatedBy: row.updated_by,
     updatedAt: row.updated_at,
     superadminId: row.superadmin_id,
+    billingOrder: row.billing_order_id ? {
+      id: row.billing_order_id,
+      invoiceNumber: row.billing_invoice_number,
+      orderStatus: row.billing_order_status,
+      paymentStatus: row.billing_payment_status,
+    } : null,
   };
 }
 
