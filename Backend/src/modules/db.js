@@ -39,7 +39,6 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS medicine_category (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      code_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
       category_code VARCHAR(64) NOT NULL UNIQUE,
       name VARCHAR(191) NOT NULL,
       description TEXT NULL,
@@ -57,7 +56,6 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS medicine_type (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      code_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
       type_code VARCHAR(64) NOT NULL UNIQUE,
       name VARCHAR(191) NOT NULL,
       administration_route VARCHAR(191) NULL,
@@ -93,14 +91,11 @@ async function initializeDatabase(pool) {
          DROP PRIMARY KEY,
          DROP COLUMN id,
          CHANGE COLUMN uuid_migration_id id CHAR(36) NOT NULL FIRST,
-         ADD COLUMN code_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE AFTER id,
          ADD PRIMARY KEY (id)`,
       );
-    } else if (!columns.some((column) => column.COLUMN_NAME === "code_sequence")) {
-      await pool.query(
-        `ALTER TABLE ${tableName}
-         ADD COLUMN code_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE AFTER id`,
-      );
+    }
+    if (columns.some((column) => column.COLUMN_NAME === "code_sequence")) {
+      await pool.query(`ALTER TABLE ${tableName} DROP COLUMN code_sequence`);
     }
   }
 

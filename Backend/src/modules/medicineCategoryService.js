@@ -14,13 +14,14 @@ function createMedicineCategoryService(pool) {
       try {
         await connection.beginTransaction();
         const id = randomUUID();
-        const [result] = await connection.execute(
+        const categoryCode = `CAT-${id.toUpperCase()}`;
+        await connection.execute(
           `INSERT INTO medicine_category
             (id, category_code, name, description, image, status, created_by, updated_by, superadmin_id)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
-            `TMP-${id.toUpperCase()}`,
+            categoryCode,
             body.name,
             body.description || null,
             body.image || null,
@@ -29,11 +30,6 @@ function createMedicineCategoryService(pool) {
             actorUserId,
             superadminId,
           ],
-        );
-        const categoryCode = `CAT-${String(result.insertId).padStart(4, "0")}`;
-        await connection.execute(
-          "UPDATE medicine_category SET category_code = ? WHERE id = ?",
-          [categoryCode, id],
         );
         const [rows] = await connection.execute(
           `SELECT id, category_code, name, description, image, status, created_by,

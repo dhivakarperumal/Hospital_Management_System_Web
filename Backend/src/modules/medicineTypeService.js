@@ -14,14 +14,15 @@ function createMedicineTypeService(pool) {
       try {
         await connection.beginTransaction();
         const id = randomUUID();
-        const [result] = await connection.execute(
+        const typeCode = `MT-${id.toUpperCase()}`;
+        await connection.execute(
           `INSERT INTO medicine_type
             (id, type_code, name, administration_route, description, storage_instruction, status,
              created_by, updated_by, image, superadmin_id)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
-            `TMP-${id.toUpperCase()}`,
+            typeCode,
             body.name,
             body.administrationRoute || null,
             body.description || null,
@@ -32,11 +33,6 @@ function createMedicineTypeService(pool) {
             body.image || null,
             superadminId,
           ],
-        );
-        const typeCode = `MT-${String(result.insertId).padStart(4, "0")}`;
-        await connection.execute(
-          "UPDATE medicine_type SET type_code = ? WHERE id = ?",
-          [typeCode, id],
         );
         const [rows] = await connection.execute(
           `SELECT id, type_code, name, administration_route, description, storage_instruction,
