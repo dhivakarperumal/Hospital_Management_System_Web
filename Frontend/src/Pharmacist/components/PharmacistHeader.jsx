@@ -1,5 +1,6 @@
-import { Bell, ChevronDown, Menu, Search } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Bell, ChevronDown, Menu, Search, Settings } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { getPharmacistIdentity } from "../utils/identity";
 
@@ -25,6 +26,26 @@ export default function PharmacistHeader({ onMenuClick }) {
   const { user } = useAuth();
   const { name, email, roleLabel, initials, avatarUrl } = getPharmacistIdentity(user);
   const title = pageNames[pathname] || "Pharmacy";
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!isProfileMenuOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!profileMenuRef.current?.contains(event.target)) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setIsProfileMenuOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isProfileMenuOpen]);
 
   return (
     <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
@@ -56,16 +77,44 @@ export default function PharmacistHeader({ onMenuClick }) {
           <Bell className="h-[18px] w-[18px]" />
           <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-rose-500 ring-2 ring-white" />
         </button>
-        <button aria-label={`Signed in as ${name}`} className="flex items-center gap-2 rounded-xl border border-slate-200 p-1.5 pr-2.5 transition hover:bg-slate-50">
-          <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-teal-100 text-xs font-bold text-teal-800">
-            {avatarUrl ? <img alt="" className="h-full w-full object-cover" src={avatarUrl} /> : initials}
-          </span>
-          <span className="hidden text-left sm:block">
-            <span className="block max-w-36 truncate text-xs font-semibold text-slate-800">{name}</span>
-            <span className="block max-w-40 truncate text-[10px] text-slate-500" title={email || roleLabel}>{email || roleLabel}</span>
-          </span>
-          <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" />
-        </button>
+        <div className="relative" ref={profileMenuRef}>
+          <button
+            aria-controls="pharmacist-profile-menu"
+            aria-expanded={isProfileMenuOpen}
+            aria-label={`Account menu for ${name}`}
+            className="flex items-center gap-2 rounded-xl border border-slate-200 p-1.5 pr-2.5 transition hover:bg-slate-50"
+            onClick={() => setIsProfileMenuOpen((open) => !open)}
+            type="button"
+          >
+            <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-teal-100 text-xs font-bold text-teal-800">
+              {avatarUrl ? <img alt="" className="h-full w-full object-cover" src={avatarUrl} /> : initials}
+            </span>
+            <span className="hidden text-left sm:block">
+              <span className="block max-w-36 truncate text-xs font-semibold text-slate-800">{name}</span>
+              <span className="block max-w-40 truncate text-[10px] text-slate-500" title={email || roleLabel}>{email || roleLabel}</span>
+            </span>
+            <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition-transform ${isProfileMenuOpen ? "rotate-180" : ""}`} />
+          </button>
+          {isProfileMenuOpen && (
+            <div
+              className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-2 shadow-xl shadow-slate-900/10"
+              id="pharmacist-profile-menu"
+            >
+              <div className="border-b border-slate-100 px-4 py-3">
+                <p className="truncate text-sm font-semibold text-slate-800">{name}</p>
+                <p className="mt-0.5 truncate text-xs text-slate-500">{email || roleLabel}</p>
+              </div>
+              <Link
+                className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-teal-50 hover:text-teal-700"
+                onClick={() => setIsProfileMenuOpen(false)}
+                to="/pharmacist/settings"
+              >
+                <Settings className="h-4 w-4" />
+                Settings
+              </Link>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
