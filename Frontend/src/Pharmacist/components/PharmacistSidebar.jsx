@@ -11,9 +11,7 @@ import {
   ListChecks,
   PackageSearch,
   Pill,
-  ShoppingBag,
   ShoppingCart,
-  Truck,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -56,8 +54,6 @@ const navigation = [
   { label: "Prescriptions", path: "/pharmacist/prescriptions", icon: ClipboardList, badgeKey: "prescriptions" },
   { label: "Expiry Management", path: "/pharmacist/expiry", icon: Clock3, badgeKey: "expiry" },
   { label: "Sales & Billing", path: "/pharmacist/sales", icon: ShoppingCart },
-  { label: "Suppliers", path: "/pharmacist/suppliers", icon: Truck },
-  { label: "Purchase Orders", path: "/pharmacist/purchase-orders", icon: ShoppingBag },
   { label: "Reports & Analytics", path: "/pharmacist/reports", icon: BarChart3 },
 ];
 
