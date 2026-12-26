@@ -210,7 +210,18 @@ export default function AddMedicine() {
             <FormField label="Brand name" name="brandName" value={form.brandName} onChange={updateForm} placeholder="Enter brand name" />
             <SelectField label="Category" name="category" value={form.category} onChange={updateForm} options={categories} required />
             <SelectField label="Medicine type" name="medicineType" value={form.medicineType} onChange={updateForm} options={medicineTypes} required />
-            <FormField label="Pack size" name="packSize" value={form.packSize} onChange={updateForm} placeholder="e.g. 10 tablets per strip" />
+            <FormField
+              label="Units per pack"
+              name="packSize"
+              type="number"
+              min="1"
+              step="1"
+              value={form.packSize}
+              onChange={updateForm}
+              placeholder="e.g. 10"
+              hint="Enter the number of individual tablets/units in one pack. Use 1 for a single unit."
+              required
+            />
             <FormField label="Supplier name" name="supplierName" value={form.supplierName} onChange={updateForm} placeholder="Enter supplier name" />
           </div>
           <label className="mt-5 block text-xs font-semibold text-slate-700">Description
@@ -233,13 +244,13 @@ export default function AddMedicine() {
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
           <div className="mb-5">
             <h3 className="text-sm font-bold text-slate-800">Pricing & dates</h3>
-            <p className="mt-1 text-xs text-slate-500">Set pack pricing and important batch dates.</p>
+            <p className="mt-1 text-xs text-slate-500">Enter prices for one complete pack. Prescriptions use the selling price per pack, or pack price when no selling price is set, divided by units per pack.</p>
           </div>
           <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-            <FormField label="Pack price (₹)" name="packPrice" type="number" value={form.packPrice} onChange={updateForm} placeholder="0.00" />
-            <FormField label="MRP (₹)" name="mrp" type="number" value={form.mrp} onChange={updateForm} placeholder="0.00" />
-            <FormField label="Offer percentage (%)" name="offerPercentage" type="number" value={form.offerPercentage} onChange={updateForm} placeholder="0" />
-            <FormField label="Selling price (₹)" name="sellingPrice" type="number" value={form.sellingPrice} onChange={updateForm} placeholder="0.00" />
+            <FormField label="Pack price (₹ per pack)" name="packPrice" type="number" step="0.01" value={form.packPrice} onChange={updateForm} placeholder="0.00" />
+            <FormField label="MRP (₹ per pack)" name="mrp" type="number" step="0.01" value={form.mrp} onChange={updateForm} placeholder="0.00" />
+            <FormField label="Offer percentage (%)" name="offerPercentage" type="number" step="0.01" value={form.offerPercentage} onChange={updateForm} placeholder="0" />
+            <FormField label="Selling price (₹ per pack)" name="sellingPrice" type="number" step="0.01" value={form.sellingPrice} onChange={updateForm} placeholder="0.00" />
             <FormField label="Manufacturing date" name="manufacturingDate" type="date" value={form.manufacturingDate} onChange={updateForm} />
             <FormField label="Expiry date" name="expiryDate" type="date" value={form.expiryDate} onChange={updateForm} />
             <FormField label="Purchase date" name="purchaseDate" type="date" value={form.purchaseDate} onChange={updateForm} />
@@ -251,12 +262,12 @@ export default function AddMedicine() {
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700"><Boxes className="h-5 w-5" /></span>
             <div>
               <h3 className="text-sm font-bold text-slate-800">Stock details</h3>
-              <p className="mt-1 text-xs text-slate-500">Enter the opening quantity for this medicine.</p>
+              <p className="mt-1 text-xs text-slate-500">Inventory is counted in individual tablets/units, not packs. For 5 packs of 10 tablets, enter 50.</p>
             </div>
           </div>
           <div className="max-w-sm">
             <FormField
-              label="Opening stock quantity"
+              label="Opening stock (individual units)"
               name="stockQuantity"
               type="number"
               min="0"

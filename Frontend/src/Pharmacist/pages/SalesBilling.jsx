@@ -56,7 +56,7 @@ function MedicineItems({ items }) {
     <div className="overflow-x-auto rounded-xl border border-slate-200">
       <table className="w-full min-w-[700px] text-left">
         <thead className="bg-slate-50">
-          <tr>{["Medicine", "Dosage / frequency", "Quantity", "Unit price", "Line total"].map((heading) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500" key={heading}>{heading}</th>)}</tr>
+          <tr>{["Medicine", "Dosage / frequency", "Quantity (units)", "Price / unit", "Line total"].map((heading) => <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500" key={heading}>{heading}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {items.map((item, index) => (

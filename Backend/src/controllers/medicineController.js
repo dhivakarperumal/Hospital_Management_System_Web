@@ -125,7 +125,7 @@ function createMedicineController(service) {
           brandName: readText(body.brandName, "Brand name"),
           category: readText(body.category, "Category", { required: true }),
           medicineType: readText(body.medicineType, "Medicine type", { required: true }),
-          packSize: readText(body.packSize, "Pack size"),
+          packSize: readNumber(body.packSize, "Units per pack", { max: 4294967295, integer: true }),
           packPrice: readNumber(body.packPrice, "Pack price", { max: 9999999999.99 }),
           stockQuantity: readNumber(body.stockQuantity, "Stock quantity", { max: 4294967295, integer: true }) ?? 0,
           description: readText(body.description, "Description", { max: 65535 }),
@@ -141,6 +141,9 @@ function createMedicineController(service) {
           offerPercentage,
           sellingPrice: readNumber(body.sellingPrice, "Selling price", { max: 9999999999.99 }),
         };
+        if (!medicine.packSize) {
+          throw validationError("Units per pack must be a positive whole number.");
+        }
         const row = await service.create(medicine, request.auth.user_id, request.auth.id);
         return response.status(201).json({
           message: "Medicine created.",

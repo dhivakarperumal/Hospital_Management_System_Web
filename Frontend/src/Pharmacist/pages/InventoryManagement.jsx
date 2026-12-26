@@ -86,7 +86,7 @@ export default function InventoryManagement() {
     <div className="animate-in fade-in space-y-5">
       <PageHeading
         title="Inventory Management"
-        description="View current medicine quantities and add received stock from this page."
+        description="Stock is counted in individual tablets/units, not packs. For 5 packs of 10 tablets, enter 50 units."
       />
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -103,7 +103,7 @@ export default function InventoryManagement() {
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div>
             <h3 className="text-sm font-bold text-slate-800">Medicine stock</h3>
-            <p className="mt-1 text-xs text-slate-500">{filteredMedicines.length} medicines · Lowest stock first</p>
+            <p className="mt-1 text-xs text-slate-500">{filteredMedicines.length} medicines · Stock shown as individual units</p>
           </div>
           <label className="flex h-10 w-full items-center gap-2 rounded-xl border border-slate-200 px-3 sm:max-w-xs">
             <Search className="h-4 w-4 shrink-0 text-slate-400" />
@@ -124,7 +124,7 @@ export default function InventoryManagement() {
             <table className="w-full min-w-[800px] text-left">
               <thead className="bg-slate-50/80">
                 <tr>
-                  {["Medicine", "Code", "Category", "Current stock", "Add stock"].map((heading) => (
+                  {["Medicine", "Code", "Category", "Current stock (units)", "Add stock"].map((heading) => (
                     <th key={heading} className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500 sm:px-5">{heading}</th>
                   ))}
                 </tr>

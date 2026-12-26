@@ -34,6 +34,27 @@ function offsetDate(dateString, offsetDays) {
   return date.toISOString().slice(0, 10);
 }
 
+function unitsPerPack(packSize) {
+  const match = String(packSize || "").trim().match(
+    /^(\d+)(?:\s*(?:tablets?|tabs?|capsules?|units?))?(?:\s*(?:per|\/)\s*[\w -]+)?$/i,
+  );
+  const units = match ? Number(match[1]) : 0;
+  return Number.isInteger(units) && units > 0 ? units : 0;
+}
+
+function packSellingPrice(medicine) {
+  return medicine?.sellingPrice !== null && medicine?.sellingPrice !== undefined && medicine?.sellingPrice !== ""
+    ? medicine.sellingPrice
+    : medicine?.packPrice;
+}
+
+function pricePerUnit(medicine) {
+  const unitCount = unitsPerPack(medicine?.packSize);
+  const packPrice = Number(packSellingPrice(medicine));
+  if (!unitCount || !Number.isFinite(packPrice)) return "";
+  return (packPrice / unitCount).toFixed(2);
+}
+
 function createMedicineRow() {
   return {
     key: `${Date.now()}-${Math.random()}`,
@@ -184,7 +205,7 @@ export default function Prescriptions() {
       medicineId,
       dosage: medicine?.dosageInstruction || "",
       route: type?.administrationRoute || "",
-      pricePerTablet: medicine?.sellingPrice ?? medicine?.packPrice ?? "",
+      pricePerTablet: medicine ? pricePerUnit(medicine) : "",
     });
   };
 
@@ -386,11 +407,18 @@ export default function Prescriptions() {
                     <Field label="Dosage" value={row.dosage} placeholder="e.g. 1 tablet" onChange={(event) => updateRow(row.key, { dosage: event.target.value })} required />
                     <Field label="Route of administration" value={row.route} placeholder="e.g. Oral" onChange={(event) => updateRow(row.key, { route: event.target.value })} />
                     <Field label="Duration (days)" type="number" min="1" step="1" value={row.duration} placeholder="Enter number of days" onChange={(event) => updateRow(row.key, { duration: event.target.value })} required />
-                    <Field label="Quantity (tablets/units)" type="number" min="1" step="1" value={row.quantity} placeholder="Enter total quantity" onChange={(event) => updateRow(row.key, { quantity: event.target.value })} required />
+                    <Field label="Quantity to dispense (units)" type="number" min="1" step="1" value={row.quantity} placeholder="Enter tablets/units to dispense" onChange={(event) => updateRow(row.key, { quantity: event.target.value })} required />
                     <Field label="Tablets per dose" type="number" min="1" step="1" value={row.tabletsPerDose} placeholder="Enter tablets per dose" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} required />
-                    <Field label="Price per tablet / unit (₹)" type="number" min="0.01" value={row.pricePerTablet} placeholder="Enter amount per tablet" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} required />
+                    <Field label="Price per unit (₹)" type="number" min="0.01" value={row.pricePerTablet} placeholder="Calculated from pack price; editable" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} required />
                     <Field label="Timing" value={row.timing} placeholder="e.g. After meals" onChange={(event) => updateRow(row.key, { timing: event.target.value })} />
                   </div>
+                  {selectedMedicine && (
+                    <p className={`mt-3 text-[11px] ${unitsPerPack(selectedMedicine.packSize) ? "text-slate-500" : "text-amber-700"}`}>
+                      {unitsPerPack(selectedMedicine.packSize)
+                        ? `Pack price used ${money(packSellingPrice(selectedMedicine))} ÷ ${unitsPerPack(selectedMedicine.packSize)} units = ${money(row.pricePerTablet)} per unit. Inventory is also counted in individual units.`
+                        : "Pack size is not a recognized unit count; enter the selling price per unit manually."}
+                    </p>
+                  )}
 
                   <fieldset className="mt-4">
                     <legend className="text-xs font-semibold text-slate-700">Frequency<span className="ml-1 text-rose-500">*</span></legend>
@@ -479,7 +507,7 @@ export default function Prescriptions() {
                       <span className="block">Mobile: {prescription.patientMobile || "—"}</span>
                     </td>
                     <td className="px-4 py-4 text-xs">{prescription.image ? <a className="font-semibold text-teal-700 hover:underline" href={resolveMediaUrl(prescription.image)} rel="noreferrer" target="_blank">View image</a> : <span className="text-slate-400">—</span>}</td>
-                    <td className="max-w-xs px-4 py-4 text-xs text-slate-600">{(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity})`).join(", ")}</td>
+                    <td className="max-w-xs px-4 py-4 text-xs text-slate-600">{(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity} units)`).join(", ")}</td>
                     <td className="px-4 py-4 text-xs text-slate-600">{prescription.pharmacistName || "—"}</td>
                     <td className="px-4 py-4 text-xs font-semibold text-slate-800">{money(prescription.totalAmount)}</td>
                     <td className="px-4 py-4 text-xs capitalize text-slate-600">{prescription.paymentStatus || "—"}</td>
@@ -516,7 +544,7 @@ export default function Prescriptions() {
                   <p className="mt-1 text-[10px] text-slate-500">Mobile: {prescription.patientMobile || "—"} · Blood group: {prescription.patientBloodGroup || "—"}</p>
                   <div className="mt-4 border-t border-slate-100 pt-3">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Medicines</p>
-                    <p className="mt-1 text-xs leading-5 text-slate-700">{(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity})`).join(", ") || "No medicines recorded."}</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-700">{(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity} units)`).join(", ") || "No medicines recorded."}</p>
                   </div>
                   <div className="mt-3 flex items-end justify-between gap-3">
                     <div><p className="text-[10px] text-slate-400">Pharmacist · Billing</p><p className="mt-1 text-xs font-medium text-slate-700">{prescription.pharmacistName || "—"} · {billingStatus}</p></div>

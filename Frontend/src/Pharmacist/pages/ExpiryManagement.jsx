@@ -173,7 +173,7 @@ export default function ExpiryManagement() {
             <table className="w-full min-w-[760px] text-left">
               <thead className="bg-slate-50/80">
                 <tr>
-                  {["Medicine", "Medicine code", "Stock units", "Expiry date", "Time left", "Priority"].map((heading) => (
+                  {["Medicine", "Medicine code", "Stock units (individual)", "Expiry date", "Time left", "Priority"].map((heading) => (
                     <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500 sm:px-5" key={heading}>{heading}</th>
                   ))}
                 </tr>

@@ -246,7 +246,7 @@ export default function Dashboard() {
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Today's sales" value={dataAvailable ? money(todaySales) : "—"} change={dataAvailable ? salesChange : "Loading billing data"} icon={IndianRupee} tone="teal" />
         <MetricCard label="Prescriptions" value={dataAvailable ? prescriptions.length : "—"} change={dataAvailable ? `${pendingPrescriptionCount} awaiting billing` : "Loading prescription data"} icon={ClipboardCheck} tone="blue" />
-        <MetricCard label="Items in stock" value={dataAvailable ? totalStock.toLocaleString() : "—"} change={dataAvailable ? `Across ${activeMedicines.length} active medicines` : "Loading inventory data"} icon={Boxes} tone="teal" />
+        <MetricCard label="Individual units in stock" value={dataAvailable ? totalStock.toLocaleString() : "—"} change={dataAvailable ? `Across ${activeMedicines.length} active medicines` : "Loading inventory data"} icon={Boxes} tone="teal" />
         <MetricCard label="Low stock alerts" value={dataAvailable ? lowStockAlertCount : "—"} change={`Active medicines below ${LOW_STOCK_THRESHOLD} units`} icon={Clock3} tone="amber" />
       </section>
 

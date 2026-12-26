@@ -38,6 +38,11 @@ function StatusBadge({ status }) {
   );
 }
 
+function formatPackSize(packSize) {
+  const units = Number(packSize);
+  return Number.isInteger(units) && units > 0 ? `${units} units / pack` : packSize || "—";
+}
+
 function MedicineThumbnail({ medicine }) {
   return (
     <span className="flex h-9 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-teal-50 text-teal-700">
@@ -141,7 +146,7 @@ export default function AllMedicines() {
         ...medicine,
         generic: medicine.genericName || "—",
         type: medicine.medicineType || "—",
-        strength: medicine.packSize || "—",
+        strength: formatPackSize(medicine.packSize),
         stock,
         price: Number(medicine.sellingPrice ?? medicine.packPrice ?? 0),
         status: displayStatus,
@@ -195,7 +200,7 @@ export default function AllMedicines() {
 
   const exportCsv = () => {
     const rows = [
-      ["Medicine Code", "Medicine Name", "Generic Name", "Category", "Type", "Pack Size", "Stock", "Price", "Status"],
+      ["Medicine Code", "Medicine Name", "Generic Name", "Category", "Type", "Units per Pack", "Stock Units", "Price per Pack", "Status"],
       ...filteredMedicines.map(({ code, name, generic, category: itemCategory, type: itemType, strength, stock, price, status: itemStatus }) => [
         code, name, generic, itemCategory, itemType, strength, stock, price, itemStatus,
       ]),
@@ -322,7 +327,7 @@ export default function AllMedicines() {
               <thead className="bg-slate-50/80">
                 <tr>
                   <th className="w-10 px-4 py-3"><input aria-label="Select all medicines on page" checked={allVisibleSelected} className="h-4 w-4 rounded border-slate-300 accent-teal-600" onChange={toggleAllVisible} type="checkbox" /></th>
-                  {["Image", "Medicine name", "Generic name", "Category", "Type", "Strength", "Stock", "Price (₹)", "Status", "Actions"].map((heading) => <th key={heading} className="whitespace-nowrap px-3 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{heading}</th>)}
+                  {["Image", "Medicine name", "Generic name", "Category", "Type", "Units per pack", "Stock units", "Price / pack (₹)", "Status", "Actions"].map((heading) => <th key={heading} className="whitespace-nowrap px-3 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{heading}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -359,8 +364,8 @@ export default function AllMedicines() {
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs">
                   <div><p className="text-[10px] text-slate-400">Category / Type</p><p className="mt-1 font-medium text-slate-700">{medicine.category} · {medicine.type}</p></div>
-                  <div><p className="text-[10px] text-slate-400">Strength / Stock</p><p className="mt-1 font-medium text-slate-700">{medicine.strength} · {medicine.stock}</p></div>
-                  <div className="col-span-2"><p className="text-[10px] text-slate-400">Price</p><p className="mt-1 font-semibold text-slate-800">₹{medicine.price.toFixed(2)}</p></div>
+                  <div><p className="text-[10px] text-slate-400">Units per pack / Stock units</p><p className="mt-1 font-medium text-slate-700">{medicine.strength} · {medicine.stock}</p></div>
+                  <div className="col-span-2"><p className="text-[10px] text-slate-400">Price / pack</p><p className="mt-1 font-semibold text-slate-800">₹{medicine.price.toFixed(2)}</p></div>
                 </div>
               </article>
             ))}
