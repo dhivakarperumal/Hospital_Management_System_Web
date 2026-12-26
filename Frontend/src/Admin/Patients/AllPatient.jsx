@@ -190,6 +190,7 @@ export default function AllPatient() {
   const [viewMode, setViewMode] = useState("table");
   const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [deletingPatientId, setDeletingPatientId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -281,8 +282,28 @@ export default function AllPatient() {
     setPage(1);
   };
 
-  const handleUnavailableAction = (action) => {
-    toast(`${action} patient is not connected to the backend yet.`, { icon: "ℹ️" });
+  const handleDeletePatient = async (patient) => {
+    const name = getPatientName(patient);
+    if (!window.confirm(`Permanently delete ${name} (${patient.patientId || "patient record"})? This cannot be undone.`)) {
+      return;
+    }
+
+    setDeletingPatientId(patient.id);
+    try {
+      const { data } = await api.delete(`/admin/patients/${patient.id}`);
+      toast.success(data.message || "Patient deleted successfully.");
+      if (patients.length === 1 && page > 1) {
+        setLoading(true);
+        setPage((current) => Math.max(current - 1, 1));
+      } else {
+        triggerReload();
+      }
+    } catch (requestError) {
+      console.error("Could not delete patient:", requestError);
+      toast.error(requestError.response?.data?.message || "Could not delete patient.");
+    } finally {
+      setDeletingPatientId(null);
+    }
   };
 
   const hasFilters = Boolean(search.trim()) || Boolean(patientType) || Boolean(statusFilter);
@@ -611,7 +632,7 @@ export default function AllPatient() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleUnavailableAction("Editing")}
+                        onClick={() => navigate(`/admin/patients/${patient.id}/edit`)}
                         title="Edit patient"
                         aria-label={`Edit ${name}`}
                         className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
@@ -620,12 +641,15 @@ export default function AllPatient() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleUnavailableAction("Deleting")}
+                        onClick={() => handleDeletePatient(patient)}
+                        disabled={deletingPatientId === patient.id}
                         title="Delete patient"
                         aria-label={`Delete ${name}`}
                         className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition"
                       >
-                        <Trash2 size={15} />
+                        {deletingPatientId === patient.id
+                          ? <RefreshCw size={15} className="animate-spin" />
+                          : <Trash2 size={15} />}
                       </button>
                     </div>
                   </div>
@@ -750,7 +774,7 @@ export default function AllPatient() {
                             type="button"
                             title="Edit patient"
                             aria-label={`Edit ${name}`}
-                            onClick={() => handleUnavailableAction("Editing")}
+                            onClick={() => navigate(`/admin/patients/${patient.id}/edit`)}
                             className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
                           >
                             <Pencil size={16} />
@@ -759,10 +783,13 @@ export default function AllPatient() {
                             type="button"
                             title="Delete patient"
                             aria-label={`Delete ${name}`}
-                            onClick={() => handleUnavailableAction("Deleting")}
+                            onClick={() => handleDeletePatient(patient)}
+                            disabled={deletingPatientId === patient.id}
                             className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition"
                           >
-                            <Trash2 size={16} />
+                            {deletingPatientId === patient.id
+                              ? <RefreshCw size={16} className="animate-spin" />
+                              : <Trash2 size={16} />}
                           </button>
                         </div>
                       </td>

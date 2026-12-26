@@ -9,38 +9,47 @@ function parsePatientRow(row) {
     receiptNumber: row.receipt_number,
     hospitalId: Number(row.hospital_id),
     registeredBy: row.registered_by,
+    createdBy: row.created_by || row.registered_by,
+    updatedBy: row.updated_by || row.registered_by,
     registeredAt: row.created_at,
   };
+}
+
+function validatePatient(body) {
+  const requiredFields = [
+    ["patientType", "Patient type"],
+    ["firstName", "First name"],
+    ["lastName", "Last name"],
+    ["gender", "Gender"],
+    ["mobileNumber", "Mobile number"],
+    ["fullAddress", "Full address"],
+    ["emergencyContactPerson", "Emergency contact name"],
+    ["emergencyRelationship", "Emergency contact relationship"],
+    ["emergencyMobileNumber", "Emergency mobile number"],
+    ["visitType", "Visit type"],
+    ["department", "Department"],
+    ["doctorName", "Doctor name"],
+    ["chiefComplaint", "Chief complaint"],
+  ];
+  for (const [field, label] of requiredFields) {
+    if (!String(body[field] || "").trim()) {
+      return { error: `${label} is required.`, status: 400 };
+    }
+  }
+
+  const email = String(body.email || "").trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { error: "Enter a valid patient email address.", status: 400 };
+  }
+  return null;
 }
 
 function createPatientService(pool) {
   return {
     async create(body, actorUserId) {
-      const requiredFields = [
-        ["patientType", "Patient type"],
-        ["firstName", "First name"],
-        ["lastName", "Last name"],
-        ["gender", "Gender"],
-        ["mobileNumber", "Mobile number"],
-        ["fullAddress", "Full address"],
-        ["emergencyContactPerson", "Emergency contact name"],
-        ["emergencyRelationship", "Emergency contact relationship"],
-        ["emergencyMobileNumber", "Emergency mobile number"],
-        ["visitType", "Visit type"],
-        ["department", "Department"],
-        ["doctorName", "Doctor name"],
-        ["chiefComplaint", "Chief complaint"],
-      ];
-      for (const [field, label] of requiredFields) {
-        if (!String(body[field] || "").trim()) {
-          return { error: `${label} is required.`, status: 400 };
-        }
-      }
-
+      const validationError = validatePatient(body);
+      if (validationError) return validationError;
       const email = String(body.email || "").trim();
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return { error: "Enter a valid patient email address.", status: 400 };
-      }
 
       const connection = await pool.getConnection();
       let transactionStarted = false;
@@ -66,14 +75,19 @@ function createPatientService(pool) {
           ...body,
           registeredBy: actorUserId,
           registeredByName: users[0].username,
+          createdBy: actorUserId,
+          updatedBy: actorUserId,
           hospitalId: users[0].hospital_id,
         };
         const [result] = await connection.execute(
           `INSERT INTO patients (
-            hospital_id, registered_by, patient_type, first_name, last_name, mobile_number, email, patient_data
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            hospital_id, registered_by, created_by, updated_by, patient_type,
+            first_name, last_name, mobile_number, email, patient_data
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             users[0].hospital_id,
+            actorUserId,
+            actorUserId,
             actorUserId,
             String(body.patientType).trim(),
             String(body.firstName).trim(),
@@ -102,6 +116,8 @@ function createPatientService(pool) {
             receiptNumber,
             registeredBy: actorUserId,
             registeredByName: users[0].username,
+            createdBy: actorUserId,
+            updatedBy: actorUserId,
             hospitalId: users[0].hospital_id,
           },
         };
@@ -167,7 +183,7 @@ function createPatientService(pool) {
       );
       const offset = (normalizedPage - 1) * normalizedPageSize;
       const [rows] = await pool.execute(
-        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, patient_type,
+        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
                 first_name, last_name, mobile_number, email, patient_data, created_at
          FROM patients WHERE ${where}
          ORDER BY created_at DESC, id DESC
@@ -194,6 +210,91 @@ function createPatientService(pool) {
       };
     },
 
+    async update(id, body, actorUserId) {
+      const patientId = Number(id);
+      if (!Number.isSafeInteger(patientId) || patientId < 1) {
+        return { error: "Invalid patient ID.", status: 400 };
+      }
+      const validationError = validatePatient(body);
+      if (validationError) return validationError;
+      const email = String(body.email || "").trim();
+
+      const [users] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+
+      const [rows] = await pool.execute(
+        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by,
+                patient_type, first_name, last_name, mobile_number, email, patient_data, created_at
+         FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
+        [patientId, users[0].hospital_id],
+      );
+      if (!rows[0]) return null;
+
+      const current = parsePatientRow(rows[0]);
+      const patientData = {
+        ...current,
+        ...body,
+        id: current.id,
+        patientId: current.patientId,
+        receiptNumber: current.receiptNumber,
+        hospitalId: current.hospitalId,
+        registeredBy: current.registeredBy,
+        registeredByName: current.registeredByName,
+        registeredAt: current.registeredAt,
+        createdBy: current.createdBy,
+        updatedBy: actorUserId,
+        patientType: String(body.patientType).trim(),
+        firstName: String(body.firstName).trim(),
+        lastName: String(body.lastName).trim(),
+        mobileNumber: String(body.mobileNumber).trim(),
+        email,
+      };
+      await pool.execute(
+        `UPDATE patients
+         SET patient_type = ?, first_name = ?, last_name = ?, mobile_number = ?,
+             email = ?, patient_data = ?, updated_by = ?
+         WHERE id = ? AND hospital_id = ?`,
+        [
+          patientData.patientType,
+          patientData.firstName,
+          patientData.lastName,
+          patientData.mobileNumber,
+          email || null,
+          JSON.stringify(patientData),
+          actorUserId,
+          patientId,
+          users[0].hospital_id,
+        ],
+      );
+      return { patient: patientData };
+    },
+
+    async remove(id, actorUserId) {
+      const patientId = Number(id);
+      if (!Number.isSafeInteger(patientId) || patientId < 1) {
+        return { error: "Invalid patient ID.", status: 400 };
+      }
+      const [users] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+      const [result] = await pool.execute(
+        "DELETE FROM patients WHERE id = ? AND hospital_id = ?",
+        [patientId, users[0].hospital_id],
+      );
+      return result.affectedRows > 0 ? { deleted: true } : null;
+    },
+
     async get(id, actorUserId) {
       const patientId = Number(id);
       if (!Number.isSafeInteger(patientId) || patientId < 1) return null;
@@ -206,7 +307,7 @@ function createPatientService(pool) {
         return { error: "Your account is not associated with a hospital.", status: 403 };
       }
       const [rows] = await pool.execute(
-        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, patient_type,
+        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
                 first_name, last_name, mobile_number, email, patient_data, created_at
          FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
         [patientId, users[0].hospital_id],

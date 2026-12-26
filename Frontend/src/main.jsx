@@ -92,6 +92,7 @@ const router = createHashRouter([
       { path: "employees/:id", element: <EmployeesDetails /> },
       { path: "patients", element: <AllPatient /> },
       { path: "patients/add", element: <AddPatient /> },
+      { path: "patients/:id/edit", element: <AddPatient /> },
       { path: "patients/:id", element: <PatientDetails /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },

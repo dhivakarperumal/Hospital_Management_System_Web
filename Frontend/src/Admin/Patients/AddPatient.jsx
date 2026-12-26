@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
   HeartPulse,
   LoaderCircle,
   MapPin,
+  Pencil,
   Phone,
   ShieldPlus,
   Stethoscope,
@@ -28,6 +29,7 @@ import {
 } from "lucide-react";
 import api from "../../api.js";
 import { formatCurrency } from "../../utils/currency.js";
+import { resolveMediaUrl } from "../../utils/media.js";
 
 const DEPARTMENTS = [
   "General Medicine",
@@ -96,6 +98,17 @@ const MEDICAL_TOGGLES = [
 const localDateTimeValue = (date = new Date()) => {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 16);
+};
+
+const dateInputValue = (value) => String(value || "").slice(0, 10);
+
+const dateTimeInputValue = (value) => {
+  const raw = String(value || "");
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(raw)) {
+    return raw.replace(" ", "T").slice(0, 16);
+  }
+  const parsed = new Date(raw);
+  return raw && !Number.isNaN(parsed.getTime()) ? localDateTimeValue(parsed) : "";
 };
 
 const createInitialForm = () => ({
@@ -441,6 +454,18 @@ function DropzoneField({
   );
 }
 
+function ExistingFileLink({ label, url }) {
+  if (!url) return null;
+  return (
+    <p className="superadmin-text-muted mt-1 text-[11px]">
+      Current {label}:{" "}
+      <a href={resolveMediaUrl(url)} target="_blank" rel="noreferrer" className="font-bold text-[var(--color-primary-dark)] underline">
+        Open file
+      </a>
+    </p>
+  );
+}
+
 const getSectionForError = (field) => {
   if (field.startsWith("guardian")) return "guardian";
   if (field === "email" || field === "mobileNumber" || field === "fullAddress") return "contact";
@@ -453,6 +478,8 @@ const getSectionForError = (field) => {
 
 export default function AddPatient() {
   const navigate = useNavigate();
+  const { id } = useParams();
+  const isEditing = Boolean(id);
   const cardTopRef = useRef(null);
   const photoInputRef = useRef(null);
 
@@ -467,12 +494,59 @@ export default function AddPatient() {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [savedPatient, setSavedPatient] = useState(null);
+  const [recordState, setRecordState] = useState({ id: null, error: "" });
+  const [existingFiles, setExistingFiles] = useState({
+    patientPhotoUrl: "",
+    insuranceCardUrl: "",
+    guardianIdProofUrl: "",
+    patientDocuments: {},
+  });
 
   useEffect(() => {
     return () => {
-      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+      if (photoPreviewUrl.startsWith("blob:")) URL.revokeObjectURL(photoPreviewUrl);
     };
   }, [photoPreviewUrl]);
+
+  useEffect(() => {
+    if (!id) return undefined;
+    const controller = new AbortController();
+    api.get(`/admin/patients/${id}`, { signal: controller.signal })
+      .then(({ data }) => {
+        const patient = data?.patient;
+        if (!patient) throw new Error("Patient record was not returned.");
+        const initialForm = createInitialForm();
+        const patientForm = Object.fromEntries(
+          Object.keys(initialForm).map((fieldName) => [fieldName, patient[fieldName] ?? initialForm[fieldName]]),
+        );
+        setForm({
+          ...patientForm,
+          dateOfBirth: dateInputValue(patient.dateOfBirth),
+          policyStartDate: dateInputValue(patient.policyStartDate),
+          policyExpiryDate: dateInputValue(patient.policyExpiryDate),
+          registrationDateTime: dateTimeInputValue(patient.registrationDateTime) || initialForm.registrationDateTime,
+          visitDateTime: dateTimeInputValue(patient.visitDateTime) || initialForm.visitDateTime,
+        });
+        const patientDocuments = patient.patientDocuments || {};
+        setExistingFiles({
+          patientPhotoUrl: patient.patientPhotoUrl || patientDocuments.patientPhoto || "",
+          insuranceCardUrl: patient.insuranceCardUrl || patientDocuments.insuranceCard || "",
+          guardianIdProofUrl: patient.guardianIdProofUrl || "",
+          patientDocuments,
+        });
+        setPhotoPreviewUrl(resolveMediaUrl(patient.patientPhotoUrl || patientDocuments.patientPhoto));
+        setRecordState({ id, error: "" });
+      })
+      .catch((requestError) => {
+        if (controller.signal.aborted) return;
+        console.error("Could not load patient for editing:", requestError);
+        setRecordState({
+          id,
+          error: requestError.response?.data?.message || requestError.message || "Could not load patient for editing.",
+        });
+      });
+    return () => controller.abort();
+  }, [id]);
 
   const activeIndex = SECTIONS.findIndex((section) => section.id === activeSection);
   const currentSection = SECTIONS[activeIndex] || SECTIONS[0];
@@ -534,6 +608,7 @@ export default function AddPatient() {
   const removePhoto = () => {
     setPatientPhoto(null);
     setPhotoPreviewUrl("");
+    setExistingFiles((current) => ({ ...current, patientPhotoUrl: "" }));
     if (photoInputRef.current) photoInputRef.current.value = "";
   };
 
@@ -654,6 +729,15 @@ export default function AddPatient() {
     setSavedPatient(null);
   };
 
+  useEffect(() => {
+    if (!savedPatient) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") resetForm();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [savedPatient]);
+
   const submit = async (event) => {
     event.preventDefault();
     const { nextErrors, firstInvalidSection } = computeErrors(SECTIONS.map((s) => s.id));
@@ -668,12 +752,12 @@ export default function AddPatient() {
     setSaving(true);
     try {
       const [
-        patientPhotoUrl,
-        insuranceCardUrl,
-        guardianIdProofUrl,
-        aadhaarCardUrl,
-        previousPrescriptionUrl,
-        referralLetterUrl,
+        uploadedPatientPhotoUrl,
+        uploadedInsuranceCardUrl,
+        uploadedGuardianIdProofUrl,
+        uploadedAadhaarCardUrl,
+        uploadedPreviousPrescriptionUrl,
+        uploadedReferralLetterUrl,
         previousReportUrls,
         otherDocumentUrls,
       ] = await Promise.all([
@@ -687,6 +771,10 @@ export default function AddPatient() {
         uploadMany(documents.otherDocuments),
       ]);
 
+      const currentDocuments = existingFiles.patientDocuments || {};
+      const patientPhotoUrl = uploadedPatientPhotoUrl || existingFiles.patientPhotoUrl || null;
+      const insuranceCardUrl = uploadedInsuranceCardUrl || existingFiles.insuranceCardUrl || null;
+      const guardianIdProofUrl = uploadedGuardianIdProofUrl || existingFiles.guardianIdProofUrl || null;
       const payload = {
         ...form,
         age: age === "" ? null : Number(age),
@@ -695,21 +783,38 @@ export default function AddPatient() {
         insuranceCardUrl,
         guardianIdProofUrl,
         patientDocuments: {
+          ...currentDocuments,
           patientPhoto: patientPhotoUrl,
-          aadhaarCard: aadhaarCardUrl,
-          previousMedicalReports: previousReportUrls,
-          previousPrescription: previousPrescriptionUrl,
+          aadhaarCard: uploadedAadhaarCardUrl || currentDocuments.aadhaarCard || null,
+          previousMedicalReports: [
+            ...(Array.isArray(currentDocuments.previousMedicalReports) ? currentDocuments.previousMedicalReports : []),
+            ...previousReportUrls,
+          ],
+          previousPrescription: uploadedPreviousPrescriptionUrl || currentDocuments.previousPrescription || null,
           insuranceCard: insuranceCardUrl,
-          referralLetter: referralLetterUrl,
-          otherDocuments: otherDocumentUrls,
+          referralLetter: uploadedReferralLetterUrl || currentDocuments.referralLetter || null,
+          otherDocuments: [
+            ...(Array.isArray(currentDocuments.otherDocuments) ? currentDocuments.otherDocuments : []),
+            ...otherDocumentUrls,
+          ],
         },
       };
-      const { data } = await api.post("/admin/patients", payload);
+      const { data } = isEditing
+        ? await api.put(`/admin/patients/${id}`, payload)
+        : await api.post("/admin/patients", payload);
+      if (isEditing) {
+        toast.success(data.message || "Patient updated successfully.");
+        navigate(`/admin/patients/${id}`);
+        return;
+      }
       setSavedPatient(data.patient);
       toast.success(data.message || "Patient registered successfully.");
     } catch (error) {
-      console.error("Could not register patient:", error);
-      toast.error(error.response?.data?.message || "Could not register patient. Please try again.");
+      console.error(isEditing ? "Could not update patient:" : "Could not register patient:", error);
+      toast.error(
+        error.response?.data?.message
+        || (isEditing ? "Could not update patient. Please try again." : "Could not register patient. Please try again."),
+      );
     } finally {
       setSaving(false);
     }
@@ -757,69 +862,29 @@ export default function AddPatient() {
     />
   );
 
-  if (savedPatient) {
+  if (isEditing && recordState.id !== id) {
     return (
-      <main className="mx-auto max-w-4xl py-6">
-        <section className="superadmin-dashboard-section overflow-hidden rounded-3xl border shadow-sm">
-          <div className="superadmin-profile-hero relative isolate overflow-hidden px-6 py-8 text-center sm:px-10">
-            <div aria-hidden="true" className="superadmin-profile-hero-ring absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]" />
-            <div aria-hidden="true" className="superadmin-profile-hero-glow-gold absolute -left-8 -bottom-16 -z-10 h-44 w-44 rounded-full blur-2xl" />
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 text-[#5FE3D4] ring-1 ring-[#5FE3D4]/40 backdrop-blur">
-              <CheckCircle2 size={32} aria-hidden="true" />
-            </span>
-            <p className="superadmin-dashboard-accent mt-4 text-[10px] font-black uppercase tracking-[0.2em]">
-              Registration Complete
-            </p>
-            <h1 className="superadmin-profile-hero-name mt-1.5 text-2xl font-black sm:text-3xl">
-              Patient registered successfully
-            </h1>
-            <p className="superadmin-profile-hero-email mx-auto mt-2 max-w-md text-xs sm:text-sm">
-              The patient record and uploaded documents are securely saved to your hospital.
-            </p>
-          </div>
+      <main className="flex min-h-64 items-center justify-center">
+        <p role="status" className="superadmin-text-muted inline-flex items-center gap-2 text-sm font-semibold">
+          <LoaderCircle size={18} className="animate-spin" /> Loading patient for editing...
+        </p>
+      </main>
+    );
+  }
 
-          <div className="p-6 sm:p-8">
-            <div className="grid gap-3 text-left sm:grid-cols-2">
-              {[
-                ["Patient ID", savedPatient.patientId],
-                ["Receipt Number", savedPatient.receiptNumber],
-                ["Hospital ID", savedPatient.hospitalId],
-                ["Registered By", savedPatient.registeredByName || savedPatient.registeredBy],
-              ].map(([label, value]) => (
-                <div key={label} className="superadmin-shop-info-card rounded-xl border p-4">
-                  <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">{label}</p>
-                  <p className="superadmin-heading mt-1 break-all text-base font-extrabold">{value || "—"}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-7 flex flex-wrap justify-center gap-3">
-              {savedPatient.id && (
-                <button
-                  type="button"
-                  onClick={() => navigate(`/admin/patients/${savedPatient.id}`)}
-                  className="superadmin-profile-primary-btn inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition"
-                >
-                  <Eye size={16} aria-hidden="true" /> View Patient
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => navigate("/admin/patients")}
-                className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-bold transition"
-              >
-                <ArrowLeft size={16} aria-hidden="true" /> All Patients
-              </button>
-              <button
-                type="button"
-                onClick={resetForm}
-                className="superadmin-dashboard-accent-button inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
-              >
-                <UserPlus size={16} aria-hidden="true" /> Register Another
-              </button>
-            </div>
-          </div>
-        </section>
+  if (isEditing && recordState.error) {
+    return (
+      <main className="space-y-4 pb-6">
+        <p role="alert" className="superadmin-profile-error-text rounded-2xl border p-5 text-sm font-semibold">
+          {recordState.error}
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate("/admin/patients")}
+          className="superadmin-dashboard-accent-button inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold"
+        >
+          <ArrowLeft size={16} aria-hidden="true" /> Back to patients
+        </button>
       </main>
     );
   }
@@ -839,17 +904,19 @@ export default function AddPatient() {
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
             <span className="superadmin-profile-code-icon mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
-              <UserPlus size={22} aria-hidden="true" />
+              {isEditing ? <Pencil size={22} aria-hidden="true" /> : <UserPlus size={22} aria-hidden="true" />}
             </span>
             <div>
               <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">
                 Admin · Q Techx Hospital
               </p>
               <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
-                Register Patient
+                {isEditing ? "Edit Patient" : "Register Patient"}
               </h2>
               <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">
-                Create a secure patient record and capture contact, visit, medical, insurance, and billing details.
+                {isEditing
+                  ? "Update patient contact, visit, medical, insurance, and billing details."
+                  : "Create a secure patient record and capture contact, visit, medical, insurance, and billing details."}
               </p>
             </div>
           </div>
@@ -1308,6 +1375,7 @@ export default function AddPatient() {
                         hint="PDF or image (max 10 MB)"
                         className="sm:col-span-2 xl:col-span-3"
                       />
+                      <ExistingFileLink label="insurance card" url={existingFiles.insuranceCardUrl} />
                     </>
                   )}
                 </div>
@@ -1360,6 +1428,7 @@ export default function AddPatient() {
                         hint="PDF or image (max 10 MB)"
                         className="sm:col-span-2 xl:col-span-3"
                       />
+                      <ExistingFileLink label="guardian ID proof" url={existingFiles.guardianIdProofUrl} />
                     </>
                   )}
                 </div>
@@ -1384,6 +1453,7 @@ export default function AddPatient() {
                     accept=".pdf,image/*"
                     hint="PDF or image (max 10 MB)"
                   />
+                  <ExistingFileLink label="Aadhaar card" url={existingFiles.patientDocuments.aadhaarCard} />
                   <DropzoneField
                     label="Previous Prescription"
                     file={documents.previousPrescription}
@@ -1392,6 +1462,7 @@ export default function AddPatient() {
                     accept=".pdf,image/*"
                     hint="PDF or image (max 10 MB)"
                   />
+                  <ExistingFileLink label="previous prescription" url={existingFiles.patientDocuments.previousPrescription} />
                   <DropzoneField
                     label="Referral Letter"
                     file={documents.referralLetter}
@@ -1400,6 +1471,7 @@ export default function AddPatient() {
                     accept=".pdf,image/*"
                     hint="PDF or image (max 10 MB)"
                   />
+                  <ExistingFileLink label="referral letter" url={existingFiles.patientDocuments.referralLetter} />
                   <DropzoneField
                     label="Previous Medical Reports"
                     file={documents.previousMedicalReports}
@@ -1410,6 +1482,11 @@ export default function AddPatient() {
                     hint="Upload one or more reports"
                     className="sm:col-span-2 xl:col-span-3"
                   />
+                  {(Array.isArray(existingFiles.patientDocuments.previousMedicalReports)
+                    ? existingFiles.patientDocuments.previousMedicalReports
+                    : []).map((url, index) => (
+                    <ExistingFileLink key={`report-${url}`} label={`previous medical report ${index + 1}`} url={url} />
+                  ))}
                   <DropzoneField
                     label="Other Documents"
                     file={documents.otherDocuments}
@@ -1420,6 +1497,11 @@ export default function AddPatient() {
                     hint="Upload one or more additional files"
                     className="sm:col-span-2 xl:col-span-3"
                   />
+                  {(Array.isArray(existingFiles.patientDocuments.otherDocuments)
+                    ? existingFiles.patientDocuments.otherDocuments
+                    : []).map((url, index) => (
+                    <ExistingFileLink key={`other-${url}`} label={`other document ${index + 1}`} url={url} />
+                  ))}
                 </div>
               </div>
             )}
@@ -1584,11 +1666,12 @@ export default function AddPatient() {
             >
               {saving ? (
                 <>
-                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Saving...
+                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                  {isEditing ? "Updating..." : "Saving..."}
                 </>
               ) : activeIndex === SECTIONS.length - 1 ? (
                 <>
-                  Register Patient <CheckCircle2 size={16} aria-hidden="true" />
+                  {isEditing ? "Save Changes" : "Register Patient"} <CheckCircle2 size={16} aria-hidden="true" />
                 </>
               ) : (
                 <>
@@ -1599,6 +1682,95 @@ export default function AddPatient() {
           </footer>
         </section>
       </form>
+
+      {savedPatient && (
+        <div
+          onClick={(event) => {
+            if (event.target === event.currentTarget) resetForm();
+          }}
+          className="superadmin-modal-backdrop fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto p-4 backdrop-blur-md"
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="patient-registered-title"
+            className="superadmin-modal-shell w-full max-w-2xl overflow-hidden rounded-3xl"
+          >
+            <div className="superadmin-profile-hero relative isolate overflow-hidden px-6 py-8 text-center sm:px-10">
+              <div
+                aria-hidden="true"
+                className="superadmin-profile-hero-ring absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]"
+              />
+              <div
+                aria-hidden="true"
+                className="superadmin-profile-hero-glow-gold absolute -left-8 -bottom-16 -z-10 h-44 w-44 rounded-full blur-2xl"
+              />
+              <button
+                type="button"
+                onClick={resetForm}
+                aria-label="Close confirmation dialog"
+                className="superadmin-modal-close absolute right-4 top-4 cursor-pointer rounded-full p-2 transition"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+              <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 text-[#5FE3D4] ring-1 ring-[#5FE3D4]/40 backdrop-blur">
+                <CheckCircle2 size={32} aria-hidden="true" />
+              </span>
+              <p className="superadmin-dashboard-accent mt-4 text-[10px] font-black uppercase tracking-[0.2em]">
+                Registration Complete
+              </p>
+              <h2 id="patient-registered-title" className="superadmin-profile-hero-name mt-1.5 text-2xl font-black sm:text-3xl">
+                Patient registered successfully
+              </h2>
+              <p className="superadmin-profile-hero-email mx-auto mt-2 max-w-md text-xs sm:text-sm">
+                The patient record and uploaded documents are securely saved to your hospital.
+              </p>
+            </div>
+
+            <div className="p-6 sm:p-8">
+              <div className="grid gap-3 text-left sm:grid-cols-2">
+                {[
+                  ["Patient ID", savedPatient.patientId],
+                  ["Receipt Number", savedPatient.receiptNumber],
+                  ["Hospital ID", savedPatient.hospitalId],
+                  ["Registered By", savedPatient.registeredByName || savedPatient.registeredBy],
+                ].map(([label, value]) => (
+                  <div key={label} className="superadmin-shop-info-card rounded-xl border p-4">
+                    <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">{label}</p>
+                    <p className="superadmin-heading mt-1 break-all text-base font-extrabold">{value || "—"}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-7 flex flex-wrap justify-center gap-3">
+                {savedPatient.id && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/admin/patients/${savedPatient.id}`)}
+                    className="superadmin-profile-primary-btn inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition"
+                  >
+                    <Eye size={16} aria-hidden="true" /> View Patient
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate("/admin/patients")}
+                  className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-bold transition"
+                >
+                  <ArrowLeft size={16} aria-hidden="true" /> All Patients
+                </button>
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="superadmin-dashboard-accent-button inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
+                >
+                  <UserPlus size={16} aria-hidden="true" /> Register Another
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

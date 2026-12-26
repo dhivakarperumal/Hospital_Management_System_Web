@@ -277,6 +277,8 @@ async function initializeDatabase(pool) {
       receipt_number VARCHAR(24) NULL UNIQUE,
       hospital_id BIGINT UNSIGNED NOT NULL,
       registered_by VARCHAR(255) NOT NULL,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
       patient_type VARCHAR(32) NOT NULL,
       first_name VARCHAR(120) NOT NULL,
       last_name VARCHAR(120) NOT NULL,
@@ -289,6 +291,25 @@ async function initializeDatabase(pool) {
       KEY patients_hospital_mobile (hospital_id, mobile_number)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [patientColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients'`,
+  );
+  const existingPatientColumns = new Set(patientColumns.map((column) => column.COLUMN_NAME));
+  if (!existingPatientColumns.has("created_by")) {
+    await pool.query("ALTER TABLE patients ADD COLUMN created_by VARCHAR(255) NULL AFTER registered_by");
+  }
+  if (!existingPatientColumns.has("updated_by")) {
+    await pool.query("ALTER TABLE patients ADD COLUMN updated_by VARCHAR(255) NULL AFTER created_by");
+  }
+  await pool.query(
+    `UPDATE patients
+     SET created_by = COALESCE(created_by, registered_by),
+         updated_by = COALESCE(updated_by, registered_by)
+     WHERE created_by IS NULL OR updated_by IS NULL`,
+  );
 
   const [employeeColumns] = await pool.execute(
     `SELECT COLUMN_NAME

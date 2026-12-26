@@ -11,6 +11,7 @@ import {
   HeartPulse,
   LoaderCircle,
   MapPin,
+  Pencil,
   Phone,
   ShieldPlus,
   Stethoscope,
@@ -181,6 +182,9 @@ export default function PatientDetails() {
           <button type="button" onClick={() => navigate("/admin/patients")} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
             <ArrowLeft size={16} /> Patients
           </button>
+          <button type="button" onClick={() => navigate(`/admin/patients/${patient.id}/edit`)} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
+            <Pencil size={15} /> Edit Patient
+          </button>
           <button type="button" onClick={() => navigate("/admin/patients/add")} className="superadmin-dashboard-accent-button inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold">
             Register Patient
           </button>
@@ -298,6 +302,8 @@ export default function PatientDetails() {
         <DetailSection title="Additional Information" icon={ClipboardCheck}>
           <Detail label="Patient Status" value={patient.patientStatus} />
           <Detail label="Registered By" value={patient.registeredByName || patient.registeredBy} />
+          <Detail label="Created By User ID" value={patient.createdBy || patient.registeredBy} />
+          <Detail label="Updated By User ID" value={patient.updatedBy || patient.registeredBy} />
           <Detail label="Hospital ID" value={patient.hospitalId} />
           <Detail label="Treatment Consent" value={patient.consentForTreatment ? "Yes" : "No"} />
           <Detail label="Privacy Consent" value={patient.privacyConsent ? "Yes" : "No"} />
