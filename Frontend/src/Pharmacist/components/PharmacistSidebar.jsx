@@ -32,10 +32,10 @@ const navigation = [
       { label: "Category", path: "/pharmacist/medicines/categories", icon: FolderKanban },
       { label: "Add Medicine", path: "/pharmacist/medicines/add", icon: FilePlus2 },
       { label: "All Medicines", path: "/pharmacist/medicines/all", icon: ListChecks },
+      { label: "Inventory Management", path: "/pharmacist/inventory", icon: Boxes },
     ],
   },
   { label: "Prescriptions", path: "/pharmacist/prescriptions", icon: ClipboardList, badge: "8" },
-  { label: "Inventory Management", path: "/pharmacist/inventory", icon: Boxes },
   { label: "Expiry Management", path: "/pharmacist/expiry", icon: Clock3, badge: "6" },
   { label: "Sales & Billing", path: "/pharmacist/sales", icon: ShoppingCart },
   { label: "Suppliers", path: "/pharmacist/suppliers", icon: Truck },
@@ -49,7 +49,7 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
   const { user } = useAuth();
   const { name, email, roleLabel, initials, avatarUrl } = getPharmacistIdentity(user);
   const [medicinesOpen, setMedicinesOpen] = useState(() =>
-    window.location.pathname.startsWith("/pharmacist/medicines")
+    pathname.startsWith("/pharmacist/medicines") || pathname === "/pharmacist/inventory"
   );
 
   return (
@@ -81,7 +81,7 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
       <nav aria-label="Pharmacist navigation" className="flex-1 space-y-1 overflow-y-auto px-3 pb-5">
         {navigation.map(({ label, path, icon: Icon, end, badge, children }) => {
           if (children) {
-            const isActive = pathname.startsWith("/pharmacist/medicines");
+            const isActive = pathname.startsWith("/pharmacist/medicines") || pathname === "/pharmacist/inventory";
             return (
               <div key={label}>
                 <button
