@@ -1,24 +1,33 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
   ArrowLeft,
   ArrowRight,
   Building2,
-  CalendarClock,
+  Camera,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   CreditCard,
+  Eye,
   Files,
   HeartPulse,
   LoaderCircle,
   MapPin,
+  Phone,
   ShieldPlus,
   Stethoscope,
+  Trash2,
+  UploadCloud,
+  UserPlus,
   UserRound,
   UsersRound,
+  X,
 } from "lucide-react";
 import api from "../../api.js";
+import { formatCurrency } from "../../utils/currency.js";
 
 const DEPARTMENTS = [
   "General Medicine",
@@ -34,6 +43,7 @@ const DEPARTMENTS = [
   "Emergency",
   "Other",
 ];
+
 const RELATIONSHIPS = [
   "Father",
   "Mother",
@@ -46,19 +56,41 @@ const RELATIONSHIPS = [
   "Friend",
   "Other",
 ];
+
 const PAYMENT_METHODS = ["Cash", "UPI", "Card", "Net Banking", "Insurance"];
 const PAYMENT_STATUSES = ["Paid", "Pending", "Partially Paid", "Waived"];
+
 const SECTIONS = [
-  { id: "basic", label: "Basic Information", icon: UserRound },
-  { id: "contact", label: "Contact Details", icon: MapPin },
-  { id: "emergency", label: "Emergency Contact", icon: UsersRound },
-  { id: "visit", label: "Hospital Visit", icon: Stethoscope },
-  { id: "medical", label: "Medical Information", icon: HeartPulse },
-  { id: "insurance", label: "Insurance", icon: ShieldPlus },
-  { id: "guardian", label: "Guardian", icon: UsersRound },
-  { id: "documents", label: "Documents", icon: Files },
-  { id: "payment", label: "Registration & Payment", icon: CreditCard },
-  { id: "additional", label: "Additional Information", icon: ClipboardCheck },
+  { id: "basic", label: "Basic Information", hint: "Identity & photo", icon: UserRound },
+  { id: "contact", label: "Contact Details", hint: "Phone & address", icon: MapPin },
+  { id: "emergency", label: "Emergency Contact", hint: "Next of kin", icon: Phone },
+  { id: "visit", label: "Hospital Visit", hint: "OPD / IPD & doctor", icon: Stethoscope },
+  { id: "medical", label: "Medical Info", hint: "Allergies & history", icon: HeartPulse },
+  { id: "insurance", label: "Insurance", hint: "Policy & TPA", icon: ShieldPlus },
+  { id: "guardian", label: "Guardian", hint: "Minor / guardian info", icon: UsersRound },
+  { id: "documents", label: "Documents", hint: "Reports & ID proofs", icon: Files },
+  { id: "payment", label: "Fees & Payment", hint: "Billing & receipt", icon: CreditCard },
+  { id: "additional", label: "Additional Info", hint: "Status & consents", icon: ClipboardCheck },
+];
+
+const ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
+const MAX_DOC_SIZE = 10 * 1024 * 1024;
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const REQUIRED_FIELDS = {
+  basic: ["patientType", "firstName", "lastName", "gender"],
+  contact: ["mobileNumber", "fullAddress"],
+  emergency: ["emergencyContactPerson", "emergencyRelationship", "emergencyMobileNumber"],
+  visit: ["visitType", "department", "doctorName", "chiefComplaint"],
+};
+
+const MEDICAL_TOGGLES = [
+  ["diabetes", "Diabetes"],
+  ["bloodPressure", "Blood Pressure"],
+  ["heartDisease", "Heart Disease"],
+  ["asthma", "Asthma"],
 ];
 
 const localDateTimeValue = (date = new Date()) => {
@@ -66,9 +98,9 @@ const localDateTimeValue = (date = new Date()) => {
   return local.toISOString().slice(0, 16);
 };
 
-const INITIAL_FORM = {
+const createInitialForm = () => ({
   patientType: "New Patient",
-  registrationDateTime: "",
+  registrationDateTime: localDateTimeValue(),
   firstName: "",
   middleName: "",
   lastName: "",
@@ -103,7 +135,7 @@ const INITIAL_FORM = {
   doctorName: "",
   appointmentDate: "",
   appointmentTime: "",
-  visitDateTime: "",
+  visitDateTime: localDateTimeValue(),
   referralType: "Walk-in",
   referredBy: "",
   chiefComplaint: "",
@@ -144,12 +176,50 @@ const INITIAL_FORM = {
   registrationNotes: "",
   consentForTreatment: false,
   privacyConsent: false,
+});
+
+const EMPTY_DOCUMENTS = {
+  aadhaarCard: null,
+  previousMedicalReports: [],
+  previousPrescription: null,
+  referralLetter: null,
+  otherDocuments: [],
 };
 
+const calculateAge = (dateOfBirth) => {
+  if (!dateOfBirth) return "";
+  const birthDate = new Date(`${dateOfBirth}T00:00:00`);
+  if (Number.isNaN(birthDate.getTime())) return "";
+  const now = new Date();
+  let age = now.getFullYear() - birthDate.getFullYear();
+  if (
+    now.getMonth() < birthDate.getMonth()
+    || (now.getMonth() === birthDate.getMonth() && now.getDate() < birthDate.getDate())
+  ) {
+    age -= 1;
+  }
+  return age >= 0 ? String(age) : "";
+};
+
+const getInitials = (firstName, lastName) =>
+  [firstName, lastName]
+    .filter(Boolean)
+    .map((part) => String(part).trim()[0]?.toUpperCase())
+    .join("")
+    .slice(0, 2);
+
+const formatFileSize = (bytes) => {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const labelClass = "superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider";
 const inputClass =
-  "mt-1.5 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2.5 text-sm font-medium text-[var(--color-text)] outline-none transition focus:border-teal-600 focus:ring-4 focus:ring-teal-100";
-const labelClass =
-  "block text-xs font-bold uppercase tracking-wide text-[var(--color-text-secondary)]";
+  "superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition placeholder:font-normal placeholder:text-[var(--color-text-secondary)]/70";
+const errorInputClass = "border-rose-500 focus:border-rose-500 focus:ring-rose-100";
 
 function Field({
   label,
@@ -160,10 +230,10 @@ function Field({
   placeholder,
   required = false,
   readOnly = false,
-  inputMode,
-  maxLength,
   min,
   step,
+  maxLength,
+  inputMode,
   hint,
   error,
   className = "",
@@ -182,45 +252,90 @@ function Field({
         placeholder={placeholder || `Enter ${label.toLowerCase()}`}
         required={required}
         readOnly={readOnly}
-        inputMode={inputMode}
-        maxLength={maxLength}
+        aria-readonly={readOnly || undefined}
         min={min}
         step={step}
+        maxLength={maxLength}
+        inputMode={inputMode}
         aria-invalid={Boolean(error)}
-        className={`${inputClass} ${readOnly ? "bg-slate-50 text-slate-500" : ""} ${error ? "border-rose-500" : ""}`}
+        aria-describedby={error ? `${name}-error` : hint ? `${name}-hint` : undefined}
+        className={`${inputClass} ${
+          readOnly ? "superadmin-profile-input-readonly cursor-not-allowed font-semibold" : ""
+        } ${error ? errorInputClass : ""}`}
       />
-      {hint && <span className="superadmin-text-muted mt-1 block text-[11px] normal-case tracking-normal">{hint}</span>}
-      {error && <span role="alert" className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-rose-600">{error}</span>}
+      {error ? (
+        <span
+          id={`${name}-error`}
+          role="alert"
+          className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-rose-600"
+        >
+          {error}
+        </span>
+      ) : hint ? (
+        <span
+          id={`${name}-hint`}
+          className="superadmin-text-muted mt-1 block text-[11px] font-normal normal-case tracking-normal"
+        >
+          {hint}
+        </span>
+      ) : null}
     </label>
   );
 }
 
-function SelectField({ label, name, value, onChange, options, required = false, error }) {
+function SelectField({
+  label,
+  name,
+  value,
+  onChange,
+  options,
+  required = false,
+  error,
+  className = "",
+}) {
   return (
-    <label className={labelClass}>
+    <label className={`${labelClass} ${className}`}>
       <span>
         {label}
         {required && <span className="ml-1 text-rose-600">*</span>}
       </span>
-      <select
-        name={name}
-        value={value}
-        onChange={onChange}
-        required={required}
-        aria-invalid={Boolean(error)}
-        className={`${inputClass} cursor-pointer ${error ? "border-rose-500" : ""}`}
-      >
-        <option value="">Select {label.toLowerCase()}</option>
-        {options.map((option) => <option key={option} value={option}>{option}</option>)}
-      </select>
-      {error && <span role="alert" className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-rose-600">{error}</span>}
+      <span className="relative block">
+        <select
+          name={name}
+          value={value}
+          onChange={onChange}
+          required={required}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${name}-error` : undefined}
+          className={`${inputClass} cursor-pointer appearance-none pr-9 ${error ? errorInputClass : ""}`}
+        >
+          <option value="">Select {label.toLowerCase()}</option>
+          {options.map((option) => (
+            <option key={option} value={option}>{option}</option>
+          ))}
+        </select>
+        <ChevronDown
+          size={15}
+          aria-hidden="true"
+          className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 mt-0.5 -translate-y-1/2"
+        />
+      </span>
+      {error && (
+        <span
+          id={`${name}-error`}
+          role="alert"
+          className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-rose-600"
+        >
+          {error}
+        </span>
+      )}
     </label>
   );
 }
 
-function TextArea({ label, name, value, onChange, required = false, rows = 3, error }) {
+function TextArea({ label, name, value, onChange, required = false, rows = 3, placeholder, error, className = "" }) {
   return (
-    <label className={labelClass}>
+    <label className={`${labelClass} ${className}`}>
       <span>
         {label}
         {required && <span className="ml-1 text-rose-600">*</span>}
@@ -232,94 +347,164 @@ function TextArea({ label, name, value, onChange, required = false, rows = 3, er
         rows={rows}
         required={required}
         aria-invalid={Boolean(error)}
-        placeholder={`Enter ${label.toLowerCase()}`}
-        className={`${inputClass} resize-y ${error ? "border-rose-500" : ""}`}
+        aria-describedby={error ? `${name}-error` : undefined}
+        placeholder={placeholder || `Enter ${label.toLowerCase()}`}
+        className={`${inputClass} resize-y ${error ? errorInputClass : ""}`}
       />
-      {error && <span role="alert" className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-rose-600">{error}</span>}
+      {error && (
+        <span
+          id={`${name}-error`}
+          role="alert"
+          className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-rose-600"
+        >
+          {error}
+        </span>
+      )}
     </label>
   );
 }
 
-function FileField({ label, file, onChange, accept, multiple = false, hint }) {
-  const selectedNames = multiple
-    ? (file || []).map((item) => item.name).join(", ")
-    : file?.name;
+function DropzoneField({
+  label,
+  file,
+  onChange,
+  onRemove,
+  accept,
+  multiple = false,
+  hint,
+  className = "",
+}) {
+  const fileList = multiple ? (Array.isArray(file) ? file : []) : file ? [file] : [];
+  const labelText = multiple
+    ? fileList.length
+      ? `${fileList.length} file${fileList.length > 1 ? "s" : ""} selected`
+      : "Choose files"
+    : fileList[0]?.name || "Choose file";
+  const subText = !multiple && fileList[0]?.size
+    ? formatFileSize(fileList[0].size)
+    : hint || "PDF, JPG, or PNG (max 10 MB)";
+
   return (
-    <label className={labelClass}>
-      <span>{label}</span>
-      <span className="mt-1.5 flex min-h-12 items-center rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2.5">
-        <input
-          type="file"
-          accept={accept}
-          multiple={multiple}
-          onChange={onChange}
-          className="w-full cursor-pointer text-xs normal-case tracking-normal file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-teal-800"
-        />
-      </span>
-      <span className="superadmin-text-muted mt-1 block break-words text-[11px] font-medium normal-case tracking-normal">
-        {selectedNames || hint || "No file selected"}
-      </span>
-    </label>
+    <div className={`space-y-1.5 ${className}`}>
+      <span className={labelClass}>{label}</span>
+      <div className="relative">
+        <label className="superadmin-shop-dropzone relative flex min-h-[104px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-3 py-4 text-center transition">
+          <input
+            type="file"
+            accept={accept}
+            multiple={multiple}
+            aria-label={`Upload ${label}`}
+            onChange={onChange}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          />
+          <UploadCloud size={22} aria-hidden="true" />
+          <span className="mt-1.5 max-w-full truncate text-xs font-extrabold">{labelText}</span>
+          <span className="superadmin-text-muted mt-0.5 text-[11px] font-medium">{subText}</span>
+        </label>
+        {!multiple && fileList[0] && onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Remove ${label}`}
+            className="absolute right-2 top-2 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-white/90 text-rose-600 shadow-sm ring-1 ring-rose-200 transition hover:bg-rose-600 hover:text-white"
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {multiple && fileList.length > 0 && onRemove && (
+        <ul className="space-y-1.5 pt-1">
+          {fileList.map((item, index) => (
+            <li
+              key={`${item.name}-${index}`}
+              className="superadmin-shop-info-card flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+            >
+              <span className="superadmin-heading min-w-0 truncate font-semibold">{item.name}</span>
+              <span className="flex shrink-0 items-center gap-2">
+                {item.size ? (
+                  <span className="superadmin-text-muted text-[11px]">{formatFileSize(item.size)}</span>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => onRemove(index)}
+                  aria-label={`Remove ${item.name}`}
+                  className="cursor-pointer font-bold text-rose-600 hover:underline"
+                >
+                  Remove
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
-const calculateAge = (dateOfBirth) => {
-  if (!dateOfBirth) return "";
-  const birthDate = new Date(`${dateOfBirth}T00:00:00`);
-  if (Number.isNaN(birthDate.getTime())) return "";
-  const now = new Date();
-  let age = now.getFullYear() - birthDate.getFullYear();
-  if (
-    now.getMonth() < birthDate.getMonth()
-    || (now.getMonth() === birthDate.getMonth() && now.getDate() < birthDate.getDate())
-  ) age -= 1;
-  return age >= 0 ? String(age) : "";
-};
-
-const requiredFields = {
-  basic: ["patientType", "firstName", "lastName", "gender"],
-  contact: ["mobileNumber", "fullAddress"],
-  emergency: ["emergencyContactPerson", "emergencyRelationship", "emergencyMobileNumber"],
-  visit: ["visitType", "department", "doctorName", "chiefComplaint"],
+const getSectionForError = (field) => {
+  if (field.startsWith("guardian")) return "guardian";
+  if (field === "email" || field === "mobileNumber" || field === "fullAddress") return "contact";
+  if (field === "aadhaarNumber") return "basic";
+  for (const [sectionId, fields] of Object.entries(REQUIRED_FIELDS)) {
+    if (fields.includes(field)) return sectionId;
+  }
+  return "basic";
 };
 
 export default function AddPatient() {
   const navigate = useNavigate();
+  const cardTopRef = useRef(null);
+  const photoInputRef = useRef(null);
+
   const [activeSection, setActiveSection] = useState("basic");
-  const [form, setForm] = useState(() => ({
-    ...INITIAL_FORM,
-    registrationDateTime: localDateTimeValue(),
-    visitDateTime: localDateTimeValue(),
-  }));
+  const [completedSections, setCompletedSections] = useState(() => new Set());
+  const [form, setForm] = useState(createInitialForm);
   const [patientPhoto, setPatientPhoto] = useState(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState("");
   const [insuranceCard, setInsuranceCard] = useState(null);
   const [guardianIdProof, setGuardianIdProof] = useState(null);
-  const [documents, setDocuments] = useState({
-    aadhaarCard: null,
-    previousMedicalReports: [],
-    previousPrescription: null,
-    referralLetter: null,
-    otherDocuments: [],
-  });
+  const [documents, setDocuments] = useState(EMPTY_DOCUMENTS);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [savedPatient, setSavedPatient] = useState(null);
 
+  useEffect(() => {
+    return () => {
+      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    };
+  }, [photoPreviewUrl]);
+
   const activeIndex = SECTIONS.findIndex((section) => section.id === activeSection);
+  const currentSection = SECTIONS[activeIndex] || SECTIONS[0];
+  const SectionIcon = currentSection.icon;
+  const progressPercent = Math.round(((activeIndex + 1) / SECTIONS.length) * 100);
+
   const age = useMemo(() => calculateAge(form.dateOfBirth), [form.dateOfBirth]);
-  const totalAmount = Math.max(
-    0,
-    Number(form.registrationFee || 0)
-      + Number(form.consultationFee || 0)
-      + Number(form.taxAmount || 0)
-      - Number(form.discount || 0),
-  );
+  const registrationFee = Number(form.registrationFee || 0);
+  const consultationFee = Number(form.consultationFee || 0);
+  const taxAmount = Number(form.taxAmount || 0);
+  const discount = Number(form.discount || 0);
+  const totalAmount = Math.max(0, registrationFee + consultationFee + taxAmount - discount);
+
   const isMinor = age !== "" && Number(age) < 18;
   const requiresGuardian = isMinor || form.guardianRequired === "Yes";
+  const initials = getInitials(form.firstName, form.lastName);
+
+  const scrollToTop = () => {
+    cardTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const goToSection = (sectionId) => {
+    setActiveSection(sectionId);
+    scrollToTop();
+  };
 
   const handleChange = (event) => {
-    const { name, type, checked, value } = event.target;
-    const nextValue = type === "checkbox" ? checked : value;
+    const { name, type, checked } = event.target;
+    let nextValue = type === "checkbox" ? checked : event.target.value;
+    if (typeof nextValue === "string" && name === "aadhaarNumber") {
+      nextValue = nextValue.replace(/\D/g, "").slice(0, 12);
+    }
     setForm((current) => ({ ...current, [name]: nextValue }));
     if (errors[name]) {
       setErrors((current) => {
@@ -330,65 +515,116 @@ export default function AddPatient() {
     }
   };
 
-  const handleSingleFile = (setter) => (event) => {
-    setter(event.target.files?.[0] || null);
+  const handlePhotoChange = (event) => {
+    const file = event.target.files?.[0];
     event.target.value = "";
+    if (!file) return;
+    if (!ALLOWED_PHOTO_TYPES.has(file.type)) {
+      toast.error("Please select a JPG, PNG, GIF, or WEBP image.");
+      return;
+    }
+    if (file.size > MAX_PHOTO_SIZE) {
+      toast.error("Patient photo must be 5 MB or smaller.");
+      return;
+    }
+    setPatientPhoto(file);
+    setPhotoPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const removePhoto = () => {
+    setPatientPhoto(null);
+    setPhotoPreviewUrl("");
+    if (photoInputRef.current) photoInputRef.current.value = "";
+  };
+
+  const handleSingleFile = (setter) => (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_DOC_SIZE) {
+      toast.error("File must be 10 MB or smaller.");
+      return;
+    }
+    setter(file);
   };
 
   const handleDocumentFile = (field, multiple = false) => (event) => {
     const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!files.length) return;
+    if (files.some((file) => file.size > MAX_DOC_SIZE)) {
+      toast.error("Each document must be 10 MB or smaller.");
+      return;
+    }
     setDocuments((current) => ({
       ...current,
-      [field]: multiple ? [...(current[field] || []), ...files] : files[0] || null,
+      [field]: multiple ? [...(current[field] || []), ...files] : files[0],
     }));
-    event.target.value = "";
   };
 
   const removeDocumentFile = (field, index) => {
     setDocuments((current) => ({
       ...current,
-      [field]: current[field].filter((_, fileIndex) => fileIndex !== index),
+      [field]: Array.isArray(current[field])
+        ? current[field].filter((_, fileIndex) => fileIndex !== index)
+        : null,
     }));
   };
 
-  const validate = () => {
+  const computeErrors = (sectionIds) => {
     const nextErrors = {};
-    for (const fields of Object.values(requiredFields)) {
+    const digits = (value) => String(value || "").replace(/\D/g, "");
+    const checkSet = new Set(sectionIds);
+
+    for (const [sectionId, fields] of Object.entries(REQUIRED_FIELDS)) {
+      if (!checkSet.has(sectionId)) continue;
       for (const field of fields) {
         if (!String(form[field] || "").trim()) {
           nextErrors[field] = "This field is required.";
         }
       }
     }
-    const digits = (value) => String(value || "").replace(/\D/g, "");
-    if (digits(form.mobileNumber).length < 10) nextErrors.mobileNumber = "Enter a valid mobile number.";
-    if (digits(form.emergencyMobileNumber).length < 10) nextErrors.emergencyMobileNumber = "Enter a valid emergency mobile number.";
-    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      nextErrors.email = "Enter a valid email address.";
+    if (checkSet.has("basic") && form.aadhaarNumber && digits(form.aadhaarNumber).length !== 12) {
+      nextErrors.aadhaarNumber = "Aadhaar number must be exactly 12 digits.";
     }
-    if (form.guardianEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.guardianEmail.trim())) {
-      nextErrors.guardianEmail = "Enter a valid email address.";
-    }
-    if (requiresGuardian) {
-      for (const field of ["guardianName", "guardianRelationship", "guardianMobileNumber"]) {
-        if (!String(form[field] || "").trim()) nextErrors[field] = "This field is required for a guardian.";
+    if (checkSet.has("contact")) {
+      if (form.mobileNumber && digits(form.mobileNumber).length < 10) {
+        nextErrors.mobileNumber = "Enter a valid mobile number.";
       }
-      if (digits(form.guardianMobileNumber).length < 10) {
-        nextErrors.guardianMobileNumber = "Enter a valid guardian mobile number.";
+      if (form.email && !EMAIL_REGEX.test(form.email.trim())) {
+        nextErrors.email = "Enter a valid email address.";
       }
     }
+    if (checkSet.has("emergency") && form.emergencyMobileNumber && digits(form.emergencyMobileNumber).length < 10) {
+      nextErrors.emergencyMobileNumber = "Enter a valid emergency mobile number.";
+    }
+    if (checkSet.has("guardian")) {
+      if (form.guardianEmail && !EMAIL_REGEX.test(form.guardianEmail.trim())) {
+        nextErrors.guardianEmail = "Enter a valid email address.";
+      }
+      if (requiresGuardian) {
+        for (const field of ["guardianName", "guardianRelationship", "guardianMobileNumber"]) {
+          if (!String(form[field] || "").trim()) {
+            nextErrors[field] = "This field is required for a guardian.";
+          }
+        }
+        if (form.guardianMobileNumber && digits(form.guardianMobileNumber).length < 10) {
+          nextErrors.guardianMobileNumber = "Enter a valid guardian mobile number.";
+        }
+      }
+    }
+
     const firstInvalidSection = SECTIONS.find((section) =>
-      Object.keys(nextErrors).some((field) => {
-        if (section.id === "guardian") return field.startsWith("guardian");
-        return requiredFields[section.id]?.includes(field) || (
-          section.id === "contact" && field === "email"
-        );
-      }),
+      Object.keys(nextErrors).some((field) => getSectionForError(field) === section.id),
     );
-    if (firstInvalidSection) setActiveSection(firstInvalidSection.id);
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+    return { nextErrors, firstInvalidSection };
   };
+
+  const sectionHasErrors = (sectionId) =>
+    Object.keys(errors).some((field) => getSectionForError(field) === sectionId);
+
+  const sectionHasRequired = (sectionId) =>
+    Boolean(REQUIRED_FIELDS[sectionId]?.length) || (sectionId === "guardian" && requiresGuardian);
 
   const uploadOne = async (file, endpoint = "/uploads/document", fieldName = "document") => {
     const data = new FormData();
@@ -405,15 +641,42 @@ export default function AddPatient() {
     return response.data.urls;
   };
 
+  const resetForm = () => {
+    setForm(createInitialForm());
+    setPatientPhoto(null);
+    setPhotoPreviewUrl("");
+    setInsuranceCard(null);
+    setGuardianIdProof(null);
+    setDocuments(EMPTY_DOCUMENTS);
+    setErrors({});
+    setCompletedSections(new Set());
+    setActiveSection("basic");
+    setSavedPatient(null);
+  };
+
   const submit = async (event) => {
     event.preventDefault();
-    if (!validate()) {
+    const { nextErrors, firstInvalidSection } = computeErrors(SECTIONS.map((s) => s.id));
+    if (firstInvalidSection) {
+      setErrors(nextErrors);
+      setActiveSection(firstInvalidSection.id);
       toast.error("Complete the required patient and visit details.");
+      scrollToTop();
       return;
     }
+
     setSaving(true);
     try {
-      const [patientPhotoUrl, insuranceCardUrl, guardianIdProofUrl, aadhaarCardUrl, previousPrescriptionUrl, referralLetterUrl, previousReportUrls, otherDocumentUrls] = await Promise.all([
+      const [
+        patientPhotoUrl,
+        insuranceCardUrl,
+        guardianIdProofUrl,
+        aadhaarCardUrl,
+        previousPrescriptionUrl,
+        referralLetterUrl,
+        previousReportUrls,
+        otherDocumentUrls,
+      ] = await Promise.all([
         patientPhoto ? uploadOne(patientPhoto, "/uploads/image", "image") : null,
         insuranceCard ? uploadOne(insuranceCard) : null,
         guardianIdProof ? uploadOne(guardianIdProof) : null,
@@ -423,6 +686,7 @@ export default function AddPatient() {
         uploadMany(documents.previousMedicalReports),
         uploadMany(documents.otherDocuments),
       ]);
+
       const payload = {
         ...form,
         age: age === "" ? null : Number(age),
@@ -442,7 +706,7 @@ export default function AddPatient() {
       };
       const { data } = await api.post("/admin/patients", payload);
       setSavedPatient(data.patient);
-      toast.success(data.message || "Patient registered.");
+      toast.success(data.message || "Patient registered successfully.");
     } catch (error) {
       console.error("Could not register patient:", error);
       toast.error(error.response?.data?.message || "Could not register patient. Please try again.");
@@ -454,7 +718,14 @@ export default function AddPatient() {
   const handleNext = (event) => {
     event.preventDefault();
     if (activeIndex < SECTIONS.length - 1) {
-      setActiveSection(SECTIONS[activeIndex + 1].id);
+      const { nextErrors } = computeErrors([activeSection]);
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors((current) => ({ ...current, ...nextErrors }));
+        toast.error("Please fix the highlighted fields before continuing.");
+        return;
+      }
+      setCompletedSections((current) => new Set(current).add(activeSection));
+      goToSection(SECTIONS[activeIndex + 1].id);
       return;
     }
     void submit(event);
@@ -471,7 +742,8 @@ export default function AddPatient() {
       {...options}
     />
   );
-  const select = (label, name, options, required = false) => (
+
+  const select = (label, name, options, required = false, className = "") => (
     <SelectField
       key={name}
       label={label}
@@ -481,130 +753,409 @@ export default function AddPatient() {
       options={options}
       required={required}
       error={errors[name]}
+      className={className}
     />
   );
 
   if (savedPatient) {
     return (
-      <main className="mx-auto max-w-4xl py-8">
-        <section className="superadmin-dashboard-panel rounded-3xl border p-6 text-center shadow-sm sm:p-10">
-          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
-            <CheckCircle2 size={32} />
-          </span>
-          <p className="superadmin-text-subtle mt-5 text-xs font-black uppercase tracking-[0.18em]">Registration complete</p>
-          <h1 className="superadmin-heading mt-2 text-2xl font-black sm:text-3xl">Patient registered successfully</h1>
-          <p className="superadmin-text-muted mt-2 text-sm">The patient record is securely saved to your hospital.</p>
-          <div className="mt-6 grid gap-3 text-left sm:grid-cols-2">
-            {[["Patient ID", savedPatient.patientId], ["Receipt Number", savedPatient.receiptNumber], ["Hospital ID", savedPatient.hospitalId], ["Registered By", savedPatient.registeredByName || savedPatient.registeredBy]].map(([label, value]) => (
-              <div key={label} className="superadmin-shop-info-card rounded-xl border p-4">
-                <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">{label}</p>
-                <p className="superadmin-heading mt-1 break-all font-bold">{value || "—"}</p>
-              </div>
-            ))}
+      <main className="mx-auto max-w-4xl py-6">
+        <section className="superadmin-dashboard-section overflow-hidden rounded-3xl border shadow-sm">
+          <div className="superadmin-profile-hero relative isolate overflow-hidden px-6 py-8 text-center sm:px-10">
+            <div aria-hidden="true" className="superadmin-profile-hero-ring absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]" />
+            <div aria-hidden="true" className="superadmin-profile-hero-glow-gold absolute -left-8 -bottom-16 -z-10 h-44 w-44 rounded-full blur-2xl" />
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 text-[#5FE3D4] ring-1 ring-[#5FE3D4]/40 backdrop-blur">
+              <CheckCircle2 size={32} aria-hidden="true" />
+            </span>
+            <p className="superadmin-dashboard-accent mt-4 text-[10px] font-black uppercase tracking-[0.2em]">
+              Registration Complete
+            </p>
+            <h1 className="superadmin-profile-hero-name mt-1.5 text-2xl font-black sm:text-3xl">
+              Patient registered successfully
+            </h1>
+            <p className="superadmin-profile-hero-email mx-auto mt-2 max-w-md text-xs sm:text-sm">
+              The patient record and uploaded documents are securely saved to your hospital.
+            </p>
           </div>
-          <div className="mt-7 flex flex-wrap justify-center gap-3">
-            <button type="button" onClick={() => navigate("/admin")} className="rounded-xl border border-[var(--color-border)] px-5 py-2.5 text-sm font-bold">
-              Back to Dashboard
-            </button>
-            <button type="button" onClick={() => window.location.reload()} className="superadmin-dashboard-accent-button rounded-xl px-5 py-2.5 text-sm font-extrabold">
-              Register Another Patient
-            </button>
+
+          <div className="p-6 sm:p-8">
+            <div className="grid gap-3 text-left sm:grid-cols-2">
+              {[
+                ["Patient ID", savedPatient.patientId],
+                ["Receipt Number", savedPatient.receiptNumber],
+                ["Hospital ID", savedPatient.hospitalId],
+                ["Registered By", savedPatient.registeredByName || savedPatient.registeredBy],
+              ].map(([label, value]) => (
+                <div key={label} className="superadmin-shop-info-card rounded-xl border p-4">
+                  <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">{label}</p>
+                  <p className="superadmin-heading mt-1 break-all text-base font-extrabold">{value || "—"}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
+              {savedPatient.id && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/admin/patients/${savedPatient.id}`)}
+                  className="superadmin-profile-primary-btn inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition"
+                >
+                  <Eye size={16} aria-hidden="true" /> View Patient
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => navigate("/admin/patients")}
+                className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-bold transition"
+              >
+                <ArrowLeft size={16} aria-hidden="true" /> All Patients
+              </button>
+              <button
+                type="button"
+                onClick={resetForm}
+                className="superadmin-dashboard-accent-button inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
+              >
+                <UserPlus size={16} aria-hidden="true" /> Register Another
+              </button>
+            </div>
           </div>
         </section>
       </main>
     );
   }
 
-  const sectionTitle = SECTIONS[activeIndex]?.label || "Patient Registration";
-  const sectionIcon = SECTIONS[activeIndex]?.icon || UserRound;
-  const SectionIcon = sectionIcon;
-
   return (
-    <main className="mx-auto max-w-7xl space-y-5 pb-8">
-      <header className="superadmin-profile-hero flex flex-wrap items-center justify-between gap-4 rounded-3xl border p-5 sm:p-6">
-        <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#5FE3D4]">Hospital Patient Management</p>
-          <h1 className="superadmin-profile-hero-name mt-1 text-2xl font-black tracking-tight sm:text-3xl">Register Patient</h1>
-          <p className="superadmin-profile-hero-email mt-1 text-xs sm:text-sm">Create a secure patient record and capture visit details.</p>
-        </div>
-        <button type="button" onClick={() => navigate("/admin")} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
-          <ArrowLeft size={16} /> Dashboard
-        </button>
-      </header>
+    <main ref={cardTopRef} className="space-y-5 pb-6">
+      {/* Hero Banner */}
+      <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="superadmin-profile-hero-ring absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]"
+        />
+        <div
+          aria-hidden="true"
+          className="superadmin-profile-hero-glow-gold absolute -right-2 -top-14 -z-10 h-44 w-44 rounded-full blur-2xl"
+        />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="superadmin-profile-code-icon mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
+              <UserPlus size={22} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">
+                Admin · Q Techx Hospital
+              </p>
+              <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
+                Register Patient
+              </h2>
+              <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">
+                Create a secure patient record and capture contact, visit, medical, insurance, and billing details.
+              </p>
+            </div>
+          </div>
 
-      <section className="superadmin-dashboard-panel overflow-hidden rounded-3xl border shadow-sm">
-        <nav aria-label="Patient registration sections" className="grid grid-cols-2 gap-2 border-b border-[var(--color-border)] p-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+            <span className="superadmin-hero-chip inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-bold backdrop-blur">
+              <span aria-hidden="true" className="superadmin-dashboard-accent-bg h-2 w-2 rounded-full" />
+              Step {activeIndex + 1} of {SECTIONS.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => navigate("/admin/patients")}
+              className="superadmin-hero-secondary-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition"
+            >
+              <ArrowLeft size={16} aria-hidden="true" /> All Patients
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Mobile / Tablet Horizontal Stepper */}
+      <div className="superadmin-dashboard-section hide-scrollbar overflow-x-auto rounded-2xl border p-2 lg:hidden">
+        <div role="tablist" aria-label="Patient registration steps" className="flex min-w-max items-center gap-1.5">
           {SECTIONS.map(({ id, label, icon: Icon }, index) => {
-            const active = id === activeSection;
+            const isActive = activeSection === id;
+            const hasErr = sectionHasErrors(id);
+            const isDone = completedSections.has(id) && !isActive && !hasErr;
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveSection(id)}
-                aria-current={active ? "step" : undefined}
-                className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
-                  active
-                    ? "border-teal-600 bg-teal-700 text-white shadow-sm"
-                    : "border-transparent text-[var(--color-text-secondary)] hover:border-[var(--color-border)] hover:bg-[var(--color-surface)]"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => goToSection(id)}
+                className={`inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition ${
+                  isActive
+                    ? "superadmin-shop-view-active"
+                    : hasErr
+                      ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+                      : isDone
+                        ? "bg-[var(--color-light-teal)] text-[var(--color-primary-dark)]"
+                        : "superadmin-text-muted hover:bg-[var(--color-background)]"
                 }`}
               >
-                <Icon size={16} aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{index + 1}. {label}</span>
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-white/20 text-[10px] font-black">
+                  {isDone ? <Check size={12} aria-hidden="true" /> : index + 1}
+                </span>
+                <Icon size={14} className="hidden sm:block" aria-hidden="true" />
+                {label}
               </button>
             );
           })}
-        </nav>
+        </div>
+      </div>
 
-        <form onSubmit={handleNext} noValidate>
-          <header className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4 sm:px-6">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-                <SectionIcon size={19} />
+      {/* Main 2-Column Layout */}
+      <form noValidate onSubmit={handleNext} className="grid items-start gap-5 lg:grid-cols-[276px_minmax(0,1fr)]">
+        {/* Desktop Left Step Rail */}
+        <aside className="superadmin-dashboard-section hidden rounded-2xl border p-3 lg:sticky lg:top-24 lg:block">
+          <div className="px-2 pb-3 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="superadmin-profile-rail-kicker text-[10px] font-black uppercase tracking-[0.18em]">
+                Registration Steps
+              </p>
+              <span className="superadmin-text-muted text-[11px] font-bold tabular-nums">
+                {progressPercent}%
               </span>
-              <div>
-                <h2 className="superadmin-heading text-base font-extrabold">{sectionTitle}</h2>
-                <p className="superadmin-text-muted text-xs">Step {activeIndex + 1} of {SECTIONS.length}</p>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--color-background)]">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent)] transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+
+          <div role="tablist" aria-label="Patient registration sections" className="space-y-1">
+            {SECTIONS.map(({ id, label, hint, icon: Icon }, index) => {
+              const isActive = activeSection === id;
+              const hasErr = sectionHasErrors(id);
+              const isDone = completedSections.has(id) && !isActive && !hasErr;
+              const hasReq = sectionHasRequired(id);
+
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`patient-tab-${id}`}
+                  aria-selected={isActive}
+                  aria-controls={`patient-panel-${id}`}
+                  onClick={() => goToSection(id)}
+                  className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition ${
+                    isActive
+                      ? "superadmin-profile-tab-active"
+                      : hasErr
+                        ? "bg-rose-50/70 text-rose-700 ring-1 ring-rose-200/80 hover:bg-rose-50"
+                        : "superadmin-profile-tab-idle"
+                  }`}
+                >
+                  <span
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
+                      isActive
+                        ? "superadmin-profile-tab-icon-active shadow-sm"
+                        : hasErr
+                          ? "bg-rose-100 text-rose-600"
+                          : isDone
+                            ? "bg-[var(--color-light-teal)] text-[var(--color-primary-dark)]"
+                            : "superadmin-profile-tab-icon-idle"
+                    }`}
+                  >
+                    {isDone ? (
+                      <Check size={16} strokeWidth={2.5} aria-hidden="true" />
+                    ) : (
+                      <Icon size={16} aria-hidden="true" />
+                    )}
+                  </span>
+
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 text-[13px] font-bold leading-tight">
+                      <span className="truncate">{label}</span>
+                      {hasReq && (
+                        <span className="text-[11px] font-black text-rose-500" title="Has required fields">*</span>
+                      )}
+                    </span>
+                    <span
+                      className={`mt-0.5 block truncate text-[11px] font-medium ${
+                        hasErr ? "text-rose-600" : "superadmin-text-muted"
+                      }`}
+                    >
+                      {hasErr ? "Action needed" : `${index + 1}. ${hint}`}
+                    </span>
+                  </span>
+
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="superadmin-profile-tab-dot h-2 w-2 shrink-0 rounded-full"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Right Form Card */}
+        <section
+          id={`patient-panel-${activeSection}`}
+          role="tabpanel"
+          aria-labelledby={`patient-tab-${activeSection}`}
+          className="superadmin-dashboard-section flex flex-col overflow-hidden rounded-2xl border"
+        >
+          {/* Card Header */}
+          <header className="superadmin-divider flex flex-wrap items-center justify-between gap-3 border-b bg-gradient-to-r from-[var(--color-light-teal)]/55 via-white to-[var(--color-light-blue)]/45 px-5 py-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="superadmin-profile-tab-icon-active flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm">
+                <SectionIcon size={18} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="superadmin-heading truncate text-base font-extrabold tracking-tight sm:text-lg">
+                  {currentSection.label}
+                </h3>
+                <p className="superadmin-text-muted truncate text-xs font-medium">
+                  {currentSection.hint} · Step {activeIndex + 1} of {SECTIONS.length}
+                </p>
               </div>
             </div>
-            <span className="superadmin-table-pill rounded-full border px-3 py-1 text-[11px] font-bold">
-              {Math.round(((activeIndex + 1) / SECTIONS.length) * 100)}%
-            </span>
+            {activeSection === "basic" ? (
+              <span className="superadmin-dashboard-badge-accent rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-wider">
+                Auto-ID Enabled
+              </span>
+            ) : (
+              <span className="superadmin-table-pill rounded-full border px-3 py-1 text-[11px] font-bold tabular-nums">
+                {activeIndex + 1} / {SECTIONS.length}
+              </span>
+            )}
           </header>
 
+          {/* Form Body */}
           <div className="p-5 sm:p-6">
-            {Object.keys(errors).length > 0 && (
-              <p role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
-                Please complete the required fields before registering.
-              </p>
-            )}
-
             {activeSection === "basic" && (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Field label="Patient ID" name="patientId" value="Generated on registration" readOnly />
-                <Field label="Registration Date & Time" name="registrationDateTime" type="datetime-local" value={form.registrationDateTime} readOnly />
-                {select("Patient Type", "patientType", ["New Patient", "Existing Patient"], true)}
-                <FileField label="Patient Photo" file={patientPhoto} onChange={handleSingleFile(setPatientPhoto)} accept="image/png,image/jpeg,image/gif,image/webp" hint="JPG, PNG, GIF or WEBP (max 5 MB)" />
-                {field("First Name", "firstName", { required: true })}
-                {field("Middle Name", "middleName")}
-                {field("Last Name", "lastName", { required: true })}
-                {select("Gender", "gender", ["Male", "Female", "Other"], true)}
-                {field("Date of Birth", "dateOfBirth", { type: "date" })}
-                <Field label="Age (Auto Calculate)" name="age" value={age} readOnly placeholder="Calculated from date of birth" />
-                {select("Blood Group", "bloodGroup", ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"])}
-                {select("Marital Status", "maritalStatus", ["Single", "Married", "Divorced", "Widowed"])}
-                {field("Nationality", "nationality")}
-                {field("Religion (Optional)", "religion")}
-                {field("Occupation", "occupation")}
-                {field("Patient Aadhaar Number (Optional)", "aadhaarNumber", { inputMode: "numeric", maxLength: 12 })}
+              <div className="space-y-5">
+                {/* Patient Photo Upload Card */}
+                <div className="superadmin-shop-info-card flex flex-col gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                  <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                    <div className="relative shrink-0">
+                      <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl shadow-md ring-2 ring-[var(--color-primary)]/25">
+                        {photoPreviewUrl ? (
+                          <img
+                            src={photoPreviewUrl}
+                            alt="Patient preview"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <span className="superadmin-metric-forest flex h-full w-full items-center justify-center text-2xl font-black tracking-wide">
+                            {initials || <UserRound size={34} aria-hidden="true" />}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => photoInputRef.current?.click()}
+                        title={photoPreviewUrl ? "Change patient photo" : "Upload patient photo"}
+                        aria-label={photoPreviewUrl ? "Change patient photo" : "Upload patient photo"}
+                        className="absolute -bottom-1.5 -right-1.5 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[var(--color-border)] bg-white text-[var(--color-primary-dark)] shadow-md transition hover:scale-105 hover:bg-[var(--color-light-teal)]"
+                      >
+                        <Camera size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="superadmin-heading text-sm font-extrabold">Patient Photo</h4>
+                        <span className="superadmin-table-pill rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+                          Optional
+                        </span>
+                      </div>
+                      <p className="superadmin-text-muted mt-1 max-w-md text-xs leading-5">
+                        Upload a clear portrait photo for patient identification in the directory and record page. JPG, PNG, GIF, or WEBP up to 5 MB.
+                      </p>
+                      {patientPhoto && (
+                        <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-[var(--color-primary)]/25 bg-[var(--color-light-teal)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--color-primary-dark)]">
+                          <span className="truncate">{patientPhoto.name}</span>
+                          <span className="shrink-0 opacity-75">· {formatFileSize(patientPhoto.size)}</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/gif,image/webp"
+                      onChange={handlePhotoChange}
+                      aria-label="Upload patient photo"
+                      className="sr-only"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      className="superadmin-profile-primary-btn inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition"
+                    >
+                      <UploadCloud size={15} aria-hidden="true" />
+                      {photoPreviewUrl ? "Change Photo" : "Upload Photo"}
+                    </button>
+                    {patientPhoto && (
+                      <button
+                        type="button"
+                        onClick={removePhoto}
+                        className="superadmin-shop-btn-reject inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition"
+                      >
+                        <Trash2 size={14} aria-hidden="true" /> Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <Field
+                    label="Patient ID"
+                    name="patientId"
+                    value="Auto-generated on save"
+                    readOnly
+                  />
+                  <Field
+                    label="Registration Date & Time"
+                    name="registrationDateTime"
+                    type="datetime-local"
+                    value={form.registrationDateTime}
+                    readOnly
+                  />
+                  {select("Patient Type", "patientType", ["New Patient", "Existing Patient"], true)}
+                  {field("First Name", "firstName", { required: true })}
+                  {field("Middle Name", "middleName")}
+                  {field("Last Name", "lastName", { required: true })}
+                  {select("Gender", "gender", ["Male", "Female", "Other"], true)}
+                  {field("Date of Birth", "dateOfBirth", { type: "date" })}
+                  <Field
+                    label="Age (Auto)"
+                    name="age"
+                    value={age ? `${age} years` : ""}
+                    readOnly
+                    placeholder="Calculated from DOB"
+                  />
+                  {select("Blood Group", "bloodGroup", ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"])}
+                  {select("Marital Status", "maritalStatus", ["Single", "Married", "Divorced", "Widowed"])}
+                  {field("Nationality", "nationality")}
+                  {field("Religion", "religion", { placeholder: "Optional" })}
+                  {field("Occupation", "occupation")}
+                  {field("Aadhaar Number", "aadhaarNumber", {
+                    inputMode: "numeric",
+                    maxLength: 12,
+                    placeholder: "Optional 12-digit number",
+                  })}
+                </div>
               </div>
             )}
 
             {activeSection === "contact" && (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {field("Mobile Number", "mobileNumber", { type: "tel", required: true, inputMode: "tel", error: errors.mobileNumber })}
-                {field("Alternative Mobile Number", "alternateMobileNumber", { type: "tel" })}
-                {field("Email Address", "email", { type: "email", error: errors.email })}
-                {field("WhatsApp Number", "whatsappNumber", { type: "tel" })}
+                {field("Mobile Number", "mobileNumber", { type: "tel", inputMode: "tel", required: true })}
+                {field("Alternative Mobile", "alternateMobileNumber", { type: "tel", inputMode: "tel" })}
+                {field("Email Address", "email", { type: "email", placeholder: "patient@example.com" })}
+                {field("WhatsApp Number", "whatsappNumber", { type: "tel", inputMode: "tel" })}
                 {field("Door Number", "doorNumber")}
                 {field("Street Name", "streetName")}
                 {field("Area / Locality", "areaLocality")}
@@ -613,9 +1164,17 @@ export default function AddPatient() {
                 {field("State", "state")}
                 {field("Country", "country")}
                 {field("Pincode", "pincode", { inputMode: "numeric", maxLength: 10 })}
-                <div className="sm:col-span-2 xl:col-span-3">
-                  <TextArea label="Full Address" name="fullAddress" value={form.fullAddress} onChange={handleChange} required error={errors.fullAddress} rows={3} />
-                </div>
+                <TextArea
+                  label="Full Address"
+                  name="fullAddress"
+                  value={form.fullAddress}
+                  onChange={handleChange}
+                  required
+                  error={errors.fullAddress}
+                  rows={3}
+                  placeholder="House/door number, street, area, city, state, pincode"
+                  className="sm:col-span-2 xl:col-span-3"
+                />
               </div>
             )}
 
@@ -623,11 +1182,16 @@ export default function AddPatient() {
               <div className="grid gap-4 sm:grid-cols-2">
                 {field("Contact Person Name", "emergencyContactPerson", { required: true })}
                 {select("Relationship", "emergencyRelationship", RELATIONSHIPS, true)}
-                {field("Emergency Mobile Number", "emergencyMobileNumber", { type: "tel", required: true })}
-                {field("Alternative Contact Number", "emergencyAlternateNumber", { type: "tel" })}
-                <div className="sm:col-span-2">
-                  <TextArea label="Emergency Contact Address" name="emergencyContactAddress" value={form.emergencyContactAddress} onChange={handleChange} rows={3} />
-                </div>
+                {field("Emergency Mobile Number", "emergencyMobileNumber", { type: "tel", inputMode: "tel", required: true })}
+                {field("Alternative Contact Number", "emergencyAlternateNumber", { type: "tel", inputMode: "tel" })}
+                <TextArea
+                  label="Emergency Contact Address"
+                  name="emergencyContactAddress"
+                  value={form.emergencyContactAddress}
+                  onChange={handleChange}
+                  rows={3}
+                  className="sm:col-span-2"
+                />
               </div>
             )}
 
@@ -638,168 +1202,403 @@ export default function AddPatient() {
                 {field("Doctor Name", "doctorName", { required: true })}
                 {field("Appointment Date", "appointmentDate", { type: "date" })}
                 {field("Appointment Time", "appointmentTime", { type: "time" })}
-                <Field label="Visit Date & Time (Auto)" name="visitDateTime" type="datetime-local" value={form.visitDateTime} readOnly />
+                <Field
+                  label="Visit Date & Time (Auto)"
+                  name="visitDateTime"
+                  type="datetime-local"
+                  value={form.visitDateTime}
+                  readOnly
+                />
                 {select("Referral Type", "referralType", ["Walk-in", "Doctor Referral", "Hospital Referral", "Online Booking", "Other"])}
                 {field("Referred By", "referredBy")}
-                <div className="sm:col-span-2 xl:col-span-3">
-                  <TextArea label="Chief Complaint / Reason for Visit" name="chiefComplaint" value={form.chiefComplaint} onChange={handleChange} required error={errors.chiefComplaint} rows={4} />
-                </div>
+                <TextArea
+                  label="Chief Complaint / Reason for Visit"
+                  name="chiefComplaint"
+                  value={form.chiefComplaint}
+                  onChange={handleChange}
+                  required
+                  error={errors.chiefComplaint}
+                  rows={4}
+                  className="sm:col-span-2 xl:col-span-3"
+                />
               </div>
             )}
 
             {activeSection === "medical" && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextArea label="Known Allergies" name="knownAllergies" value={form.knownAllergies} onChange={handleChange} />
-                <TextArea label="Existing Medical Conditions" name="existingMedicalConditions" value={form.existingMedicalConditions} onChange={handleChange} />
-                {select("Diabetes", "diabetes", ["Yes", "No"])}
-                {select("Blood Pressure", "bloodPressure", ["Yes", "No"])}
-                {select("Heart Disease", "heartDisease", ["Yes", "No"])}
-                {select("Asthma", "asthma", ["Yes", "No"])}
-                <TextArea label="Previous Surgeries" name="previousSurgeries" value={form.previousSurgeries} onChange={handleChange} />
-                <TextArea label="Current Medications" name="currentMedications" value={form.currentMedications} onChange={handleChange} />
-                <TextArea label="Previous Hospital Treatment" name="previousHospitalTreatment" value={form.previousHospitalTreatment} onChange={handleChange} />
-                <TextArea label="Family Medical History" name="familyMedicalHistory" value={form.familyMedicalHistory} onChange={handleChange} />
-                <div className="sm:col-span-2">
-                  <TextArea label="Additional Medical Notes" name="additionalMedicalNotes" value={form.additionalMedicalNotes} onChange={handleChange} rows={4} />
+              <div className="space-y-5">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  {MEDICAL_TOGGLES.map(([name, label]) => (
+                      <div key={name} className="superadmin-shop-info-card rounded-2xl border p-3.5">
+                        <p className="superadmin-profile-label text-[11px] font-bold uppercase tracking-wider">
+                          {label}
+                        </p>
+                        <div className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--color-border)] bg-white p-1">
+                          {["No", "Yes"].map((choice) => {
+                            const selected = form[name] === choice;
+                            return (
+                              <button
+                                key={choice}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => setForm((current) => ({ ...current, [name]: choice }))}
+                                className={`cursor-pointer rounded-lg py-1.5 text-xs font-extrabold transition ${
+                                  selected
+                                    ? choice === "Yes"
+                                      ? "bg-amber-500 text-white shadow-sm"
+                                      : "bg-[var(--color-primary)] text-white shadow-sm"
+                                    : "superadmin-text-muted hover:bg-[var(--color-background)]"
+                                }`}
+                              >
+                                {choice}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                  ))}
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextArea label="Known Allergies" name="knownAllergies" value={form.knownAllergies} onChange={handleChange} />
+                  <TextArea label="Existing Medical Conditions" name="existingMedicalConditions" value={form.existingMedicalConditions} onChange={handleChange} />
+                  <TextArea label="Previous Surgeries" name="previousSurgeries" value={form.previousSurgeries} onChange={handleChange} />
+                  <TextArea label="Current Medications" name="currentMedications" value={form.currentMedications} onChange={handleChange} />
+                  <TextArea label="Previous Hospital Treatment" name="previousHospitalTreatment" value={form.previousHospitalTreatment} onChange={handleChange} />
+                  <TextArea label="Family Medical History" name="familyMedicalHistory" value={form.familyMedicalHistory} onChange={handleChange} />
+                  <TextArea
+                    label="Additional Medical Notes"
+                    name="additionalMedicalNotes"
+                    value={form.additionalMedicalNotes}
+                    onChange={handleChange}
+                    rows={4}
+                    className="sm:col-span-2"
+                  />
                 </div>
               </div>
             )}
 
             {activeSection === "insurance" && (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {select("Insurance Available", "insuranceAvailable", ["Yes", "No"])}
-                {form.insuranceAvailable === "Yes" && (
-                  <>
-                    {field("Insurance Company", "insuranceCompany")}
-                    {field("Policy Number", "policyNumber")}
-                    {field("Policy Holder Name", "policyHolderName")}
-                    {field("Policy Type", "policyType")}
-                    {field("Policy Start Date", "policyStartDate", { type: "date" })}
-                    {field("Policy Expiry Date", "policyExpiryDate", { type: "date" })}
-                    {field("TPA Name", "tpaName")}
-                    {select("Insurance Approval Status", "insuranceApprovalStatus", ["Not Submitted", "Pending", "Approved", "Rejected"])}
-                    <FileField label="Insurance Card Upload" file={insuranceCard} onChange={handleSingleFile(setInsuranceCard)} accept=".pdf,image/*" hint="PDF or image (max 10 MB)" />
-                  </>
-                )}
+              <div className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {select("Insurance Available", "insuranceAvailable", ["Yes", "No"])}
+                  {form.insuranceAvailable === "No" && (
+                    <div className="superadmin-shop-info-card flex items-center gap-3 rounded-2xl border p-4 text-xs sm:col-span-1 xl:col-span-2">
+                      <ShieldPlus size={18} className="shrink-0 text-[var(--color-primary-dark)]" aria-hidden="true" />
+                      <span className="superadmin-text-muted font-medium">
+                        Select “Yes” if the patient has health insurance coverage to record policy details and upload the card.
+                      </span>
+                    </div>
+                  )}
+                  {form.insuranceAvailable === "Yes" && (
+                    <>
+                      {field("Insurance Company", "insuranceCompany")}
+                      {field("Policy Number", "policyNumber")}
+                      {field("Policy Holder Name", "policyHolderName")}
+                      {field("Policy Type", "policyType")}
+                      {field("Policy Start Date", "policyStartDate", { type: "date" })}
+                      {field("Policy Expiry Date", "policyExpiryDate", { type: "date" })}
+                      {field("TPA Name", "tpaName")}
+                      {select("Insurance Approval Status", "insuranceApprovalStatus", ["Not Submitted", "Pending", "Approved", "Rejected"])}
+                      <DropzoneField
+                        label="Insurance Card"
+                        file={insuranceCard}
+                        onChange={handleSingleFile(setInsuranceCard)}
+                        onRemove={() => setInsuranceCard(null)}
+                        accept=".pdf,image/*"
+                        hint="PDF or image (max 10 MB)"
+                        className="sm:col-span-2 xl:col-span-3"
+                      />
+                    </>
+                  )}
+                </div>
               </div>
             )}
 
             {activeSection === "guardian" && (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <SelectField
-                  label="Guardian Required"
-                  name="guardianRequired"
-                  value={form.guardianRequired}
-                  onChange={handleChange}
-                  options={["No", "Yes"]}
-                />
-                {requiresGuardian && (
-                  <>
-                    {field("Guardian Name", "guardianName", { required: true, error: errors.guardianName })}
-                    {select("Relationship", "guardianRelationship", RELATIONSHIPS, true)}
-                    {field("Guardian Mobile Number", "guardianMobileNumber", { type: "tel", required: true, error: errors.guardianMobileNumber })}
-                    {field("Guardian Email", "guardianEmail", { type: "email", error: errors.guardianEmail })}
-                    <div className="sm:col-span-2 xl:col-span-3">
-                      <TextArea label="Guardian Address" name="guardianAddress" value={form.guardianAddress} onChange={handleChange} />
+              <div className="space-y-5">
+                {isMinor && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
+                    Patient is under 18 years old ({age} yrs). Guardian details are required.
+                  </div>
+                )}
+
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <SelectField
+                    label="Guardian Required"
+                    name="guardianRequired"
+                    value={form.guardianRequired}
+                    onChange={handleChange}
+                    options={["No", "Yes"]}
+                  />
+                  {!requiresGuardian && (
+                    <div className="superadmin-shop-info-card flex items-center gap-3 rounded-2xl border p-4 text-xs sm:col-span-1 xl:col-span-2">
+                      <UsersRound size={18} className="shrink-0 text-[var(--color-primary-dark)]" aria-hidden="true" />
+                      <span className="superadmin-text-muted font-medium">
+                        Guardian details are optional unless the patient is a minor or needs an authorized guardian.
+                      </span>
                     </div>
-                    <FileField label="Guardian ID Proof" file={guardianIdProof} onChange={handleSingleFile(setGuardianIdProof)} accept=".pdf,image/*" hint="PDF or image (max 10 MB)" />
-                  </>
-                )}
-                {!requiresGuardian && (
-                  <p className="superadmin-text-muted self-center text-sm sm:col-span-2">
-                    Guardian details are optional unless the patient is a minor or needs a guardian.
-                  </p>
-                )}
+                  )}
+                  {requiresGuardian && (
+                    <>
+                      {field("Guardian Name", "guardianName", { required: true })}
+                      {select("Relationship", "guardianRelationship", RELATIONSHIPS, true)}
+                      {field("Guardian Mobile Number", "guardianMobileNumber", { type: "tel", inputMode: "tel", required: true })}
+                      {field("Guardian Email", "guardianEmail", { type: "email" })}
+                      <TextArea
+                        label="Guardian Address"
+                        name="guardianAddress"
+                        value={form.guardianAddress}
+                        onChange={handleChange}
+                        className="sm:col-span-2 xl:col-span-3"
+                      />
+                      <DropzoneField
+                        label="Guardian ID Proof"
+                        file={guardianIdProof}
+                        onChange={handleSingleFile(setGuardianIdProof)}
+                        onRemove={() => setGuardianIdProof(null)}
+                        accept=".pdf,image/*"
+                        hint="PDF or image (max 10 MB)"
+                        className="sm:col-span-2 xl:col-span-3"
+                      />
+                    </>
+                  )}
+                </div>
               </div>
             )}
 
             {activeSection === "documents" && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="superadmin-shop-accent-box flex items-center gap-3 rounded-xl border p-4 sm:col-span-2">
-                  <Files size={19} className="shrink-0 text-teal-700" />
-                  <p className="superadmin-text-muted text-xs">
-                    Patient photo is selected in Basic Information. Insurance card and guardian proof are selected in their respective sections.
-                  </p>
+              <div className="space-y-4">
+                <div className="superadmin-shop-accent-box flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-xs font-medium text-[var(--color-secondary)]">
+                  <Files size={18} className="shrink-0 text-[var(--color-primary-dark)]" aria-hidden="true" />
+                  <span>
+                    Patient photo is uploaded in Basic Information. Insurance card and guardian ID proof are attached in their respective steps.
+                  </span>
                 </div>
-                <FileField label="Aadhaar Card" file={documents.aadhaarCard} onChange={handleDocumentFile("aadhaarCard")} accept=".pdf,image/*" hint="PDF or image (max 10 MB)" />
-                <FileField label="Previous Medical Reports" file={documents.previousMedicalReports} onChange={handleDocumentFile("previousMedicalReports", true)} accept=".pdf,image/*" multiple hint="Select one or more reports" />
-                <FileField label="Previous Prescription" file={documents.previousPrescription} onChange={handleDocumentFile("previousPrescription")} accept=".pdf,image/*" hint="PDF or image (max 10 MB)" />
-                <FileField label="Referral Letter" file={documents.referralLetter} onChange={handleDocumentFile("referralLetter")} accept=".pdf,image/*" hint="PDF or image (max 10 MB)" />
-                <FileField label="Other Documents (Multiple Upload)" file={documents.otherDocuments} onChange={handleDocumentFile("otherDocuments", true)} accept=".pdf,image/*" multiple hint="Select one or more documents" />
-                {["previousMedicalReports", "otherDocuments"].map((key) => (
-                  documents[key].length > 0 && (
-                    <div key={key} className="superadmin-shop-info-card rounded-xl border p-3 text-xs sm:col-span-2">
-                      <p className="superadmin-heading font-bold">{key === "otherDocuments" ? "Other documents" : "Previous medical reports"}</p>
-                      <ul className="mt-2 space-y-1">
-                        {documents[key].map((file, index) => (
-                          <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3">
-                            <span className="truncate">{file.name}</span>
-                            <button type="button" onClick={() => removeDocumentFile(key, index)} className="shrink-0 font-bold text-rose-600 hover:underline">Remove</button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )
-                ))}
+
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <DropzoneField
+                    label="Aadhaar Card"
+                    file={documents.aadhaarCard}
+                    onChange={handleDocumentFile("aadhaarCard")}
+                    onRemove={() => setDocuments((current) => ({ ...current, aadhaarCard: null }))}
+                    accept=".pdf,image/*"
+                    hint="PDF or image (max 10 MB)"
+                  />
+                  <DropzoneField
+                    label="Previous Prescription"
+                    file={documents.previousPrescription}
+                    onChange={handleDocumentFile("previousPrescription")}
+                    onRemove={() => setDocuments((current) => ({ ...current, previousPrescription: null }))}
+                    accept=".pdf,image/*"
+                    hint="PDF or image (max 10 MB)"
+                  />
+                  <DropzoneField
+                    label="Referral Letter"
+                    file={documents.referralLetter}
+                    onChange={handleDocumentFile("referralLetter")}
+                    onRemove={() => setDocuments((current) => ({ ...current, referralLetter: null }))}
+                    accept=".pdf,image/*"
+                    hint="PDF or image (max 10 MB)"
+                  />
+                  <DropzoneField
+                    label="Previous Medical Reports"
+                    file={documents.previousMedicalReports}
+                    onChange={handleDocumentFile("previousMedicalReports", true)}
+                    onRemove={(index) => removeDocumentFile("previousMedicalReports", index)}
+                    accept=".pdf,image/*"
+                    multiple
+                    hint="Upload one or more reports"
+                    className="sm:col-span-2 xl:col-span-3"
+                  />
+                  <DropzoneField
+                    label="Other Documents"
+                    file={documents.otherDocuments}
+                    onChange={handleDocumentFile("otherDocuments", true)}
+                    onRemove={(index) => removeDocumentFile("otherDocuments", index)}
+                    accept=".pdf,image/*"
+                    multiple
+                    hint="Upload one or more additional files"
+                    className="sm:col-span-2 xl:col-span-3"
+                  />
+                </div>
               </div>
             )}
 
             {activeSection === "payment" && (
               <div className="space-y-5">
+                {/* Live Billing Summary Strip */}
+                <div className="superadmin-shop-accent-box grid gap-3 rounded-2xl border p-4 sm:grid-cols-5">
+                  <div>
+                    <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">Reg. Fee</p>
+                    <p className="superadmin-heading mt-1 text-base font-black tabular-nums">{formatCurrency(registrationFee)}</p>
+                  </div>
+                  <div>
+                    <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">Consultation</p>
+                    <p className="superadmin-heading mt-1 text-base font-black tabular-nums">{formatCurrency(consultationFee)}</p>
+                  </div>
+                  <div>
+                    <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">Tax / GST</p>
+                    <p className="mt-1 text-base font-black tabular-nums text-[#0F7A4F]">+ {formatCurrency(taxAmount)}</p>
+                  </div>
+                  <div>
+                    <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">Discount</p>
+                    <p className="mt-1 text-base font-black tabular-nums text-rose-600">− {formatCurrency(discount)}</p>
+                  </div>
+                  <div className="rounded-xl bg-white/90 px-3.5 py-2 shadow-sm ring-1 ring-[var(--color-primary)]/25">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-primary-dark)]">
+                      Total Payable
+                    </p>
+                    <p className="superadmin-heading mt-0.5 text-lg font-black tabular-nums">{formatCurrency(totalAmount)}</p>
+                  </div>
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   {field("Registration Fee", "registrationFee", { type: "number", min: 0, step: "0.01" })}
                   {field("Consultation Fee", "consultationFee", { type: "number", min: 0, step: "0.01" })}
                   {field("Discount", "discount", { type: "number", min: 0, step: "0.01" })}
                   {field("Tax / GST Amount", "taxAmount", { type: "number", min: 0, step: "0.01" })}
-                  <Field label="Total Amount" name="totalAmount" value={totalAmount.toFixed(2)} readOnly />
+                  <Field
+                    label="Total Amount (Auto)"
+                    name="totalAmount"
+                    value={formatCurrency(totalAmount)}
+                    readOnly
+                  />
                   {select("Payment Method", "paymentMethod", PAYMENT_METHODS)}
                   {select("Payment Status", "paymentStatus", PAYMENT_STATUSES)}
-                  {field("Transaction ID", "transactionId")}
-                  <Field label="Receipt Number" name="receiptNumber" value="Generated on registration" readOnly />
+                  {field("Transaction ID", "transactionId", { placeholder: "Optional reference ID" })}
+                  <Field
+                    label="Receipt Number"
+                    name="receiptNumber"
+                    value="Auto-generated on save"
+                    readOnly
+                    className="sm:col-span-2 xl:col-span-4"
+                  />
                 </div>
-                <p className="superadmin-text-muted text-xs">Total = registration fee + consultation fee + tax − discount.</p>
               </div>
             )}
 
             {activeSection === "additional" && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {select("Patient Status", "patientStatus", ["Active", "Inactive"])}
-                <div className="superadmin-shop-accent-box flex items-center gap-3 rounded-xl border p-4">
-                  <Building2 size={18} className="shrink-0 text-teal-700" />
-                  <p className="superadmin-text-muted text-xs">Registered By and Hospital ID are assigned securely from your signed-in account.</p>
+              <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {select("Patient Status", "patientStatus", ["Active", "Inactive"])}
+                  <div className="superadmin-shop-accent-box flex items-center gap-3 rounded-2xl border p-4">
+                    <Building2 size={18} className="shrink-0 text-[var(--color-primary-dark)]" aria-hidden="true" />
+                    <p className="text-xs font-medium text-[var(--color-secondary)]">
+                      Registered By and Hospital ID are assigned automatically from your signed-in hospital account.
+                    </p>
+                  </div>
                 </div>
-                <div className="sm:col-span-2">
-                  <TextArea label="Registration Notes" name="registrationNotes" value={form.registrationNotes} onChange={handleChange} rows={4} />
+
+                <TextArea
+                  label="Registration Notes"
+                  name="registrationNotes"
+                  value={form.registrationNotes}
+                  onChange={handleChange}
+                  rows={4}
+                  placeholder="Optional reception or intake notes..."
+                />
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label
+                    className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm transition ${
+                      form.consentForTreatment
+                        ? "border-[var(--color-primary)]/40 bg-[var(--color-light-teal)]/55"
+                        : "border-[var(--color-border)] bg-[var(--color-background)]/60 hover:border-[var(--color-primary)]/30"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      name="consentForTreatment"
+                      checked={form.consentForTreatment}
+                      onChange={handleChange}
+                      className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-teal-700"
+                    />
+                    <span>
+                      <span className="superadmin-heading block font-bold">Consent for treatment</span>
+                      <span className="superadmin-text-muted mt-0.5 block text-xs">
+                        Patient or guardian consents to examination and medical care.
+                      </span>
+                    </span>
+                  </label>
+
+                  <label
+                    className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm transition ${
+                      form.privacyConsent
+                        ? "border-[var(--color-primary)]/40 bg-[var(--color-light-teal)]/55"
+                        : "border-[var(--color-border)] bg-[var(--color-background)]/60 hover:border-[var(--color-primary)]/30"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      name="privacyConsent"
+                      checked={form.privacyConsent}
+                      onChange={handleChange}
+                      className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-teal-700"
+                    />
+                    <span>
+                      <span className="superadmin-heading block font-bold">Privacy consent</span>
+                      <span className="superadmin-text-muted mt-0.5 block text-xs">
+                        Patient consents to secure storage of medical and contact records.
+                      </span>
+                    </span>
+                  </label>
                 </div>
-                <label className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] p-4 text-sm sm:col-span-2">
-                  <input type="checkbox" name="consentForTreatment" checked={form.consentForTreatment} onChange={handleChange} className="mt-0.5 h-4 w-4 accent-teal-700" />
-                  <span className="superadmin-heading font-medium">Consent for treatment</span>
-                </label>
-                <label className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] p-4 text-sm sm:col-span-2">
-                  <input type="checkbox" name="privacyConsent" checked={form.privacyConsent} onChange={handleChange} className="mt-0.5 h-4 w-4 accent-teal-700" />
-                  <span className="superadmin-heading font-medium">Privacy consent</span>
-                </label>
               </div>
             )}
           </div>
 
-          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4 sm:px-6">
+          {/* Card Footer */}
+          <footer className="superadmin-modal-footer flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
             <button
               type="button"
-              onClick={() => activeIndex === 0 ? navigate("/admin") : setActiveSection(SECTIONS[activeIndex - 1].id)}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border)] px-4 py-2.5 text-sm font-bold"
+              disabled={saving}
+              onClick={() =>
+                activeIndex === 0
+                  ? navigate("/admin/patients")
+                  : goToSection(SECTIONS[activeIndex - 1].id)
+              }
+              className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <ArrowLeft size={16} /> {activeIndex === 0 ? "Cancel" : "Previous"}
+              <ArrowLeft size={16} aria-hidden="true" /> {activeIndex === 0 ? "Cancel" : "Previous"}
             </button>
-            <span className="superadmin-text-muted hidden items-center gap-1.5 text-[11px] sm:inline-flex">
-              <CalendarClock size={14} /> Registration and visit timestamps are automatic.
-            </span>
-            <button type="submit" disabled={saving} className="superadmin-dashboard-accent-button inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-60">
-              {saving ? <><LoaderCircle size={16} className="animate-spin" /> Saving patient...</> : activeIndex === SECTIONS.length - 1 ? <>Register Patient <CheckCircle2 size={16} /></> : <>Next <ArrowRight size={16} /></>}
+
+            <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
+              {SECTIONS.map((section, index) => (
+                <span
+                  key={section.id}
+                  className={`h-1.5 rounded-full transition-all duration-200 ${
+                    index === activeIndex
+                      ? "w-6 bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent)]"
+                      : index < activeIndex || completedSections.has(section.id)
+                        ? "w-2 bg-[var(--color-primary)]/50"
+                        : "w-1.5 bg-[var(--color-border)]"
+                  }`}
+                />
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="superadmin-dashboard-accent-button inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
+            >
+              {saving ? (
+                <>
+                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Saving...
+                </>
+              ) : activeIndex === SECTIONS.length - 1 ? (
+                <>
+                  Register Patient <CheckCircle2 size={16} aria-hidden="true" />
+                </>
+              ) : (
+                <>
+                  Save &amp; Next <ArrowRight size={16} aria-hidden="true" />
+                </>
+              )}
             </button>
           </footer>
-        </form>
-      </section>
+        </section>
+      </form>
     </main>
   );
 }
