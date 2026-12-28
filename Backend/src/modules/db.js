@@ -292,6 +292,134 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS doctor_schedules (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      doctor_id VARCHAR(255) NOT NULL,
+      department_id VARCHAR(191) NOT NULL,
+      weekday TINYINT UNSIGNED NOT NULL,
+      starts_at TIME NOT NULL,
+      ends_at TIME NOT NULL,
+      slot_duration SMALLINT UNSIGNED NOT NULL DEFAULT 30,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY doctor_schedule_day (doctor_id, weekday),
+      KEY doctor_schedule_branch (hospital_id, branch_id, department_id),
+      CONSTRAINT doctor_schedule_branch_fk FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS appointments (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      appointment_code VARCHAR(16) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      patient_id BIGINT UNSIGNED NOT NULL,
+      doctor_id VARCHAR(255) NOT NULL,
+      department_id VARCHAR(191) NOT NULL,
+      appointment_type VARCHAR(40) NOT NULL,
+      booking_source VARCHAR(40) NOT NULL,
+      consultation_type VARCHAR(40) NOT NULL,
+      appointment_date DATE NOT NULL,
+      appointment_time TIME NOT NULL,
+      slot_duration SMALLINT UNSIGNED NOT NULL DEFAULT 30,
+      consultation_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+      discount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      tax DECIMAL(12,2) NOT NULL DEFAULT 0,
+      total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_method VARCHAR(40) NOT NULL DEFAULT 'Pay Later',
+      payment_status VARCHAR(24) NOT NULL DEFAULT 'Pending',
+      transaction_reference VARCHAR(191) NULL,
+      reason_for_visit VARCHAR(500) NOT NULL,
+      symptoms TEXT NULL,
+      medical_history TEXT NULL,
+      additional_notes TEXT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'Booked',
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY appointment_code_unique (hospital_id, appointment_code),
+      KEY appointment_scope_date (hospital_id, branch_id, appointment_date, status),
+      KEY appointment_patient (patient_id, appointment_date),
+      KEY appointment_doctor_date (doctor_id, appointment_date, appointment_time),
+      CONSTRAINT appointment_branch_fk FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT appointment_patient_fk FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS appointment_slots (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      doctor_id VARCHAR(255) NOT NULL,
+      appointment_id CHAR(36) NULL,
+      booking_date DATE NOT NULL,
+      start_time TIME NOT NULL,
+      status ENUM('booked','blocked') NOT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY appointment_slot_unique (doctor_id, booking_date, start_time),
+      KEY appointment_slot_scope (hospital_id, branch_id, booking_date, status),
+      CONSTRAINT appointment_slot_branch_fk FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT appointment_slot_appointment_fk FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS appointment_status_history (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      appointment_id CHAR(36) NOT NULL,
+      status VARCHAR(32) NOT NULL,
+      notes VARCHAR(500) NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY appointment_history_timeline (appointment_id, updated_at),
+      CONSTRAINT appointment_history_appointment_fk FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS appointment_payments (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      appointment_id CHAR(36) NOT NULL,
+      amount DECIMAL(12,2) NOT NULL,
+      payment_method VARCHAR(40) NOT NULL,
+      payment_status VARCHAR(24) NOT NULL,
+      transaction_reference VARCHAR(191) NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY appointment_payment_history (appointment_id, created_at),
+      CONSTRAINT appointment_payment_appointment_fk FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS appointment_notifications (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      appointment_id CHAR(36) NOT NULL,
+      channel VARCHAR(24) NOT NULL,
+      notification_type VARCHAR(32) NOT NULL,
+      recipient VARCHAR(191) NULL,
+      message TEXT NOT NULL,
+      delivery_status VARCHAR(24) NOT NULL DEFAULT 'pending',
+      scheduled_for DATETIME NULL,
+      sent_at DATETIME NULL,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY appointment_notification_queue (delivery_status, scheduled_for),
+      CONSTRAINT appointment_notification_appointment_fk FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [patientColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS
