@@ -310,8 +310,8 @@ export default function AllMedicines() {
       {loadError && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">{loadError}</p>}
 
       <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm shadow-slate-200/40 sm:p-4">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-end">
-          <label className="flex h-10 min-w-[210px] flex-[1.5] items-center gap-2 rounded-xl border border-slate-200 px-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3">
             <Search className="h-4 w-4 shrink-0 text-slate-400" />
             <input
               aria-label="Search medicines"
@@ -322,34 +322,36 @@ export default function AllMedicines() {
             />
             {query && <button aria-label="Clear search" className="text-slate-400 hover:text-slate-700" onClick={() => setQuery("")} type="button"><X className="h-3.5 w-3.5" /></button>}
           </label>
-          <FilterSelect label="CATEGORY" value={category} onChange={updateFilter(setCategory)} options={[
-            { value: "", label: "All Categories" },
-            ...Array.from(new Set(medicines.map((medicine) => medicine.category).filter(Boolean))).sort().map((value) => ({ value, label: value })),
-          ]} />
-          <FilterSelect label="TYPE" value={type} onChange={updateFilter(setType)} options={[
-            { value: "", label: "All Types" },
-            ...Array.from(new Set(medicines.map((medicine) => medicine.medicineType).filter(Boolean))).sort().map((value) => ({ value, label: value })),
-          ]} />
-          <FilterSelect label="STATUS" value={status} onChange={updateFilter(setStatus)} options={[
-            { value: "", label: "All Status" },
-            { value: "Active", label: "Active" },
-            { value: "Low Stock", label: "Low Stock" },
-            { value: "Expired", label: "Expired" },
-            { value: "Inactive", label: "Inactive" },
-          ]} />
-          <FilterSelect label="SORT BY" value={sort} onChange={updateFilter(setSort)} options={[
-            { value: "recent", label: "Recently Added" },
-            { value: "name", label: "Name (A–Z)" },
-            { value: "stock", label: "Stock (low first)" },
-          ]} />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-          <div className="flex h-10 shrink-0 items-center rounded-xl border border-slate-200 p-1">
+          <div className="flex h-10 shrink-0 items-center self-end rounded-xl border border-slate-200 p-1 sm:self-auto">
             <button aria-label="Table view" aria-pressed={view === "table"} title="Table view" className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "table" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("table")}><Table2 className="h-4 w-4" /></button>
             <button aria-label="Card view" aria-pressed={view === "cards"} title="Card view" className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "cards" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("cards")}><LayoutGrid className="h-4 w-4" /></button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 xl:flex-row xl:items-end xl:justify-between">
+          <div className="flex flex-1 flex-wrap items-end gap-3">
+            <FilterSelect label="CATEGORY" value={category} onChange={updateFilter(setCategory)} options={[
+              { value: "", label: "All Categories" },
+              ...Array.from(new Set(medicines.map((medicine) => medicine.category).filter(Boolean))).sort().map((value) => ({ value, label: value })),
+            ]} />
+            <FilterSelect label="TYPE" value={type} onChange={updateFilter(setType)} options={[
+              { value: "", label: "All Types" },
+              ...Array.from(new Set(medicines.map((medicine) => medicine.medicineType).filter(Boolean))).sort().map((value) => ({ value, label: value })),
+            ]} />
+            <FilterSelect label="STATUS" value={status} onChange={updateFilter(setStatus)} options={[
+              { value: "", label: "All Status" },
+              { value: "Active", label: "Active" },
+              { value: "Low Stock", label: "Low Stock" },
+              { value: "Expired", label: "Expired" },
+              { value: "Inactive", label: "Inactive" },
+            ]} />
+            <FilterSelect label="SORT BY" value={sort} onChange={updateFilter(setSort)} options={[
+              { value: "recent", label: "Recently Added" },
+              { value: "name", label: "Name (A–Z)" },
+              { value: "stock", label: "Stock (low first)" },
+            ]} />
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Link to="/pharmacist/inventory" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
               Manage Stock
             </Link>
