@@ -253,23 +253,42 @@ async function getTargetHospital(pool, access, requestedHospitalId, required = t
   return rows[0].hospital_uuid;
 }
 
-async function ensureDefaultCategories(connection, hospitalId, actorUserId) {
-  for (const name of DEFAULT_CATEGORIES) {
+async function ensureDefaultCategories(pool, hospitalId, actorUserId) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
     await connection.execute(
-      `INSERT INTO equipment_categories
-       (id, hospital_id, parent_id, scope_key, name, subcategories, status, created_by, updated_by)
-       VALUES (?, ?, NULL, ?, ?, JSON_ARRAY(), 'active', ?, ?)
-       ON DUPLICATE KEY UPDATE scope_key = VALUES(scope_key)`,
-      [randomUUID(), hospitalId, `category:${name.toLowerCase()}`, name, actorUserId, actorUserId],
+      "SELECT hospital_uuid FROM hospital_branches WHERE hospital_uuid = ? FOR UPDATE",
+      [hospitalId],
     );
+    for (const name of DEFAULT_CATEGORIES) {
+      const [existing] = await connection.execute(
+        `SELECT id FROM equipment_categories
+         WHERE hospital_id = ? AND LOWER(name) = LOWER(?) LIMIT 1`,
+        [hospitalId, name],
+      );
+      if (!existing[0]) {
+        await connection.execute(
+          `INSERT INTO equipment_categories
+           (id, hospital_id, name, subcategories, status, created_by, updated_by)
+           VALUES (?, ?, ?, JSON_ARRAY(), 'active', ?, ?)`,
+          [randomUUID(), hospitalId, name, actorUserId, actorUserId],
+        );
+      }
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
   }
 }
 
 async function verifyCategory(connection, hospitalId, categoryId, subcategoryId) {
   const [categories] = await connection.execute(
     `SELECT id, name, subcategories FROM equipment_categories
-     WHERE id = ? AND hospital_id = ? AND parent_id IS NULL
-       AND status = 'active' AND is_deleted = FALSE LIMIT 1`,
+     WHERE id = ? AND hospital_id = ? AND status = 'active' AND is_deleted = FALSE LIMIT 1`,
     [categoryId, hospitalId],
   );
   if (!categories[0]) throw makeError("The selected category is unavailable for this hospital.");
@@ -342,7 +361,6 @@ async function selectEquipment(connection, equipmentId, hospitalId) {
      FROM equipment e
      INNER JOIN hospital_branches h ON h.hospital_uuid = e.hospital_id
      LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
-       AND c.parent_id IS NULL
      LEFT JOIN users assigned
        ON assigned.user_id = JSON_UNQUOTE(JSON_EXTRACT(e.allocation_data, '$.employeeId'))
      WHERE e.id = ? AND e.hospital_id = ? AND e.is_deleted = FALSE
@@ -511,7 +529,7 @@ function createEquipmentService(pool) {
                   c.name, c.description, c.status
            FROM equipment_categories c
            INNER JOIN hospital_branches h ON h.hospital_uuid = c.hospital_id
-           WHERE c.parent_id IS NULL AND c.is_deleted = FALSE
+           WHERE c.is_deleted = FALSE
              ${includeInactive ? "" : "AND c.status = 'active'"}
            ORDER BY h.shop_name, c.name`,
         );
@@ -522,7 +540,7 @@ function createEquipmentService(pool) {
       const [rows] = await pool.execute(
         `SELECT id, name, description, status
          FROM equipment_categories
-         WHERE hospital_id = ? AND parent_id IS NULL AND is_deleted = FALSE
+         WHERE hospital_id = ? AND is_deleted = FALSE
            ${includeInactive ? "" : "AND status = 'active'"}
          ORDER BY name`,
         [hospitalId],
@@ -536,7 +554,7 @@ function createEquipmentService(pool) {
       const [rows] = await pool.execute(
         `SELECT subcategories
          FROM equipment_categories
-         WHERE id = ? AND hospital_id = ? AND parent_id IS NULL AND is_deleted = FALSE
+         WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE
          LIMIT 1`,
         [categoryId, hospitalId],
       );
@@ -599,8 +617,7 @@ function createEquipmentService(pool) {
       const joins = `
         FROM equipment e
         INNER JOIN hospital_branches h ON h.hospital_uuid = e.hospital_id
-        LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
-          AND c.parent_id IS NULL`;
+        LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id`;
       const [rows] = await pool.execute(
         `SELECT e.id, e.hospital_id, h.shop_name AS hospital_name,
                 e.equipment_code, e.name, e.image_url, e.manufacturer,
@@ -956,17 +973,34 @@ function createEquipmentService(pool) {
       if (!name) throw makeError("Category name is required.");
       if (name.length > 120) throw makeError("Category name must be 120 characters or fewer.");
       const id = randomUUID();
-      await pool.execute(
-        `INSERT INTO equipment_categories
-         (id, hospital_id, parent_id, scope_key, name, description, subcategories, status, created_by, updated_by)
-         VALUES (?, ?, NULL, ?, ?, ?, JSON_ARRAY(), 'active', ?, ?)`,
-        [
-          id, hospitalId, `category:${name.toLowerCase()}`, name,
-          optionalText(body.description, 5000, "Description"),
-          access.userId, access.userId,
-        ],
-      );
-      return { id, name, description: body.description || null, status: "active" };
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        await connection.execute(
+          "SELECT hospital_uuid FROM hospital_branches WHERE hospital_uuid = ? FOR UPDATE",
+          [hospitalId],
+        );
+        const [duplicates] = await connection.execute(
+          `SELECT id FROM equipment_categories
+           WHERE hospital_id = ? AND LOWER(name) = LOWER(?) LIMIT 1`,
+          [hospitalId, name],
+        );
+        if (duplicates[0]) throw makeError("That equipment category already exists.", 409);
+        const description = optionalText(body.description, 5000, "Description");
+        await connection.execute(
+          `INSERT INTO equipment_categories
+           (id, hospital_id, name, description, subcategories, status, created_by, updated_by)
+           VALUES (?, ?, ?, ?, JSON_ARRAY(), 'active', ?, ?)`,
+          [id, hospitalId, name, description, access.userId, access.userId],
+        );
+        await connection.commit();
+        return { id, name, description, status: "active" };
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
     },
 
     async updateCategory(access, categoryId, body = {}) {
@@ -977,13 +1011,35 @@ function createEquipmentService(pool) {
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
+        await connection.execute(
+          "SELECT hospital_uuid FROM hospital_branches WHERE hospital_uuid = ? FOR UPDATE",
+          [hospitalId],
+        );
+        const [categories] = await connection.execute(
+          `SELECT id, name FROM equipment_categories
+           WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE LIMIT 1`,
+          [categoryId, hospitalId],
+        );
+        const category = categories[0];
+        if (!category) {
+          await connection.rollback();
+          return false;
+        }
+        if (category.name.toLowerCase() !== name.toLowerCase()) {
+          const [duplicates] = await connection.execute(
+            `SELECT id FROM equipment_categories
+             WHERE hospital_id = ? AND LOWER(name) = LOWER(?) AND id <> ? LIMIT 1`,
+            [hospitalId, name, categoryId],
+          );
+          if (duplicates[0]) throw makeError("That equipment category already exists.", 409);
+        }
+        const description = optionalText(body.description, 5000, "Description");
         const [result] = await connection.execute(
           `UPDATE equipment_categories
-           SET name = ?, scope_key = ?, description = ?, updated_by = ?
-           WHERE id = ? AND hospital_id = ? AND parent_id IS NULL AND is_deleted = FALSE`,
+           SET name = ?, description = ?, updated_by = ?
+           WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE`,
           [
-            name, `category:${name.toLowerCase()}`, optionalText(body.description, 5000, "Description"),
-            access.userId, categoryId, hospitalId,
+            name, description, access.userId, categoryId, hospitalId,
           ],
         );
         if (result.affectedRows) {
@@ -1008,7 +1064,7 @@ function createEquipmentService(pool) {
       const status = body.status === "active" ? "active" : "inactive";
       const [result] = await pool.execute(
         `UPDATE equipment_categories SET status = ?, updated_by = ?
-         WHERE id = ? AND hospital_id = ? AND parent_id IS NULL AND is_deleted = FALSE`,
+         WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE`,
         [status, access.userId, categoryId, hospitalId],
       );
       return result.affectedRows > 0;
@@ -1022,7 +1078,7 @@ function createEquipmentService(pool) {
         await connection.beginTransaction();
         const [categories] = await connection.execute(
           `SELECT id, subcategories FROM equipment_categories
-           WHERE id = ? AND hospital_id = ? AND parent_id IS NULL AND is_deleted = FALSE
+           WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE
            LIMIT 1 FOR UPDATE`,
           [categoryId, hospitalId],
         );
@@ -1040,7 +1096,7 @@ function createEquipmentService(pool) {
         await connection.execute(
           `UPDATE equipment_categories
            SET subcategories = ?, is_deleted = TRUE, status = 'inactive', updated_by = ?
-           WHERE id = ? AND hospital_id = ? AND parent_id IS NULL`,
+           WHERE id = ? AND hospital_id = ?`,
           [JSON.stringify(subcategories), access.userId, categoryId, hospitalId],
         );
         await connection.commit();
@@ -1065,8 +1121,8 @@ function createEquipmentService(pool) {
         await connection.beginTransaction();
         const [rows] = await connection.execute(
           `SELECT id, subcategories FROM equipment_categories
-           WHERE id = ? AND hospital_id = ? AND parent_id IS NULL
-             AND status = 'active' AND is_deleted = FALSE LIMIT 1 FOR UPDATE`,
+           WHERE id = ? AND hospital_id = ? AND status = 'active' AND is_deleted = FALSE
+           LIMIT 1 FOR UPDATE`,
           [categoryId, hospitalId],
         );
         if (!rows[0]) throw makeError("The selected category is unavailable.");
@@ -1112,7 +1168,7 @@ function createEquipmentService(pool) {
         await connection.beginTransaction();
         const [categories] = await connection.execute(
           `SELECT id, subcategories FROM equipment_categories
-           WHERE hospital_id = ? AND parent_id IS NULL AND is_deleted = FALSE
+           WHERE hospital_id = ? AND is_deleted = FALSE
            FOR UPDATE`,
           [hospitalId],
         );
@@ -1157,7 +1213,7 @@ function createEquipmentService(pool) {
         await connection.beginTransaction();
         const [categories] = await connection.execute(
           `SELECT id, subcategories FROM equipment_categories
-           WHERE hospital_id = ? AND parent_id IS NULL AND is_deleted = FALSE
+           WHERE hospital_id = ? AND is_deleted = FALSE
            FOR UPDATE`,
           [hospitalId],
         );

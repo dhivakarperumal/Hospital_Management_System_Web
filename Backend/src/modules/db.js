@@ -48,8 +48,6 @@ async function ensureEquipmentCategoriesTable(pool) {
     CREATE TABLE IF NOT EXISTS equipment_categories (
       id CHAR(36) NOT NULL PRIMARY KEY,
       hospital_id CHAR(36) NOT NULL,
-      parent_id CHAR(36) NULL,
-      scope_key VARCHAR(240) NOT NULL,
       name VARCHAR(120) NOT NULL,
       description TEXT NULL,
       subcategories JSON NOT NULL,
@@ -60,10 +58,9 @@ async function ensureEquipmentCategoriesTable(pool) {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY equipment_category_hospital_id (id, hospital_id),
-      UNIQUE KEY equipment_category_scope (hospital_id, scope_key),
-      KEY equipment_category_parent_idx (hospital_id, parent_id, status, is_deleted),
-      CONSTRAINT equipment_category_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_category_parent_fk FOREIGN KEY (parent_id, hospital_id) REFERENCES equipment_categories(id, hospital_id) ON DELETE CASCADE
+      KEY equipment_category_hospital_status (hospital_id, status, is_deleted),
+      KEY equipment_category_name_idx (hospital_id, name),
+      CONSTRAINT equipment_category_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
   const [rows] = await pool.execute(
@@ -71,12 +68,6 @@ async function ensureEquipmentCategoriesTable(pool) {
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'`,
   );
   const columns = new Set(rows.map((row) => row.COLUMN_NAME));
-  if (!columns.has("parent_id")) {
-    await pool.query("ALTER TABLE equipment_categories ADD COLUMN parent_id CHAR(36) NULL AFTER hospital_id");
-  }
-  if (!columns.has("scope_key")) {
-    await pool.query("ALTER TABLE equipment_categories ADD COLUMN scope_key VARCHAR(240) NULL AFTER parent_id");
-  }
   if (!columns.has("subcategories")) {
     await pool.query("ALTER TABLE equipment_categories ADD COLUMN subcategories JSON NULL AFTER description");
   }
@@ -84,68 +75,21 @@ async function ensureEquipmentCategoriesTable(pool) {
     "UPDATE equipment_categories SET subcategories = JSON_ARRAY() WHERE subcategories IS NULL",
   );
   await pool.query("ALTER TABLE equipment_categories MODIFY COLUMN subcategories JSON NOT NULL");
-  await pool.query(
-    `UPDATE equipment_categories
-     SET scope_key = CASE WHEN parent_id IS NULL
-       THEN CONCAT('category:', LOWER(name))
-       ELSE CONCAT('subcategory:', parent_id, ':', LOWER(name)) END
-     WHERE scope_key IS NULL`,
-  );
-  await pool.query("ALTER TABLE equipment_categories MODIFY COLUMN scope_key VARCHAR(240) NOT NULL");
-  const [duplicateScopeRows] = await pool.query(
-    `SELECT c.id, c.hospital_id
-     FROM equipment_categories c
-     INNER JOIN (
-       SELECT hospital_id, scope_key, MIN(id) AS keep_id
-       FROM equipment_categories
-       GROUP BY hospital_id, scope_key
-       HAVING COUNT(*) > 1
-     ) duplicates ON duplicates.hospital_id = c.hospital_id
-       AND duplicates.scope_key = c.scope_key
-     WHERE c.id <> duplicates.keep_id
-     ORDER BY c.hospital_id, c.id`,
-  );
-  for (const row of duplicateScopeRows) {
-    await pool.execute(
-      `UPDATE equipment_categories
-       SET scope_key = CONCAT('__legacy_duplicate__:', id)
-       WHERE id = ? AND hospital_id = ?`,
-      [row.id, row.hospital_id],
-    );
-  }
   const [indexes] = await pool.execute(
     `SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME, SEQ_IN_INDEX
      FROM INFORMATION_SCHEMA.STATISTICS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'`,
   );
+  if (indexes.some((row) => row.INDEX_NAME === "equipment_category_hospital_name")) {
+    await pool.query("ALTER TABLE equipment_categories DROP INDEX equipment_category_hospital_name");
+  }
   if (!indexes.some((row) => row.INDEX_NAME === "equipment_category_hospital_id"
     && row.COLUMN_NAME === "id" && row.SEQ_IN_INDEX === 1 && row.NON_UNIQUE === 0)) {
     await pool.query("ALTER TABLE equipment_categories ADD UNIQUE KEY equipment_category_hospital_id (id, hospital_id)");
   }
-  if (indexes.some((row) => row.INDEX_NAME === "equipment_category_hospital_name")) {
-    await pool.query("ALTER TABLE equipment_categories DROP INDEX equipment_category_hospital_name");
-  }
-  if (!indexes.some((row) => row.INDEX_NAME === "equipment_category_parent_idx")) {
+  if (!indexes.some((row) => row.INDEX_NAME === "equipment_category_hospital_status")) {
     await pool.query(
-      "ALTER TABLE equipment_categories ADD KEY equipment_category_parent_idx (hospital_id, parent_id, status, is_deleted)",
-    );
-  }
-  if (!indexes.some((row) => row.INDEX_NAME === "equipment_category_scope")) {
-    await pool.query(
-      "ALTER TABLE equipment_categories ADD UNIQUE KEY equipment_category_scope (hospital_id, scope_key)",
-    );
-  }
-  const [parentForeignKey] = await pool.execute(
-    `SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'
-       AND CONSTRAINT_NAME = 'equipment_category_parent_fk' LIMIT 1`,
-  );
-  if (!parentForeignKey[0]) {
-    await pool.query(
-      `ALTER TABLE equipment_categories
-       ADD CONSTRAINT equipment_category_parent_fk
-       FOREIGN KEY (parent_id, hospital_id)
-       REFERENCES equipment_categories(id, hospital_id) ON DELETE CASCADE`,
+      "ALTER TABLE equipment_categories ADD KEY equipment_category_hospital_status (hospital_id, status, is_deleted)",
     );
   }
 }
@@ -201,6 +145,8 @@ async function migrateEquipmentIntoSingleTable(pool) {
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'`,
   );
   const categoryColumns = new Set(categoryRows.map((row) => row.COLUMN_NAME));
+  const hasParentId = categoryColumns.has("parent_id");
+  const hasScopeKey = categoryColumns.has("scope_key");
   if (!categoryColumns.has("subcategories")) {
     await pool.query("ALTER TABLE equipment_categories ADD COLUMN subcategories JSON NULL AFTER description");
   }
@@ -230,46 +176,64 @@ async function migrateEquipmentIntoSingleTable(pool) {
     pendingSubcategories.get(key).push(record);
   };
 
-  if (columns.has("record_type") && categoryColumns.has("parent_id")) {
+  if (columns.has("record_type")) {
     const [embeddedCategories] = await pool.query(
       `SELECT * FROM equipment
        WHERE record_type = 'category'`,
     );
     for (const category of embeddedCategories) {
       const desiredScope = `category:${String(category.name || "").toLowerCase()}`;
+      const rootFilter = hasParentId ? " AND parent_id IS NULL" : "";
       const [existingCategory] = await pool.execute(
         `SELECT id FROM equipment_categories
-         WHERE id = ? AND hospital_id = ? AND parent_id IS NULL LIMIT 1`,
+         WHERE id = ? AND hospital_id = ?${rootFilter} LIMIT 1`,
         [category.id, category.hospital_id],
       );
-      const [scopeConflict] = await pool.execute(
-        `SELECT id FROM equipment_categories
-         WHERE hospital_id = ? AND scope_key = ? AND id <> ? LIMIT 1`,
-        [category.hospital_id, desiredScope, category.id],
-      );
-      const scopeKey = scopeConflict[0] ? `__legacy_duplicate__:${category.id}` : desiredScope;
+      const [scopeConflict] = hasScopeKey
+        ? await pool.execute(
+          `SELECT id FROM equipment_categories
+           WHERE hospital_id = ? AND scope_key = ? AND id <> ? LIMIT 1`,
+          [category.hospital_id, desiredScope, category.id],
+        )
+        : [[]];
+      const scopeKey = hasScopeKey && scopeConflict[0]
+        ? `__legacy_duplicate__:${category.id}`
+        : desiredScope;
       if (existingCategory[0]) {
+        const scopeUpdate = hasScopeKey ? "scope_key = ?, " : "";
+        const updateValues = [
+          ...(hasScopeKey ? [scopeKey] : []),
+          category.name, category.category_description, category.category_status || "active",
+          category.updated_by || category.created_by || "system", Boolean(category.is_deleted),
+          category.id, category.hospital_id,
+        ];
         await pool.execute(
           `UPDATE equipment_categories
-           SET scope_key = ?, name = ?, description = ?, status = ?, updated_by = ?, is_deleted = ?
-           WHERE id = ? AND hospital_id = ?`,
-          [
-            scopeKey, category.name, category.category_description, category.category_status || "active",
-            category.updated_by || category.created_by || "system", Boolean(category.is_deleted),
-            category.id, category.hospital_id,
-          ],
+           SET ${scopeUpdate}name = ?, description = ?, status = ?, updated_by = ?, is_deleted = ?
+           WHERE id = ? AND hospital_id = ?${rootFilter}`,
+          updateValues,
         );
       } else {
+        const insertColumns = [
+          "id", "hospital_id",
+          ...(hasParentId ? ["parent_id"] : []),
+          ...(hasScopeKey ? ["scope_key"] : []),
+          "name", "description", "subcategories", "status", "created_by", "updated_by", "is_deleted",
+        ];
+        const insertValues = [
+          category.id, category.hospital_id,
+          ...(hasParentId ? [null] : []),
+          ...(hasScopeKey ? [scopeKey] : []),
+          category.name, category.category_description,
+          category.category_status || "active", category.created_by || "system",
+          category.updated_by || category.created_by || "system", Boolean(category.is_deleted),
+        ];
+        const placeholders = insertColumns.map((column) =>
+          column === "subcategories" ? "JSON_ARRAY()" : "?");
         await pool.execute(
-          `INSERT INTO equipment_categories
-           (id, hospital_id, parent_id, scope_key, name, description, subcategories, status,
-            created_by, updated_by, is_deleted)
-           VALUES (?, ?, NULL, ?, ?, ?, JSON_ARRAY(), ?, ?, ?, ?)`,
-          [
-            category.id, category.hospital_id, scopeKey, category.name, category.category_description,
-            category.category_status || "active", category.created_by || "system",
-            category.updated_by || category.created_by || "system", Boolean(category.is_deleted),
-          ],
+          `INSERT INTO equipment_categories (${insertColumns.join(", ")})
+           VALUES (${placeholders.join(", ")})`,
+          insertValues,
         );
       }
       const subcategories = equipmentJsonArray(category.subcategories_json);
@@ -285,18 +249,21 @@ async function migrateEquipmentIntoSingleTable(pool) {
     }
   }
 
-  const [linkedSubcategories] = await pool.query(
-    `SELECT id, hospital_id, parent_id AS category_id, name, status, created_by, updated_by,
-            is_deleted, created_at, updated_at
-     FROM equipment_categories
-     WHERE parent_id IS NOT NULL`,
-  );
+  const [linkedSubcategories] = hasParentId
+    ? await pool.query(
+      `SELECT id, hospital_id, parent_id AS category_id, name, status, created_by, updated_by,
+              is_deleted, created_at, updated_at
+       FROM equipment_categories
+       WHERE parent_id IS NOT NULL`,
+    )
+    : [[]];
   for (const subcategory of linkedSubcategories) {
     queueSubcategory(subcategory.hospital_id, subcategory.category_id, subcategory);
   }
 
   const [rootCategories] = await pool.query(
-    `SELECT id, hospital_id, subcategories FROM equipment_categories WHERE parent_id IS NULL`,
+    `SELECT id, hospital_id, subcategories FROM equipment_categories
+     ${hasParentId ? "WHERE parent_id IS NULL" : ""}`,
   );
   const rootByKey = new Map(rootCategories.map((category) => [
     categoryKey(category.hospital_id, category.id),
@@ -320,7 +287,7 @@ async function migrateEquipmentIntoSingleTable(pool) {
     );
   }
 
-  if (linkedSubcategories.length) {
+  if (hasParentId && linkedSubcategories.length) {
     await pool.query("DELETE FROM equipment_categories WHERE parent_id IS NOT NULL");
   }
   if (columns.has("record_type")) {
@@ -329,7 +296,7 @@ async function migrateEquipmentIntoSingleTable(pool) {
 
   const [categoryNames] = await pool.query(
     `SELECT id, hospital_id, name, subcategories
-     FROM equipment_categories WHERE parent_id IS NULL`,
+     FROM equipment_categories ${hasParentId ? "WHERE parent_id IS NULL" : ""}`,
   );
   const categoryNameById = new Map(categoryNames.map((category) => [
     categoryKey(category.hospital_id, category.id),
@@ -356,6 +323,51 @@ async function migrateEquipmentIntoSingleTable(pool) {
         equipment.hospital_id,
       ],
     );
+  }
+
+  const [legacyCategoryForeignKeys] = await pool.execute(
+    `SELECT DISTINCT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'
+       AND COLUMN_NAME = 'parent_id' AND REFERENCED_TABLE_NAME IS NOT NULL`,
+  );
+  for (const row of legacyCategoryForeignKeys) {
+    const keyName = String(row.CONSTRAINT_NAME).replace(/`/g, "``");
+    await pool.query(`ALTER TABLE equipment_categories DROP FOREIGN KEY \`${keyName}\``);
+  }
+  const [legacyCategoryIndexes] = await pool.execute(
+    `SELECT DISTINCT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'
+       AND COLUMN_NAME IN ('parent_id', 'scope_key')
+       AND INDEX_NAME <> 'PRIMARY'`,
+  );
+  for (const row of legacyCategoryIndexes) {
+    const indexName = String(row.INDEX_NAME).replace(/`/g, "``");
+    await pool.query(`ALTER TABLE equipment_categories DROP INDEX \`${indexName}\``);
+  }
+  const [legacyCategoryNameIndex] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'
+       AND INDEX_NAME = 'equipment_category_hospital_name' LIMIT 1`,
+  );
+  if (legacyCategoryNameIndex[0]) {
+    await pool.query("ALTER TABLE equipment_categories DROP INDEX equipment_category_hospital_name");
+  }
+  const [currentCategoryColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'`,
+  );
+  for (const column of ["parent_id", "scope_key"]) {
+    if (currentCategoryColumns.some((row) => row.COLUMN_NAME === column)) {
+      await pool.query(`ALTER TABLE equipment_categories DROP COLUMN \`${column}\``);
+    }
+  }
+  const [categoryNameIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'
+       AND INDEX_NAME = 'equipment_category_name_idx' LIMIT 1`,
+  );
+  if (!categoryNameIndexes[0]) {
+    await pool.query("ALTER TABLE equipment_categories ADD KEY equipment_category_name_idx (hospital_id, name)");
   }
 
   const [equipmentRows] = await pool.query(
