@@ -7,6 +7,371 @@ function createPool() {
   return mysql.createPool(getDatabaseConfig());
 }
 
+const EQUIPMENT_LEGACY_TABLES = [
+  "equipment_subcategories",
+  "equipment_purchases",
+  "equipment_allocations",
+  "equipment_documents",
+  "equipment_warranties",
+  "equipment_maintenance_schedule",
+  "equipment_calibrations",
+  "equipment_maintenance",
+  "equipment_service_history",
+  "equipment_audit_logs",
+  "equipment_categories",
+];
+
+async function equipmentTableExists(pool, tableName) {
+  const [rows] = await pool.execute(
+    `SELECT 1 FROM INFORMATION_SCHEMA.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1`,
+    [tableName],
+  );
+  return Boolean(rows[0]);
+}
+
+function equipmentDate(value) {
+  return value ? String(value).slice(0, 10) : null;
+}
+
+async function migrateEquipmentIntoSingleTable(pool) {
+  const [columnRows] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment'`,
+  );
+  const columns = new Set(columnRows.map((row) => row.COLUMN_NAME));
+  const newColumns = [
+    ["record_type", "ENUM('equipment','category') NOT NULL DEFAULT 'equipment'"],
+    ["category_key", "VARCHAR(120) NULL"],
+    ["category_description", "TEXT NULL"],
+    ["category_status", "ENUM('active','inactive') NOT NULL DEFAULT 'active'"],
+    ["subcategory_id", "CHAR(36) NULL"],
+    ["category_name", "VARCHAR(120) NULL"],
+    ["subcategory_name", "VARCHAR(120) NULL"],
+    ["subcategories_json", "JSON NULL"],
+    ["purchase_data", "JSON NULL"],
+    ["purchase_history", "JSON NULL"],
+    ["allocation_data", "JSON NULL"],
+    ["allocation_history", "JSON NULL"],
+    ["warranty_data", "JSON NULL"],
+    ["warranty_history", "JSON NULL"],
+    ["maintenance_data", "JSON NULL"],
+    ["maintenance_history", "JSON NULL"],
+    ["maintenance_schedule_history", "JSON NULL"],
+    ["calibration_data", "JSON NULL"],
+    ["calibration_history", "JSON NULL"],
+    ["documents_json", "JSON NULL"],
+    ["documents_history", "JSON NULL"],
+    ["service_history", "JSON NULL"],
+    ["audit_history", "JSON NULL"],
+  ];
+  for (const [name, definition] of newColumns) {
+    if (!columns.has(name)) {
+      await pool.query(`ALTER TABLE equipment ADD COLUMN \`${name}\` ${definition}`);
+    }
+  }
+  const [categoryForeignKeys] = await pool.execute(
+    `SELECT DISTINCT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment'
+       AND REFERENCED_TABLE_NAME IN ('equipment_categories','equipment_subcategories')`,
+  );
+  for (const row of categoryForeignKeys) {
+    const keyName = String(row.CONSTRAINT_NAME).replace(/`/g, "``");
+    await pool.query(`ALTER TABLE equipment DROP FOREIGN KEY \`${keyName}\``);
+  }
+  await pool.query("ALTER TABLE equipment MODIFY COLUMN equipment_code VARCHAR(24) NULL");
+  await pool.query("ALTER TABLE equipment MODIFY COLUMN category_id CHAR(36) NULL");
+
+  const existingLegacyTables = new Set();
+  for (const tableName of EQUIPMENT_LEGACY_TABLES) {
+    if (await equipmentTableExists(pool, tableName)) existingLegacyTables.add(tableName);
+  }
+  if (!existingLegacyTables.size) return;
+
+  if (existingLegacyTables.has("equipment_categories")) {
+    const [categories] = await pool.query("SELECT * FROM equipment_categories");
+    for (const category of categories) {
+      let subcategories = [];
+      if (existingLegacyTables.has("equipment_subcategories")) {
+        const [rows] = await pool.execute(
+          "SELECT * FROM equipment_subcategories WHERE category_id = ? AND hospital_id = ? ORDER BY created_at",
+          [category.id, category.hospital_id],
+        );
+        subcategories = rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          status: row.status,
+          isDeleted: Boolean(row.is_deleted),
+          createdBy: row.created_by,
+          updatedBy: row.updated_by,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }));
+      }
+      await pool.execute(
+        `INSERT INTO equipment
+         (id, hospital_id, equipment_code, name, record_type, category_key,
+          category_description, category_status, subcategories_json, created_by, updated_by, is_deleted)
+         VALUES (?, ?, NULL, ?, 'category', ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE name = VALUES(name), category_description = VALUES(category_description),
+          category_status = VALUES(category_status), subcategories_json = VALUES(subcategories_json),
+          updated_by = VALUES(updated_by), is_deleted = VALUES(is_deleted)`,
+        [
+          category.id,
+          category.hospital_id,
+          category.name,
+          String(category.name || "").trim().toLowerCase(),
+          category.description,
+          category.status || "active",
+          JSON.stringify(subcategories),
+          category.created_by || "system",
+          category.updated_by || category.created_by || "system",
+          Boolean(category.is_deleted),
+        ],
+      );
+    }
+    await pool.query(
+      `UPDATE equipment e
+       LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
+       LEFT JOIN equipment_subcategories s ON s.id = e.subcategory_id AND s.hospital_id = e.hospital_id
+       SET e.category_name = c.name, e.subcategory_name = s.name
+       WHERE e.record_type = 'equipment'`,
+    );
+  }
+
+  const [equipmentRows] = await pool.query(
+    `SELECT id, hospital_id, category_id, subcategory_id, purchase_data, purchase_history,
+            allocation_data, allocation_history, warranty_data, warranty_history,
+            maintenance_data, maintenance_schedule_history, calibration_data, calibration_history,
+            documents_json, documents_history, maintenance_history, service_history, audit_history
+     FROM equipment WHERE record_type = 'equipment'`,
+  );
+  for (const equipment of equipmentRows) {
+    const rowsFor = async (tableName) => {
+      if (!existingLegacyTables.has(tableName)) return [];
+      const [rows] = await pool.execute(
+        `SELECT * FROM \`${tableName}\` WHERE equipment_id = ? AND hospital_id = ? ORDER BY created_at`,
+        [equipment.id, equipment.hospital_id],
+      );
+      return rows;
+    };
+    const [
+      purchaseRows, allocationRows, warrantyRows, scheduleRows, calibrationRows,
+      documentRows, maintenanceRows, serviceRows, auditRows,
+    ] = await Promise.all([
+      rowsFor("equipment_purchases"),
+      rowsFor("equipment_allocations"),
+      rowsFor("equipment_warranties"),
+      rowsFor("equipment_maintenance_schedule"),
+      rowsFor("equipment_calibrations"),
+      rowsFor("equipment_documents"),
+      rowsFor("equipment_maintenance"),
+      rowsFor("equipment_service_history"),
+      rowsFor("equipment_audit_logs"),
+    ]);
+    const previousJson = (value) => {
+      if (Array.isArray(value)) return value;
+      if (typeof value === "string") return JSON.parse(value || "[]");
+      return [];
+    };
+    const purchases = existingLegacyTables.has("equipment_purchases")
+      ? purchaseRows : previousJson(equipment.purchase_history);
+    const allocations = existingLegacyTables.has("equipment_allocations")
+      ? allocationRows : previousJson(equipment.allocation_history);
+    const warranties = existingLegacyTables.has("equipment_warranties")
+      ? warrantyRows : previousJson(equipment.warranty_history);
+    const schedules = existingLegacyTables.has("equipment_maintenance_schedule")
+      ? scheduleRows : previousJson(equipment.maintenance_schedule_history);
+    const calibrations = existingLegacyTables.has("equipment_calibrations")
+      ? calibrationRows : previousJson(equipment.calibration_history);
+    const documents = existingLegacyTables.has("equipment_documents")
+      ? documentRows : previousJson(equipment.documents_history);
+    const maintenance = existingLegacyTables.has("equipment_maintenance")
+      ? maintenanceRows : previousJson(equipment.maintenance_history);
+    const services = existingLegacyTables.has("equipment_service_history")
+      ? serviceRows : previousJson(equipment.service_history);
+    const audits = existingLegacyTables.has("equipment_audit_logs")
+      ? auditRows : previousJson(equipment.audit_history);
+    const purchaseHistory = existingLegacyTables.has("equipment_purchases") ? purchases.map((row) => ({
+      id: row.id,
+      purchaseDate: equipmentDate(row.purchase_date),
+      purchaseOrderNumber: row.purchase_order_number,
+      supplierName: row.supplier_name,
+      invoiceNumber: row.invoice_number,
+      purchasePrice: Number(row.purchase_price || 0),
+      gstPercentage: Number(row.gst_percentage || 0),
+      gstAmount: Number(row.gst_amount || 0),
+      totalAmount: Number(row.total_amount || 0),
+      paymentStatus: row.payment_status,
+      installationDate: equipmentDate(row.installation_date),
+      isCurrent: Boolean(row.is_current),
+      isDeleted: Boolean(row.is_deleted),
+      createdBy: row.created_by,
+      updatedBy: row.updated_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })) : previousJson(equipment.purchase_history);
+    const allocationHistory = existingLegacyTables.has("equipment_allocations") ? allocations.map((row) => ({
+      id: row.id,
+      department: row.department,
+      buildingBlock: row.building_block,
+      floor: row.floor,
+      roomNumber: row.room_number,
+      employeeId: row.assigned_employee_id,
+      allocationDate: equipmentDate(row.allocation_date),
+      remarks: row.remarks,
+      isCurrent: Boolean(row.is_current),
+      isDeleted: Boolean(row.is_deleted),
+      createdBy: row.created_by,
+      updatedBy: row.updated_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })) : previousJson(equipment.allocation_history);
+    const warrantyHistory = existingLegacyTables.has("equipment_warranties") ? warranties.map((row) => ({
+      id: row.id,
+      warrantyType: row.warranty_type,
+      warrantyPeriodMonths: row.warranty_period_months,
+      warrantyStartDate: equipmentDate(row.warranty_start_date),
+      warrantyEndDate: equipmentDate(row.warranty_end_date),
+      certificateUrl: row.certificate_url,
+      isCurrent: Boolean(row.is_current),
+      isDeleted: Boolean(row.is_deleted),
+      createdBy: row.created_by,
+      updatedBy: row.updated_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })) : previousJson(equipment.warranty_history);
+    const scheduleHistory = existingLegacyTables.has("equipment_maintenance_schedule") ? schedules.map((row) => ({
+      id: row.id,
+      frequency: row.frequency,
+      lastDate: equipmentDate(row.last_maintenance_date),
+      nextDate: equipmentDate(row.next_maintenance_date),
+      isCurrent: Boolean(row.is_current),
+      isDeleted: Boolean(row.is_deleted),
+      createdBy: row.created_by,
+      updatedBy: row.updated_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })) : previousJson(equipment.maintenance_schedule_history);
+    const calibrationHistory = existingLegacyTables.has("equipment_calibrations") ? calibrations.map((row) => ({
+      id: row.id,
+      frequency: row.frequency,
+      lastDate: equipmentDate(row.last_calibration_date),
+      nextDate: equipmentDate(row.next_calibration_date),
+      isCurrent: Boolean(row.is_current),
+      isDeleted: Boolean(row.is_deleted),
+      createdBy: row.created_by,
+      updatedBy: row.updated_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })) : previousJson(equipment.calibration_history);
+    const documentHistory = existingLegacyTables.has("equipment_documents") ? documents.map((row) => ({
+      id: row.id,
+      type: row.document_type,
+      name: row.file_name,
+      url: row.file_url,
+      mimeType: row.mime_type,
+      isDeleted: Boolean(row.is_deleted),
+      createdBy: row.created_by,
+      updatedBy: row.updated_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })) : previousJson(equipment.documents_history);
+    const maintenanceHistory = existingLegacyTables.has("equipment_maintenance") ? maintenance.map((row) => ({
+      id: row.id,
+      type: row.maintenance_type,
+      serviceDate: equipmentDate(row.maintenance_date),
+      description: row.description,
+      serviceProvider: row.service_provider,
+      cost: Number(row.cost || 0),
+      createdBy: row.created_by,
+      updatedBy: row.updated_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      isDeleted: Boolean(row.is_deleted),
+    })) : previousJson(equipment.maintenance_history);
+    const serviceHistory = existingLegacyTables.has("equipment_service_history") ? services.map((row) => ({
+      id: row.id,
+      type: row.service_type,
+      serviceDate: equipmentDate(row.service_date),
+      description: row.description,
+      serviceProvider: row.service_provider,
+      cost: Number(row.cost || 0),
+      createdBy: row.created_by,
+      updatedBy: row.updated_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      isDeleted: Boolean(row.is_deleted),
+    })) : previousJson(equipment.service_history);
+    const auditHistory = existingLegacyTables.has("equipment_audit_logs") ? audits.map((row) => ({
+      id: row.id,
+      action: row.action,
+      changes: row.changes,
+      updatedBy: row.updated_by || row.created_by,
+      createdBy: row.created_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      isDeleted: Boolean(row.is_deleted),
+    })) : previousJson(equipment.audit_history);
+    const currentJson = (value) => {
+      if (value && typeof value === "object" && !Array.isArray(value)) return value;
+      if (typeof value === "string") return JSON.parse(value || "null");
+      return null;
+    };
+    const currentPurchase = existingLegacyTables.has("equipment_purchases")
+      ? purchaseHistory.find((row) => row.isCurrent && !row.isDeleted) || null
+      : currentJson(equipment.purchase_data);
+    const currentAllocation = existingLegacyTables.has("equipment_allocations")
+      ? allocationHistory.find((row) => row.isCurrent && !row.isDeleted) || null
+      : currentJson(equipment.allocation_data);
+    const currentWarranty = existingLegacyTables.has("equipment_warranties")
+      ? warrantyHistory.find((row) => row.isCurrent && !row.isDeleted) || null
+      : currentJson(equipment.warranty_data);
+    const currentSchedule = existingLegacyTables.has("equipment_maintenance_schedule")
+      ? scheduleHistory.find((row) => row.isCurrent && !row.isDeleted) || null
+      : currentJson(equipment.maintenance_data);
+    const currentCalibration = existingLegacyTables.has("equipment_calibrations")
+      ? calibrationHistory.find((row) => row.isCurrent && !row.isDeleted) || null
+      : currentJson(equipment.calibration_data);
+    const currentDocuments = existingLegacyTables.has("equipment_documents")
+      ? documentHistory.filter((row) => !row.isDeleted)
+      : previousJson(equipment.documents_json);
+    await pool.execute(
+      `UPDATE equipment SET purchase_data = ?, purchase_history = ?,
+       allocation_data = ?, allocation_history = ?, warranty_data = ?, warranty_history = ?,
+       maintenance_data = ?, maintenance_history = ?, maintenance_schedule_history = ?,
+       calibration_data = ?, calibration_history = ?, documents_json = ?, documents_history = ?,
+       service_history = ?, audit_history = ?
+       WHERE id = ? AND hospital_id = ?`,
+      [
+        JSON.stringify(currentPurchase),
+        JSON.stringify(purchaseHistory),
+        JSON.stringify(currentAllocation),
+        JSON.stringify(allocationHistory),
+        JSON.stringify(currentWarranty),
+        JSON.stringify(warrantyHistory),
+        JSON.stringify(currentSchedule),
+        JSON.stringify(maintenanceHistory),
+        JSON.stringify(scheduleHistory),
+        JSON.stringify(currentCalibration),
+        JSON.stringify(calibrationHistory),
+        JSON.stringify(currentDocuments),
+        JSON.stringify(documentHistory),
+        JSON.stringify(serviceHistory),
+        JSON.stringify(auditHistory),
+        equipment.id,
+        equipment.hospital_id,
+      ],
+    );
+  }
+
+  for (const tableName of EQUIPMENT_LEGACY_TABLES) {
+    if (existingLegacyTables.has(tableName)) {
+      await pool.query(`DROP TABLE \`${tableName}\``);
+    }
+  }
+}
+
 async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -449,52 +814,21 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_categories (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      name VARCHAR(120) NOT NULL,
-      description TEXT NULL,
-      status ENUM('active','inactive') NOT NULL DEFAULT 'active',
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY equipment_category_hospital_name (hospital_id, name),
-      UNIQUE KEY equipment_category_hospital_id (id, hospital_id),
-      CONSTRAINT equipment_category_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_subcategories (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      category_id CHAR(36) NOT NULL,
-      name VARCHAR(120) NOT NULL,
-      status ENUM('active','inactive') NOT NULL DEFAULT 'active',
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY equipment_subcategory_hospital_name (hospital_id, category_id, name),
-      UNIQUE KEY equipment_subcategory_hospital_id (id, hospital_id),
-      KEY equipment_subcategory_category_idx (category_id, hospital_id, status),
-      CONSTRAINT equipment_subcategory_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_subcategory_category_fk FOREIGN KEY (category_id, hospital_id) REFERENCES equipment_categories(id, hospital_id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment (
       id CHAR(36) NOT NULL PRIMARY KEY,
       hospital_id CHAR(36) NOT NULL,
-      equipment_code VARCHAR(24) NOT NULL,
+      record_type ENUM('equipment','category') NOT NULL DEFAULT 'equipment',
+      equipment_code VARCHAR(24) NULL,
       name VARCHAR(191) NOT NULL,
+      category_key VARCHAR(120) NULL,
+      category_description TEXT NULL,
+      category_status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+      subcategories_json JSON NULL,
       equipment_type VARCHAR(120) NULL,
-      category_id CHAR(36) NOT NULL,
+      category_id CHAR(36) NULL,
       subcategory_id CHAR(36) NULL,
+      category_name VARCHAR(120) NULL,
+      subcategory_name VARCHAR(120) NULL,
       manufacturer VARCHAR(191) NULL,
       model_number VARCHAR(120) NULL,
       serial_number VARCHAR(120) NULL,
@@ -512,6 +846,21 @@ async function initializeDatabase(pool) {
       equipment_status ENUM('Available','Assigned','In Use','Under Maintenance','Under Repair','Out of Service') NOT NULL DEFAULT 'Available',
       is_critical BOOLEAN NOT NULL DEFAULT FALSE,
       remarks TEXT NULL,
+      purchase_data JSON NULL,
+      purchase_history JSON NULL,
+      allocation_data JSON NULL,
+      allocation_history JSON NULL,
+      warranty_data JSON NULL,
+      warranty_history JSON NULL,
+      maintenance_data JSON NULL,
+      maintenance_history JSON NULL,
+      maintenance_schedule_history JSON NULL,
+      calibration_data JSON NULL,
+      calibration_history JSON NULL,
+      documents_json JSON NULL,
+      documents_history JSON NULL,
+      service_history JSON NULL,
+      audit_history JSON NULL,
       created_by VARCHAR(255) NOT NULL,
       updated_by VARCHAR(255) NOT NULL,
       is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
@@ -519,208 +868,14 @@ async function initializeDatabase(pool) {
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY equipment_hospital_code (hospital_id, equipment_code),
       UNIQUE KEY equipment_hospital_serial (hospital_id, serial_number),
+      UNIQUE KEY equipment_hospital_category_key (hospital_id, category_key),
+      KEY equipment_hospital_type (hospital_id, record_type, is_deleted),
       KEY equipment_hospital_status (hospital_id, equipment_status, is_deleted),
       KEY equipment_hospital_category (hospital_id, category_id, is_deleted),
-      CONSTRAINT equipment_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_category_fk FOREIGN KEY (category_id, hospital_id) REFERENCES equipment_categories(id, hospital_id),
-      CONSTRAINT equipment_subcategory_fk FOREIGN KEY (subcategory_id, hospital_id) REFERENCES equipment_subcategories(id, hospital_id)
+      CONSTRAINT equipment_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_purchases (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
-      purchase_date DATE NULL,
-      purchase_order_number VARCHAR(120) NULL,
-      supplier_name VARCHAR(191) NULL,
-      invoice_number VARCHAR(120) NULL,
-      purchase_price DECIMAL(12,2) NOT NULL DEFAULT 0,
-      gst_percentage DECIMAL(5,2) NOT NULL DEFAULT 0,
-      gst_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
-      total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
-      payment_status ENUM('Paid','Pending','Partial') NOT NULL DEFAULT 'Pending',
-      installation_date DATE NULL,
-      is_current BOOLEAN NOT NULL DEFAULT TRUE,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY equipment_purchase_current_idx (equipment_id, is_current, is_deleted),
-      CONSTRAINT equipment_purchase_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_purchase_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_allocations (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
-      department VARCHAR(191) NULL,
-      building_block VARCHAR(120) NULL,
-      floor VARCHAR(80) NULL,
-      room_number VARCHAR(80) NULL,
-      assigned_employee_id VARCHAR(255) NULL,
-      allocation_date DATE NULL,
-      remarks TEXT NULL,
-      is_current BOOLEAN NOT NULL DEFAULT TRUE,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY equipment_allocation_current_idx (equipment_id, is_current, is_deleted),
-      KEY equipment_allocation_location_idx (hospital_id, building_block, floor, room_number),
-      CONSTRAINT equipment_allocation_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_allocation_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE,
-      CONSTRAINT equipment_allocation_employee_fk FOREIGN KEY (assigned_employee_id) REFERENCES users(user_id) ON DELETE SET NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_documents (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
-      document_type VARCHAR(80) NOT NULL DEFAULT 'Other',
-      file_name VARCHAR(255) NOT NULL,
-      file_url VARCHAR(512) NOT NULL,
-      mime_type VARCHAR(120) NULL,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY equipment_document_equipment_idx (equipment_id, is_deleted),
-      CONSTRAINT equipment_document_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_document_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_warranties (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
-      warranty_type ENUM('Manufacturer','Extended','None') NOT NULL DEFAULT 'None',
-      warranty_period_months INT UNSIGNED NULL,
-      warranty_start_date DATE NULL,
-      warranty_end_date DATE NULL,
-      certificate_url VARCHAR(512) NULL,
-      is_current BOOLEAN NOT NULL DEFAULT TRUE,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY equipment_warranty_current_idx (equipment_id, is_current, is_deleted),
-      CONSTRAINT equipment_warranty_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_warranty_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_maintenance (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
-      maintenance_date DATE NOT NULL,
-      maintenance_type VARCHAR(80) NOT NULL DEFAULT 'Preventive',
-      description TEXT NULL,
-      service_provider VARCHAR(191) NULL,
-      cost DECIMAL(12,2) NOT NULL DEFAULT 0,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY equipment_maintenance_history_idx (equipment_id, maintenance_date, is_deleted),
-      CONSTRAINT equipment_maintenance_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_maintenance_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_maintenance_schedule (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
-      frequency ENUM('Daily','Weekly','Monthly','Quarterly','Half-Yearly','Yearly') NOT NULL,
-      last_maintenance_date DATE NULL,
-      next_maintenance_date DATE NULL,
-      is_current BOOLEAN NOT NULL DEFAULT TRUE,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY equipment_maintenance_schedule_current_idx (equipment_id, is_current, is_deleted),
-      CONSTRAINT equipment_maintenance_schedule_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_maintenance_schedule_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_calibrations (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
-      frequency ENUM('Daily','Weekly','Monthly','Quarterly','Half-Yearly','Yearly') NOT NULL,
-      last_calibration_date DATE NULL,
-      next_calibration_date DATE NULL,
-      is_current BOOLEAN NOT NULL DEFAULT TRUE,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY equipment_calibration_current_idx (equipment_id, is_current, is_deleted),
-      CONSTRAINT equipment_calibration_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_calibration_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_service_history (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
-      service_type VARCHAR(80) NOT NULL,
-      service_date DATE NULL,
-      description TEXT NULL,
-      service_provider VARCHAR(191) NULL,
-      cost DECIMAL(12,2) NOT NULL DEFAULT 0,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY equipment_service_history_idx (equipment_id, service_date, is_deleted),
-      CONSTRAINT equipment_service_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_service_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_audit_logs (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NULL,
-      action VARCHAR(40) NOT NULL,
-      changes JSON NULL,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY equipment_audit_history_idx (equipment_id, created_at, is_deleted),
-      CONSTRAINT equipment_audit_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_audit_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE SET NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  await migrateEquipmentIntoSingleTable(pool);
 
   const [subscriptionPaymentColumns] = await pool.execute(
     `SELECT COLUMN_NAME
