@@ -682,62 +682,66 @@ export default function AllMedicines() {
         {isLoading ? (
           <p className="px-5 py-14 text-center text-sm text-slate-500">Loading medicines…</p>
         ) : view === "table" ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-left">
-              <thead className="border-b-[3px] border-[#00A99D] bg-[#082B59]">
-                <tr>
-                  <th className="w-12 px-5 py-3.5"><input aria-label="Select all medicines on page" checked={allVisibleSelected} className="h-4 w-4 rounded border-white/40 accent-[#00A99D]" onChange={toggleAllVisible} type="checkbox" /></th>
-                  {[
-                    { label: "Image", sortable: false },
-                    { label: "Medicine name", sortable: true },
-                    { label: "Generic name", sortable: true },
-                    { label: "Category", sortable: true },
-                    { label: "Type", sortable: true },
-                    { label: "Units per pack", sortable: true },
-                    { label: "Stock units", sortable: true },
-                    { label: "Price / pack (₹)", sortable: true },
-                    { label: "Status", sortable: false },
-                    { label: "Actions", sortable: false },
-                  ].map(({ label, sortable }) => (
-                    <th key={label} className="whitespace-nowrap px-3 py-3.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white">
-                      <span className="inline-flex items-center gap-1">
-                        {label}
-                        {sortable && <ChevronsUpDown className="h-3 w-3 text-[#5FE3D4]" strokeWidth={2} />}
-                      </span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {pageMedicines.map((medicine) => (
-                  <tr key={medicine.id} className="transition hover:bg-[#f2f6fb]">
-                    <td className="px-5 py-3.5"><input aria-label={`Select ${medicine.name}`} checked={selectedIds.includes(medicine.id)} className="h-4 w-4 rounded border-slate-300 accent-[#00877F]" onChange={() => setSelectedIds((current) => current.includes(medicine.id) ? current.filter((id) => id !== medicine.id) : [...current, medicine.id])} type="checkbox" /></td>
-                    <td className="px-3 py-3"><MedicineThumbnail medicine={medicine} /></td>
-                    <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-[#082B59]">
-                      <Link
-                        className="transition hover:text-[#00877F]"
-                        to={`/pharmacist/medicines/${medicine.id}`}
-                      >
-                        {medicine.name}
-                      </Link>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">{medicine.generic}</td>
-                    <td className="px-3 py-3"><span className="inline-flex whitespace-nowrap rounded-full bg-[#dff5f0] px-3 py-1 text-[11px] font-semibold text-[#0f766e]">{medicine.category}</span></td>
-                    <td className="px-3 py-3"><span className="inline-flex whitespace-nowrap rounded-full bg-[#e4efff] px-3 py-1 text-[11px] font-semibold text-[#1d4ed8]">{medicine.type}</span></td>
-                    <td className="whitespace-nowrap px-3 py-3 text-xs font-medium text-slate-600">{medicine.strength}</td>
-                    <td className={`px-3 py-3 text-xs font-bold ${medicine.stock < 20 ? "text-[#d97706]" : "text-slate-800"}`}>{medicine.stock}</td>
-                    <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-[#082B59]">{medicine.price.toFixed(2)}</td>
-                    <td className="px-3 py-3"><StatusBadge status={medicine.status} /></td>
-                    <td className="px-3 py-3"><div className="flex items-center gap-1.5">
-                      <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e4efff] text-[#1d4ed8] transition hover:bg-[#cfe2ff]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
-                      <Link aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#007a73] transition hover:bg-[#ccf0e9]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></Link>
-                      <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ffe6ec] text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
-                    </div></td>
-                  </tr>
-                ))}
-                {pageMedicines.length === 0 && <tr><td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={11}><TriangleAlert className="mx-auto mb-2 h-5 w-5 text-slate-400" />No medicines match these filters.</td></tr>}
-              </tbody>
-            </table>
+          <div className="px-4 pb-4 sm:px-5">
+            <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1040px] border-separate border-spacing-0 text-left">
+                  <thead className="bg-[#082B59]">
+                    <tr>
+                      <th className="w-12 border-b-[3px] border-[#00A99D] px-5 py-3.5 first:rounded-tl-2xl"><input aria-label="Select all medicines on page" checked={allVisibleSelected} className="h-4 w-4 rounded border-white/40 accent-[#00A99D]" onChange={toggleAllVisible} type="checkbox" /></th>
+                      {[
+                        { label: "Image", sortable: false },
+                        { label: "Medicine name", sortable: true },
+                        { label: "Generic name", sortable: true },
+                        { label: "Category", sortable: true },
+                        { label: "Type", sortable: true },
+                        { label: "Units per pack", sortable: true },
+                        { label: "Stock units", sortable: true },
+                        { label: "Price / pack (₹)", sortable: true },
+                        { label: "Status", sortable: false },
+                        { label: "Actions", sortable: false },
+                      ].map(({ label, sortable }) => (
+                        <th key={label} className="whitespace-nowrap border-b-[3px] border-[#00A99D] px-3 py-3.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white last:rounded-tr-2xl">
+                          <span className="inline-flex items-center gap-1">
+                            {label}
+                            {sortable && <ChevronsUpDown className="h-3 w-3 text-[#5FE3D4]" strokeWidth={2} />}
+                          </span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageMedicines.map((medicine) => (
+                      <tr key={medicine.id} className="group transition hover:bg-[#f2f6fb]">
+                        <td className="border-b border-slate-100 px-5 py-3.5 group-last:border-b-0"><input aria-label={`Select ${medicine.name}`} checked={selectedIds.includes(medicine.id)} className="h-4 w-4 rounded border-slate-300 accent-[#00877F]" onChange={() => setSelectedIds((current) => current.includes(medicine.id) ? current.filter((id) => id !== medicine.id) : [...current, medicine.id])} type="checkbox" /></td>
+                        <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><MedicineThumbnail medicine={medicine} /></td>
+                        <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-bold text-[#082B59] group-last:border-b-0">
+                          <Link
+                            className="transition hover:text-[#00877F]"
+                            to={`/pharmacist/medicines/${medicine.id}`}
+                          >
+                            {medicine.name}
+                          </Link>
+                        </td>
+                        <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs text-slate-500 group-last:border-b-0">{medicine.generic}</td>
+                        <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><span className="inline-flex whitespace-nowrap rounded-full bg-[#dff5f0] px-3 py-1 text-[11px] font-semibold text-[#0f766e]">{medicine.category}</span></td>
+                        <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><span className="inline-flex whitespace-nowrap rounded-full bg-[#e4efff] px-3 py-1 text-[11px] font-semibold text-[#1d4ed8]">{medicine.type}</span></td>
+                        <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-medium text-slate-600 group-last:border-b-0">{medicine.strength}</td>
+                        <td className={`border-b border-slate-100 px-3 py-3 text-xs font-bold group-last:border-b-0 ${medicine.stock < 20 ? "text-[#d97706]" : "text-slate-800"}`}>{medicine.stock}</td>
+                        <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-bold text-[#082B59] group-last:border-b-0">{medicine.price.toFixed(2)}</td>
+                        <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><StatusBadge status={medicine.status} /></td>
+                        <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><div className="flex items-center gap-1.5">
+                          <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e4efff] text-[#1d4ed8] transition hover:bg-[#cfe2ff]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
+                          <Link aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#007a73] transition hover:bg-[#ccf0e9]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></Link>
+                          <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ffe6ec] text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
+                        </div></td>
+                      </tr>
+                    ))}
+                    {pageMedicines.length === 0 && <tr><td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={11}><TriangleAlert className="mx-auto mb-2 h-5 w-5 text-slate-400" />No medicines match these filters.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         ) : (
           <div className="grid gap-3.5 border-t border-slate-100 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
