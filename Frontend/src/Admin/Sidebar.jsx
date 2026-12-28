@@ -3,6 +3,7 @@ import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
   BarChart3,
+  BedDouble,
   Building2,
   CalendarCheck,
   ChevronLeft,
@@ -66,6 +67,7 @@ const NAV_GROUPS = [
           { path: "/admin/equipment/categories", label: "Categories", exact: true },
         ],
       },
+      { path: "/admin/room-bed-management", label: "Room & Bed Management", icon: BedDouble },
       { label: "Billing", icon: Receipt, soon: true },
       { label: "Reports", icon: BarChart3, soon: true },
     ],
@@ -114,7 +116,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
     : NAV_GROUPS
       .map((group) => ({
         ...group,
-        items: group.items.filter((item) => ["Appointments", "Equipment Management"].includes(item.label)),
+        items: group.items.filter((item) => ["Appointments", "Equipment Management", "Room & Bed Management"].includes(item.label)),
       }))
       .filter((group) => group.items.length > 0);
 

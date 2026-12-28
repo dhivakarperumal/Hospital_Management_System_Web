@@ -64,6 +64,7 @@ const AllEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AllEqu
 const AddEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AddEquipment.jsx"));
 const EquipmentDetails = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentDetails.jsx"));
 const EquipmentCategories = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentCategories.jsx"));
+const RoomBedManagement = React.lazy(() => import("./Admin/RoomBedmanagement/RoomBedManagement.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -160,6 +161,7 @@ const router = createHashRouter([
       { path: "equipment/categories", element: <EquipmentCategories /> },
       { path: "equipment/:id/edit", element: <AddEquipment /> },
       { path: "equipment/:id", element: <EquipmentDetails /> },
+      { path: "room-bed-management", element: <RoomBedManagement /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },
       { path: "settings/delivery", element: <AdminDeliverySettings /> },

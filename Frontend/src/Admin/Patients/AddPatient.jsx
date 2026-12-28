@@ -144,6 +144,9 @@ const createInitialForm = () => ({
   emergencyAlternateNumber: "",
   emergencyContactAddress: "",
   visitType: "OPD (Outpatient)",
+  floorId: "",
+  roomId: "",
+  bedId: "",
   department: "",
   doctorName: "",
   appointmentDate: "",
@@ -493,6 +496,10 @@ export default function AddPatient() {
   const [documents, setDocuments] = useState(EMPTY_DOCUMENTS);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [bedFloors, setBedFloors] = useState([]);
+  const [bedRooms, setBedRooms] = useState([]);
+  const [availableBeds, setAvailableBeds] = useState([]);
+  const [bedOptionsLoading, setBedOptionsLoading] = useState(false);
   const [savedPatient, setSavedPatient] = useState(null);
   const [recordState, setRecordState] = useState({ id: null, error: "" });
   const [existingFiles, setExistingFiles] = useState({
@@ -501,6 +508,57 @@ export default function AddPatient() {
     guardianIdProofUrl: "",
     patientDocuments: {},
   });
+
+  useEffect(() => {
+    if (isEditing || form.visitType !== "IPD (Inpatient)") {
+      return undefined;
+    }
+    const controller = new AbortController();
+    api.get("/room-beds/floors", { signal: controller.signal })
+      .then(({ data }) => setBedFloors((data.data || []).filter((floor) => floor.status === "active")))
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Could not load inpatient floors:", error);
+        toast.error(error.response?.data?.message || "Could not load available inpatient floors.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBedOptionsLoading(false);
+      });
+    return () => controller.abort();
+  }, [form.visitType, isEditing]);
+
+  useEffect(() => {
+    if (!form.floorId || isEditing || form.visitType !== "IPD (Inpatient)") {
+      return undefined;
+    }
+    const controller = new AbortController();
+    api.get("/room-beds/rooms", { params: { floorId: form.floorId }, signal: controller.signal })
+      .then(({ data }) => setBedRooms((data.data || []).filter((room) => room.status === "active")))
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Could not load inpatient rooms:", error);
+        toast.error(error.response?.data?.message || "Could not load rooms on the selected floor.");
+      });
+    return () => controller.abort();
+  }, [form.floorId, form.visitType, isEditing]);
+
+  useEffect(() => {
+    if (!form.floorId || !form.roomId || isEditing || form.visitType !== "IPD (Inpatient)") {
+      return undefined;
+    }
+    const controller = new AbortController();
+    api.get("/room-beds/beds", {
+      params: { floorId: form.floorId, roomId: form.roomId, status: "available" },
+      signal: controller.signal,
+    })
+      .then(({ data }) => setAvailableBeds(data.data || []))
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Could not load inpatient beds:", error);
+        toast.error(error.response?.data?.message || "Could not load available beds.");
+      });
+    return () => controller.abort();
+  }, [form.floorId, form.roomId, form.visitType, isEditing]);
 
   useEffect(() => {
     return () => {
@@ -579,7 +637,23 @@ export default function AddPatient() {
     if (typeof nextValue === "string" && name === "aadhaarNumber") {
       nextValue = nextValue.replace(/\D/g, "").slice(0, 12);
     }
-    setForm((current) => ({ ...current, [name]: nextValue }));
+    if (name === "floorId") {
+      setBedRooms([]);
+      setAvailableBeds([]);
+    } else if (name === "roomId" || (name === "visitType" && nextValue !== "IPD (Inpatient)")) {
+      setAvailableBeds([]);
+      if (name === "visitType") setBedRooms([]);
+    }
+    if (name === "visitType") setBedOptionsLoading(!isEditing && nextValue === "IPD (Inpatient)");
+    setForm((current) => ({
+      ...current,
+      [name]: nextValue,
+      ...(name === "floorId" ? { roomId: "", bedId: "" } : {}),
+      ...(name === "roomId" ? { bedId: "" } : {}),
+      ...(name === "visitType" && nextValue !== "IPD (Inpatient)"
+        ? { floorId: "", roomId: "", bedId: "" }
+        : {}),
+    }));
     if (errors[name]) {
       setErrors((current) => {
         const next = { ...current };
@@ -748,6 +822,12 @@ export default function AddPatient() {
       scrollToTop();
       return;
     }
+    if (!isEditing && form.visitType === "IPD (Inpatient)" && (!form.floorId || !form.roomId || !form.bedId)) {
+      setActiveSection("visit");
+      toast.error("Choose an available floor, room, and bed for this inpatient admission.");
+      scrollToTop();
+      return;
+    }
 
     setSaving(true);
     try {
@@ -777,6 +857,9 @@ export default function AddPatient() {
       const guardianIdProofUrl = uploadedGuardianIdProofUrl || existingFiles.guardianIdProofUrl || null;
       const payload = {
         ...form,
+        ...(!isEditing && form.visitType === "IPD (Inpatient)" ? {
+          bedAllocation: { floorId: form.floorId, roomId: form.roomId, bedId: form.bedId },
+        } : {}),
         age: age === "" ? null : Number(age),
         totalAmount: String(totalAmount),
         patientPhotoUrl,
@@ -1265,6 +1348,35 @@ export default function AddPatient() {
             {activeSection === "visit" && (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {select("Visit Type", "visitType", ["OPD (Outpatient)", "IPD (Inpatient)", "Emergency", "Follow-up"], true)}
+                {form.visitType === "IPD (Inpatient)" && !isEditing && (
+                  <>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Inpatient floor
+                      <select required name="floorId" value={form.floorId} onChange={handleChange} disabled={bedOptionsLoading}
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                        <option value="">{bedOptionsLoading ? "Loading floors..." : "Select floor"}</option>
+                        {bedFloors.map((floor) => <option key={floor.id} value={floor.id}>{floor.floorName} · {floor.floorNumber}</option>)}
+                      </select>
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Inpatient room
+                      <select required name="roomId" value={form.roomId} onChange={handleChange} disabled={!form.floorId}
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 disabled:bg-slate-100">
+                        <option value="">Select room</option>
+                        {bedRooms.map((room) => <option key={room.id} value={room.id}>{room.roomNumber} · {room.roomName}</option>)}
+                      </select>
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Available bed
+                      <select required name="bedId" value={form.bedId} onChange={handleChange} disabled={!form.roomId}
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 disabled:bg-slate-100">
+                        <option value="">Select available bed</option>
+                        {availableBeds.map((bed) => <option key={bed.id} value={bed.id}>Bed {bed.bedNumber} · {bed.bedType} · {bed.dailyCharge}</option>)}
+                      </select>
+                      {form.roomId && availableBeds.length === 0 && <span className="mt-1 block text-xs font-medium text-rose-600">No available beds in this room.</span>}
+                    </label>
+                  </>
+                )}
                 {select("Department", "department", DEPARTMENTS, true)}
                 {field("Doctor Name", "doctorName", { required: true })}
                 {field("Appointment Date", "appointmentDate", { type: "date" })}

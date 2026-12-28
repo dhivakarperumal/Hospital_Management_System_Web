@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { allocateBedOnConnection } = require("./roomBedService");
 
 function parsePatientRow(row) {
   const patientData = typeof row.patient_data === "string"
@@ -52,6 +53,10 @@ function createPatientService(pool) {
     async create(body, actorUserId) {
       const validationError = validatePatient(body);
       if (validationError) return validationError;
+      const needsBed = String(body.visitType || "").trim() === "IPD (Inpatient)";
+      if (needsBed && !body.bedAllocation) {
+        return { error: "Select an available floor, room, and bed for this inpatient admission.", status: 400 };
+      }
       const email = String(body.email || "").trim();
 
       const connection = await pool.getConnection();
@@ -60,7 +65,9 @@ function createPatientService(pool) {
         await connection.beginTransaction();
         transactionStarted = true;
         const [users] = await connection.execute(
-          "SELECT hospital_id, username FROM users WHERE user_id = ? LIMIT 1",
+          `SELECT u.hospital_id, u.username, h.hospital_uuid
+           FROM users u LEFT JOIN hospital_branches h ON h.id = u.hospital_id
+           WHERE u.user_id = ? LIMIT 1`,
           [actorUserId],
         );
         if (!users[0]) {
@@ -72,6 +79,11 @@ function createPatientService(pool) {
           await connection.rollback();
           transactionStarted = false;
           return { error: "Your account is not associated with a hospital.", status: 403 };
+        }
+        if (needsBed && !users[0].hospital_uuid) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Your account is not associated with a valid hospital branch.", status: 403 };
         }
 
         const patientData = {
@@ -111,6 +123,22 @@ function createPatientService(pool) {
           "UPDATE patients SET patient_code = ?, receipt_number = ?, patient_data = ? WHERE id = ?",
           [patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
         );
+        if (needsBed) {
+          const allocation = await allocateBedOnConnection(connection, {
+            hospitalId: users[0].hospital_uuid,
+            patientId: patientData.patientUuid,
+            floorId: body.bedAllocation.floorId,
+            roomId: body.bedAllocation.roomId,
+            bedId: body.bedAllocation.bedId,
+            actorUserId,
+          });
+          finalPatientData.admissionId = allocation.admissionId;
+          finalPatientData.bedAllocationId = allocation.allocationId;
+          await connection.execute(
+            "UPDATE patients SET patient_data = ? WHERE id = ?",
+            [JSON.stringify(finalPatientData), patientId],
+          );
+        }
         await connection.commit();
         transactionStarted = false;
         return {
@@ -242,6 +270,18 @@ function createPatientService(pool) {
       if (!rows[0]) return null;
 
       const current = parsePatientRow(rows[0]);
+      const currentVisitType = String(current.visitType || "").trim();
+      const nextVisitType = String(body.visitType || "").trim();
+      const [activeAllocations] = await pool.execute(
+        "SELECT id FROM bed_allocations WHERE patient_id = ? AND allocation_status = 'active' LIMIT 1",
+        [current.patientUuid],
+      );
+      if (activeAllocations[0] && nextVisitType !== "IPD (Inpatient)") {
+        return { error: "Discharge this patient from the current bed before changing the visit type.", status: 409 };
+      }
+      if (currentVisitType !== "IPD (Inpatient)" && nextVisitType === "IPD (Inpatient)") {
+        return { error: "Use inpatient admission with a selected bed to change this patient to IPD.", status: 409 };
+      }
       const patientData = {
         ...current,
         ...body,
@@ -293,6 +333,18 @@ function createPatientService(pool) {
       if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
       if (!users[0].hospital_id) {
         return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+      const [patients] = await pool.execute(
+        "SELECT patient_uuid FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1",
+        [patientId, users[0].hospital_id],
+      );
+      if (!patients[0]) return null;
+      const [allocations] = await pool.execute(
+        "SELECT id FROM bed_allocations WHERE hospital_id = (SELECT hospital_uuid FROM hospital_branches WHERE id = ?) AND patient_id = ? LIMIT 1",
+        [users[0].hospital_id, patients[0].patient_uuid],
+      );
+      if (allocations[0]) {
+        return { error: "This patient has bed allocation history and cannot be deleted.", status: 409 };
       }
       const [result] = await pool.execute(
         "DELETE FROM patients WHERE id = ? AND hospital_id = ?",

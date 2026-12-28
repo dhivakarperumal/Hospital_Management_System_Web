@@ -2039,6 +2039,118 @@ async function initializeDatabase(pool) {
     await pool.query("ALTER TABLE users ADD UNIQUE KEY users_user_id_unique (user_id)");
   }
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_floors (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      floor_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
+      floor_code VARCHAR(24) NULL UNIQUE,
+      hospital_id CHAR(36) NOT NULL,
+      floor_name VARCHAR(120) NOT NULL,
+      floor_number VARCHAR(32) NOT NULL,
+      description TEXT NULL,
+      status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY hospital_floor_number_unique (hospital_id, floor_number),
+      UNIQUE KEY hospital_floor_id_scope (id, hospital_id),
+      KEY hospital_floor_status (hospital_id, status),
+      CONSTRAINT hospital_floor_hospital_fk FOREIGN KEY (hospital_id)
+        REFERENCES hospital_branches(hospital_uuid) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_rooms (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      room_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
+      room_code VARCHAR(24) NULL UNIQUE,
+      hospital_id CHAR(36) NOT NULL,
+      floor_id CHAR(36) NOT NULL,
+      room_number VARCHAR(32) NOT NULL,
+      room_name VARCHAR(120) NOT NULL,
+      ward_name VARCHAR(120) NULL,
+      room_type ENUM('General','Private','ICU','Emergency','Deluxe') NOT NULL DEFAULT 'General',
+      description TEXT NULL,
+      status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY hospital_room_number_unique (floor_id, room_number),
+      UNIQUE KEY hospital_room_id_scope (id, floor_id, hospital_id),
+      KEY hospital_room_hospital_floor (hospital_id, floor_id, status),
+      CONSTRAINT hospital_room_floor_fk FOREIGN KEY (floor_id, hospital_id)
+        REFERENCES hospital_floors(id, hospital_id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_beds (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      bed_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
+      bed_code VARCHAR(24) NULL UNIQUE,
+      hospital_id CHAR(36) NOT NULL,
+      floor_id CHAR(36) NOT NULL,
+      room_id CHAR(36) NOT NULL,
+      bed_number VARCHAR(32) NOT NULL,
+      bed_type ENUM('General','Private','ICU','Emergency','Deluxe') NOT NULL DEFAULT 'General',
+      daily_charge DECIMAL(12,2) NOT NULL DEFAULT 0,
+      bed_status ENUM('available','occupied','reserved','maintenance') NOT NULL DEFAULT 'available',
+      description TEXT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY hospital_bed_number_unique (room_id, bed_number),
+      UNIQUE KEY hospital_bed_location (id, room_id, floor_id, hospital_id),
+      KEY hospital_bed_status (hospital_id, bed_status, floor_id, room_id),
+      CONSTRAINT hospital_bed_room_fk FOREIGN KEY (room_id, floor_id, hospital_id)
+        REFERENCES hospital_rooms(id, floor_id, hospital_id) ON DELETE RESTRICT,
+      CONSTRAINT hospital_bed_hospital_fk FOREIGN KEY (hospital_id)
+        REFERENCES hospital_branches(hospital_uuid) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS bed_allocations (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      admission_id CHAR(36) NOT NULL,
+      floor_id CHAR(36) NOT NULL,
+      room_id CHAR(36) NOT NULL,
+      bed_id CHAR(36) NOT NULL,
+      allocation_status ENUM('active','discharged') NOT NULL DEFAULT 'active',
+      allocated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      discharged_at TIMESTAMP NULL,
+      created_by VARCHAR(255) NOT NULL,
+      discharged_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      active_bed_id CHAR(36) GENERATED ALWAYS AS
+        (CASE WHEN allocation_status = 'active' THEN bed_id ELSE NULL END) STORED,
+      active_patient_id CHAR(36) GENERATED ALWAYS AS
+        (CASE WHEN allocation_status = 'active' THEN patient_id ELSE NULL END) STORED,
+      UNIQUE KEY bed_allocation_admission_unique (admission_id),
+      UNIQUE KEY bed_allocation_active_bed_unique (active_bed_id),
+      UNIQUE KEY bed_allocation_active_patient_unique (active_patient_id),
+      KEY bed_allocation_history (hospital_id, allocated_at),
+      KEY bed_allocation_patient_history (hospital_id, patient_id, allocated_at),
+      CONSTRAINT bed_allocation_hospital_fk FOREIGN KEY (hospital_id)
+        REFERENCES hospital_branches(hospital_uuid) ON DELETE RESTRICT,
+      CONSTRAINT bed_allocation_patient_fk FOREIGN KEY (patient_id)
+        REFERENCES patients(patient_uuid) ON DELETE RESTRICT,
+      CONSTRAINT bed_allocation_floor_fk FOREIGN KEY (floor_id, hospital_id)
+        REFERENCES hospital_floors(id, hospital_id) ON DELETE RESTRICT,
+      CONSTRAINT bed_allocation_room_fk FOREIGN KEY (room_id, floor_id, hospital_id)
+        REFERENCES hospital_rooms(id, floor_id, hospital_id) ON DELETE RESTRICT,
+      CONSTRAINT bed_allocation_bed_fk FOREIGN KEY (bed_id, room_id, floor_id, hospital_id)
+        REFERENCES hospital_beds(id, room_id, floor_id, hospital_id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const superAdminEmail = "superadmin@gmail.com";
   const superAdminPasswordHash = await bcrypt.hash("Qsuperadmin@123", 12);
   const [superAdmins] = await pool.execute(

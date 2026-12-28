@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
@@ -127,6 +127,10 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [editing, setEditing] = useState(null);
   const [editingSubcategory, setEditingSubcategory] = useState(null);
+  const [categoryEditSubcategories, setCategoryEditSubcategories] = useState([]);
+  const [editingNewSubcategories, setEditingNewSubcategories] = useState("");
+  const [categoryEditSubcategoriesLoading, setCategoryEditSubcategoriesLoading] = useState(false);
+  const categoryEditRequest = useRef(0);
   const [loading, setLoading] = useState(true);
   const [subLoading, setSubLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -221,9 +225,13 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
 
   const closeNewCategory = useCallback(() => {
     if (saving) return;
+    categoryEditRequest.current += 1;
     setShowNewCategory(false);
     setEditing(null);
     setEditingSubcategory(null);
+    setCategoryEditSubcategories([]);
+    setEditingNewSubcategories("");
+    setCategoryEditSubcategoriesLoading(false);
     setNewCategory("");
     setNewSubcategory("");
     setCategoryChoice("new");
@@ -273,14 +281,23 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
     .split(/\r?\n/)
     .map((name) => name.trim())
     .filter(Boolean).length;
+  const editingPendingSubcategoryCount = editingNewSubcategories
+    .split(/\r?\n/)
+    .map((name) => name.trim())
+    .filter(Boolean).length;
 
   function handleHospitalChange(nextHospitalId) {
+    categoryEditRequest.current += 1;
     setHospitalId(nextHospitalId);
     setSelectedCategory("");
     setCategories([]);
     setSubcategories([]);
     setEditing(null);
     setEditingSubcategory(null);
+    setCategoryEditSubcategories([]);
+    setEditingNewSubcategories("");
+    setCategoryEditSubcategoriesLoading(false);
+    setShowNewCategory(false);
     setSearch("");
     setStatusFilter("all");
     setError("");
@@ -295,26 +312,52 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
   }
 
   function openCategoryForm(categoryId = "new") {
+    categoryEditRequest.current += 1;
     setModalError("");
     setEditing(null);
     setEditingSubcategory(null);
+    setCategoryEditSubcategories([]);
+    setCategoryEditSubcategoriesLoading(false);
     setCategoryChoice(categoryId);
     setNewCategory("");
     setNewSubcategory("");
     setShowNewCategory(true);
   }
 
-  function openCategoryEdit(category) {
+  async function openCategoryEdit(category) {
+    const requestId = categoryEditRequest.current + 1;
+    categoryEditRequest.current = requestId;
     setModalError("");
     setEditing({ id: category.id, name: category.name });
     setEditingSubcategory(null);
+    setCategoryEditSubcategories([]);
+    setEditingNewSubcategories("");
+    setCategoryEditSubcategoriesLoading(true);
     setShowNewCategory(false);
+    try {
+      const { data } = await api.get(`/equipment/subcategories/${category.id}`, {
+        params: { hospitalId, includeInactive: true },
+      });
+      if (categoryEditRequest.current === requestId) {
+        setCategoryEditSubcategories(data?.data?.subcategories || []);
+      }
+    } catch (requestError) {
+      if (categoryEditRequest.current === requestId) {
+        setModalError(requestError.response?.data?.message || "Category subcategories could not be loaded.");
+      }
+    } finally {
+      if (categoryEditRequest.current === requestId) setCategoryEditSubcategoriesLoading(false);
+    }
   }
 
   function openSubcategoryEdit(subcategory) {
+    categoryEditRequest.current += 1;
     setModalError("");
     setEditing(null);
     setEditingSubcategory({ id: subcategory.id, name: subcategory.name });
+    setCategoryEditSubcategories([]);
+    setEditingNewSubcategories("");
+    setCategoryEditSubcategoriesLoading(false);
     setShowNewCategory(false);
   }
 
@@ -404,6 +447,15 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
     }
   }
 
+  async function refreshEditingCategorySubcategories(categoryId) {
+    const { data } = await api.get(`/equipment/subcategories/${categoryId}`, {
+      params: { hospitalId, includeInactive: true },
+    });
+    const rows = data?.data?.subcategories || [];
+    setCategoryEditSubcategories(rows);
+    if (selectedCategory === categoryId) setSubcategories(rows);
+  }
+
   async function updateCategory() {
     if (!editing) return;
     const name = String(editing.name || "").trim();
@@ -411,11 +463,78 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
       toast.error("Category name cannot be empty.");
       return;
     }
+    if (categoryEditSubcategoriesLoading) {
+      setModalError("Wait for the existing subcategories to finish loading.");
+      return;
+    }
+    const subcategoryNames = editingNewSubcategories
+      .split(/\r?\n/)
+      .map((subcategoryName) => subcategoryName.trim())
+      .filter(Boolean);
+    if (subcategoryNames.some((subcategoryName) => subcategoryName.length > 120)) {
+      setModalError("Each subcategory name must be 120 characters or fewer.");
+      return;
+    }
+    const normalizedNames = subcategoryNames.map((subcategoryName) => subcategoryName.toLowerCase());
+    if (new Set(normalizedNames).size !== normalizedNames.length) {
+      setModalError("Remove duplicate subcategory names before saving.");
+      return;
+    }
+    const existingNames = new Set(categoryEditSubcategories.map((subcategory) =>
+      String(subcategory.name || "").trim().toLowerCase()));
+    if (normalizedNames.some((subcategoryName) => existingNames.has(subcategoryName))) {
+      setModalError("One or more subcategories already exist in this category.");
+      return;
+    }
     setSaving(true);
+    setModalError("");
+    const categoryId = editing.id;
     try {
-      await api.put(`/equipment/categories/${editing.id}`, { hospitalId, name });
+      await api.put(`/equipment/categories/${categoryId}`, { hospitalId, name });
+      for (let index = 0; index < subcategoryNames.length; index += 1) {
+        try {
+          await api.post("/equipment/subcategories", {
+            hospitalId,
+            categoryId,
+            name: subcategoryNames[index],
+          });
+        } catch (requestError) {
+          setEditingNewSubcategories(subcategoryNames.slice(index).join("\n"));
+          let refreshMessage = "";
+          try {
+            await refreshEditingCategorySubcategories(categoryId);
+          } catch {
+            refreshMessage = " The subcategory list could not be refreshed; close and reopen the category to reload it.";
+          }
+          const savedSummary = index
+            ? `${index} subcategor${index === 1 ? "y" : "ies"} saved. `
+            : "";
+          const message = `Category updated. ${savedSummary}Could not add "${subcategoryNames[index]}": ${requestError.response?.data?.message || "Please try again."} Remaining names are kept in the form.${refreshMessage}`;
+          setModalError(message);
+          toast.error(message);
+          return;
+        }
+      }
+
+      if (subcategoryNames.length) {
+        setEditingNewSubcategories("");
+        try {
+          await refreshEditingCategorySubcategories(categoryId);
+        } catch {
+          const message = "Category and subcategories were saved, but the list could not be refreshed. Close and reopen the category to reload it.";
+          setModalError(message);
+          toast.error(message);
+          await loadCategories();
+          return;
+        }
+      }
+
       setEditing(null);
-      toast.success("Category updated.");
+      setCategoryEditSubcategories([]);
+      setEditingNewSubcategories("");
+      toast.success(subcategoryNames.length
+        ? `Category updated and ${subcategoryNames.length} subcategor${subcategoryNames.length === 1 ? "y" : "ies"} added.`
+        : "Category updated.");
       await loadCategories();
     } catch (requestError) {
       const message = requestError.response?.data?.message || "Category could not be updated.";
@@ -803,40 +922,40 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                               <Pencil size={15} aria-hidden="true" />
                             </button>
                             <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={isActive}
-                                  aria-label={`${category.name} status`}
-                                  disabled={isToggling}
-                                  onClick={() => toggleCategory(category)}
-                                  title={isActive ? "Deactivate category" : "Activate category"}
-                                  className={`superadmin-profile-switch relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-wait disabled:opacity-50 ${
-                                    isActive ? "superadmin-profile-switch-on" : "superadmin-profile-switch-off"
+                              type="button"
+                              role="switch"
+                              aria-checked={isActive}
+                              aria-label={`${category.name} status`}
+                              disabled={isToggling}
+                              onClick={() => toggleCategory(category)}
+                              title={isActive ? "Deactivate category" : "Activate category"}
+                              className={`superadmin-profile-switch relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-wait disabled:opacity-50 ${
+                                isActive ? "superadmin-profile-switch-on" : "superadmin-profile-switch-off"
+                              }`}
+                            >
+                              {isToggling ? (
+                                <LoaderCircle size={13} className="absolute left-1 top-1 animate-spin text-white" aria-hidden="true" />
+                              ) : (
+                                <span
+                                  className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                                    isActive ? "left-6" : "left-1"
                                   }`}
-                                >
-                                  {isToggling ? (
-                                    <LoaderCircle size={13} className="absolute left-1 top-1 animate-spin text-white" aria-hidden="true" />
-                                  ) : (
-                                    <span
-                                      className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${
-                                        isActive ? "left-6" : "left-1"
-                                      }`}
-                                    />
-                                  )}
+                                />
+                              )}
                             </button>
                             <button
-                                  type="button"
-                                  disabled={Boolean(deletingId)}
-                                  onClick={() => deleteCategory(category)}
-                                  title="Delete category"
-                                  aria-label={`Delete ${category.name}`}
-                                  className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition disabled:cursor-wait disabled:opacity-50"
-                                >
-                                  {deletingId === category.id ? (
-                                    <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
-                                  ) : (
-                                    <Trash2 size={15} aria-hidden="true" />
-                                  )}
+                              type="button"
+                              disabled={Boolean(deletingId)}
+                              onClick={() => deleteCategory(category)}
+                              title="Delete category"
+                              aria-label={`Delete ${category.name}`}
+                              className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition disabled:cursor-wait disabled:opacity-50"
+                            >
+                              {deletingId === category.id ? (
+                                <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+                              ) : (
+                                <Trash2 size={15} aria-hidden="true" />
+                              )}
                             </button>
                           </div>
                         </td>
@@ -969,22 +1088,22 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                           <Pencil size={14} aria-hidden="true" />
                         </button>
                         <button
-                              type="button"
-                              disabled={isToggling}
-                              onClick={() => toggleSubcategory(subcategory)}
-                              title={isActive ? "Deactivate subcategory" : "Activate subcategory"}
-                              aria-label={`${isActive ? "Deactivate" : "Activate"} ${subcategory.name}`}
-                              className={`cursor-pointer rounded-lg p-1.5 transition disabled:cursor-wait disabled:opacity-50 ${
-                                isActive
-                                  ? "superadmin-shop-icon-btn-rose"
-                                  : "text-emerald-700 hover:bg-emerald-50"
-                              }`}
-                            >
-                              {isToggling ? (
-                                <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
-                              ) : (
-                                <Power size={14} aria-hidden="true" />
-                              )}
+                          type="button"
+                          disabled={isToggling}
+                          onClick={() => toggleSubcategory(subcategory)}
+                          title={isActive ? "Deactivate subcategory" : "Activate subcategory"}
+                          aria-label={`${isActive ? "Deactivate" : "Activate"} ${subcategory.name}`}
+                          className={`cursor-pointer rounded-lg p-1.5 transition disabled:cursor-wait disabled:opacity-50 ${
+                            isActive
+                              ? "superadmin-shop-icon-btn-rose"
+                              : "text-emerald-700 hover:bg-emerald-50"
+                          }`}
+                        >
+                          {isToggling ? (
+                            <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Power size={14} aria-hidden="true" />
+                          )}
                         </button>
                       </div>
                     </li>
@@ -1065,23 +1184,88 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                 </p>
               )}
 
-              {isEditDialogOpen ? (
+              {editing ? (
+                <>
+                  <label className="superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider">
+                    Category Name<span className="ml-1 text-rose-600">*</span>
+                    <input
+                      required
+                      autoFocus
+                      value={editDialogName}
+                      onChange={(event) => {
+                        setEditing({ ...editing, name: event.target.value });
+                        if (modalError) setModalError("");
+                      }}
+                      maxLength="120"
+                      placeholder="Enter category name"
+                      className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
+                    />
+                  </label>
+                  <section className="superadmin-shop-info-card rounded-xl border p-3.5">
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <h3 className="superadmin-heading text-[11px] font-extrabold uppercase tracking-wider">
+                        Subcategories
+                      </h3>
+                      <span className="superadmin-text-muted text-[11px] font-semibold">
+                        {categoryEditSubcategories.length} total
+                      </span>
+                    </div>
+                    {categoryEditSubcategoriesLoading ? (
+                      <div className="superadmin-text-muted flex items-center gap-2 py-4 text-xs font-semibold">
+                        <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                        Loading subcategories...
+                      </div>
+                    ) : categoryEditSubcategories.length ? (
+                      <ul className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                        {categoryEditSubcategories.map((subcategory) => (
+                          <li
+                            key={subcategory.id}
+                            className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-white/70 px-3 py-2"
+                          >
+                            <span className="superadmin-heading min-w-0 truncate text-xs font-semibold">
+                              {subcategory.name}
+                            </span>
+                            <StatusBadge status={subcategory.status} />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="superadmin-text-muted py-3 text-xs">
+                        No subcategories have been added to this category.
+                      </p>
+                    )}
+                  </section>
+                  <label className="superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider">
+                    Add Multiple Subcategories
+                    <textarea
+                      value={editingNewSubcategories}
+                      onChange={(event) => {
+                        setEditingNewSubcategories(event.target.value);
+                        if (modalError) setModalError("");
+                      }}
+                      maxLength="3000"
+                      rows={3}
+                      placeholder="Enter one subcategory per line"
+                      className="superadmin-profile-input mt-1.5 min-h-20 w-full resize-y rounded-xl border px-3.5 py-3 text-sm font-medium outline-none transition"
+                    />
+                    <span className="superadmin-text-muted mt-1 block normal-case tracking-normal">
+                      {editingPendingSubcategoryCount} new subcategories ready to add.
+                    </span>
+                  </label>
+                </>
+              ) : editingSubcategory ? (
                 <label className="superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider">
-                  {editDialogLabel} Name<span className="ml-1 text-rose-600">*</span>
+                  Subcategory Name<span className="ml-1 text-rose-600">*</span>
                   <input
                     required
                     autoFocus
                     value={editDialogName}
                     onChange={(event) => {
-                      if (editing) {
-                        setEditing({ ...editing, name: event.target.value });
-                      } else {
-                        setEditingSubcategory({ ...editingSubcategory, name: event.target.value });
-                      }
+                      setEditingSubcategory({ ...editingSubcategory, name: event.target.value });
                       if (modalError) setModalError("");
                     }}
                     maxLength="120"
-                    placeholder={`Enter ${editDialogLabel.toLowerCase()} name`}
+                    placeholder="Enter subcategory name"
                     className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
                   />
                 </label>
@@ -1169,7 +1353,7 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                 <button
                   type="submit"
                   disabled={saving || (isEditDialogOpen
-                    ? !editDialogName.trim()
+                    ? !editDialogName.trim() || Boolean(editing && categoryEditSubcategoriesLoading)
                     : categoryChoice === "new"
                       ? !newCategory.trim()
                       : !pendingSubcategoryCount)}
