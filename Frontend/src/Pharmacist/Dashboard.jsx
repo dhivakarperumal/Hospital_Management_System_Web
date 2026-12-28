@@ -16,7 +16,7 @@ import {
 import { Link } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../PrivateRouter/AuthContext";
-import { MetricCard } from "./SectionPage";
+import { GlassMetric } from "./Medicine/CatalogueUI";
 import { getPharmacistIdentity } from "./Utils/identity";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -68,6 +68,16 @@ function shortDate(value) {
 function pluralize(count, singular, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+const glassCardStyle = {
+  background: "linear-gradient(135deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.9) 55%, rgba(220,244,240,0.48) 100%)",
+  boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 6px 18px -10px rgba(0, 135, 127, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+};
+
+const glassBlueCardStyle = {
+  background: "linear-gradient(135deg, rgba(232,241,252,0.52) 0%, rgba(255,255,255,0.96) 52%, rgba(218,246,241,0.5) 100%)",
+  boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.2), 0 6px 18px -10px rgba(0, 135, 127, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+};
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -171,7 +181,7 @@ export default function Dashboard() {
   const maxDailySales = Math.max(1, ...weekDays.map((day) => day.amount));
   const salesChange = yesterdaySales > 0
     ? `${Math.abs(((todaySales - yesterdaySales) / yesterdaySales) * 100).toFixed(1)}% ${todaySales >= yesterdaySales ? "up" : "down"} vs yesterday`
-    : todaySales > 0 ? "Sales recorded today; none yesterday" : "No sales today or yesterday";
+    : todaySales > 0 ? "Sales recorded today" : "No sales today yet";
 
   const recentOrders = [...orders]
     .filter((order) => order.orderStatus !== "cancelled")
@@ -181,8 +191,8 @@ export default function Dashboard() {
   const healthPercent = stockSummary.total ? Math.round((stockSummary.healthy / stockSummary.total) * 100) : 0;
   const lowPercent = stockSummary.total ? (stockSummary.low / stockSummary.total) * 100 : 0;
   const healthGradient = stockSummary.total
-    ? `conic-gradient(#0d9488 0% ${healthPercent}%, #f59e0b ${healthPercent}% ${healthPercent + lowPercent}%, #e2e8f0 ${healthPercent + lowPercent}% 100%)`
-    : "conic-gradient(#e2e8f0 0% 100%)";
+    ? `conic-gradient(#00877F 0% ${healthPercent}%, #087EBD ${healthPercent}% ${healthPercent + lowPercent}%, #dce6ef ${healthPercent + lowPercent}% 100%)`
+    : "conic-gradient(#dce6ef 0% 100%)";
   const currentHour = currentTime.getHours();
   const greeting = currentHour < 12 ? "Good morning" : currentHour < 18 ? "Good afternoon" : "Good evening";
   const todayLabel = new Intl.DateTimeFormat("en-IN", {
@@ -194,21 +204,21 @@ export default function Dashboard() {
   const attentionItems = [
     lowStockAlertCount > 0 && {
       to: "/pharmacist/inventory",
-      color: "amber",
+      tone: "cyan",
       icon: ArrowDownRight,
       title: `${pluralize(lowStockAlertCount, "medicine")} below ${LOW_STOCK_THRESHOLD} units`,
       detail: "Review low and out-of-stock medicines",
     },
     expiryReviewCount > 0 && {
       to: "/pharmacist/expiry",
-      color: "rose",
+      tone: "navy",
       icon: Clock3,
       title: `${pluralize(expiryReviewCount, "medicine")} need expiry review`,
       detail: "Expired, due within 90 days, or missing an expiry date",
     },
     pendingPrescriptionCount > 0 && {
       to: "/pharmacist/prescriptions",
-      color: "blue",
+      tone: "teal",
       icon: ShoppingCart,
       title: `${pluralize(pendingPrescriptionCount, "prescription")} awaiting billing`,
       detail: "Create or complete the prescription bill",
@@ -216,104 +226,225 @@ export default function Dashboard() {
   ].filter(Boolean);
 
   return (
-    <div className="animate-in fade-in space-y-6">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#092b49] via-[#0b4660] to-[#087f7c] px-6 py-7 text-white shadow-xl shadow-teal-950/10 sm:px-9 sm:py-9">
-        <div className="pointer-events-none absolute -right-10 -top-24 h-72 w-72 rounded-full border-[36px] border-white/[0.06]" />
-        <div className="pointer-events-none absolute bottom-[-100px] right-[25%] h-52 w-52 rounded-full bg-teal-300/10 blur-2xl" />
+    <div className="animate-in fade-in space-y-5">
+      <section
+        className="relative overflow-hidden rounded-[24px] border border-white/25 px-6 py-7 text-white backdrop-blur-xl sm:px-9 sm:py-8"
+        style={{
+          background: "linear-gradient(125deg, #082B59 0%, #0A5273 52%, #00877F 100%)",
+          boxShadow: "0 20px 44px -20px rgba(8, 43, 89, 0.5), 0 8px 24px -14px rgba(0, 135, 127, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25)",
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(120deg,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0.03)_42%,rgba(255,255,255,0)_70%)]"
+        />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-24 h-72 w-72 rounded-full border-[36px] border-white/[0.06]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-[20%] h-56 w-56 rounded-full bg-[#5FE3D4]/20 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -left-16 bottom-[-70px] h-48 w-48 rounded-full bg-[#087EBD]/25 blur-2xl" />
+
         <div className="relative max-w-2xl">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-teal-200/20 bg-white/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-teal-100">
-            <span className="h-1.5 w-1.5 rounded-full bg-teal-300" /> Pharmacy overview · {todayLabel}
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/12 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8FF3E7] backdrop-blur-md">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_rgba(95,227,212,0.9)]" />
+            Pharmacy overview · {todayLabel}
           </div>
-          <h2 className="text-2xl font-bold tracking-tight sm:text-[32px]">{greeting}, {name} <span aria-hidden="true">✦</span></h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-200">Here’s what’s happening at your pharmacy today. Keep prescriptions moving and stay ahead of stock alerts.</p>
+          <h2 className="text-2xl font-extrabold tracking-tight sm:text-[32px]">
+            {greeting}, {name} <span aria-hidden="true" className="text-[#7BE9DD]">✦</span>
+          </h2>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-white/80">
+            Here’s what’s happening at your pharmacy today. Keep prescriptions moving and stay ahead of stock alerts.
+          </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link to="/pharmacist/sales" className="inline-flex items-center gap-2 rounded-xl bg-teal-400 px-4 py-2.5 text-xs font-bold text-[#07334a] shadow-lg shadow-teal-950/20 transition hover:bg-teal-300"><Plus className="h-4 w-4" /> New sale</Link>
-            <Link to="/pharmacist/prescriptions" className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/15"><ScanLine className="h-4 w-4" /> Review prescriptions</Link>
+            <Link
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-gradient-to-r from-[#27D7C7] to-[#00A99D] px-5 text-xs font-bold text-[#05233D] shadow-[0_10px_22px_-10px_rgba(0,169,157,0.85)] transition hover:from-[#4CE2D4] hover:to-[#00B8AA]"
+              to="/pharmacist/sales"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.5} /> New sale
+            </Link>
+            <Link
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-white/12 px-5 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-white/20"
+              to="/pharmacist/prescriptions"
+            >
+              <ScanLine className="h-4 w-4 text-[#8FF3E7]" /> Review prescriptions
+            </Link>
           </div>
         </div>
-        <Pill className="absolute bottom-8 right-10 hidden h-32 w-32 -rotate-12 text-white/[0.09] sm:block" strokeWidth={1} />
+        <Pill className="pointer-events-none absolute bottom-7 right-10 hidden h-32 w-32 -rotate-12 text-white/[0.1] sm:block" strokeWidth={1} />
       </section>
 
       {error && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-sm text-rose-800 backdrop-blur-sm"
+          role="alert"
+        >
           <span>{error}</span>
-          <button className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold hover:bg-rose-100" onClick={() => setRefreshKey((key) => key + 1)} type="button">
+          <button
+            className="cursor-pointer rounded-full border border-rose-300 bg-white px-3.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+            onClick={() => setRefreshKey((key) => key + 1)}
+            type="button"
+          >
             Retry
           </button>
         </div>
       )}
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Today's sales" value={dataAvailable ? money(todaySales) : "—"} change={dataAvailable ? salesChange : "Loading billing data"} icon={IndianRupee} tone="teal" />
-        <MetricCard label="Prescriptions" value={dataAvailable ? prescriptions.length : "—"} change={dataAvailable ? `${pendingPrescriptionCount} awaiting billing` : "Loading prescription data"} icon={ClipboardCheck} tone="blue" />
-        <MetricCard label="Individual units in stock" value={dataAvailable ? totalStock.toLocaleString() : "—"} change={dataAvailable ? `Across ${activeMedicines.length} active medicines` : "Loading inventory data"} icon={Boxes} tone="teal" />
-        <MetricCard label="Low stock alerts" value={dataAvailable ? lowStockAlertCount : "—"} change={`Active medicines below ${LOW_STOCK_THRESHOLD} units`} icon={Clock3} tone="amber" />
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <GlassMetric
+          icon={IndianRupee}
+          label="Today's Sales"
+          tone="teal"
+          trend={dataAvailable ? salesChange : "Loading billing data"}
+          value={dataAvailable ? money(todaySales) : "—"}
+        />
+        <GlassMetric
+          icon={ClipboardCheck}
+          label="Prescriptions"
+          tone="blue"
+          trend={dataAvailable ? `${pendingPrescriptionCount} awaiting billing` : "Loading prescriptions"}
+          value={dataAvailable ? prescriptions.length : "—"}
+        />
+        <GlassMetric
+          icon={Boxes}
+          label="Units in Stock"
+          tone="navyTeal"
+          trend={dataAvailable ? `Across ${activeMedicines.length} active items` : "Loading inventory"}
+          value={dataAvailable ? totalStock.toLocaleString() : "—"}
+        />
+        <GlassMetric
+          direction={lowStockAlertCount > 0 ? "down" : "up"}
+          icon={Clock3}
+          label="Low Stock Alerts"
+          tone="cyan"
+          trend={`Below ${LOW_STOCK_THRESHOLD} units`}
+          value={dataAvailable ? lowStockAlertCount : "—"}
+        />
       </section>
 
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-[1.65fr_1fr]">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-slate-800">Sales overview</h3>
-              <p className="mt-1 text-xs text-slate-500">Confirmed bill totals for the last 7 days</p>
-            </div>
-            <span className="rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600">Last 7 days</span>
-          </div>
-          <div className="mt-5 flex items-end gap-2">
-            <p className="text-2xl font-bold tracking-tight text-slate-900">{dataAvailable ? money(weeklySales) : "—"}</p>
-            {dataAvailable && (
-              <span className={`mb-1 inline-flex items-center gap-1 text-[11px] font-semibold ${todaySales >= yesterdaySales ? "text-emerald-600" : "text-rose-600"}`}>
-                {todaySales >= yesterdaySales ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
-                {salesChange}
-              </span>
-            )}
-          </div>
-          <div className="mt-5 flex h-36 items-end gap-1.5 sm:gap-2">
-            {weekDays.map((day) => (
-              <div key={day.key} className="group relative flex h-full flex-1 items-end">
-                <div
-                  className={`w-full rounded-t-[4px] transition-colors ${day.key === todayKey ? "bg-teal-500" : "bg-teal-100 group-hover:bg-teal-300"}`}
-                  style={{ height: `${dataAvailable ? Math.max(day.amount > 0 ? 4 : 0, (day.amount / maxDailySales) * 100) : 0}%` }}
-                  title={`${day.label}: ${money(day.amount)}`}
-                />
+        <div
+          className="relative overflow-hidden rounded-[20px] border border-white/90 p-5 ring-1 ring-[#00877F]/15 backdrop-blur-md sm:p-6"
+          style={glassBlueCardStyle}
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-20 -right-12 h-44 w-60 rounded-full bg-teal-100/40 blur-2xl" />
+          <div className="relative">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">Sales Overview</h3>
+                <p className="mt-1 text-xs text-slate-500">Confirmed bill totals for the last 7 days</p>
               </div>
-            ))}
-          </div>
-          <div className="mt-3 flex justify-between text-[10px] font-medium text-slate-400">
-            {weekDays.map((day) => <span key={day.key}>{day.label}</span>)}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
-          <div className="flex items-start justify-between">
-            <div><h3 className="text-sm font-bold text-slate-800">Stock health</h3><p className="mt-1 text-xs text-slate-500">Active medicine stock levels</p></div>
-            <span className="rounded-lg bg-teal-50 p-2 text-teal-700"><Boxes className="h-4 w-4" /></span>
-          </div>
-          <div className="mt-6 flex items-center gap-5">
-            <div className="relative flex h-28 w-28 shrink-0 items-center justify-center rounded-full" style={{ background: healthGradient }}>
-              <div className="flex h-[82px] w-[82px] flex-col items-center justify-center rounded-full bg-white"><span className="text-xl font-bold text-slate-900">{dataAvailable ? `${healthPercent}%` : "—"}</span><span className="text-[9px] text-slate-500">Healthy</span></div>
+              <span className="inline-flex items-center rounded-full border border-[#00877F]/25 bg-white/90 px-3.5 py-1.5 text-[11px] font-semibold text-[#00877F] shadow-xs">
+                Last 7 days
+              </span>
             </div>
-            <div className="flex-1 space-y-3">
-              {[
-                ["Healthy stock", stockSummary.healthy, "bg-teal-500"],
-                ["Low stock", stockSummary.low, "bg-amber-400"],
-                ["Out of stock", stockSummary.out, "bg-slate-300"],
-              ].map(([label, count, color]) => (
-                <div key={label} className="flex items-center gap-2.5"><span className={`h-2 w-2 rounded-full ${color}`} /><span className="flex-1 text-[11px] text-slate-600">{label}</span><span className="text-[10px] font-semibold text-slate-700">{dataAvailable ? pluralize(count, "medicine") : "—"}</span></div>
+            <div className="mt-5 flex flex-wrap items-baseline gap-2.5">
+              <p className="text-3xl font-extrabold tracking-tight text-[#082B59]">
+                {dataAvailable ? money(weeklySales) : "—"}
+              </p>
+              {dataAvailable && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#e2f7f3] px-2.5 py-1 text-[11px] font-semibold text-[#007a73]">
+                  {todaySales >= yesterdaySales ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
+                  {salesChange}
+                </span>
+              )}
+            </div>
+            <div className="mt-6 flex h-36 items-end gap-2 sm:gap-3">
+              {weekDays.map((day) => {
+                const isToday = day.key === todayKey;
+                const heightPct = dataAvailable ? Math.max(day.amount > 0 ? 8 : 3, (day.amount / maxDailySales) * 100) : 3;
+                return (
+                  <div key={day.key} className="group relative flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+                    <div
+                      className={`w-full rounded-xl transition-all duration-300 ${
+                        isToday
+                          ? "bg-gradient-to-t from-[#082B59] to-[#00A99D] shadow-[0_8px_18px_-8px_rgba(0,135,127,0.5)]"
+                          : "bg-gradient-to-t from-[#cfe2f2] to-[#c7ede8] group-hover:from-[#087EBD] group-hover:to-[#00A99D]"
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                      title={`${day.label}: ${money(day.amount)}`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-3 flex justify-between gap-2 text-[11px] font-semibold text-slate-500">
+              {weekDays.map((day) => (
+                <span
+                  key={day.key}
+                  className={`flex-1 text-center ${day.key === todayKey ? "text-[#082B59]" : ""}`}
+                >
+                  {day.label}
+                </span>
               ))}
             </div>
           </div>
-          <Link to="/pharmacist/inventory" className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs font-semibold text-teal-700 hover:text-teal-800">View inventory <ArrowRight className="h-4 w-4" /></Link>
+        </div>
+
+        <div
+          className="relative overflow-hidden rounded-[20px] border border-white/90 p-5 ring-1 ring-[#00877F]/15 backdrop-blur-md sm:p-6"
+          style={glassCardStyle}
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-16 -right-10 h-40 w-40 rounded-full bg-[#dce8f8]/50 blur-2xl" />
+          <div className="relative flex h-full flex-col">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">Stock Health</h3>
+                <p className="mt-1 text-xs text-slate-500">Active medicine stock levels</p>
+              </div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/90 bg-gradient-to-br from-[#e2faf5] to-[#b8ece3] text-[#00877F] shadow-xs">
+                <Boxes className="h-5 w-5" />
+              </span>
+            </div>
+            <div className="mt-6 flex flex-1 items-center gap-5">
+              <div
+                className="relative flex h-28 w-28 shrink-0 items-center justify-center rounded-full shadow-[0_10px_24px_-12px_rgba(8,43,89,0.28)]"
+                style={{ background: healthGradient }}
+              >
+                <div className="flex h-[84px] w-[84px] flex-col items-center justify-center rounded-full bg-white/95 shadow-inner">
+                  <span className="text-xl font-extrabold text-[#082B59]">{dataAvailable ? `${healthPercent}%` : "—"}</span>
+                  <span className="text-[10px] font-medium text-slate-500">Healthy</span>
+                </div>
+              </div>
+              <div className="flex-1 space-y-3">
+                {[
+                  ["Healthy stock", stockSummary.healthy, "bg-[#00877F]"],
+                  ["Low stock", stockSummary.low, "bg-[#087EBD]"],
+                  ["Out of stock", stockSummary.out, "bg-slate-300"],
+                ].map(([label, count, color]) => (
+                  <div key={label} className="flex items-center gap-2.5">
+                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${color}`} />
+                    <span className="flex-1 text-xs font-medium text-slate-600">{label}</span>
+                    <span className="text-[11px] font-bold text-[#082B59]">{dataAvailable ? pluralize(count, "item") : "—"}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <Link
+              className="mt-6 flex cursor-pointer items-center justify-between border-t border-slate-200/70 pt-4 text-xs font-bold text-[#00877F] transition hover:text-[#082B59]"
+              to="/pharmacist/inventory"
+            >
+              View inventory <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </section>
 
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-[1.4fr_1fr]">
-        <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
-            <div><h3 className="text-sm font-bold text-slate-800">Recent activity</h3><p className="mt-1 text-xs text-slate-500">Latest pharmacy bills</p></div>
-            <Link to="/pharmacist/sales" className="text-xs font-semibold text-teal-700 hover:text-teal-800">View all</Link>
+        <div
+          className="relative overflow-hidden rounded-[20px] border border-white/90 ring-1 ring-[#00877F]/15 backdrop-blur-md"
+          style={glassCardStyle}
+        >
+          <div className="flex items-center justify-between border-b border-slate-200/60 px-5 py-4 sm:px-6">
+            <div>
+              <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">Recent Activity</h3>
+              <p className="mt-1 text-xs text-slate-500">Latest pharmacy bills</p>
+            </div>
+            <Link
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#00877F]/25 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[#00877F] transition hover:bg-[#e5f6f3]"
+              to="/pharmacist/sales"
+            >
+              View all <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
-          <div className="divide-y divide-slate-100 px-5 sm:px-6">
+          <div className="divide-y divide-slate-200/50 px-5 sm:px-6">
             {recentOrders.map((order) => {
               const firstMedicine = order.items?.[0]?.medicineName || "Pharmacy bill";
               const itemCount = order.items?.length || 0;
@@ -321,42 +452,96 @@ export default function Dashboard() {
                 ? "Draft"
                 : `${String(order.paymentStatus || "confirmed").charAt(0).toUpperCase()}${String(order.paymentStatus || "confirmed").slice(1)}`;
               const statusColor = order.orderStatus === "draft"
-                ? "bg-amber-50 text-amber-700"
-                : order.paymentStatus === "paid" ? "bg-teal-50 text-teal-700" : "bg-blue-50 text-blue-700";
+                ? "bg-[#e3f5fc] text-[#087EBD]"
+                : order.paymentStatus === "paid"
+                  ? "bg-[#e0f7ee] text-[#00877F]"
+                  : "bg-[#eaf1fa] text-[#082B59]";
               return (
-                <div key={order.id} className="flex items-center gap-3 py-4">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-100 text-[11px] font-bold text-teal-700">{firstMedicine.slice(0, 2).toUpperCase()}</span>
-                  <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-800">{firstMedicine}{itemCount > 1 ? ` +${itemCount - 1} more` : ""}</p><p className="mt-1 truncate text-[10px] text-slate-500">{order.customerName || "Customer"} · {shortDate(order.orderDate)}</p></div>
-                  <span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold ${statusColor}`}>{status}</span>
+                <div key={order.id} className="flex items-center gap-3.5 py-4">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/90 bg-gradient-to-br from-[#e2faf5] to-[#c4f0e8] text-[11px] font-extrabold text-[#00877F] shadow-xs">
+                    {firstMedicine.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-bold text-[#082B59]">
+                      {firstMedicine}{itemCount > 1 ? ` +${itemCount - 1} more` : ""}
+                    </p>
+                    <p className="mt-1 truncate text-[11px] text-slate-500">
+                      {order.customerName || "Customer"} · {shortDate(order.orderDate)}
+                    </p>
+                  </div>
+                  <span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${statusColor}`}>
+                    {status}
+                  </span>
                 </div>
               );
             })}
-            {dataAvailable && recentOrders.length === 0 && <p className="py-8 text-center text-xs text-slate-500">No billing activity yet.</p>}
-            {!dataAvailable && <p className="py-8 text-center text-xs text-slate-500">{isLoading ? "Loading billing activity…" : "Billing activity is unavailable."}</p>}
+            {dataAvailable && recentOrders.length === 0 && (
+              <p className="py-10 text-center text-xs text-slate-500">No billing activity yet.</p>
+            )}
+            {!dataAvailable && (
+              <p className="py-10 text-center text-xs text-slate-500">
+                {isLoading ? "Loading billing activity…" : "Billing activity is unavailable."}
+              </p>
+            )}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
-            <div><h3 className="text-sm font-bold text-slate-800">Needs attention</h3><p className="mt-1 text-xs text-slate-500">Items requiring pharmacy review</p></div>
-            <span className="rounded-lg bg-amber-50 p-2 text-amber-600"><TrendingUp className="h-4 w-4" /></span>
+
+        <div
+          className="relative overflow-hidden rounded-[20px] border border-white/90 ring-1 ring-[#00877F]/15 backdrop-blur-md"
+          style={glassBlueCardStyle}
+        >
+          <div className="flex items-center justify-between border-b border-slate-200/60 px-5 py-4 sm:px-6">
+            <div>
+              <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">Needs Attention</h3>
+              <p className="mt-1 text-xs text-slate-500">Items requiring pharmacy review</p>
+            </div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/90 bg-gradient-to-br from-[#e6f0ff] to-[#c4dcff] text-[#082B59] shadow-xs">
+              <TrendingUp className="h-4.5 w-4.5" />
+            </span>
           </div>
           <div className="space-y-3 p-5 sm:p-6">
             {attentionItems.map((item) => {
               const Icon = item.icon;
               const styles = {
-                amber: "border-amber-100 bg-amber-50/60 hover:bg-amber-50 text-amber-600",
-                rose: "border-rose-100 bg-rose-50/60 hover:bg-rose-50 text-rose-600",
-                blue: "border-blue-100 bg-blue-50/60 hover:bg-blue-50 text-blue-600",
+                cyan: {
+                  wrap: "border-[#087EBD]/20 bg-white/80 hover:border-[#087EBD]/40 hover:bg-white",
+                  icon: "bg-[#e3f5fc] text-[#087EBD]",
+                },
+                navy: {
+                  wrap: "border-[#082B59]/15 bg-white/80 hover:border-[#082B59]/35 hover:bg-white",
+                  icon: "bg-[#eaf1fa] text-[#082B59]",
+                },
+                teal: {
+                  wrap: "border-[#00877F]/20 bg-white/80 hover:border-[#00877F]/40 hover:bg-white",
+                  icon: "bg-[#e2f7f3] text-[#00877F]",
+                },
               };
+              const toneStyle = styles[item.tone];
               return (
-                <Link key={item.to} to={item.to} className={`flex items-center gap-3 rounded-xl border p-3.5 transition ${styles[item.color]}`}>
-                  <span className="rounded-lg bg-white p-2 shadow-sm"><Icon className="h-4 w-4" /></span>
-                  <span className="flex-1"><span className="block text-xs font-semibold text-slate-800">{item.title}</span><span className="mt-1 block text-[10px] text-slate-500">{item.detail}</span></span><ArrowRight className="h-4 w-4 text-slate-400" />
+                <Link
+                  key={item.to}
+                  className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3.5 shadow-[0_6px_16px_-14px_rgba(8,43,89,0.2)] backdrop-blur-sm transition ${toneStyle.wrap}`}
+                  to={item.to}
+                >
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneStyle.icon}`}>
+                    <Icon className="h-4 w-4" strokeWidth={2.2} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-bold text-[#082B59]">{item.title}</span>
+                    <span className="mt-0.5 block truncate text-[11px] text-slate-500">{item.detail}</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[#00877F]" />
                 </Link>
               );
             })}
-            {dataAvailable && attentionItems.length === 0 && <p className="py-4 text-center text-xs text-slate-500">Nothing needs attention right now.</p>}
-            {!dataAvailable && <p className="py-4 text-center text-xs text-slate-500">{isLoading ? "Loading alerts…" : "Alerts are unavailable until dashboard data loads."}</p>}
+            {dataAvailable && attentionItems.length === 0 && (
+              <p className="py-6 text-center text-xs text-slate-500">Nothing needs attention right now.</p>
+            )}
+            {!dataAvailable && (
+              <p className="py-6 text-center text-xs text-slate-500">
+                {isLoading ? "Loading alerts…" : "Alerts are unavailable until dashboard data loads."}
+              </p>
+            )}
           </div>
         </div>
       </section>
