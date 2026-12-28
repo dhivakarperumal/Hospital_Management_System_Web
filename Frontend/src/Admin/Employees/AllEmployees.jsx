@@ -590,11 +590,7 @@ export default function AllEmployees() {
                     </div>
 
                     <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-                      <div className="superadmin-shop-info-card rounded-xl border p-3">
-                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Department</dt>
-                        <dd className="superadmin-heading mt-1 truncate font-semibold">{employee.department || "—"}</dd>
-                      </div>
-                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                      <div className="superadmin-shop-info-card col-span-2 rounded-xl border p-3">
                         <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Designation</dt>
                         <dd className="superadmin-heading mt-1 truncate font-semibold">{employee.designation || "—"}</dd>
                       </div>
