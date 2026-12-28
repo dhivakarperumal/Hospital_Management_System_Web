@@ -1,3 +1,5 @@
+const { randomUUID } = require("node:crypto");
+
 function parsePatientRow(row) {
   const patientData = typeof row.patient_data === "string"
     ? JSON.parse(row.patient_data)
@@ -5,6 +7,7 @@ function parsePatientRow(row) {
   return {
     ...patientData,
     id: Number(row.id),
+    patientUuid: row.patient_uuid,
     patientId: row.patient_code,
     receiptNumber: row.receipt_number,
     hospitalId: Number(row.hospital_id),
@@ -73,6 +76,7 @@ function createPatientService(pool) {
 
         const patientData = {
           ...body,
+          patientUuid: randomUUID(),
           registeredBy: actorUserId,
           registeredByName: users[0].username,
           createdBy: actorUserId,
@@ -81,10 +85,11 @@ function createPatientService(pool) {
         };
         const [result] = await connection.execute(
           `INSERT INTO patients (
-            hospital_id, registered_by, created_by, updated_by, patient_type,
+            patient_uuid, hospital_id, registered_by, created_by, updated_by, patient_type,
             first_name, last_name, mobile_number, email, patient_data
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
+            patientData.patientUuid,
             users[0].hospital_id,
             actorUserId,
             actorUserId,
@@ -183,7 +188,7 @@ function createPatientService(pool) {
       );
       const offset = (normalizedPage - 1) * normalizedPageSize;
       const [rows] = await pool.execute(
-        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
+        `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
                 first_name, last_name, mobile_number, email, patient_data, created_at
          FROM patients WHERE ${where}
          ORDER BY created_at DESC, id DESC
@@ -229,7 +234,7 @@ function createPatientService(pool) {
       }
 
       const [rows] = await pool.execute(
-        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by,
+        `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by,
                 patient_type, first_name, last_name, mobile_number, email, patient_data, created_at
          FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
         [patientId, users[0].hospital_id],
@@ -241,6 +246,7 @@ function createPatientService(pool) {
         ...current,
         ...body,
         id: current.id,
+        patientUuid: current.patientUuid,
         patientId: current.patientId,
         receiptNumber: current.receiptNumber,
         hospitalId: current.hospitalId,
@@ -307,7 +313,7 @@ function createPatientService(pool) {
         return { error: "Your account is not associated with a hospital.", status: 403 };
       }
       const [rows] = await pool.execute(
-        `SELECT id, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
+        `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
                 first_name, last_name, mobile_number, email, patient_data, created_at
          FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
         [patientId, users[0].hospital_id],
