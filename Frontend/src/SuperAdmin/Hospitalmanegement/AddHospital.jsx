@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, FileText, Layers3, LoaderCircle, MapPin, Store, UploadCloud, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, FileText, Layers3, LoaderCircle, MapPin, Stethoscope, Store, UploadCloud, UserRound, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../../api.js";
 
@@ -7,6 +7,8 @@ const today = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
+const CURRENT_YEAR = new Date().getFullYear();
+const HOSPITAL_WORKING_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const INDIAN_STATES_AND_UTS = [
   "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa",
@@ -17,6 +19,51 @@ const INDIAN_STATES_AND_UTS = [
   "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi",
   "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"
 ];
+
+const HOSPITAL_DEPARTMENTS = [
+  "General Medicine", "Cardiology", "Neurology", "Orthopaedics", "Dermatology",
+  "Paediatrics", "Gynaecology", "ENT", "Ophthalmology", "Dental", "Oncology",
+  "Urology", "Nephrology", "Emergency", "Radiology", "Physiotherapy",
+  "Gastroenterology", "Pulmonology"
+];
+
+const HOSPITAL_TYPES = [
+  "General Hospital",
+  "Multi-Speciality Hospital",
+  "Super Speciality Hospital",
+  "Clinic",
+  "Dental Hospital",
+  "Eye Hospital",
+  "Maternity Hospital",
+  "Children Hospital",
+  "Diagnostic Centre"
+];
+
+const HOSPITAL_DOCUMENT_FIELDS = [
+  { name: "hospitalRegistrationCertificate", label: "Hospital Registration Certificate" },
+  { name: "nabhCertificate", label: "NABH Certificate" },
+  { name: "governmentApprovalCertificate", label: "Government Approval Certificate" },
+  { name: "fireSafetyCertificate", label: "Fire Safety Certificate" },
+  { name: "pollutionControlCertificate", label: "Pollution Control Certificate" },
+  { name: "buildingApprovalCertificate", label: "Building Approval Certificate" },
+  { name: "ownerIdProof", label: "Owner ID Proof" },
+  { name: "gstCertificate", label: "GST Certificate" },
+  { name: "otherDocuments", label: "Other Documents", multiple: true }
+];
+
+function parseStringArray(value) {
+  let items = value;
+  if (typeof items === "string") {
+    try {
+      items = JSON.parse(items);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(items)) return [];
+  return [...new Set(items.filter((item) => typeof item === "string" && item.trim())
+    .map((item) => item.trim()))];
+}
 
 function matchIndianState(value) {
   const normalizedValue = String(value || "").toLowerCase().replace(/[^a-z]/g, "");
@@ -56,12 +103,31 @@ function usernameFromOwnerName(value) {
 
 function validateField(name, value, { required = false, otherValue = "" } = {}) {
   const trimmed = String(value || "").trim();
+  if (name === "hospitalRegistrationNumber") {
+    if (!trimmed && required) return "Hospital registration number is required.";
+    return trimmed.length <= 100 ? "" : "Hospital registration number must be 100 characters or fewer.";
+  }
+  if (name === "establishedYear" && trimmed) {
+    const year = Number(trimmed);
+    if (!Number.isInteger(year) || year < 1800 || year > CURRENT_YEAR) {
+      return `Enter a year between 1800 and ${CURRENT_YEAR}.`;
+    }
+  }
   if (name === "ownerName" || name === "shopName") {
     if (!trimmed) return `${name === "ownerName" ? "Name" : "Branch name"} is required.`;
     return trimmed.length <= 150 ? "" : `${name === "ownerName" ? "Name" : "Branch name"} must be 150 characters or fewer.`;
   }
-  const requiredLabels = { address: "Branch address", city: "City", state: "State", district: "District" };
+  const requiredLabels = {
+    address: "Branch address",
+    city: "City",
+    state: "State",
+    district: "District",
+    hospitalType: "Hospital type"
+  };
   if (name in requiredLabels && required && !trimmed) return `${requiredLabels[name]} is required.`;
+  if (name === "hospitalType" && trimmed && !HOSPITAL_TYPES.includes(trimmed)) {
+    return "Select a hospital type from the list.";
+  }
   if (name === "state" && trimmed
     && !INDIAN_STATES_AND_UTS.some((state) => state.toLowerCase() === trimmed.toLowerCase())) {
     return "Select a state from the suggestions.";
@@ -157,6 +223,9 @@ function getPlanType(plan) {
 function createInitialForm(shop) {
   return {
     shopName: shop?.shop_name || "",
+    hospitalType: shop?.hospital_type || "",
+    hospitalRegistrationNumber: shop?.registration_number || "",
+    establishedYear: shop?.established_year ? String(shop.established_year) : "",
     ownerName: shop?.owner_name || "",
     mobile: String(shop?.mobile || "").replace(/\D/g, "").slice(-10),
     email: shop?.email || "",
@@ -170,6 +239,10 @@ function createInitialForm(shop) {
     district: shop?.district || "",
     state: shop?.state || "Tamil Nadu",
     pincode: shop?.pincode || "",
+    departments: parseStringArray(shop?.departments),
+    workingDays: parseStringArray(shop?.working_days),
+    openingTime: String(shop?.opening_time || "").slice(0, 5),
+    closingTime: String(shop?.closing_time || "").slice(0, 5),
     maxBranches: shop?.max_branches || 1,
     maxStaff: shop?.max_staff || 1,
     notes: shop?.notes || "",
@@ -282,6 +355,8 @@ function PasswordField({ label, name, value, onChange, onBlur, error, visible, o
 const TABS = [
   { id: "personal", label: "Personal Details", icon: UserRound },
   { id: "shop", label: "Branch Details", icon: Store },
+  { id: "departments", label: "Departments", icon: Stethoscope },
+  { id: "documents", label: "Hospital Documents", icon: FileText },
   { id: "subscription", label: "Subscription", icon: Layers3 },
   { id: "login", label: "Review & Submit", icon: CheckCircle2 }
 ];
@@ -301,7 +376,16 @@ export default function AddHospital({
       ? { ...initialForm, loginPassword: "", confirmPassword: "" }
       : initialForm;
   });
-  const [files, setFiles] = useState({ profilePhoto: null });
+  const [customDepartments, setCustomDepartments] = useState(() => (
+    parseStringArray(initialShop?.departments)
+      .filter((department) => !HOSPITAL_DEPARTMENTS.includes(department))
+  ));
+  const [customDepartment, setCustomDepartment] = useState("");
+  const [files, setFiles] = useState({
+    profilePhoto: null,
+    hospitalLogo: null,
+    ...Object.fromEntries(HOSPITAL_DOCUMENT_FIELDS.map(({ name, multiple }) => [name, multiple ? [] : null]))
+  });
   const [existingDocuments, setExistingDocuments] = useState([]);
   const [shopDetails, setShopDetails] = useState(initialShop);
   const [shopDetailsLoading, setShopDetailsLoading] = useState(mode === "edit" && Boolean(initialShop?.id));
@@ -377,6 +461,8 @@ export default function AddHospital({
         if (active) {
           setShopDetails(data.shop);
           setForm(createInitialForm(data.shop));
+          setCustomDepartments(parseStringArray(data.shop?.departments)
+            .filter((department) => !HOSPITAL_DEPARTMENTS.includes(department)));
           setExistingDocuments(data.shop?.documents || []);
         }
       })
@@ -449,9 +535,43 @@ export default function AddHospital({
     setFormError("");
   };
 
+  const toggleDepartment = (department) => {
+    setForm((current) => ({
+      ...current,
+      departments: current.departments.includes(department)
+        ? current.departments.filter((selected) => selected !== department)
+        : [...current.departments, department]
+    }));
+  };
+
+  const toggleWorkingDay = (day) => {
+    setForm((current) => ({
+      ...current,
+      workingDays: current.workingDays.includes(day)
+        ? current.workingDays.filter((selected) => selected !== day)
+        : [...current.workingDays, day]
+    }));
+  };
+
+  const addCustomDepartment = () => {
+    const value = customDepartment.trim();
+    if (!value) return;
+    const existing = [...HOSPITAL_DEPARTMENTS, ...customDepartments]
+      .find((department) => department.toLowerCase() === value.toLowerCase());
+    const department = existing || value;
+    if (!existing) setCustomDepartments((current) => [...current, department]);
+    setForm((current) => ({
+      ...current,
+      departments: current.departments.some((selected) => selected.toLowerCase() === department.toLowerCase())
+        ? current.departments
+        : [...current.departments, department]
+    }));
+    setCustomDepartment("");
+  };
+
   const handleFieldBlur = (event) => {
     const { name, value } = event.target;
-    const required = ["aadhaarNumber", "address", "city", "state", "district"].includes(name)
+    const required = ["aadhaarNumber", "address", "city", "state", "district", "hospitalType", "hospitalRegistrationNumber"].includes(name)
       || (!isEditing && ["email", "loginUsername", "loginPassword", "confirmPassword"].includes(name));
     const error = validateField(name, value, {
       required,
@@ -462,19 +582,31 @@ export default function AddHospital({
 
   const handleFileChange = (name, event) => {
     const selected = Array.from(event.target.files || []);
-    if (selected.some((file) => file.size > 5 * 1024 * 1024)) {
-      setFormError("Profile photos must be 5 MB or smaller.");
+    const isImageUpload = ["profilePhoto", "hospitalLogo"].includes(name);
+    const maxFileSize = isImageUpload ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
+    const label = name === "hospitalLogo"
+      ? "Hospital logos"
+      : name === "profilePhoto"
+        ? "Profile photos"
+        : "Hospital documents";
+    if (selected.some((file) => file.size > maxFileSize)) {
+      setFormError(`${label} must be ${isImageUpload ? "5" : "10"} MB or smaller.`);
       event.target.value = "";
       return;
     }
-    if (selected.some((file) => !["image/jpeg", "image/png"].includes(file.type))) {
-      setFormError("Profile photos must be JPG or PNG images.");
+    const allowedTypes = isImageUpload
+      ? ["image/jpeg", "image/png"]
+      : ["application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp"];
+    if (selected.some((file) => !allowedTypes.includes(file.type))) {
+      setFormError(isImageUpload
+        ? `${label} must be JPG or PNG images.`
+        : "Hospital documents must be PDF, JPG, PNG, GIF, or WEBP files.");
       event.target.value = "";
       return;
     }
     setFiles((current) => ({
       ...current,
-      [name]: selected[0] || null
+      [name]: name === "otherDocuments" ? selected : selected[0] || null
     }));
     setFormError("");
     event.target.value = "";
@@ -582,7 +714,7 @@ export default function AddHospital({
   const validateTabs = (tabs) => {
     const fieldsByTab = {
       personal: [["ownerName", true], ["mobile", true], ["email", !isEditing], ["aadhaarNumber", true]],
-      shop: [["shopName", true], ["address", true], ["city", true], ["district", true], ["state", true], ["gstNumber", false], ["pincode", !isEditing]],
+      shop: [["shopName", true], ["hospitalType", true], ["hospitalRegistrationNumber", true], ["establishedYear", false], ["address", true], ["city", true], ["district", true], ["state", true], ["gstNumber", false], ["pincode", !isEditing]],
       subscription: [["planId", !isEditing], ["startDate", !isEditing]],
       login: [
         ["loginUsername", !isEditing],
@@ -624,10 +756,12 @@ export default function AddHospital({
       setFormError("");
       return;
     }
-    if (!validateTabs(["personal", "shop", "subscription", "login"])) return;
+    if (!validateTabs(["personal", "shop", "departments", "documents", "subscription", "login"])) return;
     const requiredFields = [
       ["ownerName", "personal", "Manager name is required."],
-      ["shopName", "shop", "Hospital branch name is required."]
+      ["shopName", "shop", "Hospital branch name is required."],
+      ["hospitalType", "shop", "Hospital type is required."],
+      ["hospitalRegistrationNumber", "shop", "Hospital registration number is required."]
     ];
     const missingField = requiredFields.find(([name]) => !String(form[name] || "").trim());
     if (missingField) {
@@ -637,6 +771,9 @@ export default function AddHospital({
     }
     const shop = {
       shopName: form.shopName.trim(),
+      hospitalType: form.hospitalType,
+      hospitalRegistrationNumber: form.hospitalRegistrationNumber.trim(),
+      establishedYear: form.establishedYear,
       ownerName: form.ownerName.trim(),
       mobile: form.mobile.trim(),
       email: form.email.trim(),
@@ -653,6 +790,10 @@ export default function AddHospital({
       district: form.district.trim(),
       state: INDIAN_STATES_AND_UTS.find((state) => state.toLowerCase() === form.state.trim().toLowerCase()) || form.state.trim(),
       pincode: form.pincode.trim(),
+      departments: form.departments,
+      workingDays: form.workingDays,
+      openingTime: form.openingTime,
+      closingTime: form.closingTime,
       maxBranches: isEditing ? (initialShop?.max_branches || 1) : 1,
       maxStaff: isEditing ? (initialShop?.max_staff || 1) : 1,
       notes: form.notes.trim(),
@@ -682,8 +823,8 @@ export default function AddHospital({
   const activeTabIndex = TABS.findIndex((tab) => tab.id === activeTab);
   const tabNavigation = (
     <div className={registrationMode
-      ? "superadmin-profile-hero grid grid-cols-4 gap-1 rounded-xl p-1"
-      : "superadmin-shop-view-shell grid grid-cols-4 gap-1 rounded-2xl border p-1"} role="tablist" aria-label="Hospital branch form sections">
+    ? "superadmin-profile-hero grid grid-cols-3 gap-1 rounded-xl p-1 sm:grid-cols-6"
+    : "superadmin-shop-view-shell grid grid-cols-3 gap-1 rounded-2xl border p-1 sm:grid-cols-6"} role="tablist" aria-label="Hospital branch form sections">
       {TABS.map(({ id, label, icon: Icon }) => {
         const isActive = activeTab === id;
         return (
@@ -773,7 +914,80 @@ export default function AddHospital({
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <Field label="Branch name" name="shopName" value={form.shopName} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.shopName} required maxLength={150} placeholder="e.g. Q Techx Hospital Anna Nagar Branch" />
+                  <label className={labelClass}>
+                    Hospital Type<span className="ml-1 text-rose-600">*</span>
+                    <select
+                      name="hospitalType"
+                      value={form.hospitalType}
+                      onChange={handleChange}
+                      onBlur={handleFieldBlur}
+                      aria-invalid={Boolean(fieldErrors.hospitalType)}
+                      aria-describedby={fieldErrors.hospitalType ? "hospitalType-error" : undefined}
+                      required
+                      className={`${inputClass} cursor-pointer ${fieldErrors.hospitalType ? "border-rose-500 focus:border-rose-500 focus:ring-rose-100" : ""}`}
+                    >
+                      <option value="">Select hospital type</option>
+                      {HOSPITAL_TYPES.map((hospitalType) => (
+                        <option key={hospitalType} value={hospitalType}>{hospitalType}</option>
+                      ))}
+                    </select>
+                    <span id="hospitalType-error" aria-live="polite" className={`mt-0.5 block h-6 overflow-hidden text-[11px] leading-3 font-medium normal-case tracking-normal ${fieldErrors.hospitalType ? "text-rose-700" : "invisible"}`}>{fieldErrors.hospitalType || " "}</span>
+                  </label>
+                  <Field
+                    label="Hospital Registration Number"
+                    name="hospitalRegistrationNumber"
+                    value={form.hospitalRegistrationNumber}
+                    onChange={handleChange}
+                    onBlur={handleFieldBlur}
+                    error={fieldErrors.hospitalRegistrationNumber}
+                    required
+                    maxLength={100}
+                    placeholder="Enter registration number"
+                  />
+                  <Field
+                    label="Established Year"
+                    name="establishedYear"
+                    value={form.establishedYear}
+                    onChange={handleChange}
+                    onBlur={handleFieldBlur}
+                    error={fieldErrors.establishedYear}
+                    type="number"
+                    min={1800}
+                    max={CURRENT_YEAR}
+                    placeholder="e.g. 2005"
+                  />
+                  <FileField
+                    label="Hospital Logo"
+                    name="hospitalLogo"
+                    accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                    files={files.hospitalLogo}
+                    onChange={(event) => handleFileChange("hospitalLogo", event)}
+                    hint={shopDetails?.hospital_logo
+                      ? "A logo is saved. Upload a new JPG or PNG (up to 5 MB) to replace it."
+                      : "JPG or PNG, up to 5 MB."}
+                    registrationMode={registrationMode}
+                  />
                   <Field label="GST number" name="gstNumber" value={form.gstNumber} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.gstNumber} maxLength={15} autoCapitalize="characters" placeholder="15-character GSTIN" />
+                  <div className="sm:col-span-2">
+                    <span className={labelClass}>Hospital Working Days</span>
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {HOSPITAL_WORKING_DAYS.map((day) => (
+                        <label key={day} className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 px-3 py-2.5 text-xs font-medium normal-case tracking-normal text-stone-700">
+                          <input
+                            type="checkbox"
+                            checked={form.workingDays.includes(day)}
+                            onChange={() => toggleWorkingDay(day)}
+                            className="h-4 w-4 rounded border-stone-300 accent-teal-700"
+                          />
+                          <span>{day}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
+                    <Field label="Open Time" name="openingTime" value={form.openingTime} onChange={handleChange} onBlur={handleFieldBlur} type="time" />
+                    <Field label="Close Time" name="closingTime" value={form.closingTime} onChange={handleChange} onBlur={handleFieldBlur} type="time" />
+                  </div>
                   <div className="grid gap-2 sm:col-span-2 lg:grid-cols-3">
                     <Field label="City" name="city" value={form.city} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.city} required maxLength={100} placeholder="City" />
                     <Field label="District" name="district" value={form.district} onChange={handleChange} onBlur={handleFieldBlur} error={fieldErrors.district} required maxLength={100} placeholder="District" />
@@ -801,22 +1015,87 @@ export default function AddHospital({
                     </label>
                   )}
                 </div>
-                {existingDocuments.length > 0 && (
-                  <div className="mt-5 border-t border-stone-100 pt-4">
-                    <h4 className="mb-2 text-xs font-bold text-stone-700">Previously uploaded documents</h4>
-                    <ul className="space-y-2">
-                      {existingDocuments.map((document) => (
-                        <li key={document.id} className="flex items-center justify-between gap-3 text-xs">
-                          <span className="flex min-w-0 items-center gap-2 truncate text-stone-600"><FileText size={14} />{document.original_name}</span>
-                          <button type="button" onClick={() => downloadDocument(document)} className="superadmin-dashboard-link shrink-0 font-bold hover:underline">Download</button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
               </div>
 
               {isEditing && <p className="text-xs text-stone-500">Current status: <span className="font-semibold capitalize text-stone-700">{initialShop?.status || "unknown"}</span>. Change status from the branch actions.</p>}
+            </section>
+
+            <section id="gold-shop-panel-departments" role="tabpanel" aria-labelledby="gold-shop-tab-departments" hidden={activeTab !== "departments"} className={sectionClass}>
+              <h3 className="mb-4 font-bold text-stone-800">Departments</h3>
+              <p className="superadmin-text-muted -mt-2 mb-4 text-xs">Select all departments available at this hospital branch or add a custom department.</p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {[...HOSPITAL_DEPARTMENTS, ...customDepartments].map((department) => (
+                  <label key={department} className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 px-3 py-3 text-sm font-medium text-stone-700">
+                    <input
+                      type="checkbox"
+                      checked={form.departments.includes(department)}
+                      onChange={() => toggleDepartment(department)}
+                      className="h-4 w-4 rounded border-stone-300 accent-teal-700"
+                    />
+                    <span>{department}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="mt-4 flex gap-2">
+                <input
+                  type="text"
+                  value={customDepartment}
+                  onChange={(event) => setCustomDepartment(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addCustomDepartment();
+                    }
+                  }}
+                  maxLength={100}
+                  placeholder="Add a custom department"
+                  aria-label="Custom department name"
+                  className={`${inputClass} mt-0`}
+                />
+                <button
+                  type="button"
+                  onClick={addCustomDepartment}
+                  disabled={!customDepartment.trim()}
+                  className="superadmin-action-pill shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+            </section>
+
+            <section id="gold-shop-panel-documents" role="tabpanel" aria-labelledby="gold-shop-tab-documents" hidden={activeTab !== "documents"} className={sectionClass}>
+              <h3 className="mb-4 font-bold text-stone-800">Hospital Documents</h3>
+              <p className="superadmin-text-muted -mt-2 mb-4 text-xs">Upload PDF or image files up to 10 MB each. Other Documents accepts multiple files.</p>
+              {existingDocuments.length > 0 ? (
+                <div className="mb-5">
+                  <h4 className="mb-2 text-xs font-bold text-stone-700">Previously uploaded documents</h4>
+                  <ul className="space-y-2">
+                    {existingDocuments.map((document) => (
+                      <li key={document.id} className="flex items-center justify-between gap-3 text-xs">
+                        <span className="flex min-w-0 items-center gap-2 truncate text-stone-600"><FileText size={14} />{document.original_name}<span className="text-stone-400">· {document.document_type?.replaceAll("_", " ")}</span></span>
+                        <button type="button" onClick={() => downloadDocument(document)} className="superadmin-dashboard-link shrink-0 font-bold hover:underline">Download</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p className="superadmin-text-muted mb-5 text-xs">No documents uploaded yet.</p>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {HOSPITAL_DOCUMENT_FIELDS.map(({ name, label, multiple = false }) => (
+                  <FileField
+                    key={name}
+                    label={label}
+                    name={name}
+                    accept="application/pdf,image/jpeg,image/png,image/gif,image/webp,.pdf,.jpg,.jpeg,.png,.gif,.webp"
+                    multiple={multiple}
+                    files={files[name]}
+                    onChange={(event) => handleFileChange(name, event)}
+                    hint={multiple ? "Select multiple files." : "Select one file."}
+                    registrationMode={registrationMode}
+                  />
+                ))}
+              </div>
             </section>
 
 

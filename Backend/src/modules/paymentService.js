@@ -400,7 +400,7 @@ function createPaymentService(pool) {
       return mapDetailResponse(mapPaymentRow(rows[0], todayUtcIso()));
     },
 
-    async approve(id, body = {}) {
+    async approve(id, body = {}, actorUserId = null) {
       const paymentId = Number(id);
       if (!Number.isSafeInteger(paymentId) || paymentId < 1) return null;
 
@@ -440,9 +440,10 @@ function createPaymentService(pool) {
            SET plan_id = COALESCE(?, plan_id),
                subscription_duration = COALESCE(?, subscription_duration),
                subscription_status = 'active',
-               status = CASE WHEN approval_status = 'approved' THEN 'active' ELSE status END
+               status = CASE WHEN approval_status = 'approved' THEN 'active' ELSE status END,
+               updated_by = ?
            WHERE id = ?`,
-          [payment.plan_id, payment.subscription_duration, payment.branch_id],
+          [payment.plan_id, payment.subscription_duration, actorUserId, payment.branch_id],
         );
         await connection.commit();
         return { payment: await this.get(paymentId) };
@@ -482,7 +483,7 @@ function createPaymentService(pool) {
       return { payment: await this.get(paymentId) };
     },
 
-    async renewBranchSubscription(branchId, body = {}) {
+    async renewBranchSubscription(branchId, body = {}, actorUserId = null) {
       const safeBranchId = Number(branchId);
       const planId = Number(body.planId);
       if (!Number.isSafeInteger(safeBranchId) || safeBranchId < 1) return null;
@@ -535,9 +536,10 @@ function createPaymentService(pool) {
                subscription_duration = ?,
                subscription_start_date = ?,
                subscription_end_date = ?,
-               subscription_status = 'pending'
+               subscription_status = 'pending',
+               updated_by = ?
            WHERE id = ?`,
-          [planId, duration, startDate, endDate, safeBranchId],
+          [planId, duration, startDate, endDate, actorUserId, safeBranchId],
         );
         const [insertResult] = await connection.execute(
           `INSERT INTO hospital_subscription_payments

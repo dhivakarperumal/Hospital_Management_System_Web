@@ -18,7 +18,9 @@ function requireAdmin(request, response, next) {
 function createEmployeeRouter(controller) {
   const router = express.Router();
   router.get("/admin/employees", requireAdmin, controller.list);
+  router.get("/admin/employees/:id", requireAdmin, controller.get);
   router.post("/admin/employees", requireAdmin, controller.create);
+  router.put("/admin/employees/:id", requireAdmin, controller.update);
   return router;
 }
 

@@ -1082,6 +1082,12 @@ body{
     color: var(--color-secondary);
   }
 
+  .superadmin-table-header-dark {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: linear-gradient(180deg, #041730 0%, #062142 52%, #041A33 100%);
+    color: #FFFFFF;
+  }
+
   .superadmin-table-row {
     border-color: var(--color-border);
   }

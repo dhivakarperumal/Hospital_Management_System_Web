@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Building2,
   Check,
   Clock,
   Eye,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import api from "../../api";
 import { AuthContext } from "../../PrivateRouter/AuthContext";
+import NewHospital from "./NewHospital";
 
 const REMEMBERED_IDENTIFIER_KEY = "qtechx_remembered_identifier";
 
@@ -47,6 +49,27 @@ function Login() {
   const [errorMessage, setErrorMessage] = useState("");
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [googleBtnWidth, setGoogleBtnWidth] = useState(360);
+  const [newHospitalOpen, setNewHospitalOpen] = useState(false);
+  const [hospitalPlans, setHospitalPlans] = useState([]);
+  const [hospitalSubmitting, setHospitalSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!newHospitalOpen) return;
+    api.get("/public/subscription-plans", { params: { pageSize: 50, status: "active", planType: "trial" } })
+      .then(({ data }) => {
+        const list = Array.isArray(data?.plans) ? data.plans : [];
+        setHospitalPlans(
+          list.filter((plan) => {
+            const type = String(plan?.plan_type || "").trim().toLowerCase();
+            return type === "trial" || (type !== "lifetime" && Number(plan?.trial_days) > 0);
+          })
+        );
+      })
+      .catch((error) => {
+        console.error("Could not load hospital trial plans:", error);
+        setHospitalPlans([]);
+      });
+  }, [newHospitalOpen]);
 
   // Keep Google's fixed-pixel button aligned cleanly to the form column width
   useEffect(() => {
@@ -56,7 +79,7 @@ function Login() {
     const updateWidth = () => {
       const measured = Math.floor(el.getBoundingClientRect().width);
       if (measured > 0) {
-        setGoogleBtnWidth(Math.min(400, Math.max(220, measured)));
+        setGoogleBtnWidth(Math.min(400, Math.max(200, measured)));
       }
     };
 
@@ -66,15 +89,18 @@ function Login() {
     return () => observer.disconnect();
   }, []);
 
-  // Close support modal on Escape
+  // Close support or new hospital modal on Escape
   useEffect(() => {
-    if (!showSupportModal) return;
+    if (!showSupportModal && !newHospitalOpen) return;
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setShowSupportModal(false);
+      if (event.key === "Escape") {
+        if (showSupportModal) setShowSupportModal(false);
+        else if (newHospitalOpen && !hospitalSubmitting) setNewHospitalOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showSupportModal]);
+  }, [showSupportModal, newHospitalOpen, hospitalSubmitting]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -154,6 +180,34 @@ function Login() {
         error.response?.data?.message || error.message || "Google sign-in failed.";
       setErrorMessage(msg);
       toast.error(msg);
+    }
+  };
+
+  const submitNewHospital = async (payload) => {
+    if (hospitalSubmitting) return;
+    setHospitalSubmitting(true);
+    try {
+      const { subscription, credentials, documents, ...shop } = payload;
+      const formData = new FormData();
+      formData.append("payload", JSON.stringify({
+        ...shop,
+        ...(credentials ? { credentials } : {}),
+        ...(subscription ? { subscription } : {}),
+      }));
+      Object.entries(documents || {}).forEach(([fieldName, value]) => {
+        if (Array.isArray(value)) {
+          value.forEach((file) => formData.append(fieldName, file));
+        } else if (value) {
+          formData.append(fieldName, value);
+        }
+      });
+      await api.post("/public/hospital-branches", formData);
+      toast.success("Hospital registration submitted for Super Admin approval.");
+      setNewHospitalOpen(false);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not submit hospital registration.");
+    } finally {
+      setHospitalSubmitting(false);
     }
   };
 
@@ -475,30 +529,45 @@ function Login() {
                 <div className="h-px flex-1 bg-white/15" />
               </div>
 
-              {/* Google Sign-In — sleek centered pill */}
-              <div
-                ref={googleWrapperRef}
-                className="flex w-full justify-center pt-0.5 drop-shadow-[0_8px_18px_rgba(2,12,28,0.35)]"
-              >
-                <GoogleLogin
-                  onSuccess={handleGoogleSuccess}
-                  onError={() => {
-                    const msg = "Google sign-in could not be completed.";
-                    setErrorMessage(msg);
-                    toast.error(msg);
-                  }}
-                  type="standard"
-                  theme="outline"
-                  size="large"
-                  shape="pill"
-                  text="signin_with"
-                  width={String(Math.min(340, googleBtnWidth))}
-                  logo_alignment="center"
-                />
+              {/* Secondary Actions — aligned side by side */}
+              <div className="grid grid-cols-1 items-center gap-3 pt-0.5 sm:grid-cols-2">
+                <div
+                  ref={googleWrapperRef}
+                  className="flex h-10 w-full min-w-0 items-center justify-center drop-shadow-[0_6px_16px_rgba(2,12,28,0.28)]"
+                >
+                  <GoogleLogin
+                    onSuccess={handleGoogleSuccess}
+                    onError={() => {
+                      const msg = "Google sign-in could not be completed.";
+                      setErrorMessage(msg);
+                      toast.error(msg);
+                    }}
+                    type="standard"
+                    theme="outline"
+                    size="large"
+                    shape="rectangular"
+                    text="signin_with"
+                    width={String(googleBtnWidth)}
+                    logo_alignment="center"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setNewHospitalOpen(true)}
+                  className="group flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[4px] border border-[#5FE3D4]/40 bg-[#5FE3D4]/12 px-4 text-[13px] font-semibold text-[#DFFBF7] backdrop-blur-md transition-all duration-200 hover:border-[#5FE3D4]/70 hover:bg-[#5FE3D4]/20"
+                >
+                  <Building2 className="h-4 w-4 shrink-0 text-[#5FE3D4]" aria-hidden="true" />
+                  <span className="truncate">Register New Hospital</span>
+                  <ArrowRight
+                    className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </button>
               </div>
             </form>
 
-            <p className="relative z-10 mt-6 text-center text-sm text-[#C5DBED]">
+            <p className="relative z-10 mt-6 border-t border-white/10 pt-5 text-center text-sm text-[#C5DBED]">
               New to Q Techx Hospital?{" "}
               <Link
                 to="/register"
@@ -510,6 +579,34 @@ function Login() {
           </div>
         </section>
       </main>
+
+      {newHospitalOpen && (
+        <div
+          className="fixed inset-0 z-[120] flex h-screen items-center justify-center overflow-hidden bg-[#041730]/65 p-3 sm:p-6 backdrop-blur-md [height:100dvh]"
+          onClick={() => {
+            if (!hospitalSubmitting) setNewHospitalOpen(false);
+          }}
+        >
+          <div
+            className="relative flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-[26px] border border-white/20 bg-gradient-to-br from-white/[0.14] via-[#072346]/62 to-[#041730]/72 shadow-[0_32px_80px_-20px_rgba(0,10,24,0.85)] ring-1 ring-inset ring-white/[0.14] backdrop-blur-2xl animate-portal-enter"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#5FE3D4]/85 to-transparent" />
+            <div className="pointer-events-none absolute -left-24 -top-24 h-60 w-60 rounded-full bg-[#35C9B9]/[0.14] blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -right-24 h-60 w-60 rounded-full bg-[#087EBD]/[0.16] blur-3xl" />
+            <NewHospital
+              mode="create"
+              plans={hospitalPlans}
+              submitting={hospitalSubmitting}
+              registrationMode
+              onCancel={() => {
+                if (!hospitalSubmitting) setNewHospitalOpen(false);
+              }}
+              onSubmit={submitNewHospital}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Account & Password Help Modal */}
       {showSupportModal && (

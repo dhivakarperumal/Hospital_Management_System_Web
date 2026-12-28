@@ -1,3 +1,5 @@
+const path = require("node:path");
+
 function createHospitalController(hospitalService) {
   return {
     async list(request, response, next) {
@@ -10,6 +12,7 @@ function createHospitalController(hospitalService) {
           search: String(request.query.search || "").trim(),
           status: String(request.query.status || "all"),
           planId: String(request.query.planId || "all"),
+          actorUserId: request.auth?.user_id || null,
         });
         response.json(result);
       } catch (error) {
@@ -27,7 +30,13 @@ function createHospitalController(hospitalService) {
     },
     async create(request, response, next) {
       try {
-        const result = await hospitalService.create(request.hospitalPayload, request.profileImage);
+        const result = await hospitalService.create(
+          request.hospitalPayload,
+          request.profileImage,
+          request.hospitalLogo,
+          request.hospitalDocuments,
+          request.auth?.user_id || null,
+        );
         response.status(201).json({ message: "Hospital branch created. User account will be created after approval.", shop: result.shop });
       } catch (error) {
         if (error.code === "ER_DUP_ENTRY") return response.status(409).json({ message: "A branch with this email or mobile number already exists." });
@@ -36,7 +45,14 @@ function createHospitalController(hospitalService) {
     },
     async update(request, response, next) {
       try {
-        const shop = await hospitalService.update(request.params.id, request.hospitalPayload, request.profileImage);
+        const shop = await hospitalService.update(
+          request.params.id,
+          request.hospitalPayload,
+          request.profileImage,
+          request.hospitalLogo,
+          request.hospitalDocuments,
+          request.auth?.user_id || null,
+        );
         if (!shop) return response.status(404).json({ message: "Hospital branch was not found." });
         response.json({ message: "Hospital branch updated.", shop });
       } catch (error) {
@@ -44,9 +60,27 @@ function createHospitalController(hospitalService) {
         next(error);
       }
     },
+    async downloadDocument(request, response, next) {
+      try {
+        const document = await hospitalService.getDocument(request.params.id, request.params.documentId);
+        if (!document) return response.status(404).json({ message: "Hospital document was not found." });
+        const filePath = path.resolve(
+          __dirname,
+          "..",
+          "private-uploads",
+          "hospital-documents",
+          path.basename(document.storage_name),
+        );
+        response.download(filePath, document.original_name, (error) => {
+          if (error && !response.headersSent) next(error);
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
     async status(request, response, next) {
       try {
-        const shop = await hospitalService.setStatus(request.params.id, request.body?.status);
+        const shop = await hospitalService.setStatus(request.params.id, request.body?.status, request.auth?.user_id || null);
         if (!shop) return response.status(404).json({ message: "Hospital branch was not found." });
         response.json({ message: "Branch status updated.", shop });
       } catch (error) {
@@ -55,7 +89,7 @@ function createHospitalController(hospitalService) {
     },
     async approve(request, response, next) {
       try {
-        const result = await hospitalService.approve(request.params.id);
+        const result = await hospitalService.approve(request.params.id, request.auth?.user_id || null);
         if (result?.error) return response.status(400).json({ message: result.error });
         if (!result?.shop) return response.status(404).json({ message: "Hospital branch was not found." });
         const shop = result.shop;
@@ -74,7 +108,7 @@ function createHospitalController(hospitalService) {
     },
     async reject(request, response, next) {
       try {
-        const shop = await hospitalService.setStatus(request.params.id, "rejected");
+        const shop = await hospitalService.setStatus(request.params.id, "rejected", request.auth?.user_id || null);
         if (!shop) return response.status(404).json({ message: "Hospital branch was not found." });
         response.json({ message: "Hospital branch rejected.", shop });
       } catch (error) {
@@ -102,7 +136,7 @@ function createHospitalController(hospitalService) {
     },
     async verifyPayment(request, response, next) {
       try {
-        const result = await hospitalService.verifyPayment(request.params.id, request.body || {});
+        const result = await hospitalService.verifyPayment(request.params.id, request.body || {}, request.auth?.user_id || null);
         if (!result) return response.status(404).json({ message: "Hospital branch was not found." });
         if (result.error) return response.status(400).json({ message: result.error });
         response.json({ message: "Subscription payment verified.", shop: result.shop });

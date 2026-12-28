@@ -10,6 +10,7 @@ import PrivateRoute from "./PrivateRouter/PrivateRouter.jsx";
 import { AdminProvider } from "./PrivateRouter/AdminContext.jsx";
 import { Toaster } from "react-hot-toast";
 import Loader from "./Components/CommenComponents/Loader.jsx";
+import { AdminDashboardGate, AdminPortalGate } from "./Admin/AppointmentBooking/AdminPortalGate.jsx";
 
 // Lazy Load Main Components
 const Home = React.lazy(() => import("./Components/Home/Home.jsx"));
@@ -37,8 +38,21 @@ const PharmacistProfile = React.lazy(() => import("./Pharmacist/Profile/Profile.
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
+const AdminLocationSettings = React.lazy(() => import("./Admin/Settings/LocationSettings.jsx"));
+const AdminDeliverySettings = React.lazy(() => import("./Admin/Settings/DeliverySettings.jsx"));
+const AdminPaymentSettings = React.lazy(() => import("./Admin/Settings/PaymentSettings.jsx"));
+const AdminReceiptSettings = React.lazy(() => import("./Admin/Settings/ReceiptSettings.jsx"));
+const AdminGstSettings = React.lazy(() => import("./Admin/Settings/GstSettings.jsx"));
+const AdminCoupons = React.lazy(() => import("./Admin/Settings/Coupons.jsx"));
+const AdminTagOffers = React.lazy(() => import("./Admin/Settings/TagOffers.jsx"));
 const AllEmployees = React.lazy(() => import("./Admin/Employees/AllEmployees.jsx"));
 const AddEmployees = React.lazy(() => import("./Admin/Employees/AddEmployees.jsx"));
+const EmployeesDetails = React.lazy(() => import("./Admin/Employees/EmployeesDetails.jsx"));
+const AllPatient = React.lazy(() => import("./Admin/Patients/AllPatient.jsx"));
+const AddPatient = React.lazy(() => import("./Admin/Patients/AddPatient.jsx"));
+const PatientDetails = React.lazy(() => import("./Admin/Patients/PatientDetails.jsx"));
+const AllAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AllAppointment.jsx"));
+const AddAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AddAppointment.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -59,16 +73,10 @@ const SuperProfile = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperPr
 const SuperSettings = React.lazy(() => import("./SuperAdmin/SuperSettings/SuperSettings.jsx"));
 const CodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
 
-if (
-  window.location.pathname !== "/" &&
-  window.location.pathname !== "" &&
-  window.location.hash.startsWith("#/superadmin")
-) {
-  window.history.replaceState(
-    null,
-    "",
-    `${window.location.pathname.replace(/\/superadmin\/?$/, "")}/${window.location.hash}`,
-  );
+const duplicatedAdminPath = window.location.pathname.match(/^\/(admin|superadmin)\/?$/);
+const duplicatedAdminHash = window.location.hash.match(/^#(\/(?:admin|superadmin)(?:\/.*)?)$/);
+if (duplicatedAdminPath && duplicatedAdminHash) {
+  window.history.replaceState(null, "", `/${duplicatedAdminHash[1]}`);
 }
 
 const router = createHashRouter([
@@ -87,19 +95,34 @@ const router = createHashRouter([
   {
     path: "/admin",
     element: (
-      <PrivateRoute allowedRoles={["admin"]}>
-        <AdminProvider>
-          <AdminPanel />
-        </AdminProvider>
+      <PrivateRoute allowedRoles={["admin", "employee", "receptionist"]}>
+        <AdminPortalGate><AdminProvider><AdminPanel /></AdminProvider></AdminPortalGate>
       </PrivateRoute>
     ),
     errorElement: <ErrorPage />,
     children: [
-      { index: true, element: <Dashboard /> },
+      { index: true, element: <AdminDashboardGate><Dashboard /></AdminDashboardGate> },
       { path: "employees", element: <AllEmployees /> },
       { path: "employees/add", element: <AddEmployees /> },
+      { path: "employees/:id", element: <EmployeesDetails /> },
+      { path: "patients", element: <AllPatient /> },
+      { path: "patients/add", element: <AddPatient /> },
+      { path: "patients/:id/edit", element: <AddPatient /> },
+      { path: "patients/:id", element: <PatientDetails /> },
+      { path: "appointments", element: <AllAppointment /> },
+      { path: "appointments/add", element: <AddAppointment /> },
+      { path: "appointments/:id/edit", element: <AddAppointment /> },
       { path: "settings", element: <AdminSettings /> },
+      { path: "settings/location", element: <AdminLocationSettings /> },
+      { path: "settings/delivery", element: <AdminDeliverySettings /> },
+      { path: "settings/payments", element: <AdminPaymentSettings /> },
+      { path: "settings/receipt", element: <AdminReceiptSettings /> },
+      { path: "settings/gst", element: <AdminGstSettings /> },
+      { path: "settings/codes", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
+      { path: "coupons", element: <AdminCoupons /> },
+      { path: "tagoffers", element: <AdminTagOffers /> },
       { path: "profile", element: <AdminProfile /> },
+      { path: "settings/profile", element: <AdminProfile /> },
       { path: "code-settings", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
      
     ],
