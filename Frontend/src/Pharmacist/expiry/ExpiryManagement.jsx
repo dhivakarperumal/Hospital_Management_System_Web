@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, CircleAlert, PackageX, Search } from "lucide-react";
 import api from "../../api";
-import { MetricCard, PageHeading } from "../components/SectionPage";
+import { MetricCard, PageHeading } from "../SectionPage";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

@@ -16,9 +16,9 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import api from "../../api";
-import { useAuth } from "../../PrivateRouter/AuthContext";
-import { getPharmacistIdentity } from "../utils/identity";
+import api from "../api";
+import { useAuth } from "../PrivateRouter/AuthContext";
+import { getPharmacistIdentity } from "./Utils/identity";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

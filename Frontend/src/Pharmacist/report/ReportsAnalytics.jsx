@@ -1,5 +1,5 @@
 import { BarChart3, IndianRupee, PackageSearch, TrendingUp } from "lucide-react";
-import SectionPage from "../components/SectionPage";
+import SectionPage from "../SectionPage";
 
 const reports = [
   ["Sales summary", "Revenue, discounts and transaction totals", "Daily · Weekly · Monthly", "Updated today"],

@@ -94,6 +94,46 @@ function toMedicine(row) {
   };
 }
 
+function readMedicinePayload(body = {}) {
+  const status = body.status === undefined ? "active" : body.status;
+  if (!["active", "inactive"].includes(status)) {
+    throw validationError("Status must be active or inactive.");
+  }
+  if (body.prescriptionRequired !== undefined && typeof body.prescriptionRequired !== "boolean") {
+    throw validationError("Prescription required must be true or false.");
+  }
+  const offerPercentage = readNumber(body.offerPercentage, "Offer percentage", { max: 100 });
+  const medicine = {
+    name: readText(body.name, "Medicine name", { required: true }),
+    genericName: readText(body.genericName, "Generic name"),
+    status,
+    hospitalId: readText(body.hospitalId, "Hospital ID", { max: 64 }),
+    hospitalName: readText(body.hospitalName, "Hospital name"),
+    brandName: readText(body.brandName, "Brand name"),
+    category: readText(body.category, "Category", { required: true }),
+    medicineType: readText(body.medicineType, "Medicine type", { required: true }),
+    packSize: readNumber(body.packSize, "Units per pack", { max: 4294967295, integer: true }),
+    packPrice: readNumber(body.packPrice, "Pack price", { max: 9999999999.99 }),
+    stockQuantity: readNumber(body.stockQuantity, "Stock quantity", { max: 4294967295, integer: true }) ?? 0,
+    description: readText(body.description, "Description", { max: 65535 }),
+    manufacturingDate: readDate(body.manufacturingDate, "Manufacturing date"),
+    expiryDate: readDate(body.expiryDate, "Expiry date"),
+    purchaseDate: readDate(body.purchaseDate, "Purchase date"),
+    supplierName: readText(body.supplierName, "Supplier name"),
+    prescriptionRequired: body.prescriptionRequired === true,
+    sideEffects: readStringArray(body.sideEffects, "Side effects", 100, 191),
+    dosageInstruction: readText(body.dosageInstruction, "Dosage instruction", { max: 65535 }),
+    images: readStringArray(body.images, "Images", 10, 512),
+    mrp: readNumber(body.mrp, "MRP", { max: 9999999999.99 }),
+    offerPercentage,
+    sellingPrice: readNumber(body.sellingPrice, "Selling price", { max: 9999999999.99 }),
+  };
+  if (!medicine.packSize) {
+    throw validationError("Units per pack must be a positive whole number.");
+  }
+  return medicine;
+}
+
 function createMedicineController(service) {
   return {
     async list(request, response, next) {
@@ -105,45 +145,19 @@ function createMedicineController(service) {
       }
     },
 
+    async getById(request, response, next) {
+      try {
+        const row = await service.getById(request.params.id);
+        return response.json({ medicine: toMedicine(row) });
+      } catch (error) {
+        if (error.status === 404) return response.status(404).json({ message: error.message });
+        return next(error);
+      }
+    },
+
     async create(request, response, next) {
       try {
-        const body = request.body || {};
-        const status = body.status === undefined ? "active" : body.status;
-        if (!["active", "inactive"].includes(status)) {
-          throw validationError("Status must be active or inactive.");
-        }
-        if (body.prescriptionRequired !== undefined && typeof body.prescriptionRequired !== "boolean") {
-          throw validationError("Prescription required must be true or false.");
-        }
-        const offerPercentage = readNumber(body.offerPercentage, "Offer percentage", { max: 100 });
-        const medicine = {
-          name: readText(body.name, "Medicine name", { required: true }),
-          genericName: readText(body.genericName, "Generic name"),
-          status,
-          hospitalId: readText(body.hospitalId, "Hospital ID", { max: 64 }),
-          hospitalName: readText(body.hospitalName, "Hospital name"),
-          brandName: readText(body.brandName, "Brand name"),
-          category: readText(body.category, "Category", { required: true }),
-          medicineType: readText(body.medicineType, "Medicine type", { required: true }),
-          packSize: readNumber(body.packSize, "Units per pack", { max: 4294967295, integer: true }),
-          packPrice: readNumber(body.packPrice, "Pack price", { max: 9999999999.99 }),
-          stockQuantity: readNumber(body.stockQuantity, "Stock quantity", { max: 4294967295, integer: true }) ?? 0,
-          description: readText(body.description, "Description", { max: 65535 }),
-          manufacturingDate: readDate(body.manufacturingDate, "Manufacturing date"),
-          expiryDate: readDate(body.expiryDate, "Expiry date"),
-          purchaseDate: readDate(body.purchaseDate, "Purchase date"),
-          supplierName: readText(body.supplierName, "Supplier name"),
-          prescriptionRequired: body.prescriptionRequired === true,
-          sideEffects: readStringArray(body.sideEffects, "Side effects", 100, 191),
-          dosageInstruction: readText(body.dosageInstruction, "Dosage instruction", { max: 65535 }),
-          images: readStringArray(body.images, "Images", 10, 512),
-          mrp: readNumber(body.mrp, "MRP", { max: 9999999999.99 }),
-          offerPercentage,
-          sellingPrice: readNumber(body.sellingPrice, "Selling price", { max: 9999999999.99 }),
-        };
-        if (!medicine.packSize) {
-          throw validationError("Units per pack must be a positive whole number.");
-        }
+        const medicine = readMedicinePayload(request.body || {});
         const row = await service.create(medicine, request.auth.user_id, request.auth.id);
         return response.status(201).json({
           message: "Medicine created.",
@@ -151,6 +165,40 @@ function createMedicineController(service) {
         });
       } catch (error) {
         if (error.status === 400) return response.status(400).json({ message: error.message });
+        return next(error);
+      }
+    },
+
+    async update(request, response, next) {
+      try {
+        const medicine = readMedicinePayload(request.body || {});
+        const row = await service.update(
+          request.params.id,
+          medicine,
+          request.auth.user_id,
+          request.auth.id,
+        );
+        return response.json({
+          message: "Medicine updated.",
+          medicine: toMedicine(row),
+        });
+      } catch (error) {
+        if (error.status === 400 || error.status === 404) {
+          return response.status(error.status).json({ message: error.message });
+        }
+        return next(error);
+      }
+    },
+
+    async remove(request, response, next) {
+      try {
+        const deleted = await service.remove(request.params.id);
+        return response.json({
+          message: `Medicine ${deleted.code} deleted.`,
+          medicineId: deleted.id,
+        });
+      } catch (error) {
+        if (error.status === 404) return response.status(404).json({ message: error.message });
         return next(error);
       }
     },
@@ -170,7 +218,9 @@ function createMedicineController(service) {
           medicine: toMedicine(row),
         });
       } catch (error) {
-        if (error.status === 400) return response.status(400).json({ message: error.message });
+        if (error.status === 400 || error.status === 404) {
+          return response.status(error.status).json({ message: error.message });
+        }
         return next(error);
       }
     },

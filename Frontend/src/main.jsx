@@ -29,18 +29,19 @@ const ReceptionistAllPatient = React.lazy(() => import("./ReceptionistAdmin/Pati
 const ReceptionistAddPatient = React.lazy(() => import("./ReceptionistAdmin/Patients/AddPatient.jsx"));
 const ReceptionistPatientDetails = React.lazy(() => import("./ReceptionistAdmin/Patients/PatientDetails.jsx"));
 const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
-const PharmacistDashboard = React.lazy(() => import("./Pharmacist/pages/Dashboard.jsx"));
-const MedicineTypeForm = React.lazy(() => import("./Pharmacist/pages/MedicineTypeForm.jsx"));
-const CategoryForm = React.lazy(() => import("./Pharmacist/pages/CategoryForm.jsx"));
-const AddMedicine = React.lazy(() => import("./Pharmacist/pages/AddMedicine.jsx"));
-const AllMedicines = React.lazy(() => import("./Pharmacist/pages/AllMedicines.jsx"));
-const Prescriptions = React.lazy(() => import("./Pharmacist/pages/Prescriptions.jsx"));
-const InventoryManagement = React.lazy(() => import("./Pharmacist/pages/InventoryManagement.jsx"));
-const ExpiryManagement = React.lazy(() => import("./Pharmacist/pages/ExpiryManagement.jsx"));
-const SalesBilling = React.lazy(() => import("./Pharmacist/pages/SalesBilling.jsx"));
-const ReportsAnalytics = React.lazy(() => import("./Pharmacist/pages/ReportsAnalytics.jsx"));
-const PharmacistSettings = React.lazy(() => import("./Pharmacist/pages/Settings.jsx"));
-const PharmacistProfile = React.lazy(() => import("./Pharmacist/pages/Profile.jsx"));
+const PharmacistDashboard = React.lazy(() => import("./Pharmacist/Dashboard.jsx"));
+const MedicineTypeForm = React.lazy(() => import("./Pharmacist/Medicine/MedicineTypeForm.jsx"));
+const CategoryForm = React.lazy(() => import("./Pharmacist/Medicine/CategoryForm.jsx"));
+const AddMedicine = React.lazy(() => import("./Pharmacist/Medicine/AddMedicine.jsx"));
+const AllMedicines = React.lazy(() => import("./Pharmacist/Medicine/AllMedicines.jsx"));
+const MedicineDetails = React.lazy(() => import("./Pharmacist/Medicine/MedicineDetails.jsx"));
+const Prescriptions = React.lazy(() => import("./Pharmacist/Prescription/Prescriptions.jsx"));
+const InventoryManagement = React.lazy(() => import("./Pharmacist/Medicine/InventoryManagement.jsx"));
+const ExpiryManagement = React.lazy(() => import("./Pharmacist/Expiry/ExpiryManagement.jsx"));
+const SalesBilling = React.lazy(() => import("./Pharmacist/Billing/SalesBilling.jsx"));
+const ReportsAnalytics = React.lazy(() => import("./Pharmacist/Report/ReportsAnalytics.jsx"));
+const PharmacistSettings = React.lazy(() => import("./Pharmacist/Settings/Settings.jsx"));
+const PharmacistProfile = React.lazy(() => import("./Pharmacist/Profile/Profile.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
@@ -201,7 +202,9 @@ const router = createHashRouter([
       { path: "medicines/types", element: <MedicineTypeForm /> },
       { path: "medicines/categories", element: <CategoryForm /> },
       { path: "medicines/add", element: <AddMedicine /> },
+      { path: "medicines/edit/:id", element: <AddMedicine /> },
       { path: "medicines/all", element: <AllMedicines /> },
+      { path: "medicines/:id", element: <MedicineDetails /> },
       { path: "prescriptions", element: <Prescriptions /> },
       { path: "inventory", element: <InventoryManagement /> },
       { path: "stock-update", element: <Navigate to="/pharmacist/inventory" replace /> },

@@ -9,6 +9,19 @@ function createMedicineService(pool) {
       return rows;
     },
 
+    async getById(medicineId) {
+      const [rows] = await pool.execute(
+        "SELECT * FROM medicines WHERE id = ? LIMIT 1",
+        [medicineId],
+      );
+      if (!rows[0]) {
+        const error = new Error("Medicine not found.");
+        error.status = 404;
+        throw error;
+      }
+      return rows[0];
+    },
+
     async create(medicine, actorUserId, superadminId) {
       const [categories] = await pool.execute(
         "SELECT id FROM medicine_category WHERE name = ? AND status = 'active' AND superadmin_id = ? LIMIT 1",
@@ -79,6 +92,119 @@ function createMedicineService(pool) {
         );
         await connection.commit();
         return rows[0];
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
+    async update(medicineId, medicine, actorUserId, superadminId) {
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [existingRows] = await connection.execute(
+          "SELECT id, category, medicine_type FROM medicines WHERE id = ? LIMIT 1 FOR UPDATE",
+          [medicineId],
+        );
+        const existing = existingRows[0];
+        if (!existing) {
+          const error = new Error("Medicine not found.");
+          error.status = 404;
+          throw error;
+        }
+
+        if (medicine.category !== existing.category) {
+          const [categories] = await connection.execute(
+            "SELECT id FROM medicine_category WHERE name = ? AND status = 'active' AND superadmin_id = ? LIMIT 1",
+            [medicine.category, superadminId],
+          );
+          if (!categories[0]) {
+            const error = new Error("Select an active medicine category.");
+            error.status = 400;
+            throw error;
+          }
+        }
+
+        if (medicine.medicineType !== existing.medicine_type) {
+          const [medicineTypes] = await connection.execute(
+            "SELECT id FROM medicine_type WHERE name = ? AND status = 'active' AND superadmin_id = ? LIMIT 1",
+            [medicine.medicineType, superadminId],
+          );
+          if (!medicineTypes[0]) {
+            const error = new Error("Select an active medicine type.");
+            error.status = 400;
+            throw error;
+          }
+        }
+
+        await connection.execute(
+          `UPDATE medicines SET
+            name = ?, generic_name = ?, status = ?, hospital_id = ?, hospital_name = ?, brand_name = ?,
+            category = ?, medicine_type = ?, pack_size = ?, pack_price = ?, stock_quantity = ?, description = ?,
+            manufacturing_date = ?, expiry_date = ?, purchase_date = ?, supplier_name = ?, prescription_required = ?,
+            side_effects = ?, dosage_instruction = ?, images = ?, mrp = ?, offer_percentage = ?, selling_price = ?,
+            updated_by = ?
+           WHERE id = ?`,
+          [
+            medicine.name,
+            medicine.genericName,
+            medicine.status,
+            medicine.hospitalId,
+            medicine.hospitalName,
+            medicine.brandName,
+            medicine.category,
+            medicine.medicineType,
+            medicine.packSize,
+            medicine.packPrice,
+            medicine.stockQuantity,
+            medicine.description,
+            medicine.manufacturingDate,
+            medicine.expiryDate,
+            medicine.purchaseDate,
+            medicine.supplierName,
+            medicine.prescriptionRequired,
+            JSON.stringify(medicine.sideEffects),
+            medicine.dosageInstruction,
+            JSON.stringify(medicine.images),
+            medicine.mrp,
+            medicine.offerPercentage,
+            medicine.sellingPrice,
+            actorUserId,
+            medicineId,
+          ],
+        );
+        const [rows] = await connection.execute(
+          "SELECT * FROM medicines WHERE id = ? LIMIT 1",
+          [medicineId],
+        );
+        await connection.commit();
+        return rows[0];
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
+    async remove(medicineId) {
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [existingRows] = await connection.execute(
+          "SELECT id, code, name FROM medicines WHERE id = ? LIMIT 1 FOR UPDATE",
+          [medicineId],
+        );
+        if (!existingRows[0]) {
+          const error = new Error("Medicine not found.");
+          error.status = 404;
+          throw error;
+        }
+        await connection.execute("DELETE FROM medicines WHERE id = ?", [medicineId]);
+        await connection.commit();
+        return existingRows[0];
       } catch (error) {
         await connection.rollback();
         throw error;

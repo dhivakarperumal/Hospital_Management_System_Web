@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Bell, Building2, Clock3, Save, ShieldCheck } from "lucide-react";
-import { PageHeading } from "../components/SectionPage";
+import { PageHeading } from "../SectionPage";
 
 const initialSettings = {
   pharmacyName: "Q Techx Hospital Pharmacy",
