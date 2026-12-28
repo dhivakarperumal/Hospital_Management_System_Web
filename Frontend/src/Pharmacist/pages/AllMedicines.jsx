@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowDownRight,
+  ArrowUpDown,
   Box,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
   Download,
   FileDown,
-  FileUp,
   LayoutGrid,
-  Package,
   Pill,
+  PillBottle,
+  Plus,
   Search,
   Table2,
+  Tag,
   Trash2,
   TrendingUp,
   TriangleAlert,
+  Upload,
   X,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -24,16 +30,16 @@ import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
 
 const statusStyles = {
-  Active: "bg-emerald-50 text-emerald-700",
-  "Low Stock": "bg-amber-50 text-amber-700",
-  Expired: "bg-rose-50 text-rose-700",
+  Active: "bg-[#e0f7ee] text-[#0f7a4f]",
+  "Low Stock": "bg-[#fff1dc] text-[#b45309]",
+  Expired: "bg-[#ffe4e8] text-[#be123c]",
   Inactive: "bg-slate-100 text-slate-600",
 };
 
 function StatusBadge({ status }) {
-  const dotColor = status === "Active" ? "bg-emerald-500" : status === "Low Stock" ? "bg-amber-500" : status === "Expired" ? "bg-rose-500" : "bg-slate-400";
+  const dotColor = status === "Active" ? "bg-[#16a36a]" : status === "Low Stock" ? "bg-[#f59e0b]" : status === "Expired" ? "bg-[#e11d48]" : "bg-slate-400";
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyles[status]}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold ${statusStyles[status]}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />{status}
     </span>
   );
@@ -46,10 +52,10 @@ function formatPackSize(packSize) {
 
 function MedicineThumbnail({ medicine }) {
   return (
-    <span className="flex h-9 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-teal-50 text-teal-700">
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/80 bg-gradient-to-br from-[#e2faf5] to-[#c7f0e9] text-[#007a73] shadow-[0_4px_10px_-6px_rgba(0,122,115,0.35)]">
       {medicine.images[0]
         ? <img alt="" className="h-full w-full object-cover" src={resolveMediaUrl(medicine.images[0])} />
-        : <Pill className="h-5 w-5" />}
+        : <Pill className="h-5 w-5" strokeWidth={2} />}
     </span>
   );
 }
@@ -153,17 +159,23 @@ function Metric({ label, value, trend, icon: Icon, tone, direction = "up" }) {
   );
 }
 
-function FilterSelect({ label, value, options, onChange }) {
+function FilterSelect({ label, value, options, onChange, icon: Icon }) {
   return (
-    <label className="flex shrink-0 flex-col text-[10px] font-semibold text-slate-500">
-      {label}
-      <select
-        className="mt-1.5 h-10 w-auto min-w-[160px] max-w-[240px] rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
-        onChange={onChange}
-        value={value}
-      >
-        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
+    <label className="flex shrink-0 flex-col gap-1.5 text-xs font-semibold text-slate-700">
+      <span className="inline-flex items-center gap-1.5 px-1">
+        {Icon && <Icon className="h-3.5 w-3.5 text-slate-600" strokeWidth={2} />}
+        <span>{label}</span>
+      </span>
+      <span className="relative inline-flex items-center">
+        <select
+          className="h-10 w-auto min-w-[160px] max-w-[240px] cursor-pointer appearance-none rounded-full border border-slate-200/90 bg-white/95 pl-4 pr-9 text-xs font-semibold text-slate-800 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.1)] outline-none transition hover:border-teal-300 focus:border-[#007a73] focus:ring-4 focus:ring-teal-500/10"
+          onChange={onChange}
+          value={value}
+        >
+          {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-slate-600" strokeWidth={2} />
+      </span>
     </label>
   );
 }
@@ -309,77 +321,132 @@ export default function AllMedicines() {
 
       {loadError && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">{loadError}</p>}
 
-      <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm shadow-slate-200/40 sm:p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <label className="flex h-10 w-full min-w-0 items-center gap-2 rounded-xl border border-slate-200 px-3 sm:max-w-sm">
-            <Search className="h-4 w-4 shrink-0 text-slate-400" />
-            <input
-              aria-label="Search medicines"
-              className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
-              onChange={updateFilter(setQuery)}
-              placeholder="Search by name, generic name..."
-              value={query}
-            />
-            {query && <button aria-label="Clear search" className="text-slate-400 hover:text-slate-700" onClick={() => setQuery("")} type="button"><X className="h-3.5 w-3.5" /></button>}
-          </label>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Link to="/pharmacist/inventory" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
-              Manage Stock
-            </Link>
-            <Link to="/pharmacist/medicines/add" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 text-xs font-bold text-white shadow-sm shadow-teal-700/20 transition hover:bg-teal-700">
-              <span className="text-base leading-none">+</span> Add Medicine
-            </Link>
+      <section
+        className="relative overflow-hidden rounded-[20px] border border-white/90 p-4 ring-1 ring-teal-100/60 backdrop-blur-md sm:p-5"
+        style={{
+          background: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.93) 65%, rgba(220,246,241,0.58) 100%)",
+          boxShadow: "0 14px 32px -20px rgba(13, 148, 136, 0.22), 0 4px 14px -6px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -right-12 h-48 w-72 rounded-full bg-teal-100/40 blur-sm"
+        />
+        <div className="relative space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/95 px-4 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.08)] transition focus-within:border-[#007a73] focus-within:ring-4 focus-within:ring-teal-500/10 sm:max-w-sm">
+              <Search className="h-4 w-4 shrink-0 text-slate-500" strokeWidth={2} />
+              <input
+                aria-label="Search medicines"
+                className="w-full bg-transparent text-xs font-medium text-slate-700 outline-none placeholder:text-slate-400"
+                onChange={updateFilter(setQuery)}
+                placeholder="Search by name, generic name..."
+                value={query}
+              />
+              {query && <button aria-label="Clear search" className="text-slate-400 hover:text-slate-700" onClick={() => setQuery("")} type="button"><X className="h-3.5 w-3.5" /></button>}
+            </label>
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+              <Link
+                to="/pharmacist/inventory"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-teal-200/90 bg-white/95 px-4 text-xs font-semibold text-[#0b6e69] shadow-[0_2px_8px_-4px_rgba(13,148,136,0.2)] transition hover:border-teal-300 hover:bg-teal-50"
+              >
+                <Box className="h-4 w-4" strokeWidth={2} />
+                Manage Stock
+              </Link>
+              <Link
+                to="/pharmacist/medicines/add"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#007a73] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,122,115,0.65)] transition hover:bg-[#006660]"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.25} />
+                Add Medicine
+              </Link>
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 lg:flex-row lg:items-end lg:justify-between">
-          <div className="flex flex-1 flex-wrap items-end gap-3">
-            <FilterSelect label="CATEGORY" value={category} onChange={updateFilter(setCategory)} options={[
-              { value: "", label: "All Categories" },
-              ...Array.from(new Set(medicines.map((medicine) => medicine.category).filter(Boolean))).sort().map((value) => ({ value, label: value })),
-            ]} />
-            <FilterSelect label="TYPE" value={type} onChange={updateFilter(setType)} options={[
-              { value: "", label: "All Types" },
-              ...Array.from(new Set(medicines.map((medicine) => medicine.medicineType).filter(Boolean))).sort().map((value) => ({ value, label: value })),
-            ]} />
-            <FilterSelect label="STATUS" value={status} onChange={updateFilter(setStatus)} options={[
-              { value: "", label: "All Status" },
-              { value: "Active", label: "Active" },
-              { value: "Low Stock", label: "Low Stock" },
-              { value: "Expired", label: "Expired" },
-              { value: "Inactive", label: "Inactive" },
-            ]} />
-            <FilterSelect label="SORT BY" value={sort} onChange={updateFilter(setSort)} options={[
-              { value: "recent", label: "Recently Added" },
-              { value: "name", label: "Name (A–Z)" },
-              { value: "stock", label: "Stock (low first)" },
-            ]} />
-          </div>
-          <div className="flex h-10 shrink-0 items-center self-end rounded-xl border border-slate-200 p-1">
-            <button aria-label="Table view" aria-pressed={view === "table"} title="Table view" className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "table" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("table")}><Table2 className="h-4 w-4" /></button>
-            <button aria-label="Card view" aria-pressed={view === "cards"} title="Card view" className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "cards" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("cards")}><LayoutGrid className="h-4 w-4" /></button>
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-1 flex-wrap items-end gap-3.5">
+              <FilterSelect icon={LayoutGrid} label="Category" value={category} onChange={updateFilter(setCategory)} options={[
+                { value: "", label: "All Categories" },
+                ...Array.from(new Set(medicines.map((medicine) => medicine.category).filter(Boolean))).sort().map((value) => ({ value, label: value })),
+              ]} />
+              <FilterSelect icon={Tag} label="Type" value={type} onChange={updateFilter(setType)} options={[
+                { value: "", label: "All Types" },
+                ...Array.from(new Set(medicines.map((medicine) => medicine.medicineType).filter(Boolean))).sort().map((value) => ({ value, label: value })),
+              ]} />
+              <FilterSelect icon={Activity} label="Status" value={status} onChange={updateFilter(setStatus)} options={[
+                { value: "", label: "All Status" },
+                { value: "Active", label: "Active" },
+                { value: "Low Stock", label: "Low Stock" },
+                { value: "Expired", label: "Expired" },
+                { value: "Inactive", label: "Inactive" },
+              ]} />
+              <FilterSelect icon={ArrowUpDown} label="Sort By" value={sort} onChange={updateFilter(setSort)} options={[
+                { value: "recent", label: "Recently Added" },
+                { value: "name", label: "Name (A–Z)" },
+                { value: "stock", label: "Stock (low first)" },
+              ]} />
+            </div>
+            <div className="flex h-10 shrink-0 items-center gap-0.5 self-end rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.08)]">
+              <button
+                aria-label="Card view"
+                aria-pressed={view === "cards"}
+                title="Card view"
+                className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "cards" ? "bg-[#007a73] text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}
+                onClick={() => setView("cards")}
+              >
+                <LayoutGrid className="h-4 w-4" strokeWidth={2} />
+              </button>
+              <button
+                aria-label="Table view"
+                aria-pressed={view === "table"}
+                title="Table view"
+                className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "table" ? "bg-[#007a73] text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}
+                onClick={() => setView("table")}
+              >
+                <Table2 className="h-4 w-4" strokeWidth={2} />
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">
-        <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
-          <div className="flex items-center gap-2.5">
-            <span className="rounded-lg bg-teal-50 p-2 text-teal-700"><Package className="h-4 w-4" /></span>
-            <div><h3 className="text-sm font-bold text-slate-800">Medicine List <span className="font-medium text-slate-500">({filteredMedicines.length} records)</span></h3><p className="mt-0.5 text-[10px] text-slate-500">{selectedIds.length ? `${selectedIds.length} selected` : "Medicine catalogue"}</p></div>
+      <section
+        className="overflow-hidden rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-teal-100/60 backdrop-blur-md"
+        style={{
+          boxShadow: "0 14px 32px -20px rgba(13, 148, 136, 0.18), 0 4px 14px -6px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+        }}
+      >
+        <div className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/90 bg-gradient-to-br from-[#e2faf5] to-[#c4f0e8] text-[#007a73] shadow-[0_6px_12px_-6px_rgba(0,122,115,0.35)]">
+              <PillBottle className="h-5 w-5" strokeWidth={2} />
+            </span>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h3 className="text-[15px] font-bold tracking-tight text-[#0f1f3d]">Medicine List</h3>
+              <span className="text-xs font-medium text-slate-500">({filteredMedicines.length} records)</span>
+              {selectedIds.length > 0 && (
+                <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#007a73]">
+                  {selectedIds.length} selected
+                </span>
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 px-3 py-2 text-[10px] font-semibold text-teal-700 transition hover:bg-teal-50">
-              <FileUp className="h-3.5 w-3.5" /> Import CSV
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-teal-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-[#0b6e69] shadow-[0_2px_6px_-4px_rgba(13,148,136,0.2)] transition hover:border-teal-300 hover:bg-teal-50">
+              <Upload className="h-3.5 w-3.5" strokeWidth={2} /> Import CSV
               <input accept=".csv,text/csv" className="sr-only" onChange={handleImport} type="file" />
             </label>
-            <button onClick={exportCsv} className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 px-3 py-2 text-[10px] font-semibold text-teal-700 transition hover:bg-teal-50"><Download className="h-3.5 w-3.5" /> Export CSV</button>
-            <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 px-3 py-2 text-[10px] font-semibold text-teal-700 transition hover:bg-teal-50"><FileDown className="h-3.5 w-3.5" /> Export PDF</button>
+            <button onClick={exportCsv} className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-[#0b6e69] shadow-[0_2px_6px_-4px_rgba(13,148,136,0.2)] transition hover:border-teal-300 hover:bg-teal-50">
+              <Download className="h-3.5 w-3.5" strokeWidth={2} /> Export CSV
+            </button>
+            <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-[#0b6e69] shadow-[0_2px_6px_-4px_rgba(13,148,136,0.2)] transition hover:border-teal-300 hover:bg-teal-50">
+              <FileDown className="h-3.5 w-3.5" strokeWidth={2} /> Export PDF
+            </button>
           </div>
         </div>
 
         {notice && (
-          <div className="flex items-center justify-between gap-3 border-b border-blue-100 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-800">
+          <div className="flex items-center justify-between gap-3 border-y border-blue-100 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-800">
             <span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")}><X className="h-3.5 w-3.5" /></button>
           </div>
         )}
@@ -389,28 +456,46 @@ export default function AllMedicines() {
         ) : view === "table" ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1040px] text-left">
-              <thead className="bg-slate-50/80">
+              <thead className="bg-[#e6f4f2]">
                 <tr>
-                  <th className="w-10 px-4 py-3"><input aria-label="Select all medicines on page" checked={allVisibleSelected} className="h-4 w-4 rounded border-slate-300 accent-teal-600" onChange={toggleAllVisible} type="checkbox" /></th>
-                  {["Image", "Medicine name", "Generic name", "Category", "Type", "Units per pack", "Stock units", "Price / pack (₹)", "Status", "Actions"].map((heading) => <th key={heading} className="whitespace-nowrap px-3 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{heading}</th>)}
+                  <th className="w-12 px-5 py-3.5"><input aria-label="Select all medicines on page" checked={allVisibleSelected} className="h-4 w-4 rounded border-slate-300 accent-[#007a73]" onChange={toggleAllVisible} type="checkbox" /></th>
+                  {[
+                    { label: "Image", sortable: false },
+                    { label: "Medicine name", sortable: true },
+                    { label: "Generic name", sortable: true },
+                    { label: "Category", sortable: true },
+                    { label: "Type", sortable: true },
+                    { label: "Units per pack", sortable: true },
+                    { label: "Stock units", sortable: true },
+                    { label: "Price / pack (₹)", sortable: true },
+                    { label: "Status", sortable: false },
+                    { label: "Actions", sortable: false },
+                  ].map(({ label, sortable }) => (
+                    <th key={label} className="whitespace-nowrap px-3 py-3.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#2a4d54]">
+                      <span className="inline-flex items-center gap-1">
+                        {label}
+                        {sortable && <ChevronsUpDown className="h-3 w-3 text-[#6c9299]" strokeWidth={2} />}
+                      </span>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {pageMedicines.map((medicine) => (
-                  <tr key={medicine.id} className="transition hover:bg-slate-50/70">
-                    <td className="px-4 py-3"><input aria-label={`Select ${medicine.name}`} checked={selectedIds.includes(medicine.id)} className="h-4 w-4 rounded border-slate-300 accent-teal-600" onChange={() => setSelectedIds((current) => current.includes(medicine.id) ? current.filter((id) => id !== medicine.id) : [...current, medicine.id])} type="checkbox" /></td>
-                    <td className="px-3 py-2.5"><MedicineThumbnail medicine={medicine} /></td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold text-slate-800">{medicine.name}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-600">{medicine.generic}</td>
-                    <td className="px-3 py-2.5"><span className="inline-flex whitespace-nowrap rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-semibold text-teal-700">{medicine.category}</span></td>
-                    <td className="px-3 py-2.5"><span className="inline-flex whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-700">{medicine.type}</span></td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-600">{medicine.strength}</td>
-                    <td className={`px-3 py-2.5 text-xs font-semibold ${medicine.stock < 20 ? "text-amber-700" : "text-slate-700"}`}>{medicine.stock}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs font-medium text-slate-700">{medicine.price.toFixed(2)}</td>
-                    <td className="px-3 py-2.5"><StatusBadge status={medicine.status} /></td>
-                    <td className="px-3 py-2.5"><div className="flex items-center gap-1.5">
-                      <button aria-label={`Edit ${medicine.name}`} className="rounded-lg bg-teal-50 p-2 text-teal-700 transition hover:bg-teal-100" onClick={() => showActionNotice("Edit", medicine)}><Pill className="h-3.5 w-3.5" /></button>
-                      <button aria-label={`Delete ${medicine.name}`} className="rounded-lg bg-rose-50 p-2 text-rose-600 transition hover:bg-rose-100" onClick={() => showActionNotice("Delete", medicine)}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <tr key={medicine.id} className="transition hover:bg-[#f4fbfa]">
+                    <td className="px-5 py-3.5"><input aria-label={`Select ${medicine.name}`} checked={selectedIds.includes(medicine.id)} className="h-4 w-4 rounded border-slate-300 accent-[#007a73]" onChange={() => setSelectedIds((current) => current.includes(medicine.id) ? current.filter((id) => id !== medicine.id) : [...current, medicine.id])} type="checkbox" /></td>
+                    <td className="px-3 py-3"><MedicineThumbnail medicine={medicine} /></td>
+                    <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-[#0f1f3d]">{medicine.name}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">{medicine.generic}</td>
+                    <td className="px-3 py-3"><span className="inline-flex whitespace-nowrap rounded-full bg-[#dff5f0] px-3 py-1 text-[11px] font-semibold text-[#0f766e]">{medicine.category}</span></td>
+                    <td className="px-3 py-3"><span className="inline-flex whitespace-nowrap rounded-full bg-[#e4efff] px-3 py-1 text-[11px] font-semibold text-[#1d4ed8]">{medicine.type}</span></td>
+                    <td className="whitespace-nowrap px-3 py-3 text-xs font-medium text-slate-600">{medicine.strength}</td>
+                    <td className={`px-3 py-3 text-xs font-bold ${medicine.stock < 20 ? "text-[#d97706]" : "text-slate-800"}`}>{medicine.stock}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-[#0f1f3d]">{medicine.price.toFixed(2)}</td>
+                    <td className="px-3 py-3"><StatusBadge status={medicine.status} /></td>
+                    <td className="px-3 py-3"><div className="flex items-center gap-1.5">
+                      <button aria-label={`Edit ${medicine.name}`} className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#007a73] transition hover:bg-[#ccf0e9]" onClick={() => showActionNotice("Edit", medicine)}><Pill className="h-3.5 w-3.5" strokeWidth={2} /></button>
+                      <button aria-label={`Delete ${medicine.name}`} className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ffe6ec] text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => showActionNotice("Delete", medicine)}><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
                     </div></td>
                   </tr>
                 ))}
@@ -419,18 +504,18 @@ export default function AllMedicines() {
             </table>
           </div>
         ) : (
-          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3.5 border-t border-slate-100 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
             {pageMedicines.map((medicine) => (
-              <article key={medicine.id} className="rounded-xl border border-slate-200 p-4 transition hover:border-teal-200 hover:shadow-sm">
+              <article key={medicine.id} className="rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-teal-200 hover:shadow-[0_10px_24px_-16px_rgba(0,122,115,0.3)]">
                 <div className="flex items-start gap-3">
                   <MedicineThumbnail medicine={medicine} />
-                  <div className="min-w-0 flex-1"><h4 className="truncate text-sm font-semibold text-slate-800">{medicine.name}</h4><p className="mt-1 truncate text-xs text-slate-500">{medicine.generic}</p></div>
+                  <div className="min-w-0 flex-1"><h4 className="truncate text-sm font-bold text-[#0f1f3d]">{medicine.name}</h4><p className="mt-1 truncate text-xs text-slate-500">{medicine.generic}</p></div>
                   <StatusBadge status={medicine.status} />
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs">
-                  <div><p className="text-[10px] text-slate-400">Category / Type</p><p className="mt-1 font-medium text-slate-700">{medicine.category} · {medicine.type}</p></div>
-                  <div><p className="text-[10px] text-slate-400">Units per pack / Stock units</p><p className="mt-1 font-medium text-slate-700">{medicine.strength} · {medicine.stock}</p></div>
-                  <div className="col-span-2"><p className="text-[10px] text-slate-400">Price / pack</p><p className="mt-1 font-semibold text-slate-800">₹{medicine.price.toFixed(2)}</p></div>
+                  <div><p className="text-[10px] font-medium text-slate-400">Category / Type</p><p className="mt-1 font-semibold text-slate-700">{medicine.category} · {medicine.type}</p></div>
+                  <div><p className="text-[10px] font-medium text-slate-400">Units per pack / Stock units</p><p className="mt-1 font-semibold text-slate-700">{medicine.strength} · <span className={medicine.stock < 20 ? "text-[#d97706]" : ""}>{medicine.stock}</span></p></div>
+                  <div className="col-span-2 flex items-center justify-between"><span className="text-[10px] font-medium text-slate-400">Price / pack</span><span className="text-sm font-bold text-[#0f1f3d]">₹{medicine.price.toFixed(2)}</span></div>
                 </div>
               </article>
             ))}
@@ -438,17 +523,21 @@ export default function AllMedicines() {
           </div>
         )}
 
-        <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 text-[10px] text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <span>Showing {firstRecord}–{lastRecord} of {filteredMedicines.length} records</span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button aria-label="Previous page" disabled={currentPage === 1} className="rounded-lg border border-slate-200 p-1.5 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}><ChevronLeft className="h-3.5 w-3.5" /></button>
-            <span className="min-w-7 rounded-lg bg-teal-600 px-2 py-1.5 text-center font-bold text-white">{currentPage}</span>
-            <span className="px-1">of {pageCount}</span>
-            <button aria-label="Next page" disabled={currentPage >= pageCount} className="rounded-lg border border-slate-200 p-1.5 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}><ChevronRight className="h-3.5 w-3.5" /></button>
-            <label className="ml-2 flex items-center gap-1.5">Items per page
-              <select className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] text-slate-700 outline-none" onChange={(event) => { setPageSize(Number(event.target.value)); setCurrentPage(1); }} value={pageSize}>
-                <option value={5}>5</option><option value={10}>10</option>
-              </select>
+        <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <span className="font-medium">Showing {firstRecord}–{lastRecord} of {filteredMedicines.length} records</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button aria-label="Previous page" disabled={currentPage === 1} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}><ChevronLeft className="h-4 w-4" /></button>
+            <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#007a73] px-2.5 text-xs font-bold text-white shadow-sm">{currentPage}</span>
+            <span className="px-0.5 text-xs font-medium text-slate-500">of {pageCount}</span>
+            <button aria-label="Next page" disabled={currentPage >= pageCount} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}><ChevronRight className="h-4 w-4" /></button>
+            <label className="ml-2 flex items-center gap-2 font-medium">
+              Items per page
+              <span className="relative inline-flex items-center">
+                <select className="h-8 cursor-pointer appearance-none rounded-lg border border-slate-200/90 bg-white pl-2.5 pr-7 text-xs font-semibold text-slate-700 outline-none transition hover:border-teal-300 focus:border-[#007a73]" onChange={(event) => { setPageSize(Number(event.target.value)); setCurrentPage(1); }} value={pageSize}>
+                  <option value={5}>5</option><option value={10}>10</option>
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500" />
+              </span>
             </label>
           </div>
         </div>
