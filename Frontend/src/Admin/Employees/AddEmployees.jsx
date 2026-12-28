@@ -42,7 +42,32 @@ const TABS = [
   { id: "login", label: "Login & Access", hint: "Portal credentials", icon: Building2 },
 ];
 
-const ROLE_OPTIONS = ["employee", "doctor", "nurse", "pharmacist", "manager", "admin"];
+const ROLE_OPTIONS = [
+  "employee",
+  "doctor",
+  "nurse",
+  "pharmacist",
+  "lab technician",
+  "receptionist",
+  "accountant",
+  "hr",
+  "manager",
+  "admin",
+  "ward boy",
+  "housekeeping",
+  "security",
+  "ambulance driver",
+  "other staff",
+];
+const LOGIN_ROLE_OPTIONS = [
+  "employee",
+  "doctor",
+  "nurse",
+  "pharmacist",
+  "receptionist",
+  "manager",
+  "admin",
+];
 
 const HOSPITAL_DEPARTMENTS = [
   "General Medicine",
@@ -163,22 +188,6 @@ const NUMERIC_10_FIELDS = new Set([
 const UPPERCASE_FIELDS = new Set(["panNumber", "ifscCode", "vehicleRegistrationNumber"]);
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ASSIGN_ROLE_OPTIONS = [
-  "doctor",
-  "nurse",
-  "pharmacist",
-  "lab technician",
-  "receptionist",
-  "accountant",
-  "hr",
-  "admin",
-  "ward boy",
-  "housekeeping",
-  "security",
-  "ambulance driver",
-  "other staff",
-];
-
 const buildSuggestedUsername = (firstName, lastName) =>
   [firstName, lastName]
     .filter(Boolean)
@@ -191,8 +200,16 @@ const buildSuggestedUsername = (firstName, lastName) =>
 
 const getLoginRoleForEmployeeRole = (role) => {
   const normalizedRole = String(role || "").trim().toLowerCase();
-  return ["admin", "doctor", "nurse", "manager"].includes(normalizedRole) ? normalizedRole : "employee";
+  return LOGIN_ROLE_OPTIONS.includes(normalizedRole) && normalizedRole !== "employee"
+    ? normalizedRole
+    : "employee";
 };
+
+const formatRoleOption = (role) =>
+  String(role)
+    .split(" ")
+    .map((word) => word === "hr" ? "HR" : `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(" ");
 
 const ALLOWED_PROFILE_IMAGE_TYPES = new Set([
   "image/jpeg",
@@ -1180,7 +1197,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                 <Field label="Confirmation Date" name="confirmationDate" value={form.confirmationDate} onChange={handleChange} type="date" />
                 <SelectField label="Employment Status" name="employmentStatus" value={form.employmentStatus} onChange={handleChange} options={["Active", "Probation", "Confirmed", "Inactive", "Resigned", "Terminated"]} />
                 <SelectField label="Employment Type" name="employmentType" value={form.employmentType} onChange={handleChange} options={["Full-time", "Part-time", "Contract", "Intern", "Visiting"]} />
-                <SelectField label="Role" name="role" value={form.role} onChange={handleChange} options={["employee", "doctor", "nurse", "manager", "admin"]} />
+                <SelectField label="Role" name="role" value={form.role} onChange={handleChange} options={ROLE_OPTIONS} formatOption={formatRoleOption} />
                 <Field label="Work Location" name="workLocation" value={form.workLocation} onChange={handleChange} />
               </div>
             )}
@@ -1496,7 +1513,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                 <Field label="Username" name="username" value={form.username} onChange={handleChange} required />
                 <Field label="Official Email Address" name="officialEmail" value={form.officialEmail} onChange={handleChange} type="email" required />
                 <Field label="Mobile Number" name="loginMobile" value={form.loginMobile || form.mobileNumber} onChange={handleChange} required />
-                <SelectField label="Login Role" name="loginRole" value={form.loginRole} onChange={handleChange} options={["employee", "doctor", "nurse", "manager", "admin"]} required />
+                <SelectField label="Login Role" name="loginRole" value={form.loginRole} onChange={handleChange} options={LOGIN_ROLE_OPTIONS} formatOption={formatRoleOption} required />
                 <SelectField label="Account Status" name="accountStatus" value={form.accountStatus} onChange={handleChange} options={["active", "inactive"]} />
                 <Field label="Temporary Password" name="temporaryPassword" value={form.temporaryPassword} onChange={handleChange} type="password" required={!isEditing} />
               </div>

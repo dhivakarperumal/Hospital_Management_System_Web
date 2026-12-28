@@ -23,6 +23,8 @@ const AdminPanel = React.lazy(() => import("./Admin/AdminPanel.jsx"));
 const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
 const DoctorPanel = React.lazy(() => import("./DoctorAdmin/DoctorPanel.jsx"));
 const DoctorDashboard = React.lazy(() => import("./DoctorAdmin/DoctorDashboard.jsx"));
+const ReceptionistPanel = React.lazy(() => import("./ReceptionistAdmin/ReceptionistAdminPanel.jsx"));
+const ReceptionistDashboard = React.lazy(() => import("./ReceptionistAdmin/ReceptionistDashboard.jsx"));
 const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
 const PharmacistDashboard = React.lazy(() => import("./Pharmacist/pages/Dashboard.jsx"));
 const MedicineTypeForm = React.lazy(() => import("./Pharmacist/pages/MedicineTypeForm.jsx"));
@@ -105,10 +107,26 @@ const router = createHashRouter([
       { index: true, element: <DoctorDashboard /> },
     ],
   },
+
+  {
+    path: "/receptionist",
+    element: (
+      <PrivateRoute allowedRoles={["receptionist"]}>
+        <ReceptionistPanel />
+      </PrivateRoute>
+    ),
+    errorElement: <ErrorPage />,
+    children: [
+      { index: true, element: <ReceptionistDashboard /> },
+      { path: "appointments", element: <AllAppointment basePath="/receptionist/appointments" /> },
+      { path: "appointments/add", element: <AddAppointment basePath="/receptionist/appointments" /> },
+      { path: "appointments/:id/edit", element: <AddAppointment basePath="/receptionist/appointments" /> },
+    ],
+  },
   {
     path: "/admin",
     element: (
-      <PrivateRoute allowedRoles={["admin", "employee", "receptionist"]}>
+      <PrivateRoute allowedRoles={["admin", "employee"]}>
         <AdminPortalGate><AdminProvider><AdminPanel /></AdminProvider></AdminPortalGate>
       </PrivateRoute>
     ),

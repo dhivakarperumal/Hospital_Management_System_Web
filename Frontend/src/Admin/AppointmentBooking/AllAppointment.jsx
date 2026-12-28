@@ -228,7 +228,7 @@ const DEFAULT_FILTERS = {
 const selectClass =
   "superadmin-profile-input min-h-10 cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none transition disabled:cursor-not-allowed disabled:opacity-60";
 
-export default function AllAppointment() {
+export default function AllAppointment({ basePath = "/admin/appointments" } = {}) {
   const navigate = useNavigate();
   const [appointments, setAppointments] = useState([]);
   const [summary, setSummary] = useState({});
@@ -474,7 +474,7 @@ export default function AllAppointment() {
   function confirmReschedule() {
     if (!showReschedule) return;
     setRescheduleConfirmation(false);
-    navigate(`/admin/appointments/${showReschedule.id}/edit`);
+    navigate(`${basePath}/${showReschedule.id}/edit`);
   }
 
   const renderStatusActionButtons = (item) => {
@@ -570,7 +570,7 @@ export default function AllAppointment() {
             </button>
             <button
               type="button"
-              onClick={() => navigate("/admin/appointments/add")}
+              onClick={() => navigate(`${basePath}/add`)}
               className="superadmin-dashboard-accent-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
             >
               <CalendarPlus size={17} aria-hidden="true" /> Book Appointment
@@ -859,7 +859,7 @@ export default function AllAppointment() {
             ) : (
               <button
                 type="button"
-                onClick={() => navigate("/admin/appointments/add")}
+                onClick={() => navigate(`${basePath}/add`)}
                 className="superadmin-dashboard-accent-button mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5"
               >
                 <CalendarPlus size={15} aria-hidden="true" /> Book Appointment
@@ -937,7 +937,7 @@ export default function AllAppointment() {
                         type="button"
                         title="Edit appointment"
                         aria-label={`Edit ${item.appointment_code}`}
-                        onClick={() => navigate(`/admin/appointments/${item.id}/edit`)}
+                        onClick={() => navigate(`${basePath}/${item.id}/edit`)}
                         className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
                       >
                         <Pencil size={15} />
@@ -1069,7 +1069,7 @@ export default function AllAppointment() {
                             type="button"
                             title="Edit appointment"
                             aria-label={`Edit ${item.appointment_code}`}
-                            onClick={() => navigate(`/admin/appointments/${item.id}/edit`)}
+                            onClick={() => navigate(`${basePath}/${item.id}/edit`)}
                             className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
                           >
                             <Pencil size={16} />
@@ -1323,7 +1323,7 @@ export default function AllAppointment() {
                 onClick={() => {
                   const targetId = details.id;
                   setDetails(null);
-                  navigate(`/admin/appointments/${targetId}/edit`);
+                  navigate(`${basePath}/${targetId}/edit`);
                 }}
                 className="superadmin-profile-primary-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition"
               >

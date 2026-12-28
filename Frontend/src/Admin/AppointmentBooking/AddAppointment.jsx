@@ -167,7 +167,7 @@ function SelectWrapper({ error, children }) {
   );
 }
 
-export default function AddAppointment() {
+export default function AddAppointment({ basePath = "/admin/appointments" } = {}) {
   const { id } = useParams();
   const navigate = useNavigate();
   const editing = Boolean(id);
@@ -540,7 +540,7 @@ export default function AddAppointment() {
 
       if (editing) {
         toast.success("Appointment updated.");
-        navigate("/admin/appointments");
+        navigate(basePath);
       } else {
         setBookedAppointment(data.appointment);
         toast.success(`Appointment ${data.appointment.appointment_code} booked.`);
@@ -618,7 +618,7 @@ export default function AddAppointment() {
             </span>
             <button
               type="button"
-              onClick={() => navigate("/admin/appointments")}
+              onClick={() => navigate(basePath)}
               className="superadmin-hero-secondary-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition"
             >
               <ArrowLeft size={16} aria-hidden="true" /> All Appointments
@@ -1676,7 +1676,7 @@ export default function AddAppointment() {
               disabled={saving}
               onClick={() =>
                 activeIndex === 0
-                  ? navigate("/admin/appointments")
+                  ? navigate(basePath)
                   : goToStep(STEPS[activeIndex - 1].id)
               }
               className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
@@ -1785,7 +1785,7 @@ export default function AddAppointment() {
               <div className="mt-7 flex flex-wrap justify-center gap-3">
                 <button
                   type="button"
-                  onClick={() => navigate("/admin/appointments")}
+                  onClick={() => navigate(basePath)}
                   className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-bold transition"
                 >
                   <ArrowLeft size={16} aria-hidden="true" /> All Appointments

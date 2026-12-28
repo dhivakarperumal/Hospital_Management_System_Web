@@ -2,20 +2,13 @@ import { useEffect, useState } from "react";
 import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
-  BarChart3,
-  Building2,
   CalendarCheck,
   ChevronLeft,
   ChevronDown,
-  FlaskConical,
   HeartPulse,
   Home,
   LayoutDashboard,
   LogOut,
-  Pill,
-  Receipt,
-  Stethoscope,
-  Users,
   X,
 } from "lucide-react";
 import { useAuth } from "../PrivateRouter/AuthContext";
@@ -25,45 +18,26 @@ const NAV_GROUPS = [
   {
     heading: "Overview",
     items: [
-      { path: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+      { path: "/receptionist", label: "Dashboard", icon: LayoutDashboard, exact: true },
     ],
   },
   {
-    heading: "Clinical Care",
+    heading: "Front Desk",
     items: [
-      { path: "/admin/patients", label: "Patients", icon: Users },
       {
         label: "Appointments",
         icon: CalendarCheck,
         children: [
-          { path: "/admin/appointments", label: "All appointments", exact: true },
-          { path: "/admin/appointments/add", label: "Book appointment", exact: true },
+          { path: "/receptionist/appointments", label: "All appointments", exact: true },
+          { path: "/receptionist/appointments/add", label: "Book appointment", exact: true },
         ],
       },
-      
-      {
-        label: "Employee Management",
-        icon: Users,
-        children: [
-          { path: "/admin/employees", label: "All Employees", exact: true },
-          { path: "/admin/employees/add", label: "Add Employee", exact: true },
-        ],
-      },
-      { label: "Lab Reports", icon: FlaskConical, soon: true },
-    ],
-  },
-  {
-    heading: "Operations",
-    items: [
-      { label: "Pharmacy", icon: Pill, soon: true },
-      { label: "Billing", icon: Receipt, soon: true },
-      { label: "Reports", icon: BarChart3, soon: true },
     ],
   },
 ];
 
 const formatRole = (role) => {
-  if (!role) return "ADMIN";
+  if (!role) return "RECEPTIONIST";
   return String(role).trim().toUpperCase();
 };
 
@@ -72,8 +46,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [openDropdowns, setOpenDropdowns] = useState(() => ({
-    "Employee Management": location.pathname.startsWith("/admin/employees"),
-    Appointments: location.pathname.startsWith("/admin/appointments"),
+    Appointments: location.pathname.startsWith("/receptionist/appointments"),
   }));
 
   // Close mobile drawer on Escape
@@ -86,24 +59,14 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
-  useEffect(() => {
-    if (location.pathname.startsWith("/admin/employees")) {
-      setOpenDropdowns((current) => ({ ...current, "Employee Management": true }));
-    }
-  }, [location.pathname]);
-
   const avatarUrl = resolveMediaUrl(user?.profile_image);
-  const displayName = profileName || "Admin User";
+  const displayName = profileName || "Receptionist";
   const displayInitial = displayName.charAt(0).toUpperCase();
-  const visibleNavGroups = role === "admin"
-    ? NAV_GROUPS
-    : NAV_GROUPS
-      .map((group) => ({ ...group, items: group.items.filter((item) => item.label === "Appointments") }))
-      .filter((group) => group.items.length > 0);
+  const visibleNavGroups = NAV_GROUPS;
 
   const isActiveRoute = (item) => {
     if (!item.path) return false;
-    if (item.exact || item.path === "/" || item.path === "/admin") {
+    if (item.exact || item.path === "/" || item.path === "/receptionist") {
       return location.pathname === item.path;
     }
     return (
@@ -137,7 +100,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
 
       {/* Sidebar */}
       <aside
-        aria-label="Hospital admin navigation"
+        aria-label="Hospital receptionist navigation"
         className={`font-portal fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/10 bg-gradient-to-b from-[#041730] via-[#062142] to-[#041A33] text-white shadow-[8px_0_32px_-12px_rgba(2,12,28,0.45)] transition-all duration-300 ease-in-out ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         } lg:translate-x-0 ${collapsed ? "w-80 max-w-[85vw] lg:w-20" : "w-80 max-w-[85vw]"}`}
@@ -166,12 +129,12 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
           )}
 
           <Link
-            to="/admin"
+            to="/receptionist"
             onClick={() => isOpen && onClose?.()}
             className={`group relative z-10 flex min-w-0 items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4] ${
               collapsed ? "rounded-[14px]" : "flex-1 gap-3.5 rounded-xl"
             }`}
-            aria-label="Q Techx Hospital Admin Dashboard"
+            aria-label="Q Techx Hospital Receptionist Dashboard"
           >
             {collapsed ? (
               <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-white shadow-[0_0_20px_-4px_rgba(95,227,212,0.55),0_8px_20px_-10px_rgba(0,0,0,0.65)] ring-[1.5px] ring-[#5FE3D4]/75 transition-transform duration-200 group-hover:scale-[1.04]">
@@ -204,7 +167,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                       aria-hidden="true"
                       className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_rgba(95,227,212,0.95)]"
                     />
-                    Admin Panel
+                    Receptionist Portal
                   </span>
                 </div>
               </>

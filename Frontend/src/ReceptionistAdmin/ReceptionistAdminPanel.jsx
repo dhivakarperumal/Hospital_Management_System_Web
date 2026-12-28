@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
 import { Outlet } from "react-router-dom";
-import Sidebar from "./ReceptionistSidebar";
-import Header from "./Header";
+import ReceptionistSidebar from "./ReceptionistSidebar";
+import ReceptionistHeader from "./ReceptionistHeader";
 
-const AdminLayout = () => {
+const ReceptionistAdminPanel = () => {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [isLargeScreen, setIsLargeScreen] = useState(
@@ -25,7 +25,7 @@ const AdminLayout = () => {
         <div className="admin-root flex min-h-screen bg-[var(--color-background)] text-[var(--color-text)]">
 
             {/* Sidebar */}
-            <Sidebar
+            <ReceptionistSidebar
                 isOpen={sidebarOpen}
                 onClose={() => setSidebarOpen(false)}
                 collapsed={sidebarCollapsed}
@@ -41,7 +41,7 @@ const AdminLayout = () => {
         `}
             >
                 {/* Header */}
-                <Header onMenuClick={() => setSidebarOpen(true)} />
+                <ReceptionistHeader onMenuClick={() => setSidebarOpen(true)} />
 
                 {/* Page Content */}
                 <main className="flex-1 p-4 sm:p-5 lg:p-6 overflow-y-auto">
@@ -52,7 +52,7 @@ const AdminLayout = () => {
 
                 {/* Footer */}
                 <footer className="glass-footer mt-10 border-t border-[var(--color-border)] bg-[var(--color-surface)]/90 px-4 py-4 text-center text-xs font-medium text-[var(--color-text-secondary)]">
-                    © {new Date().getFullYear()} Q-Techx Solutions. All rights reserved.
+                    © {CURRENT_YEAR} Q-Techx Solutions. All rights reserved.
                 </footer>
 
             </div>
@@ -60,4 +60,4 @@ const AdminLayout = () => {
     );
 };
 
-export default AdminLayout;
+export default ReceptionistAdminPanel;
