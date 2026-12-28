@@ -134,6 +134,7 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
   const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [modalError, setModalError] = useState("");
+  const isEditDialogOpen = Boolean(editing || editingSubcategory);
 
   useEffect(() => {
     let active = true;
@@ -221,6 +222,8 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
   const closeNewCategory = useCallback(() => {
     if (saving) return;
     setShowNewCategory(false);
+    setEditing(null);
+    setEditingSubcategory(null);
     setNewCategory("");
     setNewSubcategory("");
     setCategoryChoice("new");
@@ -228,13 +231,13 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
   }, [saving]);
 
   useEffect(() => {
-    if (!showNewCategory) return undefined;
+    if (!showNewCategory && !isEditDialogOpen) return undefined;
     const handleKeyDown = (event) => {
       if (event.key === "Escape") closeNewCategory();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [showNewCategory, closeNewCategory]);
+  }, [showNewCategory, isEditDialogOpen, closeNewCategory]);
 
   const visibleSubcategories = useMemo(
     () => (selectedCategory ? subcategories : []),
@@ -293,10 +296,26 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
 
   function openCategoryForm(categoryId = "new") {
     setModalError("");
+    setEditing(null);
+    setEditingSubcategory(null);
     setCategoryChoice(categoryId);
     setNewCategory("");
     setNewSubcategory("");
     setShowNewCategory(true);
+  }
+
+  function openCategoryEdit(category) {
+    setModalError("");
+    setEditing({ id: category.id, name: category.name });
+    setEditingSubcategory(null);
+    setShowNewCategory(false);
+  }
+
+  function openSubcategoryEdit(subcategory) {
+    setModalError("");
+    setEditing(null);
+    setEditingSubcategory({ id: subcategory.id, name: subcategory.name });
+    setShowNewCategory(false);
   }
 
   async function createCategory(event) {
@@ -368,6 +387,8 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
       handleSelectCategory(targetCategoryId);
       if (subcategoryNames.length) await loadSubcategories(targetCategoryId, hospitalId);
       setShowNewCategory(false);
+      setEditing(null);
+      setEditingSubcategory(null);
       setNewCategory("");
       setNewSubcategory("");
       setCategoryChoice("new");
@@ -398,7 +419,7 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
       await loadCategories();
     } catch (requestError) {
       const message = requestError.response?.data?.message || "Category could not be updated.";
-      setError(message);
+      setModalError(message);
       toast.error(message);
     } finally {
       setSaving(false);
@@ -484,12 +505,15 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
       toast.success("Subcategory updated.");
     } catch (requestError) {
       const message = requestError.response?.data?.message || "Subcategory could not be updated.";
-      setError(message);
+      setModalError(message);
       toast.error(message);
     } finally {
       setSaving(false);
     }
   }
+
+  const editDialogName = editing?.name ?? editingSubcategory?.name ?? "";
+  const editDialogLabel = editing ? "Category" : "Subcategory";
 
   return (
     <main className="space-y-5 pb-6">
@@ -725,7 +749,6 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                 <tbody>
                   {filteredCategories.map((category) => {
                     const isSelected = category.id === selectedCategory;
-                    const isEditing = editing?.id === category.id;
                     const isToggling = togglingId === category.id;
                     const isActive = category.status === "active";
 
@@ -739,48 +762,29 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                         }`}
                       >
                         <td className="border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0">
-                          {isEditing ? (
-                            <input
-                              autoFocus
-                              value={editing.name}
-                              onChange={(event) => setEditing({ ...editing, name: event.target.value })}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") {
-                                  event.preventDefault();
-                                  updateCategory();
-                                } else if (event.key === "Escape") {
-                                  setEditing(null);
-                                }
-                              }}
-                              maxLength="120"
-                              aria-label="Category name"
-                              className="superadmin-profile-input min-h-10 w-full max-w-md rounded-xl border px-3 text-sm font-semibold outline-none transition"
-                            />
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleSelectCategory(category.id)}
-                              className="flex w-full min-w-0 cursor-pointer items-center gap-3 text-left"
+                          <button
+                            type="button"
+                            onClick={() => handleSelectCategory(category.id)}
+                            className="flex w-full min-w-0 cursor-pointer items-center gap-3 text-left"
+                          >
+                            <span
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
+                                isSelected
+                                  ? "superadmin-profile-tab-icon-active shadow-sm"
+                                  : "superadmin-metric-forest"
+                              }`}
                             >
-                              <span
-                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
-                                  isSelected
-                                    ? "superadmin-profile-tab-icon-active shadow-sm"
-                                    : "superadmin-metric-forest"
-                                }`}
-                              >
-                                <Tags size={15} aria-hidden="true" />
+                              <Tags size={15} aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="superadmin-heading block truncate font-extrabold tracking-tight">
+                                {category.name}
                               </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="superadmin-heading block truncate font-extrabold tracking-tight">
-                                  {category.name}
-                                </span>
-                                <span className="superadmin-text-muted mt-0.5 block text-[11px] font-medium">
-                                  {isSelected ? "Selected category" : "Click to select category"}
-                                </span>
+                              <span className="superadmin-text-muted mt-0.5 block text-[11px] font-medium">
+                                {isSelected ? "Selected category" : "Click to select category"}
                               </span>
-                            </button>
-                          )}
+                            </span>
+                          </button>
                         </td>
 
                         <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0">
@@ -789,40 +793,16 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
 
                         <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3.5 text-right group-last/row:border-b-0">
                           <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
-                            {isEditing ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={updateCategory}
-                                  disabled={saving || !editing.name.trim()}
-                                  title="Save category"
-                                  aria-label="Save category"
-                                  className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  {saving ? <LoaderCircle size={15} className="animate-spin" /> : <Check size={15} />}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditing(null)}
-                                  title="Cancel edit"
-                                  aria-label="Cancel edit"
-                                  className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition"
-                                >
-                                  <X size={15} />
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditing({ id: category.id, name: category.name })}
-                                  title="Rename category"
-                                  aria-label={`Rename ${category.name}`}
-                                  className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
-                                >
-                                  <Pencil size={15} aria-hidden="true" />
-                                </button>
-                                <button
+                            <button
+                              type="button"
+                              onClick={() => openCategoryEdit(category)}
+                              title="Rename category"
+                              aria-label={`Rename ${category.name}`}
+                              className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+                            >
+                              <Pencil size={15} aria-hidden="true" />
+                            </button>
+                            <button
                                   type="button"
                                   role="switch"
                                   aria-checked={isActive}
@@ -843,8 +823,8 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                                       }`}
                                     />
                                   )}
-                                </button>
-                                <button
+                            </button>
+                            <button
                                   type="button"
                                   disabled={Boolean(deletingId)}
                                   onClick={() => deleteCategory(category)}
@@ -857,9 +837,7 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                                   ) : (
                                     <Trash2 size={15} aria-hidden="true" />
                                   )}
-                                </button>
-                              </>
-                            )}
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -963,7 +941,6 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
             ) : (
               <ul className="space-y-2">
                 {visibleSubcategories.map((subcategory) => {
-                  const isEditingSub = editingSubcategory?.id === subcategory.id;
                   const isActive = subcategory.status === "active";
                   const isToggling = togglingId === subcategory.id;
 
@@ -972,73 +949,26 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                       key={subcategory.id}
                       className="superadmin-shop-info-card flex items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5"
                     >
-                      {isEditingSub ? (
-                        <input
-                          autoFocus
-                          value={editingSubcategory.name}
-                          onChange={(event) =>
-                            setEditingSubcategory({ ...editingSubcategory, name: event.target.value })
-                          }
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.preventDefault();
-                              updateSubcategory();
-                            } else if (event.key === "Escape") {
-                              setEditingSubcategory(null);
-                            }
-                          }}
-                          maxLength="120"
-                          aria-label="Subcategory name"
-                          className="superadmin-profile-input min-h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-xs font-semibold outline-none"
-                        />
-                      ) : (
-                        <div className="min-w-0 flex-1">
-                          <p className="superadmin-heading truncate text-sm font-bold">
-                            {subcategory.name}
-                          </p>
-                          <div className="mt-1">
-                            <StatusBadge status={subcategory.status} />
-                          </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="superadmin-heading truncate text-sm font-bold">
+                          {subcategory.name}
+                        </p>
+                        <div className="mt-1">
+                          <StatusBadge status={subcategory.status} />
                         </div>
-                      )}
+                      </div>
 
                       <div className="superadmin-shop-view-shell inline-flex shrink-0 items-center gap-0.5 rounded-xl border p-1">
-                        {isEditingSub ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={saving || !editingSubcategory.name.trim()}
-                              onClick={updateSubcategory}
-                              title="Save subcategory"
-                              aria-label="Save subcategory"
-                              className="superadmin-table-action cursor-pointer rounded-lg border-0 p-1.5 text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              {saving ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingSubcategory(null)}
-                              title="Cancel edit"
-                              aria-label="Cancel edit"
-                              className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-1.5 transition"
-                            >
-                              <X size={14} />
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingSubcategory({ id: subcategory.id, name: subcategory.name })
-                              }
-                              title="Rename subcategory"
-                              aria-label={`Rename ${subcategory.name}`}
-                              className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-1.5 transition"
-                            >
-                              <Pencil size={14} aria-hidden="true" />
-                            </button>
-                            <button
+                        <button
+                          type="button"
+                          onClick={() => openSubcategoryEdit(subcategory)}
+                          title="Rename subcategory"
+                          aria-label={`Rename ${subcategory.name}`}
+                          className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-1.5 transition"
+                        >
+                          <Pencil size={14} aria-hidden="true" />
+                        </button>
+                        <button
                               type="button"
                               disabled={isToggling}
                               onClick={() => toggleSubcategory(subcategory)}
@@ -1055,9 +985,7 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                               ) : (
                                 <Power size={14} aria-hidden="true" />
                               )}
-                            </button>
-                          </>
-                        )}
+                        </button>
                       </div>
                     </li>
                   );
@@ -1069,7 +997,7 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
       </div>
 
       {/* Shared Category & Subcategory Form */}
-      {showNewCategory && (
+      {(showNewCategory || isEditDialogOpen) && (
         <div
           className="superadmin-modal-backdrop fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto p-4 backdrop-blur-md"
           onMouseDown={(event) => {
@@ -1108,13 +1036,26 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                     id="new-equipment-category-title"
                     className="superadmin-profile-hero-name text-lg font-black"
                   >
-                    Category & Subcategory
+                    {isEditDialogOpen ? `Edit ${editDialogLabel}` : "Category & Subcategory"}
                   </h2>
                 </div>
               </div>
             </div>
 
-            <form onSubmit={createCategory} className="space-y-4 p-5 sm:p-6">
+            <form
+              onSubmit={(event) => {
+                if (editing) {
+                  event.preventDefault();
+                  updateCategory();
+                } else if (editingSubcategory) {
+                  event.preventDefault();
+                  updateSubcategory();
+                } else {
+                  createCategory(event);
+                }
+              }}
+              className="space-y-4 p-5 sm:p-6"
+            >
               {modalError && (
                 <p
                   role="alert"
@@ -1124,73 +1065,97 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                 </p>
               )}
 
-              <label className="superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider">
-                Category
-                <span className="relative mt-1.5 block">
-                  <CustomSelect
-                    autoFocus
-                    value={categoryChoice}
-                    onChange={(event) => {
-                      setCategoryChoice(event.target.value);
-                      setNewCategory("");
-                      setNewSubcategory("");
-                      setModalError("");
-                    }}
-                    className="superadmin-profile-input min-h-11 w-full cursor-pointer appearance-none rounded-xl border px-3.5 text-sm font-medium outline-none transition"
-                  >
-                    <option value="new">Create a new category</option>
-                    {categories
-                      .filter((category) => category.status === "active")
-                      .map((category) => (
-                        <option key={category.id} value={category.id}>{category.name}</option>
-                      ))}
-                  </CustomSelect>
-                  <ChevronDown
-                    size={15}
-                    aria-hidden="true"
-                    className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
-                  />
-                </span>
-              </label>
-
-              {categoryChoice === "new" && (
+              {isEditDialogOpen ? (
                 <label className="superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider">
-                  New Category Name<span className="ml-1 text-rose-600">*</span>
+                  {editDialogLabel} Name<span className="ml-1 text-rose-600">*</span>
                   <input
                     required
-                    value={newCategory}
+                    autoFocus
+                    value={editDialogName}
                     onChange={(event) => {
-                      setNewCategory(event.target.value);
+                      if (editing) {
+                        setEditing({ ...editing, name: event.target.value });
+                      } else {
+                        setEditingSubcategory({ ...editingSubcategory, name: event.target.value });
+                      }
                       if (modalError) setModalError("");
                     }}
                     maxLength="120"
-                    placeholder="e.g. Imaging Equipment"
+                    placeholder={`Enter ${editDialogLabel.toLowerCase()} name`}
                     className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
                   />
                 </label>
-              )}
+              ) : (
+                <>
+                  <label className="superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider">
+                    Category
+                    <span className="relative mt-1.5 block">
+                      <CustomSelect
+                        autoFocus
+                        value={categoryChoice}
+                        onChange={(event) => {
+                          setCategoryChoice(event.target.value);
+                          setNewCategory("");
+                          setNewSubcategory("");
+                          setModalError("");
+                        }}
+                        className="superadmin-profile-input min-h-11 w-full cursor-pointer appearance-none rounded-xl border px-3.5 text-sm font-medium outline-none transition"
+                      >
+                        <option value="new">Create a new category</option>
+                        {categories
+                          .filter((category) => category.status === "active")
+                          .map((category) => (
+                            <option key={category.id} value={category.id}>{category.name}</option>
+                          ))}
+                      </CustomSelect>
+                      <ChevronDown
+                        size={15}
+                        aria-hidden="true"
+                        className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                      />
+                    </span>
+                  </label>
 
-              <label className="superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider">
-                Subcategory {categoryChoice !== "new" && <span className="text-rose-600">*</span>}
-                <textarea
-                  required={categoryChoice !== "new"}
-                  value={newSubcategory}
-                  onChange={(event) => {
-                    setNewSubcategory(event.target.value);
-                    if (modalError) setModalError("");
-                  }}
-                  maxLength="2000"
-                  rows={4}
-                  placeholder={categoryChoice === "new" ? "Optional: enter one subcategory per line" : "Enter one subcategory per line"}
-                  className="superadmin-profile-input mt-1.5 min-h-24 w-full resize-y rounded-xl border px-3.5 py-3 text-sm font-medium outline-none transition"
-                />
-                <span className="mt-1 block normal-case tracking-normal text-slate-500">
-                  {categoryChoice === "new" && !pendingSubcategoryCount
-                    ? "Leave blank to create only the category. "
-                    : ""}
-                  {pendingSubcategoryCount ? `${pendingSubcategoryCount} subcategor${pendingSubcategoryCount === 1 ? "y" : "ies"} ready to add.` : ""}
-                </span>
-              </label>
+                  {categoryChoice === "new" && (
+                    <label className="superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider">
+                      New Category Name<span className="ml-1 text-rose-600">*</span>
+                      <input
+                        required
+                        value={newCategory}
+                        onChange={(event) => {
+                          setNewCategory(event.target.value);
+                          if (modalError) setModalError("");
+                        }}
+                        maxLength="120"
+                        placeholder="e.g. Imaging Equipment"
+                        className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
+                      />
+                    </label>
+                  )}
+
+                  <label className="superadmin-profile-label block text-[11px] font-bold uppercase tracking-wider">
+                    Subcategory {categoryChoice !== "new" && <span className="text-rose-600">*</span>}
+                    <textarea
+                      required={categoryChoice !== "new"}
+                      value={newSubcategory}
+                      onChange={(event) => {
+                        setNewSubcategory(event.target.value);
+                        if (modalError) setModalError("");
+                      }}
+                      maxLength="2000"
+                      rows={4}
+                      placeholder={categoryChoice === "new" ? "Optional: enter one subcategory per line" : "Enter one subcategory per line"}
+                      className="superadmin-profile-input mt-1.5 min-h-24 w-full resize-y rounded-xl border px-3.5 py-3 text-sm font-medium outline-none transition"
+                    />
+                    <span className="mt-1 block normal-case tracking-normal text-slate-500">
+                      {categoryChoice === "new" && !pendingSubcategoryCount
+                        ? "Leave blank to create only the category. "
+                        : ""}
+                      {pendingSubcategoryCount ? `${pendingSubcategoryCount} subcategor${pendingSubcategoryCount === 1 ? "y" : "ies"} ready to add.` : ""}
+                    </span>
+                  </label>
+                </>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
@@ -1203,17 +1168,25 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || (categoryChoice === "new" ? !newCategory.trim() : !pendingSubcategoryCount)}
+                  disabled={saving || (isEditDialogOpen
+                    ? !editDialogName.trim()
+                    : categoryChoice === "new"
+                      ? !newCategory.trim()
+                      : !pendingSubcategoryCount)}
                   className="superadmin-dashboard-accent-button inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving ? (
                     <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+                  ) : isEditDialogOpen ? (
+                    <Check size={15} aria-hidden="true" />
                   ) : (
                     <Plus size={15} aria-hidden="true" />
                   )}
                   {saving
                     ? "Saving..."
-                    : categoryChoice === "new"
+                    : isEditDialogOpen
+                      ? "Save Changes"
+                      : categoryChoice === "new"
                       ? pendingSubcategoryCount
                         ? `Create Category + ${pendingSubcategoryCount} Subcategor${pendingSubcategoryCount === 1 ? "y" : "ies"}`
                         : "Create Category"

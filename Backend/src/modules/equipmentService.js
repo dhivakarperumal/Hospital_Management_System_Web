@@ -59,6 +59,12 @@ function optionalText(value, maxLength, label) {
   return text || null;
 }
 
+function positiveIntegerId(value, label) {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id < 1) throw makeError(`${label} must be a positive numeric ID.`);
+  return id;
+}
+
 function positiveNumber(value, label, { required = false, allowZero = false } = {}) {
   if (value === undefined || value === null || value === "") {
     if (required) throw makeError(`${label} is required.`);
@@ -88,7 +94,7 @@ function normalizeEquipmentInput(body = {}) {
   const name = String(body.name || body.equipmentName || "").trim();
   if (!name) throw makeError("Equipment name is required.");
   if (name.length > 191) throw makeError("Equipment name must be 191 characters or fewer.");
-  if (!UUID_PATTERN.test(String(body.categoryId || ""))) throw makeError("Choose a valid equipment category.");
+  const categoryId = positiveIntegerId(body.categoryId, "Equipment category");
 
   const quantity = Number(body.quantity ?? 1);
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100000) {
@@ -148,9 +154,9 @@ function normalizeEquipmentInput(body = {}) {
     throw makeError("Next calibration date cannot be before the last calibration date.");
   }
 
-  const categoryId = String(body.categoryId);
-  const subcategoryId = body.subcategoryId ? String(body.subcategoryId) : null;
-  if (subcategoryId && !UUID_PATTERN.test(subcategoryId)) throw makeError("Choose a valid equipment subcategory.");
+  const subcategoryId = body.subcategoryId
+    ? positiveIntegerId(body.subcategoryId, "Equipment subcategory")
+    : null;
 
   const imageUrl = body.imageUrl ? String(body.imageUrl) : null;
   if (imageUrl && (!UPLOAD_URL_PATTERN.test(imageUrl) || imageUrl.toLowerCase().endsWith(".pdf"))) {
@@ -270,9 +276,9 @@ async function ensureDefaultCategories(pool, hospitalId, actorUserId) {
       if (!existing[0]) {
         await connection.execute(
           `INSERT INTO equipment_categories
-           (id, hospital_id, name, subcategories, status, created_by, updated_by)
-           VALUES (?, ?, ?, JSON_ARRAY(), 'active', ?, ?)`,
-          [randomUUID(), hospitalId, name, actorUserId, actorUserId],
+           (hospital_id, name, subcategories, status, created_by, updated_by)
+           VALUES (?, ?, JSON_ARRAY(), 'active', ?, ?)`,
+          [hospitalId, name, actorUserId, actorUserId],
         );
       }
     }
@@ -295,7 +301,7 @@ async function verifyCategory(connection, hospitalId, categoryId, subcategoryId)
   let subcategoryName = null;
   if (subcategoryId) {
     const subcategory = subcategoryList(categories[0].subcategories).find((item) =>
-      item.id === subcategoryId && item.status === "active" && !item.isDeleted);
+      Number(item.id) === subcategoryId && item.status === "active" && !item.isDeleted);
     if (!subcategory) {
       throw makeError("The selected subcategory does not belong to this hospital category.");
     }
@@ -376,7 +382,7 @@ async function selectEquipment(connection, equipmentId, hospitalId) {
   const calibration = parseJson(row.calibration_data, {});
   const documents = parseJson(row.documents_json, []);
   const subcategory = subcategoryList(row.master_subcategories).find((item) =>
-    item.id === row.subcategory_id && !item.isDeleted);
+    Number(item.id) === Number(row.subcategory_id) && !item.isDeleted);
   const warrantyEnd = warranty.warrantyEndDate || null;
   const warrantyStatus = !warranty.warrantyType || warranty.warrantyType === "None"
     ? "No warranty"
@@ -389,9 +395,9 @@ async function selectEquipment(connection, equipmentId, hospitalId) {
     equipmentCode: row.equipment_code,
     name: row.name,
     equipmentType: row.equipment_type,
-    categoryId: row.category_id,
+    categoryId: String(row.category_id),
     categoryName: row.master_category_name || row.category_name || "",
-    subcategoryId: row.subcategory_id,
+    subcategoryId: row.subcategory_id == null ? "" : String(row.subcategory_id),
     subcategoryName: subcategory?.name || row.subcategory_name || "",
     manufacturer: row.manufacturer,
     modelNumber: row.model_number,
@@ -533,7 +539,7 @@ function createEquipmentService(pool) {
              ${includeInactive ? "" : "AND c.status = 'active'"}
            ORDER BY h.shop_name, c.name`,
         );
-        return { categories: rows };
+        return { categories: rows.map((row) => ({ ...row, id: String(row.id) })) };
       }
       const hospitalId = await getTargetHospital(pool, access, requestedHospitalId);
       await ensureDefaultCategories(pool, hospitalId, access.userId);
@@ -545,23 +551,27 @@ function createEquipmentService(pool) {
          ORDER BY name`,
         [hospitalId],
       );
-      return { categories: rows };
+      return { categories: rows.map((row) => ({ ...row, id: String(row.id) })) };
     },
 
     async subcategories(access, categoryId, requestedHospitalId, includeInactive = false) {
       const hospitalId = await getTargetHospital(pool, access, requestedHospitalId);
-      if (!UUID_PATTERN.test(String(categoryId || ""))) throw makeError("Choose a valid category.");
+      const numericCategoryId = positiveIntegerId(categoryId, "Category");
       const [rows] = await pool.execute(
         `SELECT subcategories
          FROM equipment_categories
          WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE
          LIMIT 1`,
-        [categoryId, hospitalId],
+        [numericCategoryId, hospitalId],
       );
       return {
         subcategories: subcategoryList(rows[0]?.subcategories)
           .filter((item) => !item.isDeleted && (includeInactive || item.status === "active"))
-          .map((item) => ({ ...item, categoryId })),
+          .map((item) => ({
+            ...item,
+            id: String(item.id),
+            categoryId: String(numericCategoryId),
+          })),
       };
     },
 
@@ -579,8 +589,8 @@ function createEquipmentService(pool) {
         values.push(search, search, search, search);
       }
       if (filters.categoryId) {
-        where += " AND e.category_id = ?";
-        values.push(filters.categoryId);
+        where += " AND c.id = ?";
+        values.push(positiveIntegerId(filters.categoryId, "Category"));
       }
       if (filters.department) {
         where += " AND JSON_UNQUOTE(JSON_EXTRACT(e.allocation_data, '$.department')) = ?";
@@ -972,7 +982,6 @@ function createEquipmentService(pool) {
       const name = String(body.name || "").trim();
       if (!name) throw makeError("Category name is required.");
       if (name.length > 120) throw makeError("Category name must be 120 characters or fewer.");
-      const id = randomUUID();
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
@@ -987,16 +996,19 @@ function createEquipmentService(pool) {
         );
         if (duplicates[0]) throw makeError("That equipment category already exists.", 409);
         const description = optionalText(body.description, 5000, "Description");
-        await connection.execute(
+        const [result] = await connection.execute(
           `INSERT INTO equipment_categories
            (id, hospital_id, name, description, subcategories, status, created_by, updated_by)
-           VALUES (?, ?, ?, ?, JSON_ARRAY(), 'active', ?, ?)`,
-          [id, hospitalId, name, description, access.userId, access.userId],
+           VALUES (NULL, ?, ?, ?, JSON_ARRAY(), 'active', ?, ?)`,
+          [hospitalId, name, description, access.userId, access.userId],
         );
         await connection.commit();
-        return { id, name, description, status: "active" };
+        return { id: String(result.insertId), name, description, status: "active" };
       } catch (error) {
         await connection.rollback();
+        if (error.code === "ER_DUP_ENTRY") {
+          throw makeError("That equipment category already exists.", 409);
+        }
         throw error;
       } finally {
         connection.release();
@@ -1006,7 +1018,8 @@ function createEquipmentService(pool) {
     async updateCategory(access, categoryId, body = {}) {
       const hospitalId = await getTargetHospital(pool, access, body.hospitalId);
       const name = String(body.name || "").trim();
-      if (!UUID_PATTERN.test(String(categoryId || "")) || !name) throw makeError("A valid category name is required.");
+      const numericCategoryId = positiveIntegerId(categoryId, "Category");
+      if (!name) throw makeError("A valid category name is required.");
       if (name.length > 120) throw makeError("Category name must be 120 characters or fewer.");
       const connection = await pool.getConnection();
       try {
@@ -1018,7 +1031,7 @@ function createEquipmentService(pool) {
         const [categories] = await connection.execute(
           `SELECT id, name FROM equipment_categories
            WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE LIMIT 1`,
-          [categoryId, hospitalId],
+          [numericCategoryId, hospitalId],
         );
         const category = categories[0];
         if (!category) {
@@ -1029,7 +1042,7 @@ function createEquipmentService(pool) {
           const [duplicates] = await connection.execute(
             `SELECT id FROM equipment_categories
              WHERE hospital_id = ? AND LOWER(name) = LOWER(?) AND id <> ? LIMIT 1`,
-            [hospitalId, name, categoryId],
+            [hospitalId, name, numericCategoryId],
           );
           if (duplicates[0]) throw makeError("That equipment category already exists.", 409);
         }
@@ -1039,20 +1052,23 @@ function createEquipmentService(pool) {
            SET name = ?, description = ?, updated_by = ?
            WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE`,
           [
-            name, description, access.userId, categoryId, hospitalId,
+            name, description, access.userId, numericCategoryId, hospitalId,
           ],
         );
         if (result.affectedRows) {
           await connection.execute(
             `UPDATE equipment SET category_name = ?, updated_by = ?
              WHERE hospital_id = ? AND category_id = ?`,
-            [name, access.userId, hospitalId, categoryId],
+            [name, access.userId, hospitalId, numericCategoryId],
           );
         }
         await connection.commit();
         return result.affectedRows > 0;
       } catch (error) {
         await connection.rollback();
+        if (error.code === "ER_DUP_ENTRY") {
+          throw makeError("That equipment category already exists.", 409);
+        }
         throw error;
       } finally {
         connection.release();
@@ -1061,17 +1077,18 @@ function createEquipmentService(pool) {
 
     async setCategoryStatus(access, categoryId, body = {}) {
       const hospitalId = await getTargetHospital(pool, access, body.hospitalId);
+      const numericCategoryId = positiveIntegerId(categoryId, "Category");
       const status = body.status === "active" ? "active" : "inactive";
       const [result] = await pool.execute(
         `UPDATE equipment_categories SET status = ?, updated_by = ?
          WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE`,
-        [status, access.userId, categoryId, hospitalId],
+        [status, access.userId, numericCategoryId, hospitalId],
       );
       return result.affectedRows > 0;
     },
 
     async deleteCategory(access, categoryId, body = {}) {
-      if (!UUID_PATTERN.test(String(categoryId || ""))) return false;
+      const numericCategoryId = positiveIntegerId(categoryId, "Category");
       const hospitalId = await getTargetHospital(pool, access, body.hospitalId);
       const connection = await pool.getConnection();
       try {
@@ -1080,7 +1097,7 @@ function createEquipmentService(pool) {
           `SELECT id, subcategories FROM equipment_categories
            WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE
            LIMIT 1 FOR UPDATE`,
-          [categoryId, hospitalId],
+          [numericCategoryId, hospitalId],
         );
         if (!categories[0]) {
           await connection.rollback();
@@ -1097,7 +1114,7 @@ function createEquipmentService(pool) {
           `UPDATE equipment_categories
            SET subcategories = ?, is_deleted = TRUE, status = 'inactive', updated_by = ?
            WHERE id = ? AND hospital_id = ?`,
-          [JSON.stringify(subcategories), access.userId, categoryId, hospitalId],
+          [JSON.stringify(subcategories), access.userId, numericCategoryId, hospitalId],
         );
         await connection.commit();
         return true;
@@ -1111,25 +1128,35 @@ function createEquipmentService(pool) {
 
     async createSubcategory(access, body = {}) {
       const hospitalId = await getTargetHospital(pool, access, body.hospitalId);
-      const categoryId = String(body.categoryId || "");
+      const categoryId = positiveIntegerId(body.categoryId, "Category");
       const name = String(body.name || "").trim();
-      if (!UUID_PATTERN.test(categoryId) || !name) throw makeError("Choose a category and enter a subcategory name.");
+      if (!name) throw makeError("Choose a category and enter a subcategory name.");
       if (name.length > 120) throw makeError("Subcategory name must be 120 characters or fewer.");
-      const id = randomUUID();
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
-        const [rows] = await connection.execute(
-          `SELECT id, subcategories FROM equipment_categories
-           WHERE id = ? AND hospital_id = ? AND status = 'active' AND is_deleted = FALSE
-           LIMIT 1 FOR UPDATE`,
-          [categoryId, hospitalId],
+        await connection.execute(
+          "SELECT hospital_uuid FROM hospital_branches WHERE hospital_uuid = ? FOR UPDATE",
+          [hospitalId],
         );
-        if (!rows[0]) throw makeError("The selected category is unavailable.");
-        const subcategories = subcategoryList(rows[0].subcategories);
+        const [categories] = await connection.execute(
+          `SELECT id, subcategories, status, is_deleted FROM equipment_categories
+           WHERE hospital_id = ? FOR UPDATE`,
+          [hospitalId],
+        );
+        const category = categories.find((row) => Number(row.id) === categoryId);
+        if (!category || category.status !== "active" || category.is_deleted) {
+          throw makeError("The selected category is unavailable.");
+        }
+        const subcategories = subcategoryList(category.subcategories);
         if (subcategories.some((item) => String(item.name).toLowerCase() === name.toLowerCase())) {
           throw makeError("That subcategory already exists in this category.", 409);
         }
+        const highestId = categories.reduce((max, row) =>
+          subcategoryList(row.subcategories).reduce((subcategoryMax, item) =>
+            Math.max(subcategoryMax, Number(item.id) || 0), max), 0);
+        const id = highestId + 1;
+        if (!Number.isSafeInteger(id)) throw makeError("No numeric subcategory IDs are available.", 409);
         const now = new Date().toISOString();
         subcategories.push({
           id,
@@ -1153,15 +1180,14 @@ function createEquipmentService(pool) {
       } finally {
         connection.release();
       }
-      return { id, categoryId, name, status: "active" };
+      return { id: String(id), categoryId: String(categoryId), name, status: "active" };
     },
 
     async updateSubcategory(access, subcategoryId, body = {}) {
       const hospitalId = await getTargetHospital(pool, access, body.hospitalId);
+      const numericSubcategoryId = positiveIntegerId(subcategoryId, "Subcategory");
       const name = String(body.name || "").trim();
-      if (!UUID_PATTERN.test(String(subcategoryId || "")) || !name) {
-        throw makeError("A valid subcategory name is required.");
-      }
+      if (!name) throw makeError("A valid subcategory name is required.");
       if (name.length > 120) throw makeError("Subcategory name must be 120 characters or fewer.");
       const connection = await pool.getConnection();
       try {
@@ -1173,18 +1199,19 @@ function createEquipmentService(pool) {
           [hospitalId],
         );
         const category = categories.find((row) =>
-          subcategoryList(row.subcategories).some((item) => item.id === subcategoryId && !item.isDeleted));
+          subcategoryList(row.subcategories).some((item) =>
+            Number(item.id) === numericSubcategoryId && !item.isDeleted));
         if (!category) {
           await connection.rollback();
           return false;
         }
         const subcategories = subcategoryList(category.subcategories);
         if (subcategories.some((item) =>
-          item.id !== subcategoryId && String(item.name).toLowerCase() === name.toLowerCase())) {
+          Number(item.id) !== numericSubcategoryId && String(item.name).toLowerCase() === name.toLowerCase())) {
           throw makeError("That subcategory already exists in this category.", 409);
         }
         const now = new Date().toISOString();
-        const updatedSubcategories = subcategories.map((item) => item.id === subcategoryId
+        const updatedSubcategories = subcategories.map((item) => Number(item.id) === numericSubcategoryId
           ? { ...item, name, updatedBy: access.userId, updatedAt: now }
           : item);
         await connection.execute(
@@ -1193,7 +1220,7 @@ function createEquipmentService(pool) {
         );
         await connection.execute(
           "UPDATE equipment SET subcategory_name = ?, updated_by = ? WHERE hospital_id = ? AND category_id = ? AND subcategory_id = ?",
-          [name, access.userId, hospitalId, category.id, subcategoryId],
+          [name, access.userId, hospitalId, category.id, numericSubcategoryId],
         );
         await connection.commit();
         return true;
@@ -1207,6 +1234,7 @@ function createEquipmentService(pool) {
 
     async setSubcategoryStatus(access, subcategoryId, body = {}) {
       const hospitalId = await getTargetHospital(pool, access, body.hospitalId);
+      const numericSubcategoryId = positiveIntegerId(subcategoryId, "Subcategory");
       const status = body.status === "active" ? "active" : "inactive";
       const connection = await pool.getConnection();
       try {
@@ -1218,14 +1246,15 @@ function createEquipmentService(pool) {
           [hospitalId],
         );
         const category = categories.find((row) =>
-          subcategoryList(row.subcategories).some((item) => item.id === subcategoryId && !item.isDeleted));
+          subcategoryList(row.subcategories).some((item) =>
+            Number(item.id) === numericSubcategoryId && !item.isDeleted));
         if (!category) {
           await connection.rollback();
           return false;
         }
         const now = new Date().toISOString();
         const updatedSubcategories = subcategoryList(category.subcategories).map((item) =>
-          item.id === subcategoryId
+          Number(item.id) === numericSubcategoryId
             ? { ...item, status, updatedBy: access.userId, updatedAt: now }
             : item);
         await connection.execute(

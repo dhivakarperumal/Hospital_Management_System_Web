@@ -46,7 +46,7 @@ function equipmentJsonArray(value) {
 async function ensureEquipmentCategoriesTable(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_categories (
-      id CHAR(36) NOT NULL PRIMARY KEY,
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       hospital_id CHAR(36) NOT NULL,
       name VARCHAR(120) NOT NULL,
       description TEXT NULL,
@@ -94,6 +94,419 @@ async function ensureEquipmentCategoriesTable(pool) {
   }
 }
 
+async function convertEquipmentCategoryIds(pool) {
+  const columnInfo = async (tableName, columnName) => {
+    const [rows] = await pool.execute(
+      `SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1`,
+      [tableName, columnName],
+    );
+    return rows[0]?.DATA_TYPE || null;
+  };
+  const hasColumn = async (tableName, columnName) =>
+    Boolean(await columnInfo(tableName, columnName));
+  const isIntegerType = (type) =>
+    ["tinyint", "smallint", "mediumint", "int", "bigint"].includes(String(type || "").toLowerCase());
+
+  const categoryIdType = await columnInfo("equipment_categories", "id");
+  const equipmentCategoryIdType = await columnInfo("equipment", "category_id");
+  const equipmentSubcategoryIdType = await columnInfo("equipment", "subcategory_id");
+  const categoryIdIsNumeric = isIntegerType(categoryIdType);
+  const equipmentCategoryIdIsNumeric = isIntegerType(equipmentCategoryIdType);
+  const equipmentSubcategoryIdIsNumeric = isIntegerType(equipmentSubcategoryIdType);
+  let hasLegacyId = await hasColumn("equipment_categories", "legacy_id");
+  let hasNumericId = await hasColumn("equipment_categories", "numeric_id");
+
+  if (!categoryIdIsNumeric) {
+    if (!hasLegacyId) {
+      await pool.query("ALTER TABLE equipment_categories ADD COLUMN legacy_id CHAR(36) NULL AFTER id");
+      hasLegacyId = true;
+    }
+    await pool.query("UPDATE equipment_categories SET legacy_id = id WHERE legacy_id IS NULL");
+    if (!hasNumericId) {
+      await pool.query(
+        `ALTER TABLE equipment_categories
+         ADD COLUMN numeric_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+         ADD UNIQUE KEY equipment_category_numeric_id (numeric_id)`,
+      );
+      hasNumericId = true;
+    }
+  }
+
+  const categorySelectColumns = [
+    "id",
+    "hospital_id",
+    "subcategories",
+    ...(hasLegacyId ? ["legacy_id"] : []),
+    ...(hasNumericId ? ["numeric_id"] : []),
+  ];
+  const [categories] = await pool.query(
+    `SELECT ${categorySelectColumns.join(", ")} FROM equipment_categories ORDER BY id`,
+  );
+  const categoryById = new Map();
+  const categoryByTargetId = new Map();
+  const subcategoryIdsByCategory = new Map();
+  let hasUnmappedSubcategory = false;
+  let subcategoryValuesChanged = false;
+  let maxMigrationId = 0;
+  const usedSubcategoryIds = new Set();
+  for (const category of categories) {
+    const targetId = categoryIdIsNumeric ? Number(category.id) : Number(category.numeric_id);
+    const oldId = category.legacy_id || category.id;
+    const details = {
+      id: targetId,
+      oldId: String(oldId),
+      hospitalId: category.hospital_id,
+      subcategories: equipmentJsonArray(category.subcategories),
+    };
+    categoryById.set(`${category.hospital_id}:${details.oldId}`, details);
+    categoryByTargetId.set(`${category.hospital_id}:${targetId}`, details);
+    for (const item of details.subcategories) {
+      const migrationId = Number(item._migration_numeric_id);
+      if (Number.isSafeInteger(migrationId) && migrationId > 0) {
+        maxMigrationId = Math.max(maxMigrationId, migrationId);
+      }
+    }
+  }
+
+  let nextSubcategoryId = maxMigrationId + 1;
+  for (const category of categories) {
+    const targetId = categoryIdIsNumeric ? Number(category.id) : Number(category.numeric_id);
+    const oldId = category.legacy_id || category.id;
+    const key = `${category.hospital_id}:${String(oldId)}`;
+    const targetKey = `${category.hospital_id}:${targetId}`;
+    const details = categoryById.get(key);
+    const subcategoryMap = new Map();
+    const updatedSubcategories = [];
+    for (const item of details.subcategories) {
+      const oldSubcategoryId = String(item.id);
+      let numericId = Number(item._migration_numeric_id);
+      if (!Number.isSafeInteger(numericId) || numericId < 1 || usedSubcategoryIds.has(numericId)) {
+        const existingNumericId = Number(item.id);
+        if (Number.isSafeInteger(existingNumericId) && existingNumericId > 0
+          && !usedSubcategoryIds.has(existingNumericId)) {
+          numericId = existingNumericId;
+        } else {
+          while (usedSubcategoryIds.has(nextSubcategoryId)) nextSubcategoryId += 1;
+          numericId = nextSubcategoryId;
+          nextSubcategoryId += 1;
+        }
+      }
+      usedSubcategoryIds.add(numericId);
+      maxMigrationId = Math.max(maxMigrationId, numericId);
+      subcategoryMap.set(oldSubcategoryId, numericId);
+      updatedSubcategories.push({ ...item, _migration_numeric_id: numericId });
+      if (Number(item.id) !== numericId) subcategoryValuesChanged = true;
+      if (!Number.isSafeInteger(Number(item.id)) || Number(item.id) < 1) hasUnmappedSubcategory = true;
+    }
+    subcategoryIdsByCategory.set(key, subcategoryMap);
+    subcategoryIdsByCategory.set(targetKey, subcategoryMap);
+    details.subcategories = updatedSubcategories;
+    if (JSON.stringify(updatedSubcategories) !== JSON.stringify(equipmentJsonArray(category.subcategories))) {
+      await pool.execute(
+        `UPDATE equipment_categories SET subcategories = ? WHERE id = ? AND hospital_id = ?`,
+        [JSON.stringify(updatedSubcategories), category.id, category.hospital_id],
+      );
+    }
+  }
+
+  const migrationRequired = !categoryIdIsNumeric
+    || !equipmentCategoryIdIsNumeric
+    || !equipmentSubcategoryIdIsNumeric
+    || hasLegacyId
+    || hasNumericId
+    || hasUnmappedSubcategory
+    || subcategoryValuesChanged;
+
+  if (migrationRequired) {
+    const equipmentColumns = new Set(
+      (await pool.execute(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment'`,
+      ))[0].map((row) => row.COLUMN_NAME),
+    );
+    if (!equipmentCategoryIdIsNumeric && !equipmentColumns.has("category_id_numeric")) {
+      await pool.query("ALTER TABLE equipment ADD COLUMN category_id_numeric INT UNSIGNED NULL");
+    }
+    if (!equipmentSubcategoryIdIsNumeric && !equipmentColumns.has("subcategory_id_numeric")) {
+      await pool.query("ALTER TABLE equipment ADD COLUMN subcategory_id_numeric INT UNSIGNED NULL");
+    }
+    const [equipmentRows] = await pool.query(
+      "SELECT id, hospital_id, category_id, subcategory_id FROM equipment",
+    );
+    for (const equipment of equipmentRows) {
+      const categoryKey = `${equipment.hospital_id}:${String(equipment.category_id)}`;
+      const category = categoryById.get(categoryKey) || categoryByTargetId.get(categoryKey);
+      if (!category) {
+        throw new Error(`Cannot map equipment category ID for equipment ${equipment.id}.`);
+      }
+      const subcategoryMap = subcategoryIdsByCategory.get(categoryKey)
+        || subcategoryIdsByCategory.get(`${equipment.hospital_id}:${category.id}`);
+      const subcategoryId = equipment.subcategory_id == null
+        ? null
+        : subcategoryMap?.get(String(equipment.subcategory_id));
+      if (equipment.subcategory_id != null && !subcategoryId) {
+        throw new Error(`Cannot map equipment subcategory ID for equipment ${equipment.id}.`);
+      }
+      const setClauses = [];
+      const values = [];
+      if (!equipmentCategoryIdIsNumeric) {
+        setClauses.push("category_id_numeric = ?");
+        values.push(category.id);
+      }
+      if (!equipmentSubcategoryIdIsNumeric) {
+        setClauses.push("subcategory_id_numeric = ?");
+        values.push(subcategoryId);
+      } else if (subcategoryId != null && Number(equipment.subcategory_id) !== subcategoryId) {
+        setClauses.push("subcategory_id = ?");
+        values.push(subcategoryId);
+      }
+      if (setClauses.length) {
+        values.push(equipment.id, equipment.hospital_id);
+        await pool.execute(
+          `UPDATE equipment SET ${setClauses.join(", ")} WHERE id = ? AND hospital_id = ?`,
+          values,
+        );
+      }
+    }
+
+    const swapClauses = [];
+    if (!equipmentCategoryIdIsNumeric) {
+      swapClauses.push(
+        "DROP COLUMN category_id",
+        "CHANGE COLUMN category_id_numeric category_id INT UNSIGNED NOT NULL",
+      );
+    }
+    if (!equipmentSubcategoryIdIsNumeric) {
+      swapClauses.push(
+        "DROP COLUMN subcategory_id",
+        "CHANGE COLUMN subcategory_id_numeric subcategory_id INT UNSIGNED NULL",
+      );
+    }
+    if (swapClauses.length) {
+      const [oldCategoryIndexes] = await pool.execute(
+        `SELECT DISTINCT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment'
+           AND COLUMN_NAME IN ('category_id', 'subcategory_id') AND INDEX_NAME <> 'PRIMARY'`,
+      );
+      for (const row of oldCategoryIndexes) {
+        const indexName = String(row.INDEX_NAME).replace(/`/g, "``");
+        await pool.query(`ALTER TABLE equipment DROP INDEX \`${indexName}\``);
+      }
+      await pool.query(`ALTER TABLE equipment ${swapClauses.join(", ")}`);
+    }
+  }
+
+  if (!categoryIdIsNumeric) {
+    const [numericIndexes] = await pool.execute(
+      `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'
+         AND INDEX_NAME = 'equipment_category_numeric_id' LIMIT 1`,
+    );
+    if (!numericIndexes[0]) {
+      await pool.query(
+        "ALTER TABLE equipment_categories ADD UNIQUE KEY equipment_category_numeric_id (numeric_id)",
+      );
+    }
+    await pool.query(
+      `ALTER TABLE equipment_categories
+       DROP PRIMARY KEY,
+       DROP INDEX equipment_category_hospital_id,
+       DROP COLUMN id,
+       CHANGE COLUMN numeric_id id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+       ADD PRIMARY KEY (id),
+       ADD UNIQUE KEY equipment_category_hospital_id (id, hospital_id)`,
+    );
+  }
+  const [numericCategoryIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'
+       AND INDEX_NAME = 'equipment_category_numeric_id' LIMIT 1`,
+  );
+  if (numericCategoryIndexes[0]) {
+    await pool.query("ALTER TABLE equipment_categories DROP INDEX equipment_category_numeric_id");
+  }
+
+  const [finalCategories] = await pool.query(
+    "SELECT id, hospital_id, subcategories FROM equipment_categories",
+  );
+  for (const category of finalCategories) {
+    const subcategories = equipmentJsonArray(category.subcategories);
+    let changed = false;
+    const finalized = subcategories.map((item) => {
+      if (item._migration_numeric_id != null) {
+        changed = true;
+        const { _migration_numeric_id: id, ...subcategory } = item;
+        return { ...subcategory, id: Number(id) };
+      }
+      if (!Number.isSafeInteger(Number(item.id)) || Number(item.id) < 1) {
+        throw new Error(`Category ${category.id} contains a subcategory ID that cannot be converted.`);
+      }
+      return item;
+    });
+    if (changed) {
+      await pool.execute(
+        "UPDATE equipment_categories SET subcategories = ? WHERE id = ? AND hospital_id = ?",
+        [JSON.stringify(finalized), category.id, category.hospital_id],
+      );
+    }
+  }
+
+  if (await hasColumn("equipment_categories", "legacy_id")) {
+    await pool.query("ALTER TABLE equipment_categories DROP COLUMN legacy_id");
+  }
+  if (await hasColumn("equipment_categories", "numeric_id")) {
+    await pool.query("ALTER TABLE equipment_categories DROP COLUMN numeric_id");
+  }
+
+  const [categoryForeignKeys] = await pool.execute(
+    `SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment'
+       AND CONSTRAINT_NAME = 'equipment_category_fk' LIMIT 1`,
+  );
+  if (!categoryForeignKeys[0]) {
+    await pool.query(
+      `ALTER TABLE equipment
+       ADD CONSTRAINT equipment_category_fk
+       FOREIGN KEY (category_id, hospital_id) REFERENCES equipment_categories(id, hospital_id)`,
+    );
+  }
+  const [equipmentCategoryIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment'
+       AND INDEX_NAME = 'equipment_hospital_category' LIMIT 1`,
+  );
+  if (!equipmentCategoryIndexes[0]) {
+    await pool.query("ALTER TABLE equipment ADD KEY equipment_hospital_category (hospital_id, category_id, is_deleted)");
+  }
+}
+
+async function deduplicateEquipmentCategories(pool) {
+  await pool.query("UPDATE equipment_categories SET name = TRIM(name) WHERE name <> TRIM(name)");
+  const [duplicateKeys] = await pool.query(
+    `SELECT hospital_id, name FROM equipment_categories
+     GROUP BY hospital_id, name HAVING COUNT(*) > 1`,
+  );
+  for (const duplicateKey of duplicateKeys) {
+    const [group] = await pool.execute(
+      `SELECT id, hospital_id, name, description, status, is_deleted, subcategories
+       FROM equipment_categories WHERE hospital_id = ? AND name = ?
+       ORDER BY created_at, id`,
+      [duplicateKey.hospital_id, duplicateKey.name],
+    );
+    group.sort((left, right) =>
+      Number(left.is_deleted) - Number(right.is_deleted)
+      || Number(right.status === "active") - Number(left.status === "active")
+      || Number(left.id) - Number(right.id));
+    const [canonical, ...duplicates] = group;
+    const mergedSubcategories = [];
+    const subcategoryByName = new Map();
+    const subcategoryIdsByCategory = new Map();
+
+    for (const category of group) {
+      const idMap = new Map();
+      for (const subcategory of equipmentJsonArray(category.subcategories)) {
+        const sourceId = String(subcategory.id);
+        const normalizedName = String(subcategory.name || "").trim().toLowerCase();
+        const nameKey = normalizedName || `id:${sourceId}`;
+        const existing = subcategoryByName.get(nameKey);
+        if (existing) {
+          if (!subcategory.isDeleted) existing.isDeleted = false;
+          if (subcategory.status === "active" && !subcategory.isDeleted) existing.status = "active";
+          idMap.set(sourceId, String(existing.id));
+        } else {
+          const merged = { ...subcategory, id: Number(subcategory.id) };
+          mergedSubcategories.push(merged);
+          subcategoryByName.set(nameKey, merged);
+          idMap.set(sourceId, String(merged.id));
+        }
+      }
+      subcategoryIdsByCategory.set(String(category.id), idMap);
+    }
+
+    const isDeleted = group.every((category) => Boolean(category.is_deleted));
+    const status = !isDeleted && group.some((category) => category.status === "active")
+      ? "active"
+      : "inactive";
+    const name = String(canonical.name || "").trim();
+    const description = canonical.description
+      || group.find((category) => category.description)?.description
+      || null;
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      for (const sourceCategory of group) {
+        const [equipmentRows] = await connection.execute(
+          `SELECT id, subcategory_id, subcategory_name FROM equipment
+           WHERE hospital_id = ? AND category_id = ? FOR UPDATE`,
+          [canonical.hospital_id, sourceCategory.id],
+        );
+        const subcategoryIdMap = subcategoryIdsByCategory.get(String(sourceCategory.id));
+        for (const equipment of equipmentRows) {
+          let subcategoryId = equipment.subcategory_id;
+          let subcategoryName = equipment.subcategory_name;
+          if (subcategoryId != null) {
+            const mappedId = subcategoryIdMap.get(String(subcategoryId));
+            const mappedSubcategory = mergedSubcategories.find((item) =>
+              String(item.id) === String(mappedId));
+            if (!mappedId || !mappedSubcategory) {
+              throw new Error(
+                `Cannot merge subcategory ${subcategoryId} for equipment ${equipment.id} while deduplicating categories.`,
+              );
+            }
+            subcategoryId = Number(mappedId);
+            subcategoryName = mappedSubcategory.name;
+          }
+          await connection.execute(
+            `UPDATE equipment
+             SET category_id = ?, category_name = ?, subcategory_id = ?, subcategory_name = ?
+             WHERE id = ? AND hospital_id = ?`,
+            [
+              canonical.id, name, subcategoryId, subcategoryName,
+              equipment.id, canonical.hospital_id,
+            ],
+          );
+        }
+      }
+      await connection.execute(
+        `UPDATE equipment_categories
+         SET name = ?, description = ?, status = ?, is_deleted = ?, subcategories = ?
+         WHERE id = ? AND hospital_id = ?`,
+        [
+          name, description, status, isDeleted, JSON.stringify(mergedSubcategories),
+          canonical.id, canonical.hospital_id,
+        ],
+      );
+      await connection.execute(
+        `DELETE FROM equipment_categories
+         WHERE hospital_id = ? AND id IN (${duplicates.map(() => "?").join(", ")})`,
+        [canonical.hospital_id, ...duplicates.map((category) => category.id)],
+      );
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  const [indexes] = await pool.execute(
+    `SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME, SEQ_IN_INDEX
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'`,
+  );
+  const nameIndex = indexes.filter((index) => index.INDEX_NAME === "equipment_category_name_idx");
+  if (nameIndex.length && nameIndex.some((index) => index.NON_UNIQUE !== 0)) {
+    await pool.query("ALTER TABLE equipment_categories DROP INDEX equipment_category_name_idx");
+  }
+  if (!nameIndex.length || nameIndex.some((index) => index.NON_UNIQUE !== 0)) {
+    await pool.query(
+      "ALTER TABLE equipment_categories ADD UNIQUE KEY equipment_category_name_idx (hospital_id, name)",
+    );
+  }
+}
+
 async function migrateEquipmentIntoSingleTable(pool) {
   const [columnRows] = await pool.execute(
     `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
@@ -128,8 +541,7 @@ async function migrateEquipmentIntoSingleTable(pool) {
   const [categoryForeignKeys] = await pool.execute(
     `SELECT DISTINCT CONSTRAINT_NAME, REFERENCED_TABLE_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment'
-       AND (REFERENCED_TABLE_NAME = 'equipment_subcategories'
-         OR (REFERENCED_TABLE_NAME = 'equipment_categories' AND COLUMN_NAME = 'subcategory_id'))`,
+       AND REFERENCED_TABLE_NAME IN ('equipment_categories', 'equipment_subcategories')`,
   );
   for (const row of categoryForeignKeys) {
     const keyName = String(row.CONSTRAINT_NAME).replace(/`/g, "``");
@@ -145,6 +557,17 @@ async function migrateEquipmentIntoSingleTable(pool) {
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'`,
   );
   const categoryColumns = new Set(categoryRows.map((row) => row.COLUMN_NAME));
+  const [categoryIdTypeRows] = await pool.execute(
+    `SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories' AND COLUMN_NAME = 'id'`,
+  );
+  const categoryIdIsNumeric = ["tinyint", "smallint", "mediumint", "int", "bigint"]
+    .includes(String(categoryIdTypeRows[0]?.DATA_TYPE || "").toLowerCase());
+  let hasLegacyId = categoryColumns.has("legacy_id");
+  if (categoryIdIsNumeric && columns.has("record_type") && !hasLegacyId) {
+    await pool.query("ALTER TABLE equipment_categories ADD COLUMN legacy_id CHAR(36) NULL AFTER id");
+    hasLegacyId = true;
+  }
   const hasParentId = categoryColumns.has("parent_id");
   const hasScopeKey = categoryColumns.has("scope_key");
   if (!categoryColumns.has("subcategories")) {
@@ -184,15 +607,16 @@ async function migrateEquipmentIntoSingleTable(pool) {
     for (const category of embeddedCategories) {
       const desiredScope = `category:${String(category.name || "").toLowerCase()}`;
       const rootFilter = hasParentId ? " AND parent_id IS NULL" : "";
+      const sourceIdColumn = categoryIdIsNumeric ? "legacy_id" : "id";
       const [existingCategory] = await pool.execute(
         `SELECT id FROM equipment_categories
-         WHERE id = ? AND hospital_id = ?${rootFilter} LIMIT 1`,
+         WHERE ${sourceIdColumn} = ? AND hospital_id = ?${rootFilter} LIMIT 1`,
         [category.id, category.hospital_id],
       );
       const [scopeConflict] = hasScopeKey
         ? await pool.execute(
           `SELECT id FROM equipment_categories
-           WHERE hospital_id = ? AND scope_key = ? AND id <> ? LIMIT 1`,
+           WHERE hospital_id = ? AND scope_key = ? AND ${sourceIdColumn} <> ? LIMIT 1`,
           [category.hospital_id, desiredScope, category.id],
         )
         : [[]];
@@ -205,7 +629,7 @@ async function migrateEquipmentIntoSingleTable(pool) {
           ...(hasScopeKey ? [scopeKey] : []),
           category.name, category.category_description, category.category_status || "active",
           category.updated_by || category.created_by || "system", Boolean(category.is_deleted),
-          category.id, category.hospital_id,
+          existingCategory[0].id, category.hospital_id,
         ];
         await pool.execute(
           `UPDATE equipment_categories
@@ -215,15 +639,19 @@ async function migrateEquipmentIntoSingleTable(pool) {
         );
       } else {
         const insertColumns = [
-          "id", "hospital_id",
+          ...(!categoryIdIsNumeric ? ["id"] : []),
+          "hospital_id",
           ...(hasParentId ? ["parent_id"] : []),
           ...(hasScopeKey ? ["scope_key"] : []),
+          ...(hasLegacyId ? ["legacy_id"] : []),
           "name", "description", "subcategories", "status", "created_by", "updated_by", "is_deleted",
         ];
         const insertValues = [
-          category.id, category.hospital_id,
+          ...(!categoryIdIsNumeric ? [category.id] : []),
+          category.hospital_id,
           ...(hasParentId ? [null] : []),
           ...(hasScopeKey ? [scopeKey] : []),
+          ...(hasLegacyId ? [category.id] : []),
           category.name, category.category_description,
           category.category_status || "active", category.created_by || "system",
           category.updated_by || category.created_by || "system", Boolean(category.is_deleted),
@@ -262,13 +690,15 @@ async function migrateEquipmentIntoSingleTable(pool) {
   }
 
   const [rootCategories] = await pool.query(
-    `SELECT id, hospital_id, subcategories FROM equipment_categories
+    `SELECT id, hospital_id, subcategories${hasLegacyId ? ", legacy_id" : ""} FROM equipment_categories
      ${hasParentId ? "WHERE parent_id IS NULL" : ""}`,
   );
-  const rootByKey = new Map(rootCategories.map((category) => [
-    categoryKey(category.hospital_id, category.id),
-    { ...category, subcategories: equipmentJsonArray(category.subcategories) },
-  ]));
+  const rootByKey = new Map();
+  for (const category of rootCategories) {
+    const root = { ...category, subcategories: equipmentJsonArray(category.subcategories) };
+    rootByKey.set(categoryKey(category.hospital_id, category.id), root);
+    if (category.legacy_id) rootByKey.set(categoryKey(category.hospital_id, category.legacy_id), root);
+  }
   for (const [key, incoming] of pendingSubcategories) {
     const category = rootByKey.get(key);
     if (!category) throw new Error(`Cannot find the parent category for subcategory group ${key}.`);
@@ -285,6 +715,10 @@ async function migrateEquipmentIntoSingleTable(pool) {
       `UPDATE equipment_categories SET subcategories = ? WHERE id = ? AND hospital_id = ?`,
       [JSON.stringify(category.subcategories), category.id, category.hospital_id],
     );
+  }
+
+  if (existingLegacyTables.has("equipment_subcategories")) {
+    await pool.query("DELETE FROM equipment_subcategories");
   }
 
   if (hasParentId && linkedSubcategories.length) {
@@ -628,19 +1062,8 @@ async function migrateEquipmentIntoSingleTable(pool) {
     }
   }
   await pool.query("ALTER TABLE equipment MODIFY COLUMN equipment_code VARCHAR(24) NOT NULL");
-  await pool.query("ALTER TABLE equipment MODIFY COLUMN category_id CHAR(36) NOT NULL");
-  const [equipmentCategoryForeignKeys] = await pool.execute(
-    `SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment'
-       AND CONSTRAINT_NAME = 'equipment_category_fk' LIMIT 1`,
-  );
-  if (!equipmentCategoryForeignKeys[0]) {
-    await pool.query(
-      `ALTER TABLE equipment
-       ADD CONSTRAINT equipment_category_fk
-       FOREIGN KEY (category_id, hospital_id) REFERENCES equipment_categories(id, hospital_id)`,
-    );
-  }
+  await convertEquipmentCategoryIds(pool);
+  await deduplicateEquipmentCategories(pool);
 }
 
 async function initializeDatabase(pool) {
@@ -1093,8 +1516,8 @@ async function initializeDatabase(pool) {
       equipment_code VARCHAR(24) NOT NULL,
       name VARCHAR(191) NOT NULL,
       equipment_type VARCHAR(120) NULL,
-      category_id CHAR(36) NOT NULL,
-      subcategory_id CHAR(36) NULL,
+      category_id INT UNSIGNED NOT NULL,
+      subcategory_id INT UNSIGNED NULL,
       category_name VARCHAR(120) NULL,
       subcategory_name VARCHAR(120) NULL,
       manufacturer VARCHAR(191) NULL,
