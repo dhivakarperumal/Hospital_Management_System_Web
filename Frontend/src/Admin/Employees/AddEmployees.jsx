@@ -258,12 +258,6 @@ const formatRoleOption = (role) =>
     .map((word) => word === "hr" ? "HR" : `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
     .join(" ");
 
-const formatRoleOption = (role) =>
-  String(role)
-    .split(" ")
-    .map((word) => word === "hr" ? "HR" : `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
-    .join(" ");
-
 const ALLOWED_PROFILE_IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/png",

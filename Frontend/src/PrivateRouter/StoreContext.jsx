@@ -24,6 +24,8 @@ const getFirstStoredImage = (images) => {
 
 export const StoreProvider = ({ children }) => {
     const { user } = useContext(AuthContext);
+    const userId = user?.user_id;
+    const isCustomer = String(user?.role || "").toLowerCase() === "customer";
     const [cart, setCart] = useState([]);
     const [wishlist, setWishlist] = useState([]);
     const [loadingCart, setLoadingCart] = useState(false);
@@ -36,10 +38,14 @@ export const StoreProvider = ({ children }) => {
 
     // ─── Fetch cart from backend ─────────────────────────────────
     const fetchCart = useCallback(async () => {
-        if (!user?.user_id) { setCart([]); return; }
+        if (!userId || !isCustomer) {
+            setCart([]);
+            setLoadingCart(false);
+            return;
+        }
         try {
             setLoadingCart(true);
-            const res = await api.get(`/cart/${user.user_id}`);
+            const res = await api.get(`/cart/${userId}`);
             setCart((Array.isArray(res.data) ? res.data : []).map(item => ({
                 ...item,
                 image: resolveStoredImage(item.image),
@@ -49,21 +55,25 @@ export const StoreProvider = ({ children }) => {
         } finally {
             setLoadingCart(false);
         }
-    }, [user?.user_id]);
+    }, [userId, isCustomer]);
 
     // ─── Fetch wishlist from backend ─────────────────────────────
     const fetchWishlist = useCallback(async () => {
-        if (!user?.user_id) { setWishlist([]); return; }
+        if (!userId || !isCustomer) {
+            setWishlist([]);
+            setLoadingWishlist(false);
+            return;
+        }
         try {
             setLoadingWishlist(true);
-            const res = await api.get(`/wishlist/${user.user_id}`);
+            const res = await api.get(`/wishlist/${userId}`);
             setWishlist(res.data);
         } catch (err) {
             console.error("Fetch wishlist error:", err);
         } finally {
             setLoadingWishlist(false);
         }
-    }, [user?.user_id]);
+    }, [userId, isCustomer]);
 
     // Load cart + wishlist when user logs in
     useEffect(() => {

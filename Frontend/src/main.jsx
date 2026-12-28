@@ -127,7 +127,7 @@ const router = createHashRouter([
     children: [
       { index: true, element: <DoctorDashboard /> },
     ],
-  },
+   },
 
   {
     path: "/receptionist",
@@ -246,9 +246,7 @@ const router = createHashRouter([
       { path: "profile", element: <PharmacistProfile /> },
     ],
   },
-]);
-
- {
+  {
     path: "/lab-technician",
     element: <LabTechnicianPanel />,
     errorElement: <ErrorPage />,
