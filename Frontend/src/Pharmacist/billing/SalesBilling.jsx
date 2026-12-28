@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { IndianRupee, ReceiptText, WalletCards } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import api from "../../api";
-import { MetricCard, PageHeading } from "../components/SectionPage";
+import { MetricCard, PageHeading } from "../SectionPage";
 
 const PAYMENT_METHODS = [
   ["cash", "Cash"],

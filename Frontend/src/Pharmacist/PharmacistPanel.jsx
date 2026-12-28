@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
-import PharmacistHeader from "./components/PharmacistHeader";
-import PharmacistSidebar from "./components/PharmacistSidebar";
+import PharmacistHeader from "./PharmacistHeader";
+import PharmacistSidebar from "./PharmacistSidebar";
 
 const currentYear = new Date().getFullYear();
 

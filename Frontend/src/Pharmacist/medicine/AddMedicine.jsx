@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Boxes, ImagePlus, Plus, Trash2 } from "lucide-react";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
-import { FormActions, FormField, StatusToggle } from "../components/FormControls";
-import { PageHeading } from "../components/SectionPage";
+import { FormActions, FormField, StatusToggle } from "../FormControls";
+import { PageHeading } from "../SectionPage";
 
 const MAX_IMAGES = 10;
 

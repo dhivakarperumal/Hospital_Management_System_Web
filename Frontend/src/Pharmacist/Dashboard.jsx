@@ -14,10 +14,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import api from "../../api";
-import { useAuth } from "../../PrivateRouter/AuthContext";
-import { MetricCard } from "../components/SectionPage";
-import { getPharmacistIdentity } from "../utils/identity";
+import api from "../api";
+import { useAuth } from "../PrivateRouter/AuthContext";
+import { MetricCard } from "./SectionPage";
+import { getPharmacistIdentity } from "./utils/identity";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LOW_STOCK_THRESHOLD = 20;

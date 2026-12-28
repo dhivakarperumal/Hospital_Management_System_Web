@@ -31,7 +31,7 @@ import {
 import { Link, useLocation } from "react-router-dom";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
-import { MedicineDeleteModal } from "../components/MedicineModals";
+import { MedicineDeleteModal } from "./MedicineModals";
 import { exportMedicinesPdf } from "../utils/medicinePdfExport";
 
 const statusStyles = {

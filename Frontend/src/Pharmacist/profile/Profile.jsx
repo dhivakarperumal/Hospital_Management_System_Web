@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Mail, MapPin, Phone, ShieldCheck, UserRound } from "lucide-react";
 import api from "../../api";
-import { PageHeading } from "../components/SectionPage";
+import { PageHeading } from "../SectionPage";
 import { getPharmacistIdentity } from "../utils/identity";
 
 function ProfileDetail({ icon: Icon, label, value }) {

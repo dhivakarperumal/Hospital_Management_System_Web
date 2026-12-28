@@ -4,9 +4,9 @@ import { useNavigate } from "react-router-dom";
 import api from "../../api";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { resolveMediaUrl } from "../../utils/media";
-import FormModal from "../components/FormModal";
+import FormModal from "../FormModal";
 import { getPharmacistIdentity } from "../utils/identity";
-import { MetricCard, PageHeading } from "../components/SectionPage";
+import { MetricCard, PageHeading } from "../SectionPage";
 
 const FREQUENCIES = ["morning", "afternoon", "evening", "night"];
 const GENDERS = [

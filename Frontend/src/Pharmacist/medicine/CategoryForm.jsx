@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { CircleCheck, CircleX, FolderKanban, Info, LayoutGrid, Pencil, Search, Table2, Trash2 } from "lucide-react";
 import api from "../../api";
-import { FormActions, FormField, ImageUpload, StatusToggle } from "../components/FormControls";
-import FormModal from "../components/FormModal";
-import { MetricCard, PageHeading } from "../components/SectionPage";
+import { FormActions, FormField, ImageUpload, StatusToggle } from "../FormControls";
+import FormModal from "../FormModal";
+import { MetricCard, PageHeading } from "../SectionPage";
 
 const initialForm = { name: "", description: "" };
 

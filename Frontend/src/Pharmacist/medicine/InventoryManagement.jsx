@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Boxes, Package, PackagePlus, PackageX, Pill, Search } from "lucide-react";
 import api from "../../api";
-import { MetricCard, PageHeading } from "../components/SectionPage";
+import { MetricCard, PageHeading } from "../SectionPage";
 
 const MAX_STOCK = 4294967295;
 const LOW_STOCK_THRESHOLD = 20;

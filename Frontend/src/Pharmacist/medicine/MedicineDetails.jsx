@@ -12,7 +12,7 @@ import {
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
-import { MedicineDeleteModal } from "../components/MedicineModals";
+import { MedicineDeleteModal } from "./MedicineModals";
 
 const statusStyles = {
   Active: "bg-[#e0f7ee] text-[#0f7a4f]",
