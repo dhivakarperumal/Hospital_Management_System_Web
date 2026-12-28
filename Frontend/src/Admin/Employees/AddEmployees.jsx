@@ -40,7 +40,7 @@ const TABS = [
   { id: "login", label: "Login & Access", hint: "Portal credentials", icon: Building2 },
 ];
 
-const ROLE_OPTIONS = ["employee", "doctor", "nurse", "pharmacist", "manager", "admin"];
+const ROLE_OPTIONS = ["employee", "doctor", "nurse", "pharmacist", "receptionist", "lab technician", "manager", "admin"];
 
 const HOSPITAL_DEPARTMENTS = [
   "General Medicine",
@@ -185,7 +185,7 @@ const buildSuggestedUsername = (firstName, lastName) =>
 
 const getLoginRoleForEmployeeRole = (role) => {
   const normalizedRole = String(role || "").trim().toLowerCase();
-  return ["admin", "doctor", "nurse", "pharmacist", "manager"].includes(normalizedRole) ? normalizedRole : "employee";
+  return ["admin", "doctor", "nurse", "pharmacist", "receptionist", "lab technician", "manager"].includes(normalizedRole) ? normalizedRole : "employee";
 };
 
 const ALLOWED_PROFILE_IMAGE_TYPES = new Set([
