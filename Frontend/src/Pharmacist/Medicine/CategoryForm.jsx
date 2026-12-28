@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
-import { FormActions, FormField, ImageUpload, StatusToggle } from "../FormControls";
+import { FormField, ImageUpload, StatusToggle } from "../FormControls";
 import FormModal from "../FormModal";
 import {
   CustomFilterSelect,
@@ -37,9 +37,9 @@ const initialForm = { name: "", description: "" };
 
 function DetailTile({ label, value }) {
   return (
-    <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3">
-      <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate-400">{label}</p>
-      <p className="mt-1 break-words text-xs font-semibold text-[#082B59]">{value || "—"}</p>
+    <div className="rounded-2xl border border-white/90 bg-white/85 px-4 py-3.5 shadow-[0_6px_18px_-14px_rgba(8,43,89,0.2)] ring-1 ring-[#082B59]/8 backdrop-blur-sm">
+      <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#00877F]">{label}</p>
+      <p className="mt-1.5 break-words text-xs font-semibold leading-5 text-[#082B59]">{value || "—"}</p>
     </div>
   );
 }
@@ -613,9 +613,41 @@ export default function CategoryForm() {
       </section>
 
       {viewingCategory && (
-        <FormModal className="max-w-2xl" onClose={() => setViewingCategory(null)} title="Category Details">
-          <div className="space-y-5 p-5 sm:p-7">
-            <div className="flex flex-col gap-4 rounded-2xl border border-[#00877F]/15 bg-gradient-to-r from-[#eef6fc] via-white to-[#e8f8f5] p-4 sm:flex-row sm:items-center">
+        <FormModal
+          className="max-w-2xl"
+          footer={(
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <button
+                className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                onClick={() => setViewingCategory(null)}
+                type="button"
+              >
+                Close
+              </button>
+              <button
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-[#00877F] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-white hover:text-[#00877F]"
+                onClick={() => openDeleteModal(viewingCategory)}
+                type="button"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </button>
+              <button
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-gradient-to-r from-[#082B59] to-[#0A5273] px-5 py-2 text-xs font-semibold text-white shadow-[0_8px_18px_-10px_rgba(8,43,89,0.7)] transition hover:from-[#061F40] hover:to-[#083F59]"
+                onClick={() => openEditForm(viewingCategory)}
+                type="button"
+              >
+                <Pencil className="h-3.5 w-3.5" /> Edit Category
+              </button>
+            </div>
+          )}
+          icon={FolderKanban}
+          kicker="Medicine Catalogue"
+          onClose={() => setViewingCategory(null)}
+          subtitle={viewingCategory.categoryCode}
+          title="Category Details"
+        >
+          <div className="space-y-4 p-5 sm:p-7">
+            <div className="flex flex-col gap-4 rounded-2xl border border-white/90 bg-white/85 p-4 shadow-[0_10px_24px_-18px_rgba(8,43,89,0.28)] ring-1 ring-[#00877F]/15 backdrop-blur-md sm:flex-row sm:items-center">
               <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white bg-gradient-to-br from-[#e2faf5] to-[#c7f0e9] text-[#00877F] shadow-sm">
                 {viewingCategory.image ? (
                   <img alt={viewingCategory.name} className="h-full w-full object-cover" src={resolveMediaUrl(viewingCategory.image)} />
@@ -628,7 +660,7 @@ export default function CategoryForm() {
                   <h3 className="text-lg font-bold tracking-tight text-[#082B59]">{viewingCategory.name}</h3>
                   <RecordStatusBadge status={viewingCategory.status} />
                 </div>
-                <p className="mt-1 font-mono text-xs text-[#00877F]">{viewingCategory.categoryCode}</p>
+                <p className="mt-1 font-mono text-xs font-medium text-[#00877F]">{viewingCategory.categoryCode}</p>
               </div>
             </div>
 
@@ -640,37 +672,44 @@ export default function CategoryForm() {
             </div>
 
             <DetailTile label="Description" value={viewingCategory.description || "No description provided."} />
-
-            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
-              <button
-                className="cursor-pointer rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-                onClick={() => setViewingCategory(null)}
-                type="button"
-              >
-                Close
-              </button>
-              <button
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-[#00877F] px-4 py-2 text-xs font-semibold text-white transition hover:bg-white hover:text-[#00877F]"
-                onClick={() => openDeleteModal(viewingCategory)}
-                type="button"
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </button>
-              <button
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#082B59] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#051F42]"
-                onClick={() => openEditForm(viewingCategory)}
-                type="button"
-              >
-                <Pencil className="h-3.5 w-3.5" /> Edit Category
-              </button>
-            </div>
           </div>
         </FormModal>
       )}
 
       {isFormOpen && (
-        <FormModal title={editingCategory ? "Edit category" : "Add category"} onClose={closeForm}>
-          <div className="flex items-start gap-3 border-b border-blue-100 bg-blue-50/70 px-5 py-3.5 sm:px-7">
+        <FormModal
+          footer={(
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p aria-live="polite" className="text-xs font-medium text-[#00877F]">
+                {isSubmitting ? "Saving category…" : "Fields marked with * are required."}
+              </p>
+              <div className="flex gap-2.5">
+                <button
+                  className="flex-1 cursor-pointer rounded-full border border-[#082B59]/25 bg-white px-4 py-2 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+                  disabled={isSubmitting}
+                  onClick={resetForm}
+                  type="button"
+                >
+                  Reset
+                </button>
+                <button
+                  className="flex-1 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 py-2 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.65)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+                  disabled={isSubmitting}
+                  form="category-modal-form"
+                  type="submit"
+                >
+                  {isSubmitting ? "Saving…" : editingCategory ? "Update category" : "Save category"}
+                </button>
+              </div>
+            </div>
+          )}
+          icon={editingCategory ? Pencil : Plus}
+          kicker="Medicine Catalogue"
+          onClose={closeForm}
+          subtitle={editingCategory ? `Editing ${editingCategory.name}` : "Create a new medicine category record"}
+          title={editingCategory ? "Edit category" : "Add category"}
+        >
+          <div className="mx-5 mt-5 flex items-start gap-3 rounded-2xl border border-[#087EBD]/20 bg-[#e9f5fc]/85 px-4 py-3 backdrop-blur-sm sm:mx-7">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#087EBD]" />
             <p className="text-xs leading-5 text-[#082B59]">
               {editingCategory
@@ -678,21 +717,21 @@ export default function CategoryForm() {
                 : "A category code will be assigned by the backend when this category is saved."}
             </p>
           </div>
-          <form onSubmit={submitForm}>
-            <div className="grid gap-x-5 gap-y-5 p-5 sm:grid-cols-2 sm:p-7">
+          <form id="category-modal-form" onSubmit={submitForm}>
+            <div className="grid gap-x-5 gap-y-4 p-5 sm:grid-cols-2 sm:p-7">
               <FormField label="Category code" name="categoryCode" value={editingCategory?.categoryCode || "Assigned when saved"} readOnly hint={editingCategory ? "Cannot be changed" : "Automatically generated"} />
               <FormField label="Category name" name="name" value={form.name} onChange={updateForm} placeholder="e.g. Pain relief, Vitamins" required />
               <div className="sm:col-span-2">
                 <ImageUpload value={image} onChange={(file) => { setImage(file || null); setError(""); }} />
               </div>
               {existingImage && (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 sm:col-span-2">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#00877F]/20 bg-white/90 px-3 py-2 text-[11px] text-slate-600 shadow-xs sm:col-span-2">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <img alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" src={resolveMediaUrl(existingImage)} />
-                    <span className="truncate">Current image: {existingImage.split("/").pop()}</span>
+                    <span className="truncate font-medium text-[#082B59]">Current image: {existingImage.split("/").pop()}</span>
                   </div>
                   <button
-                    className="shrink-0 cursor-pointer font-semibold text-[#082B59] hover:text-[#00877F]"
+                    className="shrink-0 cursor-pointer font-semibold text-[#00877F] hover:text-[#082B59]"
                     onClick={() => { setExistingImage(""); setImage(null); }}
                     type="button"
                   >
@@ -700,15 +739,16 @@ export default function CategoryForm() {
                   </button>
                 </div>
               )}
-              <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">Description
-                <textarea className="mt-2 min-h-24 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15" name="description" onChange={updateForm} placeholder="Describe the category..." value={form.description} />
+              <label className="block text-xs font-semibold text-[#082B59] sm:col-span-2">Description
+                <textarea className="mt-2 min-h-24 w-full resize-y rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-3 text-sm font-normal text-slate-800 shadow-[0_2px_6px_-4px_rgba(8,43,89,0.08)] outline-none transition placeholder:text-slate-400 focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15" name="description" onChange={updateForm} placeholder="Describe the category..." value={form.description} />
               </label>
               <StatusToggle checked={active} onChange={(value) => { setActive(value); setError(""); }} />
               <div className="hidden sm:block" />
-              {error && <p className="text-xs text-rose-700 sm:col-span-2" role="alert">{error}</p>}
-              <div className="sm:col-span-2">
-                <FormActions disabled={isSubmitting} onReset={resetForm} saved={isSubmitting ? "Saving category…" : ""} submitLabel={isSubmitting ? "Saving…" : editingCategory ? "Update category" : "Save category"} />
-              </div>
+              {error && (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 sm:col-span-2" role="alert">
+                  {error}
+                </p>
+              )}
             </div>
           </form>
         </FormModal>
