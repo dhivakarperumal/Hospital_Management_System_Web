@@ -32,6 +32,7 @@ import { Link, useLocation } from "react-router-dom";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
 import { MedicineDeleteModal } from "../components/MedicineModals";
+import { exportMedicinesPdf } from "../utils/medicinePdfExport";
 
 const statusStyles = {
   Active: "bg-[#e0f7ee] text-[#0f7a4f]",
@@ -499,6 +500,14 @@ export default function AllMedicines() {
     URL.revokeObjectURL(url);
   };
 
+  const exportPdf = () => {
+    if (!filteredMedicines.length) {
+      setNotice("No medicines available to export.");
+      return;
+    }
+    exportMedicinesPdf(filteredMedicines, { query, category, type, status, sort });
+  };
+
   const handleImport = (event) => {
     const file = event.target.files?.[0];
     if (file) setNotice(`${file.name} selected. CSV import is not available yet.`);
@@ -658,7 +667,7 @@ export default function AllMedicines() {
             <button onClick={exportCsv} className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-[#0b6e69] shadow-[0_2px_6px_-4px_rgba(13,148,136,0.2)] transition hover:border-teal-300 hover:bg-teal-50">
               <Download className="h-3.5 w-3.5" strokeWidth={2} /> Export CSV
             </button>
-            <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-[#0b6e69] shadow-[0_2px_6px_-4px_rgba(13,148,136,0.2)] transition hover:border-teal-300 hover:bg-teal-50">
+            <button onClick={exportPdf} className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-[#0b6e69] shadow-[0_2px_6px_-4px_rgba(13,148,136,0.2)] transition hover:border-teal-300 hover:bg-teal-50">
               <FileDown className="h-3.5 w-3.5" strokeWidth={2} /> Export PDF
             </button>
           </div>
