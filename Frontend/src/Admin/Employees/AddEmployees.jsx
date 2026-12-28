@@ -42,6 +42,9 @@ const TABS = [
 
 const ROLE_OPTIONS = ["employee", "doctor", "nurse", "pharmacist", "receptionist", "lab technician", "manager", "admin"];
 
+const formatRoleLabel = (role) =>
+  String(role || "").replace(/\b\w/g, (letter) => letter.toUpperCase());
+
 const HOSPITAL_DEPARTMENTS = [
   "General Medicine",
   "Cardiology",
@@ -1172,7 +1175,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                 <Field label="Confirmation Date" name="confirmationDate" value={form.confirmationDate} onChange={handleChange} type="date" />
                 <SelectField label="Employment Status" name="employmentStatus" value={form.employmentStatus} onChange={handleChange} options={["Active", "Probation", "Confirmed", "Inactive", "Resigned", "Terminated"]} />
                 <SelectField label="Employment Type" name="employmentType" value={form.employmentType} onChange={handleChange} options={["Full-time", "Part-time", "Contract", "Intern", "Visiting"]} />
-                <SelectField label="Role" name="role" value={form.role} onChange={handleChange} error={fieldErrors.role} required options={ROLE_OPTIONS} />
+                <SelectField label="Role" name="role" value={form.role} onChange={handleChange} error={fieldErrors.role} required options={ROLE_OPTIONS} formatOption={formatRoleLabel} />
                 <Field label="Work Location" name="workLocation" value={form.workLocation} onChange={handleChange} />
               </div>
             )}
@@ -1462,7 +1465,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                 <Field label="Username" name="username" value={form.username} onChange={handleChange} required />
                 <Field label="Official Email Address" name="officialEmail" value={form.officialEmail} onChange={handleChange} type="email" required />
                 <Field label="Mobile Number" name="loginMobile" value={form.loginMobile || form.mobileNumber} onChange={handleChange} required />
-                <SelectField label="Login Role" name="loginRole" value={form.loginRole} onChange={handleChange} options={ROLE_OPTIONS} required />
+                <SelectField label="Login Role" name="loginRole" value={form.loginRole} onChange={handleChange} options={ROLE_OPTIONS} formatOption={formatRoleLabel} required />
                 <SelectField label="Account Status" name="accountStatus" value={form.accountStatus} onChange={handleChange} options={["active", "inactive"]} />
                 <Field label="Temporary Password" name="temporaryPassword" value={form.temporaryPassword} onChange={handleChange} type="password" required={!isEditing} />
               </div>
