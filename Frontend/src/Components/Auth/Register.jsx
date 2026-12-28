@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
   AlertCircle,
@@ -78,6 +78,8 @@ function validateFields(values) {
 
 function Register() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isHospitalRegistration = searchParams.get("type") === "hospital";
 
   const [form, setForm] = useState({
     username: "",
@@ -362,13 +364,15 @@ function Register() {
               <div>
                 <p className="mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#5FE3D4]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_#5FE3D4]" />
-                  Secure Registration
+                  {isHospitalRegistration ? "Hospital Registration" : "Secure Registration"}
                 </p>
                 <h2 className="text-[28px] [@media(min-height:780px)]:text-[34px] font-bold tracking-[-0.025em] text-white leading-tight">
-                  Create your account
+                  {isHospitalRegistration ? "Register your hospital" : "Create your account"}
                 </h2>
                 <p className="mt-1.5 text-sm [@media(min-height:780px)]:text-[15px] text-[#C5DBED]">
-                  Register with your hospital details to get started.
+                  {isHospitalRegistration
+                    ? "Submit your hospital administrator details for approval."
+                    : "Register with your hospital details to get started."}
                 </p>
               </div>
               <Link

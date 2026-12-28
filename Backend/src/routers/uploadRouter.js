@@ -85,6 +85,9 @@ function createUploadHandler({ field, maxCount, category, allowPdf = false, onUp
         if (field === "images") {
           return response.status(201).json({ images: urls });
         }
+        if (field === "documents") {
+          return response.status(201).json({ urls });
+        }
         return response.status(201).json({ url: urls[0], ...additionalResponseData });
       } catch (error) {
         return next(error);
@@ -109,7 +112,7 @@ function requireAuthentication(request, response, next) {
 }
 
 function requireAdmin(request, response, next) {
-  if (request.auth?.role !== "admin") {
+  if (!["admin", "superadmin"].includes(String(request.auth?.role || "").toLowerCase())) {
     return response.status(403).json({ message: "Administrator access is required to upload this file." });
   }
   return next();
@@ -159,7 +162,7 @@ function createUploadRouter(authService) {
       maxCount: 1,
       category: "profiles",
       onUploaded: async (request, imageUrl) => {
-        const user = await authService.updateProfileImage(request.auth.id, imageUrl);
+        const user = await authService.updateProfileImage(request.auth.id, request.auth.user_id, imageUrl);
         if (!user) {
           const error = new Error("User account was not found.");
           error.status = 404;
@@ -172,6 +175,7 @@ function createUploadRouter(authService) {
   router.post("/uploads/images", requireAuthentication, requireAdmin, createUploadHandler({ field: "images", maxCount: 10, category: "general" }));
   router.post("/uploads/image", requireAuthentication, requireAdmin, createUploadHandler({ field: "image", maxCount: 1, category: "general" }));
   router.post("/uploads/document", requireAuthentication, requireAdmin, createUploadHandler({ field: "document", maxCount: 1, category: "documents", allowPdf: true }));
+  router.post("/uploads/patient-documents", requireAuthentication, requireAdmin, createUploadHandler({ field: "documents", maxCount: 10, category: "documents", allowPdf: true }));
 
   return router;
 }

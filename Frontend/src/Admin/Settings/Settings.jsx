@@ -1,251 +1,547 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
 import {
-  FiArrowRight,
-  FiCreditCard,
-  FiFileText,
-  FiHash,
-  FiMapPin,
-  FiPercent,
-  FiPrinter,
-  FiSettings,
-  FiTag,
-  FiTruck,
-  FiUser,
-} from "react-icons/fi";
-import { getReceiptSettings } from "./receiptSettingsApi";
+  ArrowRight,
+  Bell,
+  Building2,
+  CalendarDays,
+  CircleAlert,
+  CreditCard,
+  FileText,
+  Hash,
+  LoaderCircle,
+  Mail,
+  MapPin,
+  Percent,
+  Phone,
+  Printer,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  Truck,
+  UserRound,
+} from "lucide-react";
+import { toast } from "react-hot-toast";
+import { Link } from "react-router-dom";
+import { useAuth } from "../../PrivateRouter/AuthContext";
+import api from "../../api";
+import { resolveMediaUrl } from "../../utils/media";
 
-const settingsLinks = [
-  {
-    title: "Shop Location",
-    category: "Store",
-    description:
-      "View and update the current address and coordinates saved in your shop details.",
-    path: "/admin/settings/location",
-    label: "Manage shop location",
-    icon: <FiMapPin size={20} />,
-    iconGradient: "from-[#26033D] to-[#50066F] text-[#FFD76A] shadow-[#3B075B]/25",
-    hoverBorder: "hover:border-[#6A1686]/45",
-    glow: "bg-[#6A1686]",
-    showShopLocation: true,
-  },
-  {
-    title: "Delivery & Service Charges",
-    category: "Store",
-    description:
-      "Set delivery pricing, service areas, free delivery minimum, distance limits, and estimated delivery time.",
-    path: "/admin/settings/delivery",
-    label: "Manage delivery charges",
-    icon: <FiTruck size={20} />,
-    iconGradient: "from-orange-700 to-amber-500 text-white shadow-orange-600/25",
-    hoverBorder: "hover:border-orange-300",
-    glow: "bg-orange-400",
-  },
-  {
-    title: "Payment Methods",
-    category: "Billing",
-    description:
-      "Choose available payment methods, UPI ID, and payment terms for customer orders.",
-    path: "/admin/settings/payments",
-    label: "Manage payment methods",
-    icon: <FiCreditCard size={20} />,
-    iconGradient: "from-indigo-700 to-violet-500 text-white shadow-indigo-600/25",
-    hoverBorder: "hover:border-indigo-300",
-    glow: "bg-indigo-400",
-  },
-  {
-    title: "Receipt Settings",
-    category: "Billing",
-    description:
-      "Configure the shop logo, store name, contact information, address, and footer printed on bills.",
-    path: "/admin/settings/receipt",
-    label: "Configure receipt",
-    icon: <FiPrinter size={20} />,
-    iconGradient: "from-blue-700 to-sky-500 text-white shadow-blue-600/25",
-    hoverBorder: "hover:border-blue-300",
-    glow: "bg-blue-400",
-  },
-  {
-    title: "GST & Tax Settings",
-    category: "Tax",
-    description:
-      "Configure GST slabs (0%–28%), exclusive or inclusive pricing mode, CGST/SGST split, GSTIN, and SAC code.",
-    path: "/admin/settings/gst",
-    label: "Configure GST",
-    icon: <FiFileText size={20} />,
-    iconGradient: "from-emerald-600 to-teal-500 text-white shadow-emerald-600/25",
-    hoverBorder: "hover:border-emerald-300",
-    glow: "bg-emerald-400",
-  },
-  {
-    title: "Code Generation",
-    category: "System",
-    description:
-      "Customize the shop prefix, record type codes, separators, and sequence length used for new records.",
-    path: "/admin/settings/codes",
-    label: "Configure codes",
-    icon: <FiHash size={20} />,
-    iconGradient:
-      "from-[#A66B00] via-[#D4A017] to-[#FFD76A] text-[#26033D] shadow-[#D4A017]/30",
-    hoverBorder: "hover:border-[#D4A017]/60",
-    glow: "bg-[#FFD76A]",
-  },
-  {
-    title: "Coupon Management",
-    category: "Promos",
-    description:
-      "Create and manage discount codes, validity periods, usage limits, and product eligibility.",
-    path: "/admin/coupons",
-    label: "Manage coupons",
-    icon: <FiTag size={20} />,
-    iconGradient: "from-rose-700 to-rose-500 text-white shadow-rose-600/25",
-    hoverBorder: "hover:border-rose-300",
-    glow: "bg-rose-400",
-  },
-  {
-    title: "Tag Offers Management",
-    category: "Marketing",
-    description:
-      "Create promotions, set discount percentages, and choose which offers appear in the website header.",
-    path: "/admin/tagoffers",
-    label: "Manage offers",
-    icon: <FiPercent size={20} />,
-    iconGradient: "from-amber-600 to-orange-500 text-white shadow-amber-500/25",
-    hoverBorder: "hover:border-amber-300",
-    glow: "bg-amber-400",
-  },
-  {
-    title: "Profile & Security",
-    category: "Account",
-    description:
-      "Update your personal details, profile photo, password, and notification preferences.",
-    path: "/admin/profile",
-    label: "Open profile",
-    icon: <FiUser size={20} />,
-    iconGradient: "from-[#3B075B] to-[#6A1686] text-[#FFD76A] shadow-[#3B075B]/25",
-    hoverBorder: "hover:border-[#6A1686]/45",
-    glow: "bg-[#6A1686]",
-  },
-];
+const EMPTY_PREFERENCES = { email: true, orders: true };
 
-const Settings = () => {
-  const [shopLocation, setShopLocation] = useState("");
-  const [shopLocationLoading, setShopLocationLoading] = useState(true);
-  const [shopLocationError, setShopLocationError] = useState("");
+function formatRole(value) {
+  const role = String(value || "admin").toLowerCase().replace(/[\s_-]/g, "");
+  if (role === "superadmin") return "Super Admin";
+  if (role === "admin") return "Branch Admin";
+  return role.replace(/^\w/, (letter) => letter.toUpperCase());
+}
 
-  useEffect(() => {
-    let active = true;
-    getReceiptSettings()
-      .then((details) => {
-        if (active) setShopLocation(details.address || "");
-      })
-      .catch((error) => {
-        console.error("Failed to load shop location:", error);
-        if (active) setShopLocationError("Could not load shop location.");
-      })
-      .finally(() => {
-        if (active) setShopLocationLoading(false);
-      });
+function formatDate(value) {
+  if (!value) return "Not available";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Not available"
+    : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
 
-    return () => {
-      active = false;
+export default function Settings() {
+  const { user } = useAuth();
+  const [account, setAccount] = useState(null);
+  const [branch, setBranch] = useState(null);
+  const [plan, setPlan] = useState(null);
+  const [receiptSettings, setReceiptSettings] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [savingPreference, setSavingPreference] = useState("");
+
+  const fetchSettingsData = useCallback(async (signal) => {
+    const config = signal ? { signal } : undefined;
+    const [profileRes, dashboardRes, receiptRes] = await Promise.all([
+      api.get("/users/me", config),
+      api.get("/admin/dashboard", config).catch((err) => {
+        if (signal?.aborted) throw err;
+        return null;
+      }),
+      api.get("/receipt-settings", config).catch((err) => {
+        if (signal?.aborted) throw err;
+        return null;
+      }),
+    ]);
+
+    const userData = profileRes.data?.user || profileRes.data;
+    if (!userData?.user_id && !userData?.id) {
+      throw new Error("Account details could not be loaded.");
+    }
+
+    return {
+      account: {
+        ...userData,
+        notification_preferences: {
+          ...EMPTY_PREFERENCES,
+          ...(userData.notification_preferences || {}),
+        },
+      },
+      branch: dashboardRes?.data?.data?.branch || null,
+      plan: dashboardRes?.data?.data?.plan || null,
+      receiptSettings: receiptRes?.data || null,
     };
   }, []);
 
-  return (
-    <div className="mx-auto max-w-[1400px] space-y-6 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* ========== HERO BANNER ========== */}
-      <header className="admin-dash-inventory-card relative isolate overflow-hidden rounded-3xl border px-6 py-7 text-white sm:px-8 sm:py-8">
-        <div className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full bg-[#FFD76A]/18 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-1/4 h-40 w-40 rounded-full bg-[#6A1686]/45 blur-3xl" />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-28 h-80 w-80 rounded-full border border-[#FFD76A]/12"
-        >
-          <div className="absolute inset-9 rounded-full border border-[#FFD76A]/10" />
-        </div>
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchSettingsData(controller.signal)
+      .then((result) => {
+        setAccount(result.account);
+        setBranch(result.branch);
+        setPlan(result.plan);
+        setReceiptSettings(result.receiptSettings);
+        setLoadError("");
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Failed to load admin settings:", error);
+        setLoadError(error.response?.data?.message || "Unable to load admin settings.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [fetchSettingsData]);
 
-        <div className="relative flex flex-wrap items-center justify-between gap-5">
-          <div>
-            <span className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-[#FFD76A]/35 bg-[#D4A017]/20 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#FFD76A]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#FFD76A]" />
-              MIC Monaco · System Preferences
-            </span>
-            <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
-              Admin <span className="admin-dash-gold-text">Settings</span>
-            </h1>
-            <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[#F8E7C2]/85 sm:text-sm">
-              Manage shop location, billing receipts, GST slabs, record ID
-              prefixes, promo coupons, header offers, and account security.
-            </p>
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setLoadError("");
+    try {
+      const result = await fetchSettingsData();
+      setAccount(result.account);
+      setBranch(result.branch);
+      setPlan(result.plan);
+      setReceiptSettings(result.receiptSettings);
+      toast.success("Settings synced.");
+    } catch (error) {
+      console.error("Failed to refresh admin settings:", error);
+      const message = error.response?.data?.message || "Unable to refresh admin settings.";
+      setLoadError(message);
+      toast.error(message);
+    } finally {
+      setRefreshing(false);
+      setLoading(false);
+    }
+  };
+
+  const togglePreference = async (key) => {
+    if (!account || savingPreference) return;
+    const previous = account.notification_preferences || EMPTY_PREFERENCES;
+    const next = { ...previous, [key]: !previous[key] };
+    setAccount((current) => ({ ...current, notification_preferences: next }));
+    setSavingPreference(key);
+    try {
+      const { data } = await api.put("/users/me/notifications", next);
+      setAccount((current) => ({
+        ...current,
+        notification_preferences: {
+          ...EMPTY_PREFERENCES,
+          ...(data?.user?.notification_preferences || next),
+        },
+      }));
+      toast.success("Notification preference saved.");
+    } catch (error) {
+      setAccount((current) => ({ ...current, notification_preferences: previous }));
+      toast.error(error.response?.data?.message || "Unable to update notification preference.");
+    } finally {
+      setSavingPreference("");
+    }
+  };
+
+  const activeUser = account || user || {};
+  const displayName = activeUser.name || activeUser.username || "Branch Admin";
+  const roleLabel = formatRole(activeUser.role);
+  const statusLabel = activeUser.status || "active";
+  const preferences = account?.notification_preferences || EMPTY_PREFERENCES;
+  const enabledAlertsCount = Number(Boolean(preferences.email)) + Number(Boolean(preferences.orders));
+  const avatarUrl = resolveMediaUrl(activeUser.profile_image);
+  const initials = displayName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "AD";
+
+  const liveAddress = [
+    receiptSettings?.address || branch?.address,
+    receiptSettings?.shopLocation?.city || branch?.city,
+    receiptSettings?.shopLocation?.state || branch?.state,
+    receiptSettings?.shopLocation?.pincode || branch?.pincode,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const settingsModules = [
+    {
+      title: "Hospital Location",
+      description: liveAddress || "Configure branch address, PIN code, and GPS coordinates for patient directions.",
+      badge: "Location",
+      actionLabel: "Manage location",
+      to: "/admin/settings/location",
+      icon: MapPin,
+      tone: "superadmin-metric-forest",
+      hoverClass: "superadmin-metric-card-forest",
+    },
+    {
+      title: "Delivery & Service Charges",
+      description: "Set pharmacy delivery and home-care distance rates, free-delivery thresholds, and ETA windows.",
+      badge: "Logistics",
+      actionLabel: "Configure rates",
+      to: "/admin/settings/delivery",
+      icon: Truck,
+      tone: "superadmin-metric-teal",
+      hoverClass: "superadmin-metric-card-teal",
+    },
+    {
+      title: "Payment Methods",
+      description: "Toggle cash, UPI, card, and online gateways, configure UPI ID, and set billing terms.",
+      badge: "Payments",
+      actionLabel: "Manage payments",
+      to: "/admin/settings/payments",
+      icon: CreditCard,
+      tone: "superadmin-metric-slate",
+      hoverClass: "superadmin-metric-card-slate",
+    },
+    {
+      title: "Receipt Settings",
+      description: "Customize invoice logo, contact details, GSTIN, UPI QR preview, and printed footer note.",
+      badge: "Invoices",
+      actionLabel: "Edit receipts",
+      to: "/admin/settings/receipt",
+      icon: Printer,
+      tone: "superadmin-metric-blue",
+      hoverClass: "superadmin-metric-card-blue",
+    },
+    {
+      title: "GST & Tax Settings",
+      description: "Configure GST slabs, inclusive/exclusive mode, CGST/SGST splits, and HSN/SAC code.",
+      badge: "Taxation",
+      actionLabel: "Configure tax",
+      to: "/admin/settings/gst",
+      icon: Percent,
+      tone: "superadmin-metric-gold",
+      hoverClass: "superadmin-metric-card-gold",
+    },
+    {
+      title: "Code Generation",
+      description: "Customize hospital prefixes, record type codes, separators, and sequence digit lengths.",
+      badge: "System",
+      actionLabel: "Configure codes",
+      to: "/admin/code-settings",
+      icon: Hash,
+      tone: "superadmin-metric-indigo",
+      hoverClass: "superadmin-metric-card-indigo",
+    },
+    {
+      title: "Coupon Management",
+      description: "Create discount promo codes with validity dates, usage caps, and service eligibility.",
+      badge: "Promotions",
+      actionLabel: "Manage coupons",
+      to: "/admin/coupons",
+      icon: Tag,
+      tone: "superadmin-metric-rust",
+      hoverClass: "superadmin-metric-card-rust",
+    },
+    {
+      title: "Tag Offers",
+      description: "Publish promotional health package deals and choose which offers appear in the portal header.",
+      badge: "Marketing",
+      actionLabel: "Manage offers",
+      to: "/admin/tagoffers",
+      icon: Sparkles,
+      tone: "superadmin-metric-burgundy",
+      hoverClass: "superadmin-metric-card-burgundy",
+    },
+    {
+      title: "Profile & Security",
+      description: "Update your name, contact details, profile photo, and branch administrator password.",
+      badge: "Account",
+      actionLabel: "Open profile",
+      to: "/admin/profile",
+      icon: UserRound,
+      tone: "superadmin-metric-forest",
+      hoverClass: "superadmin-metric-card-forest",
+    },
+  ];
+
+  if (loading) {
+    return (
+      <div className="space-y-5 pb-8" aria-label="Loading settings" role="status">
+        <div className="superadmin-skeleton h-44 animate-pulse rounded-3xl" />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[1, 2, 3, 4].map((item) => (
+            <div key={item} className="superadmin-skeleton h-28 animate-pulse rounded-2xl" />
+          ))}
+        </div>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {[1, 2, 3, 4, 5, 6].map((item) => (
+            <div key={item} className="superadmin-skeleton h-44 animate-pulse rounded-2xl" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 pb-8">
+      <section className="superadmin-dashboard-hero relative overflow-hidden rounded-3xl border px-6 py-7 text-white sm:px-8">
+        <img
+          src="/images/Welcome%20Banner.png"
+          alt="Q Techx Hospital settings banner"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right"
+        />
+        <div aria-hidden="true" className="superadmin-hero-overlay-x pointer-events-none absolute inset-0" />
+        <div aria-hidden="true" className="superadmin-hero-overlay-y pointer-events-none absolute inset-0" />
+
+        <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-[#27D7C7] via-[#00A99D] to-[#087EBD] text-xl font-black text-white shadow-lg ring-4 ring-white/20">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt={displayName} className="h-full w-full object-cover" />
+              ) : (
+                initials
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="superadmin-dashboard-accent inline-flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.2em]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4]" />
+                Q Techx Hospital · {roleLabel}
+              </p>
+              <h1 className="superadmin-dashboard-hero-title mt-1 truncate text-2xl font-black tracking-tight sm:text-3xl">
+                Admin <span>Settings</span>
+              </h1>
+              <p className="superadmin-hero-subtitle mt-1 max-w-xl text-xs leading-5 sm:text-sm">
+                Manage location, service rates, billing methods, receipts, GST, ID prefixes, promotions, and account security from one workspace.
+              </p>
+            </div>
           </div>
 
-          <div className="inline-flex items-center gap-2.5 rounded-2xl border border-[#F8E7C2]/20 bg-white/10 px-4 py-2.5 backdrop-blur-md">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFD76A]/20 text-[#FFD76A]">
-              <FiSettings size={16} />
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void handleRefresh()}
+            className="superadmin-hero-secondary-button inline-flex cursor-pointer items-center justify-center gap-2 self-start rounded-xl border px-4 py-2.5 text-xs font-extrabold backdrop-blur-md transition active:scale-95 disabled:opacity-60 sm:self-auto"
+          >
+            <RefreshCw className={`h-4 w-4 text-[#5FE3D4] ${refreshing ? "animate-spin" : ""}`} />
+            {refreshing ? "Syncing..." : "Refresh"}
+          </button>
+        </div>
+      </section>
+
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800 sm:flex-row sm:items-center"
+        >
+          <span className="flex items-center gap-2.5 font-semibold">
+            <CircleAlert className="h-5 w-5 shrink-0 text-[var(--color-danger)]" />
+            {loadError}
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            className="superadmin-profile-primary-btn shrink-0 cursor-pointer rounded-xl px-4 py-2 text-xs font-bold"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      <section aria-label="Settings summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <article className="superadmin-dashboard-card superadmin-metric-card-forest rounded-2xl border p-4">
+          <div className="flex items-center gap-3.5">
+            <span className="superadmin-metric-forest flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <ShieldCheck size={20} />
+            </span>
+            <div className="min-w-0">
+              <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-[0.12em]">Account Status</p>
+              <p className="superadmin-heading mt-1 truncate text-lg font-black capitalize">{statusLabel}</p>
+            </div>
+          </div>
+        </article>
+        <article className="superadmin-dashboard-card superadmin-metric-card-slate rounded-2xl border p-4">
+          <div className="flex items-center gap-3.5">
+            <span className="superadmin-metric-slate flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <Building2 size={20} />
+            </span>
+            <div className="min-w-0">
+              <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-[0.12em]">Branch Code</p>
+              <p className="superadmin-heading mt-1 truncate font-mono text-lg font-black">{branch?.code || "Pending"}</p>
+            </div>
+          </div>
+        </article>
+        <article className="superadmin-dashboard-card superadmin-metric-card-blue rounded-2xl border p-4">
+          <div className="flex items-center gap-3.5">
+            <span className="superadmin-metric-blue flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <Bell size={20} />
+            </span>
+            <div className="min-w-0">
+              <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-[0.12em]">Active Alerts</p>
+              <p className="superadmin-heading mt-1 truncate text-lg font-black">{enabledAlertsCount} of 2</p>
+            </div>
+          </div>
+        </article>
+        <article className="superadmin-dashboard-card superadmin-metric-card-burgundy rounded-2xl border p-4">
+          <div className="flex items-center gap-3.5">
+            <span className="superadmin-metric-burgundy flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <FileText size={20} />
+            </span>
+            <div className="min-w-0">
+              <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-[0.12em]">Active Plan</p>
+              <p className="superadmin-heading mt-1 truncate text-lg font-black">{plan?.name || "Unassigned"}</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section aria-label="Settings modules" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {settingsModules.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.title}
+              to={item.to}
+              className={`superadmin-dashboard-card ${item.hoverClass} group flex flex-col justify-between rounded-2xl border p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg`}
+            >
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <span className={`flex h-11 w-11 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${item.tone}`}>
+                    <Icon size={20} />
+                  </span>
+                  <span className="superadmin-dashboard-badge-primary rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                    {item.badge}
+                  </span>
+                </div>
+                <h2 className="superadmin-heading mt-4 text-base font-extrabold tracking-tight">
+                  {item.title}
+                </h2>
+                <p className="superadmin-text-muted mt-1.5 line-clamp-2 text-xs leading-5">
+                  {item.description}
+                </p>
+              </div>
+              <div className="superadmin-divider superadmin-header-accent-text mt-5 flex items-center justify-between border-t pt-3.5 text-xs font-extrabold uppercase tracking-wider">
+                <span>{item.actionLabel}</span>
+                <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-1" />
+              </div>
+            </Link>
+          );
+        })}
+      </section>
+
+      <section className="grid gap-5 lg:grid-cols-12">
+        <div className="superadmin-dashboard-panel rounded-3xl border p-5 lg:col-span-6">
+          <div className="mb-4 flex items-center gap-3 border-b border-[var(--color-border)]/70 pb-3.5">
+            <span className="superadmin-metric-forest flex h-10 w-10 items-center justify-center rounded-xl">
+              <Bell size={18} />
             </span>
             <div>
-              <p className="text-sm font-black leading-none text-white tabular-nums">
-                {settingsLinks.length}
-              </p>
-              <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-[#F8E7C2]/75">
-                Modules
-              </p>
+              <h3 className="superadmin-heading text-base font-black tracking-tight">Notification Preferences</h3>
+              <p className="superadmin-text-muted text-xs">Choose which updates are enabled for your account</p>
             </div>
           </div>
-        </div>
-      </header>
 
-      {/* ========== SETTINGS DIRECTORY GRID ========== */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-        {settingsLinks.map((item) => (
-          <Link
-            key={item.title}
-            to={item.path}
-            className={`admin-dash-stat group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-6 transition-all duration-300 hover:-translate-y-1 ${item.hoverBorder}`}
-          >
-            <div
-              className={`pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-15 blur-2xl transition-opacity duration-300 group-hover:opacity-30 ${item.glow}`}
-            />
-
-            <div className="relative">
-              <div className="flex items-start justify-between gap-3">
+          <div className="space-y-3">
+            {[
+              {
+                key: "email",
+                title: "Email Alerts",
+                description: "Receive subscription reminders, approvals, and account security emails.",
+              },
+              {
+                key: "orders",
+                title: "Operational Alerts",
+                description: "Get notified about hospital branch status updates and billing changes.",
+              },
+            ].map((pref) => {
+              const enabled = Boolean(preferences[pref.key]);
+              const isSaving = savingPreference === pref.key;
+              return (
                 <div
-                  className={`flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br shadow-md ring-4 ring-white transition-transform duration-300 group-hover:scale-105 ${item.iconGradient}`}
+                  key={pref.key}
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] p-4"
                 >
-                  {item.icon}
+                  <div className="min-w-0">
+                    <p className="superadmin-heading text-sm font-bold">{pref.title}</p>
+                    <p className="superadmin-text-muted mt-0.5 text-xs leading-5">{pref.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    aria-label={`Toggle ${pref.title}`}
+                    disabled={Boolean(savingPreference)}
+                    onClick={() => void togglePreference(pref.key)}
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-60 ${
+                      enabled ? "bg-[var(--color-primary)]" : "bg-slate-300"
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-5 w-5 transform items-center justify-center rounded-full bg-white shadow transition-transform ${
+                        enabled ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    >
+                      {isSaving && <LoaderCircle size={12} className="animate-spin text-[var(--color-primary)]" />}
+                    </span>
+                  </button>
                 </div>
-                <span className="rounded-full border border-[#3B075B]/12 bg-[#FAF7FC] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#6A1686]">
-                  {item.category}
-                </span>
-              </div>
+              );
+            })}
+          </div>
+        </div>
 
-              <h2 className="mt-5 text-lg font-extrabold tracking-tight text-[#26033D]">
-                {item.title}
-              </h2>
-
-              <p className="mt-1.5 whitespace-pre-line break-words text-[13px] leading-relaxed text-[#6B5B78]">
-                {item.showShopLocation
-                  ? shopLocationLoading
-                    ? "Loading shop location..."
-                    : shopLocationError ||
-                      shopLocation ||
-                      "No shop location added yet."
-                  : item.description}
-              </p>
+        <div className="superadmin-dashboard-panel rounded-3xl border p-5 lg:col-span-6">
+          <div className="mb-4 flex items-center gap-3 border-b border-[var(--color-border)]/70 pb-3.5">
+            <span className="superadmin-metric-slate flex h-10 w-10 items-center justify-center rounded-xl">
+              <Building2 size={18} />
+            </span>
+            <div>
+              <h3 className="superadmin-heading text-base font-black tracking-tight">Hospital &amp; Account Details</h3>
+              <p className="superadmin-text-muted text-xs">{branch?.name || receiptSettings?.businessName || displayName}</p>
             </div>
+          </div>
 
-            <div className="relative mt-6 flex items-center justify-between border-t border-[#3B075B]/[0.08] pt-4 text-xs font-extrabold uppercase tracking-wider text-[#50066F] transition-colors group-hover:text-[#26033D]">
-              <span>{item.label}</span>
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B075B]/[0.06] text-[#50066F] transition-all duration-200 group-hover:translate-x-0.5 group-hover:bg-[#3B075B] group-hover:text-[#FFD76A]">
-                <FiArrowRight size={14} />
-              </span>
+          <dl className="grid gap-3 text-xs sm:grid-cols-2">
+            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5">
+              <dt className="superadmin-text-subtle flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
+                <Mail size={12} /> Email
+              </dt>
+              <dd className="superadmin-heading mt-1 truncate font-bold">{activeUser.email || "—"}</dd>
             </div>
-          </Link>
-        ))}
-      </div>
+            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5">
+              <dt className="superadmin-text-subtle flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
+                <Phone size={12} /> Mobile
+              </dt>
+              <dd className="superadmin-heading mt-1 font-bold">{activeUser.phone || branch?.mobile || receiptSettings?.phone || "—"}</dd>
+            </div>
+            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5">
+              <dt className="superadmin-text-subtle flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
+                <CalendarDays size={12} /> Joined
+              </dt>
+              <dd className="superadmin-heading mt-1 font-bold">{formatDate(activeUser.created_at)}</dd>
+            </div>
+            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5">
+              <dt className="superadmin-text-subtle flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
+                <Building2 size={12} /> Branch Status
+              </dt>
+              <dd className="superadmin-heading mt-1 font-bold capitalize">{branch?.status || "Not linked"}</dd>
+            </div>
+            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5 sm:col-span-2">
+              <dt className="superadmin-text-subtle flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
+                <MapPin size={12} /> Branch Address
+              </dt>
+              <dd className="superadmin-heading mt-1 font-bold leading-5">
+                {liveAddress || activeUser.address || "—"}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
     </div>
   );
-};
-
-export default Settings;
+}

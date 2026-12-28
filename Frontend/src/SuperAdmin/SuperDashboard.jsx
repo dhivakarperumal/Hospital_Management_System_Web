@@ -72,160 +72,6 @@ function formatPercentage(value) {
   return `${change > 0 ? "+" : ""}${change.toFixed(1)}%`;
 }
 
-const DEMO_DASHBOARD_STATS = {
-  totalGoldShops: 48,
-  activeGoldShops: 39,
-  pendingGoldShops: 6,
-  rejectedGoldShops: 3,
-  totalUsers: 184,
-  activeSubscriptions: 41,
-  expiredSubscriptions: 7,
-  totalRevenue: 1485000,
-  changes: {
-    totalGoldShops: 14.3,
-    totalUsers: 11.8,
-    activeSubscriptions: 9.5,
-    totalRevenue: 18.4
-  }
-};
-
-const DEMO_DASHBOARD_ANALYTICS = {
-  monthlyRevenue: [
-    { label: "Jan", revenue: 82000 },
-    { label: "Feb", revenue: 94500 },
-    { label: "Mar", revenue: 108000 },
-    { label: "Apr", revenue: 116500 },
-    { label: "May", revenue: 124000 },
-    { label: "Jun", revenue: 132500 },
-    { label: "Jul", revenue: 119000 },
-    { label: "Aug", revenue: 141000 },
-    { label: "Sep", revenue: 136500 },
-    { label: "Oct", revenue: 152000 },
-    { label: "Nov", revenue: 164500 },
-    { label: "Dec", revenue: 178000 }
-  ],
-  shopRegistrations: [
-    { label: "Jan", registrations: 2 },
-    { label: "Feb", registrations: 3 },
-    { label: "Mar", registrations: 4 },
-    { label: "Apr", registrations: 3 },
-    { label: "May", registrations: 5 },
-    { label: "Jun", registrations: 4 },
-    { label: "Jul", registrations: 6 },
-    { label: "Aug", registrations: 5 },
-    { label: "Sep", registrations: 4 },
-    { label: "Oct", registrations: 7 },
-    { label: "Nov", registrations: 6 },
-    { label: "Dec", registrations: 8 }
-  ],
-  subscriptionGrowth: [
-    { label: "Jan", subscriptions: 14 },
-    { label: "Feb", subscriptions: 17 },
-    { label: "Mar", subscriptions: 20 },
-    { label: "Apr", subscriptions: 22 },
-    { label: "May", subscriptions: 25 },
-    { label: "Jun", subscriptions: 28 },
-    { label: "Jul", subscriptions: 31 },
-    { label: "Aug", subscriptions: 33 },
-    { label: "Sep", subscriptions: 35 },
-    { label: "Oct", subscriptions: 37 },
-    { label: "Nov", subscriptions: 39 },
-    { label: "Dec", subscriptions: 41 }
-  ],
-  shopStatus: {
-    active: 39,
-    expired: 7
-  },
-  recentShops: [
-    {
-      id: 101,
-      shop_code: "QT-HP-001",
-      shop_name: "Q Techx Hospital — Main Campus",
-      owner_name: "Dr. Arjun Menon",
-      email: "main@qtechxhospital.in",
-      mobile: "9840123456",
-      plan_name: "Enterprise Hospital",
-      created_at: "2026-12-15T10:30:00Z",
-      approval_status: "approved"
-    },
-    {
-      id: 102,
-      shop_code: "QT-HP-002",
-      shop_name: "Q Techx Hospital — Anna Nagar",
-      owner_name: "Dr. Priya Nair",
-      email: "annanagar@qtechxhospital.in",
-      mobile: "9845678901",
-      plan_name: "Multi-Specialty Pro",
-      created_at: "2026-12-14T14:15:00Z",
-      approval_status: "pending"
-    },
-    {
-      id: 103,
-      shop_code: "QT-HP-003",
-      shop_name: "Q Techx Hospital — RS Puram",
-      owner_name: "Dr. Karthik Raja",
-      email: "rspuram@qtechxhospital.in",
-      mobile: "9789012345",
-      plan_name: "Enterprise Hospital",
-      created_at: "2026-12-12T09:45:00Z",
-      approval_status: "approved"
-    },
-    {
-      id: 104,
-      shop_code: "QT-HP-004",
-      shop_name: "Q Techx Hospital — Madurai Clinic",
-      owner_name: "Dr. Vikram Das",
-      email: "madurai@qtechxhospital.in",
-      mobile: "9811223344",
-      plan_name: "Starter Clinic",
-      created_at: "2026-12-10T16:20:00Z",
-      approval_status: "pending"
-    }
-  ],
-  recentPayments: [
-    {
-      id: 501,
-      paymentId: "PAY-QT-8841",
-      shop_name: "Q Techx Hospital — Main Campus",
-      plan_name: "Enterprise Hospital",
-      amount: 24999,
-      payment_date: "2026-12-15T11:05:00Z",
-      payment_method: "UPI",
-      payment_status: "paid"
-    },
-    {
-      id: 502,
-      paymentId: "PAY-QT-8840",
-      shop_name: "Q Techx Hospital — RS Puram",
-      plan_name: "Enterprise Hospital",
-      amount: 24999,
-      payment_date: "2026-12-12T10:15:00Z",
-      payment_method: "Bank Transfer",
-      payment_status: "paid"
-    },
-    {
-      id: 503,
-      paymentId: "PAY-QT-8839",
-      shop_name: "Q Techx Hospital — Anna Nagar",
-      plan_name: "Multi-Specialty Pro",
-      amount: 12999,
-      payment_date: "2026-12-11T15:40:00Z",
-      payment_method: "UPI",
-      payment_status: "pending"
-    },
-    {
-      id: 504,
-      paymentId: "PAY-QT-8838",
-      shop_name: "Q Techx Hospital — Indiranagar",
-      plan_name: "Multi-Specialty Pro",
-      amount: 12999,
-      payment_date: "2026-12-09T09:20:00Z",
-      payment_method: "Card",
-      payment_status: "paid"
-    }
-  ]
-};
-
 const DASHBOARD_THEME_VARS = {
   primary: "--color-primary",
   primaryLight: "--color-primary-light",
@@ -518,7 +364,7 @@ export default function SuperDashboard() {
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [isDemo, setIsDemo] = useState(false);
+  const [dashboardError, setDashboardError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
   const [actingOnShop, setActingOnShop] = useState(null);
   const requestId = useRef(0);
@@ -532,20 +378,21 @@ export default function SuperDashboard() {
       ]);
       const nextStats = statsResponse.data?.data;
       const nextAnalytics = analyticsResponse.data?.data;
-      if (!nextStats || !nextAnalytics || currentRequest !== requestId.current) return;
+      if (currentRequest !== requestId.current) return;
+      if (!nextStats || !nextAnalytics) {
+        throw new Error("The dashboard API returned incomplete data.");
+      }
       setStats(nextStats);
       setAnalytics(nextAnalytics);
-      setIsDemo(false);
+      setDashboardError("");
       setLastUpdated(new Date());
-      if (isManual) toast.success("Live dashboard refreshed");
+      if (isManual) toast.success("Dashboard refreshed");
     } catch (error) {
       if (currentRequest !== requestId.current) return;
-      console.warn("Super Admin dashboard using preview data:", error?.response?.status || error?.message);
-      setStats(DEMO_DASHBOARD_STATS);
-      setAnalytics(DEMO_DASHBOARD_ANALYTICS);
-      setIsDemo(true);
-      setLastUpdated(new Date());
-      if (isManual) toast.success("Showing branch preview data");
+      console.error("Could not load Super Admin dashboard:", error);
+      const message = error.response?.data?.message || error.message || "Could not load live dashboard data.";
+      setDashboardError(message);
+      if (isManual) toast.error(message);
     } finally {
       if (currentRequest === requestId.current) {
         setLoading(false);
@@ -714,14 +561,14 @@ export default function SuperDashboard() {
   }), [totalApprovedAgencies, theme]);
 
   const summaryCards = [
-    { label: "Total Branches", value: stats?.totalGoldShops, change: stats?.changes?.totalGoldShops, icon: Building2, tone: "forest" },
+    { label: "Total Hospital Branches", value: stats?.totalGoldShops, change: stats?.changes?.totalGoldShops, icon: Building2, tone: "forest" },
     { label: "Active Branches", value: stats?.activeGoldShops, note: "Open & operating", icon: Building2, tone: "gold" },
-    { label: "Pending Branches", value: stats?.pendingGoldShops, note: "Awaiting setup", icon: Clock3, tone: "blue" },
-    { label: "Closed Branches", value: stats?.rejectedGoldShops, note: "Not operating", icon: XCircle, tone: "rust" },
-    { label: "Customers", value: stats?.totalUsers, change: stats?.changes?.totalUsers, icon: Users, tone: "slate" },
-    { label: "Active Materials", value: stats?.activeSubscriptions, change: stats?.changes?.activeSubscriptions, icon: ShieldCheck, tone: "indigo" },
-    { label: "Low Stock Items", value: stats?.expiredSubscriptions, note: "Needs restocking", icon: CalendarDays, tone: "teal" },
-    { label: "Net Revenue", value: stats?.totalRevenue, change: stats?.changes?.totalRevenue, icon: IndianRupee, currency: true, tone: "burgundy" }
+    { label: "Pending Approvals", value: stats?.pendingGoldShops, note: "Awaiting review", icon: Clock3, tone: "blue" },
+    { label: "Rejected Branches", value: stats?.rejectedGoldShops, note: "Not approved", icon: XCircle, tone: "rust" },
+    { label: "Hospital User Accounts", value: stats?.totalUsers, change: stats?.changes?.totalUsers, icon: Users, tone: "slate" },
+    { label: "Active Subscriptions", value: stats?.activeSubscriptions, change: stats?.changes?.activeSubscriptions, icon: ShieldCheck, tone: "indigo" },
+    { label: "Expired Subscriptions", value: stats?.expiredSubscriptions, note: "Requires renewal", icon: CalendarDays, tone: "teal" },
+    { label: "Total Collected Revenue", value: stats?.totalRevenue, change: stats?.changes?.totalRevenue, icon: IndianRupee, currency: true, tone: "burgundy" }
   ];
 
   const handleShopDecision = async (shop, decision) => {
@@ -730,22 +577,6 @@ export default function SuperDashboard() {
       ? `Approve ${shop.shop_name}?`
       : `Reject ${shop.shop_name}? This cannot be undone from the dashboard.`;
     if (!window.confirm(prompt)) return;
-
-    if (isDemo) {
-      setAnalytics((current) => {
-        if (!current) return current;
-        return {
-          ...current,
-          recentShops: (current.recentShops || []).map((item) =>
-            item.id === shop.id
-              ? { ...item, approval_status: action === "approve" ? "approved" : "rejected" }
-              : item
-          )
-        };
-      });
-      toast.success(`Preview: ${shop.shop_name} marked ${action === "approve" ? "approved" : "rejected"}.`);
-      return;
-    }
 
     setActingOnShop(shop.id);
     try {
@@ -781,7 +612,7 @@ export default function SuperDashboard() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="superadmin-dashboard-accent-soft inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
                 <span className="superadmin-dashboard-accent-bg h-1.5 w-1.5 animate-pulse rounded-full" />
-                {isDemo ? "Preview Mode" : "Live Hospital Platform"}
+                Live Hospital Platform
               </span>
               {lastUpdated && (
                 <span className="superadmin-hero-chip rounded-full border px-3 py-1 text-[10px] font-semibold backdrop-blur-md">
@@ -833,6 +664,12 @@ export default function SuperDashboard() {
 
         </div>
       </section>
+
+      {dashboardError && (
+        <p role="alert" className="rounded-2xl border border-rose-300/70 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+          Dashboard data could not be refreshed: {dashboardError}
+        </p>
+      )}
 
       {/* KPI GRID */}
       <section aria-label="Platform statistics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1040,7 +877,7 @@ export default function SuperDashboard() {
           <div className="superadmin-table-wrapper overflow-x-auto rounded-2xl border">
             <table aria-label="Recent branch registrations" className="w-full min-w-[1050px] border-separate border-spacing-0 text-left text-xs">
               <thead>
-                <tr className="superadmin-table-header text-[10px] font-extrabold uppercase tracking-[0.12em]">
+                <tr className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.12em]">
                   <th className="rounded-tl-xl border-b px-4 py-4">Branch ID</th>
                   <th className="border-b px-4 py-4">Branch Name</th>
                   <th className="border-b px-4 py-4">Manager</th>
@@ -1168,7 +1005,7 @@ export default function SuperDashboard() {
             <div className="overflow-x-auto">
               <table aria-label="Recent payments" className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-xs">
                 <thead>
-                  <tr className="superadmin-table-header text-[10px] font-extrabold uppercase tracking-[0.12em]">
+                  <tr className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.12em]">
                     <th className="rounded-tl-xl border-b px-4 py-4">Payment ID</th>
                     <th className="border-b px-4 py-4">Branch</th>
                     <th className="border-b px-4 py-4">Category</th>

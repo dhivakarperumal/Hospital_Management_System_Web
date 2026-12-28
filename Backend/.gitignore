@@ -35,6 +35,7 @@ backups/
 
 # ── Uploads / Media ───────────────
 uploads/
+private-uploads/
 public/uploads/
 media/
 
