@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Bell, ChevronDown, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../PrivateRouter/AuthContext";
-import { getPharmacistIdentity } from "./utils/identity";
+import { getPharmacistIdentity } from "./Utils/identity";
 
 const pageNames = {
   "/pharmacist": "Dashboard",

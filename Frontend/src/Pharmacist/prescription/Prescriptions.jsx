@@ -5,7 +5,7 @@ import api from "../../api";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { resolveMediaUrl } from "../../utils/media";
 import FormModal from "../FormModal";
-import { getPharmacistIdentity } from "../utils/identity";
+import { getPharmacistIdentity } from "../Utils/identity";
 import { MetricCard, PageHeading } from "../SectionPage";
 
 const FREQUENCIES = ["morning", "afternoon", "evening", "night"];

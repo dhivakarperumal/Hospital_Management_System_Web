@@ -32,7 +32,7 @@ import { Link, useLocation } from "react-router-dom";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
 import { MedicineDeleteModal } from "./MedicineModals";
-import { exportMedicinesPdf } from "../utils/medicinePdfExport";
+import { exportMedicinesPdf } from "../Utils/medicinePdfExport";
 
 const statusStyles = {
   Active: "bg-[#e0f7ee] text-[#0f7a4f]",
