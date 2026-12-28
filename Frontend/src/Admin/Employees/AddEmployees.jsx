@@ -10,7 +10,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  CreditCard,
   Eye,
   EyeOff,
   FileText,
@@ -35,7 +34,6 @@ const TABS = [
   { id: "emergency", label: "Emergency Contact", hint: "Next of kin", icon: Users },
   { id: "employment", label: "Employment", hint: "Role & department", icon: BriefcaseBusiness },
   { id: "banking", label: "Salary & Banking", hint: "Payroll & bank", icon: Landmark },
-  { id: "identification", label: "Identification", hint: "License & vehicle", icon: CreditCard },
   { id: "education", label: "Education", hint: "Degrees & scores", icon: GraduationCap },
   { id: "professional", label: "Professional", hint: "Council & experience", icon: ShieldCheck },
   { id: "documents", label: "Documents", hint: "Certificates & KYC", icon: FileText },
@@ -126,9 +124,6 @@ const EMPTY_FORM = {
   accountNumber: "",
   ifscCode: "",
   upiId: "",
-  drivingLicenceNumber: "",
-  vehicleRegistrationNumber: "",
-  referralCode: "",
   education: [{ ...EMPTY_EDUCATION_ROW }],
   professionalRegistrationNumber: "",
   registrationCouncil: "",
@@ -160,7 +155,7 @@ const NUMERIC_10_FIELDS = new Set([
   "loginMobile",
 ]);
 
-const UPPERCASE_FIELDS = new Set(["panNumber", "ifscCode", "vehicleRegistrationNumber"]);
+const UPPERCASE_FIELDS = new Set(["panNumber", "ifscCode"]);
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ASSIGN_ROLE_OPTIONS = [
@@ -1292,32 +1287,6 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                     className="sm:col-span-2 xl:col-span-3"
                   />
                 </div>
-              </div>
-            )}
-
-            {activeTab === "identification" && (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Field
-                  label="Driving Licence Number"
-                  name="drivingLicenceNumber"
-                  value={form.drivingLicenceNumber}
-                  onChange={handleChange}
-                  placeholder="e.g. TN0120220001234"
-                />
-                <Field
-                  label="Vehicle Registration Number"
-                  name="vehicleRegistrationNumber"
-                  value={form.vehicleRegistrationNumber}
-                  onChange={handleChange}
-                  placeholder="e.g. TN01AB1234"
-                />
-                <Field
-                  label="Referral Code"
-                  name="referralCode"
-                  value={form.referralCode}
-                  onChange={handleChange}
-                  placeholder="Optional referral code"
-                />
               </div>
             )}
 

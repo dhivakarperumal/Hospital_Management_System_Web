@@ -472,9 +472,6 @@ async function initializeDatabase(pool) {
       account_number VARCHAR(64) NULL,
       ifsc_code VARCHAR(20) NULL,
       upi_id VARCHAR(191) NULL,
-      driving_license_number VARCHAR(64) NULL,
-      vehicle_registration_number VARCHAR(64) NULL,
-      referral_code VARCHAR(64) NULL,
       education JSON NULL,
       professional_registration_number VARCHAR(64) NULL,
       registration_council VARCHAR(120) NULL,
@@ -730,6 +727,15 @@ async function initializeDatabase(pool) {
   }
   if (!existingEmployeeColumns.has("shift_type")) {
     await pool.query("ALTER TABLE hospital_employees ADD COLUMN shift_type VARCHAR(30) NULL AFTER employment_type");
+  }
+  if (existingEmployeeColumns.has("driving_license_number")) {
+    await pool.query("ALTER TABLE hospital_employees DROP COLUMN driving_license_number");
+  }
+  if (existingEmployeeColumns.has("vehicle_registration_number")) {
+    await pool.query("ALTER TABLE hospital_employees DROP COLUMN vehicle_registration_number");
+  }
+  if (existingEmployeeColumns.has("referral_code")) {
+    await pool.query("ALTER TABLE hospital_employees DROP COLUMN referral_code");
   }
 
   const [hospitalColumns] = await pool.execute(
