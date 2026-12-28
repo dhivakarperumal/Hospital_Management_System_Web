@@ -16,7 +16,7 @@ function ProfileDetail({ icon: Icon, label, value }) {
   );
 }
 
-export default function Profile() {
+export default function PharmacistProfile() {
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");

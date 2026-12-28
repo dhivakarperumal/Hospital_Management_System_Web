@@ -31,10 +31,10 @@ const MedicineDetails = React.lazy(() => import("./Pharmacist/Medicine/MedicineD
 const Prescriptions = React.lazy(() => import("./Pharmacist/Prescription/Prescriptions.jsx"));
 const InventoryManagement = React.lazy(() => import("./Pharmacist/Medicine/InventoryManagement.jsx"));
 const ExpiryManagement = React.lazy(() => import("./Pharmacist/Medicine/ExpiryManagement.jsx"));
-const SalesBilling = React.lazy(() => import("./Pharmacist/PharmacistBilling/SalesBilling.jsx"));
-const ReportsAnalytics = React.lazy(() => import("./Pharmacist/PharmacistReport/ReportsAnalytics.jsx"));
-const PharmacistSettings = React.lazy(() => import("./Pharmacist/PharmacistSettings/Settings.jsx"));
-const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfile/Profile.jsx"));
+const PharmacistBilling = React.lazy(() => import("./Pharmacist/PharmacistBilling/PharmacistBilling.jsx"));
+const PharmacistReport = React.lazy(() => import("./Pharmacist/PharmacistReport/PharmacistReport.jsx"));
+const PharmacistSettings = React.lazy(() => import("./Pharmacist/PharmacistSettings/PharmacistSettings.jsx"));
+const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfile/PharmacistProfile.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
@@ -170,8 +170,8 @@ const router = createHashRouter([
       { path: "inventory", element: <InventoryManagement /> },
       { path: "stock-update", element: <Navigate to="/pharmacist/inventory" replace /> },
       { path: "expiry", element: <ExpiryManagement /> },
-      { path: "sales", element: <SalesBilling /> },
-      { path: "reports", element: <ReportsAnalytics /> },
+      { path: "sales", element: <PharmacistBilling /> },
+      { path: "reports", element: <PharmacistReport /> },
       { path: "settings", element: <PharmacistSettings /> },
       { path: "profile", element: <PharmacistProfile /> },
     ],

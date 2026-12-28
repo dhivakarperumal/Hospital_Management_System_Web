@@ -9,7 +9,7 @@ const reports = [
   ["Supplier performance", "Order fulfilment and supplier lead times", "Last 6 months", "Updated yesterday"],
 ];
 
-export default function ReportsAnalytics() {
+export default function PharmacistReport() {
   return <SectionPage
     title="Reports & Analytics"
     description="Explore pharmacy performance, sales trends, and stock movement summaries."

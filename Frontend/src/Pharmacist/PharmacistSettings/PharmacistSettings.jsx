@@ -13,7 +13,7 @@ const initialSettings = {
   expiryAlerts: true,
 };
 
-export default function Settings() {
+export default function PharmacistSettings() {
   const [settings, setSettings] = useState(initialSettings);
   const [saved, setSaved] = useState(false);
 

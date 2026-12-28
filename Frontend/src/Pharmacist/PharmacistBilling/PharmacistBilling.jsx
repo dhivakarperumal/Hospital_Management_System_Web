@@ -74,7 +74,7 @@ function MedicineItems({ items }) {
   );
 }
 
-export default function SalesBilling() {
+export default function PharmacistBilling() {
   const location = useLocation();
   const navigate = useNavigate();
   const incomingPrescription = location.state?.prescription || null;
