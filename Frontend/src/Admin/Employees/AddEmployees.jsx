@@ -112,7 +112,7 @@ const EMPTY_FORM = {
   confirmationDate: "",
   employmentStatus: "Active",
   employmentType: "Full-time",
-  role: "other staff",
+  role: "",
   workLocation: "",
   salaryType: "Monthly",
   basicSalary: "",
@@ -142,7 +142,7 @@ const EMPTY_FORM = {
 
 const REQUIRED_BY_TAB = {
   personal: ["firstName", "lastName", "gender", "mobileNumber", "personalEmail"],
-  employment: ["department", "designation", "joiningDate"],
+  employment: ["designation", "joiningDate", "role"],
   login: ["username", "officialEmail", "loginMobile", "loginRole", "temporaryPassword"],
 };
 
@@ -374,9 +374,9 @@ function validateSingleField(name, value, isEditing) {
   if (name === "panNumber" && trimmed && !/^[A-Z]{5}\d{4}[A-Z]$/.test(trimmed)) {
     return "Enter a valid 10-character PAN (e.g. ABCDE1234F).";
   }
-  if (name === "department" && !trimmed) return "Department is required.";
   if (name === "designation" && !trimmed) return "Designation is required.";
   if (name === "joiningDate" && !trimmed) return "Joining date is required.";
+  if (name === "role" && !trimmed) return "Please select a role.";
   if (name === "username") {
     if (!trimmed) return "Username is required.";
     if (trimmed.length < 3) return "Username must be at least 3 characters.";
@@ -398,7 +398,7 @@ function getFieldsForTab(tabId) {
     return ["firstName", "lastName", "gender", "mobileNumber", "alternateMobile", "personalEmail", "aadhaarNumber", "panNumber"];
   }
   if (tabId === "emergency") return ["emergencyContactNumber", "emergencyAlternateNumber"];
-  if (tabId === "employment") return ["department", "designation", "joiningDate"];
+  if (tabId === "employment") return ["designation", "joiningDate", "role"];
   if (tabId === "login") return ["username", "officialEmail", "loginMobile", "loginRole", "temporaryPassword"];
   return [];
 }
@@ -1167,13 +1167,12 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
 
             {activeTab === "employment" && (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <Field label="Department" name="department" value={form.department} onChange={handleChange} required />
                 <Field label="Designation" name="designation" value={form.designation} onChange={handleChange} required />
                 <Field label="Joining Date" name="joiningDate" value={form.joiningDate} onChange={handleChange} type="date" required />
                 <Field label="Confirmation Date" name="confirmationDate" value={form.confirmationDate} onChange={handleChange} type="date" />
                 <SelectField label="Employment Status" name="employmentStatus" value={form.employmentStatus} onChange={handleChange} options={["Active", "Probation", "Confirmed", "Inactive", "Resigned", "Terminated"]} />
                 <SelectField label="Employment Type" name="employmentType" value={form.employmentType} onChange={handleChange} options={["Full-time", "Part-time", "Contract", "Intern", "Visiting"]} />
-                <SelectField label="Role" name="role" value={form.role} onChange={handleChange} options={["employee", "doctor", "nurse", "manager", "admin"]} />
+                <SelectField label="Role" name="role" value={form.role} onChange={handleChange} error={fieldErrors.role} required options={["employee", "doctor", "nurse", "manager", "admin"]} />
                 <Field label="Work Location" name="workLocation" value={form.workLocation} onChange={handleChange} />
               </div>
             )}
