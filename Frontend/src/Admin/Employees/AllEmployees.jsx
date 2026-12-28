@@ -664,7 +664,7 @@ export default function AllEmployees() {
                 <tr>
                   <th className="whitespace-nowrap px-4 py-4">Employee ID</th>
                   <th className="px-4 py-4">Employee</th>
-                  <th className="px-4 py-4">Department</th>
+                  <th className="px-4 py-4">Designation</th>
                   <th className="px-4 py-4">Contact</th>
                   <th className="whitespace-nowrap px-4 py-4">Role</th>
                   <th className="whitespace-nowrap px-4 py-4">Status</th>
@@ -714,10 +714,7 @@ export default function AllEmployees() {
 
                       <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
                         <p className="superadmin-heading whitespace-nowrap font-semibold">
-                          {employee.department || "—"}
-                        </p>
-                        <p className="superadmin-text-muted mt-0.5 whitespace-nowrap text-xs">
-                          {employee.designation || "No designation"}
+                          {employee.designation || "—"}
                         </p>
                       </td>
 

@@ -35,6 +35,16 @@ const PharmacistBilling = React.lazy(() => import("./Pharmacist/PharmacistBillin
 const PharmacistReport = React.lazy(() => import("./Pharmacist/PharmacistReport/PharmacistReport.jsx"));
 const PharmacistSettings = React.lazy(() => import("./Pharmacist/PharmacistSettings/PharmacistSettings.jsx"));
 const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfile/PharmacistProfile.jsx"));
+// Lazy Load Lab Technician Components
+const LabTechnicianPanel = React.lazy(() => import("./LabTechnician/LabTechnicianPanel.jsx"));
+const LabTechnicianDashboard = React.lazy(() => import("./LabTechnician/Dashboard.jsx"));
+const LabBloodTest = React.lazy(() => import("./LabTechnician/Laboratory/BloodTest.jsx"));
+const LabUrineTest = React.lazy(() => import("./LabTechnician/Laboratory/UrineTest.jsx"));
+const DiagnosticsScan = React.lazy(() => import("./LabTechnician/Diagnostics/Scan.jsx"));
+const DiagnosticsEcg = React.lazy(() => import("./LabTechnician/Diagnostics/Ecg.jsx"));
+const DiagnosticsXray = React.lazy(() => import("./LabTechnician/Diagnostics/Xray.jsx"));
+const LabTechnicianProfile = React.lazy(() => import("./LabTechnician/LabTechnicianProfile/LabTechnicianProfile.jsx"));
+const LabTechnicianSettings = React.lazy(() => import("./LabTechnician/LabTechnicianSettings/LabTechnicianSettings.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
@@ -174,6 +184,23 @@ const router = createHashRouter([
       { path: "reports", element: <PharmacistReport /> },
       { path: "settings", element: <PharmacistSettings /> },
       { path: "profile", element: <PharmacistProfile /> },
+    ],
+  },
+  {
+    path: "/lab-technician",
+    element: <LabTechnicianPanel />,
+    errorElement: <ErrorPage />,
+    children: [
+      { index: true, element: <LabTechnicianDashboard /> },
+      { path: "laboratory", element: <Navigate to="/lab-technician/laboratory/blood-test" replace /> },
+      { path: "laboratory/blood-test", element: <LabBloodTest /> },
+      { path: "laboratory/urine-test", element: <LabUrineTest /> },
+      { path: "diagnostics", element: <Navigate to="/lab-technician/diagnostics/scan" replace /> },
+      { path: "diagnostics/scan", element: <DiagnosticsScan /> },
+      { path: "diagnostics/ecg", element: <DiagnosticsEcg /> },
+      { path: "diagnostics/xray", element: <DiagnosticsXray /> },
+      { path: "profile", element: <LabTechnicianProfile /> },
+      { path: "settings", element: <LabTechnicianSettings /> },
     ],
   },
 ]);
