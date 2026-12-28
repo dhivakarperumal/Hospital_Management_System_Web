@@ -155,10 +155,10 @@ function Metric({ label, value, trend, icon: Icon, tone, direction = "up" }) {
 
 function FilterSelect({ label, value, options, onChange }) {
   return (
-    <label className="min-w-[135px] flex-1 text-[10px] font-semibold text-slate-500">
+    <label className="flex shrink-0 flex-col text-[10px] font-semibold text-slate-500">
       {label}
       <select
-        className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
+        className="mt-1.5 h-10 w-auto min-w-[160px] max-w-[240px] rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
         onChange={onChange}
         value={value}
       >
