@@ -1,11 +1,48 @@
 import { useEffect, useMemo, useState } from "react";
-import { CircleCheck, CircleX, FolderKanban, Info, LayoutGrid, Pencil, Search, Table2, Trash2 } from "lucide-react";
+import {
+  Activity,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
+  CircleCheck,
+  CircleX,
+  Eye,
+  FolderKanban,
+  Info,
+  LayoutGrid,
+  Pencil,
+  Plus,
+  Search,
+  Table2,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import api from "../../api";
+import { resolveMediaUrl } from "../../utils/media";
 import { FormActions, FormField, ImageUpload, StatusToggle } from "../FormControls";
 import FormModal from "../FormModal";
-import { MetricCard, PageHeading } from "../SectionPage";
+import {
+  CustomFilterSelect,
+  formatRecordDate,
+  GlassMetric,
+  PageSizePicker,
+  RecordDeleteModal,
+  RecordStatusBadge,
+  RecordThumbnail,
+} from "./CatalogueUI";
 
 const initialForm = { name: "", description: "" };
+
+function DetailTile({ label, value }) {
+  return (
+    <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3">
+      <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate-400">{label}</p>
+      <p className="mt-1 break-words text-xs font-semibold text-[#082B59]">{value || "—"}</p>
+    </div>
+  );
+}
 
 export default function CategoryForm() {
   const [form, setForm] = useState(initialForm);
@@ -13,17 +50,23 @@ export default function CategoryForm() {
   const [existingImage, setExistingImage] = useState("");
   const [active, setActive] = useState(true);
   const [editingCategory, setEditingCategory] = useState(null);
+  const [viewingCategory, setViewingCategory] = useState(null);
+  const [deletingCategory, setDeletingCategory] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [categories, setCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [deletingCategoryId, setDeletingCategoryId] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sortBy, setSortBy] = useState("recent");
   const [view, setView] = useState("table");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +111,12 @@ export default function CategoryForm() {
   const inactiveCount = categories.length - activeCount;
   const statsAvailable = hasLoaded;
 
+  const pageCount = Math.max(1, Math.ceil(filteredCategories.length / pageSize));
+  const safePage = Math.min(currentPage, pageCount);
+  const pageCategories = filteredCategories.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const firstRecord = filteredCategories.length ? (safePage - 1) * pageSize + 1 : 0;
+  const lastRecord = Math.min(safePage * pageSize, filteredCategories.length);
+
   const updateForm = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
     setError("");
@@ -95,6 +144,7 @@ export default function CategoryForm() {
   };
 
   const openEditForm = (category) => {
+    setViewingCategory(null);
     setEditingCategory(category);
     setForm({
       name: category.name || "",
@@ -116,6 +166,12 @@ export default function CategoryForm() {
     setExistingImage("");
     setActive(true);
     setError("");
+  };
+
+  const openDeleteModal = (category) => {
+    setViewingCategory(null);
+    setDeleteError("");
+    setDeletingCategory(category);
   };
 
   const submitForm = async (event) => {
@@ -142,6 +198,11 @@ export default function CategoryForm() {
       setCategories((current) => editingCategory
         ? current.map((category) => category.id === editingCategory.id ? data.category : category)
         : [data.category, ...current]);
+      setNotice(
+        editingCategory
+          ? `Category ${data.category.name} updated successfully.`
+          : `Category ${data.category.name} created successfully.`,
+      );
       setIsFormOpen(false);
       setEditingCategory(null);
       setForm(initialForm);
@@ -155,140 +216,492 @@ export default function CategoryForm() {
     }
   };
 
-  const deleteCategory = async (category) => {
-    if (!window.confirm(`Delete category "${category.name}"? This cannot be undone.`)) return;
-    setDeletingCategoryId(category.id);
-    setError("");
+  const confirmDeleteCategory = async () => {
+    if (!deletingCategory) return;
+    setIsDeleting(true);
+    setDeleteError("");
     try {
-      await api.delete(`/medicine-categories/${encodeURIComponent(category.id)}`);
-      setCategories((current) => current.filter((item) => item.id !== category.id));
+      await api.delete(`/medicine-categories/${encodeURIComponent(deletingCategory.id)}`);
+      const deletedName = deletingCategory.name;
+      setCategories((current) => current.filter((item) => item.id !== deletingCategory.id));
+      setDeletingCategory(null);
+      setNotice(`Category ${deletedName} deleted successfully.`);
     } catch (requestError) {
-      setError(requestError.response?.data?.message || "Could not delete the medicine category.");
+      setDeleteError(requestError.response?.data?.message || "Could not delete the medicine category.");
     } finally {
-      setDeletingCategoryId("");
+      setIsDeleting(false);
     }
   };
 
   return (
-    <div className="animate-in fade-in">
-      <PageHeading
-        title="Medicine Category"
-        description="View and manage categories used to organize your pharmacy catalogue."
-        action={{ label: "Add category", onClick: openCreateForm }}
-      />
-      <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <MetricCard label="Total categories" value={statsAvailable ? categories.length : "—"} change="Saved category records" icon={FolderKanban} tone="teal" />
-        <MetricCard label="Active categories" value={statsAvailable ? activeCount : "—"} change="Available for medicines" icon={CircleCheck} tone="blue" />
-        <MetricCard label="Inactive categories" value={statsAvailable ? inactiveCount : "—"} change="Not currently available" icon={CircleX} tone="amber" />
+    <div className="animate-in fade-in space-y-5">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <GlassMetric
+          label="Total Categories"
+          value={statsAvailable ? categories.length : "—"}
+          trend="+ saved records"
+          icon={FolderKanban}
+          tone="teal"
+        />
+        <GlassMetric
+          label="Active Categories"
+          value={statsAvailable ? activeCount : "—"}
+          trend="+ available for use"
+          icon={CircleCheck}
+          tone="blue"
+        />
+        <GlassMetric
+          label="Inactive Categories"
+          value={statsAvailable ? inactiveCount : "—"}
+          trend="currently disabled"
+          icon={CircleX}
+          tone="cyan"
+          direction="down"
+        />
       </section>
-      <section className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm shadow-slate-200/40 sm:p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <label className="flex h-10 min-w-[210px] flex-[1.5] items-center gap-2 rounded-xl border border-slate-200 px-3">
-            <Search className="h-4 w-4 shrink-0 text-slate-400" />
-            <input aria-label="Search categories" className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400" onChange={(event) => setQuery(event.target.value)} placeholder="Search category name, code, description..." value={query} />
-          </label>
-          <label className="min-w-[145px] flex-1 text-[10px] font-semibold text-slate-500">STATUS
-            <select className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-teal-500" onChange={(event) => setStatusFilter(event.target.value)} value={statusFilter}>
-              <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
-            </select>
-          </label>
-          <label className="min-w-[160px] flex-1 text-[10px] font-semibold text-slate-500">SORT BY
-            <select className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-teal-500" onChange={(event) => setSortBy(event.target.value)} value={sortBy}>
-              <option value="recent">Recently added</option><option value="name-asc">Name (A–Z)</option><option value="name-desc">Name (Z–A)</option><option value="code">Category code</option>
-            </select>
-          </label>
-          <div aria-label="Category display mode" className="flex h-10 shrink-0 items-center self-end rounded-xl border border-slate-200 p-1">
-            <button aria-label="Table view" aria-pressed={view === "table"} className={`flex h-8 w-9 items-center justify-center rounded-lg ${view === "table" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("table")} title="Table view" type="button"><Table2 className="h-4 w-4" /></button>
-            <button aria-label="Card view" aria-pressed={view === "cards"} className={`flex h-8 w-9 items-center justify-center rounded-lg ${view === "cards" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("cards")} title="Card view" type="button"><LayoutGrid className="h-4 w-4" /></button>
+
+      {error && !isFormOpen && (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
+          {error}
+        </p>
+      )}
+
+      <section
+        className="relative z-20 rounded-[20px] border border-white/90 p-4 ring-1 ring-[#00877F]/15 backdrop-blur-md sm:p-5"
+        style={{
+          background: "linear-gradient(135deg, rgba(232,241,252,0.48) 0%, rgba(255,255,255,0.97) 50%, rgba(215,245,240,0.58) 100%)",
+          boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 6px 18px -10px rgba(0, 135, 127, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+        }}
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]">
+          <div className="absolute -bottom-24 -right-12 h-48 w-72 rounded-full bg-teal-100/45 blur-sm" />
+        </div>
+        <div className="relative space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/95 px-4 shadow-[0_2px_8px_-4px_rgba(8,43,89,0.09)] transition focus-within:border-[#00877F] focus-within:ring-4 focus-within:ring-[#00A99D]/15 sm:max-w-sm">
+              <Search className="h-4 w-4 shrink-0 text-[#00877F]" strokeWidth={2} />
+              <input
+                aria-label="Search categories"
+                className="w-full bg-transparent text-xs font-medium text-slate-700 outline-none placeholder:text-slate-400"
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search category name, code, description..."
+                value={query}
+              />
+              {query && (
+                <button
+                  aria-label="Clear search"
+                  className="cursor-pointer text-slate-400 hover:text-[#082B59]"
+                  onClick={() => {
+                    setQuery("");
+                    setCurrentPage(1);
+                  }}
+                  type="button"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </label>
+            <button
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389]"
+              onClick={openCreateForm}
+              type="button"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.25} />
+              Add Category
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-1 flex-wrap items-end gap-3.5">
+              <CustomFilterSelect
+                icon={Activity}
+                label="Status"
+                value={statusFilter}
+                onChange={(nextValue) => {
+                  setStatusFilter(nextValue);
+                  setCurrentPage(1);
+                }}
+                options={[
+                  { value: "", label: "All Status" },
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                ]}
+              />
+              <CustomFilterSelect
+                icon={ArrowUpDown}
+                label="Sort By"
+                value={sortBy}
+                onChange={(nextValue) => {
+                  setSortBy(nextValue);
+                  setCurrentPage(1);
+                }}
+                options={[
+                  { value: "recent", label: "Recently Added" },
+                  { value: "name-asc", label: "Name (A–Z)" },
+                  { value: "name-desc", label: "Name (Z–A)" },
+                  { value: "code", label: "Category Code" },
+                ]}
+              />
+            </div>
+            <div
+              aria-label="Category display mode"
+              className="flex h-10 shrink-0 items-center gap-0.5 self-end rounded-xl border border-[#082B59]/15 bg-white/95 p-1 shadow-[0_2px_8px_-4px_rgba(8,43,89,0.1)]"
+            >
+              <button
+                aria-label="Card view"
+                aria-pressed={view === "cards"}
+                className={`flex h-8 w-9 cursor-pointer items-center justify-center rounded-lg transition ${
+                  view === "cards" ? "bg-[#082B59] text-white shadow-sm" : "text-[#082B59]/75 hover:bg-[#e5f6f3] hover:text-[#007a73]"
+                }`}
+                onClick={() => setView("cards")}
+                title="Card view"
+                type="button"
+              >
+                <LayoutGrid className="h-4 w-4" strokeWidth={2} />
+              </button>
+              <button
+                aria-label="Table view"
+                aria-pressed={view === "table"}
+                className={`flex h-8 w-9 cursor-pointer items-center justify-center rounded-lg transition ${
+                  view === "table" ? "bg-[#082B59] text-white shadow-sm" : "text-[#082B59]/75 hover:bg-[#e5f6f3] hover:text-[#007a73]"
+                }`}
+                onClick={() => setView("table")}
+                title="Table view"
+                type="button"
+              >
+                <Table2 className="h-4 w-4" strokeWidth={2} />
+              </button>
+            </div>
           </div>
         </div>
       </section>
-      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div>
-            <h3 className="text-sm font-bold text-slate-800">Categories</h3>
-            <p className="mt-1 text-xs text-slate-500">Showing {filteredCategories.length} of {categories.length} categories</p>
+
+      <section
+        className="relative z-10 rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-[#00877F]/15 backdrop-blur-md"
+        style={{
+          boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 4px 14px -6px rgba(0, 135, 127, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+        }}
+      >
+        <div className="flex flex-col justify-between gap-3 rounded-t-[20px] px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/90 bg-gradient-to-br from-[#dcf6f2] to-[#bcece5] text-[#007a73] shadow-[0_6px_12px_-6px_rgba(0,135,127,0.35)]">
+              <FolderKanban className="h-5 w-5" strokeWidth={2} />
+            </span>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">Categories</h3>
+              <span className="text-xs font-medium text-slate-500">({filteredCategories.length} records)</span>
+            </div>
           </div>
-          <span className="rounded-full bg-teal-50 px-3 py-1 text-[10px] font-semibold text-teal-700">Saved to database</span>
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#00877F]/30 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#007a73]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#00A99D]" />
+            Saved to database
+          </span>
         </div>
-        {error && !isFormOpen && <p className="px-5 py-3 text-xs text-rose-700" role="alert">{error}</p>}
-        {isLoading ? (
-          <p className="px-6 py-14 text-center text-xs text-slate-500">Loading categories…</p>
-        ) : filteredCategories.length ? view === "table" ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left">
-              <thead className="bg-slate-50/80">
-                <tr>{["Category code", "Category name", "Description", "Status", "Actions"].map((column) => <th key={column} className="px-5 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{column}</th>)}</tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredCategories.map((category) => (
-                  <tr key={category.id} className="hover:bg-slate-50/70">
-                    <td className="px-5 py-4 text-xs font-semibold text-teal-700">{category.categoryCode}</td>
-                    <td className="px-5 py-4"><span className="block text-xs font-semibold text-slate-800">{category.name}</span>{category.image && <span className="mt-1 block max-w-40 truncate text-[10px] text-slate-400" title={category.image}>{category.image.split("/").pop()}</span>}</td>
-                    <td className="max-w-sm px-5 py-4 text-xs text-slate-600">{category.description || "—"}</td>
-                    <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${category.status === "active" ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-600"}`}>{category.status === "active" ? "Active" : "Inactive"}</span></td>
-                    <td className="px-5 py-4">
-                      <div className="flex gap-2">
-                        <button aria-label={`Edit ${category.name}`} className="rounded-lg bg-blue-50 p-2 text-blue-700 transition hover:bg-blue-100" onClick={() => openEditForm(category)} type="button"><Pencil className="h-3.5 w-3.5" /></button>
-                        <button aria-label={`Delete ${category.name}`} className="rounded-lg bg-rose-50 p-2 text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50" disabled={deletingCategoryId === category.id} onClick={() => deleteCategory(category)} type="button"><Trash2 className="h-3.5 w-3.5" /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredCategories.map((category) => (
-              <article key={category.id} className="rounded-xl border border-slate-200 p-4 transition hover:border-teal-200 hover:shadow-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-teal-700">{category.categoryCode}</p>
-                    <h4 className="mt-1 truncate text-sm font-semibold text-slate-800">{category.name}</h4>
-                  </div>
-                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${category.status === "active" ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-600"}`}>{category.status === "active" ? "Active" : "Inactive"}</span>
-                </div>
-                <p className="mt-4 min-h-10 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-600">{category.description || "No description provided."}</p>
-                <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
-                  <button className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-[10px] font-semibold text-blue-700 hover:bg-blue-100" onClick={() => openEditForm(category)} type="button"><Pencil className="h-3 w-3" /> Edit</button>
-                  <button className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-2 text-[10px] font-semibold text-rose-600 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50" disabled={deletingCategoryId === category.id} onClick={() => deleteCategory(category)} type="button"><Trash2 className="h-3 w-3" /> Delete</button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )
-        : categories.length ? (
-          <p className="px-6 py-14 text-center text-sm text-slate-500">No categories match the selected filters.</p>
-        ) : (
-          <div className="flex flex-col items-center px-6 py-14 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-700"><FolderKanban className="h-5 w-5" /></span>
-            <h4 className="mt-4 text-sm font-bold text-slate-800">No categories added yet</h4>
-            <p className="mt-1.5 max-w-sm text-xs leading-5 text-slate-500">Add a category to save it to the pharmacy database.</p>
-            <button className="mt-5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-teal-700" onClick={openCreateForm} type="button">Add your first category</button>
+
+        {notice && (
+          <div className="flex items-center justify-between gap-3 border-y border-blue-100 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-800">
+            <span>{notice}</span>
+            <button aria-label="Dismiss message" className="cursor-pointer" onClick={() => setNotice("")} type="button">
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
+
+        {isLoading ? (
+          <p className="px-5 py-14 text-center text-sm text-slate-500">Loading categories…</p>
+        ) : pageCategories.length ? (
+          view === "table" ? (
+            <div className="px-4 pb-4 sm:px-5">
+              <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[780px] border-separate border-spacing-0 text-left">
+                    <thead className="bg-[#082B59]">
+                      <tr>
+                        {[
+                          { label: "Image", sortable: false },
+                          { label: "Category code", sortable: true },
+                          { label: "Category name", sortable: true },
+                          { label: "Description", sortable: false },
+                          { label: "Status", sortable: false },
+                          { label: "Actions", sortable: false },
+                        ].map(({ label, sortable }) => (
+                          <th
+                            key={label}
+                            className="whitespace-nowrap border-b-[3px] border-[#00A99D] px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white first:rounded-tl-2xl last:rounded-tr-2xl"
+                          >
+                            <span className="inline-flex items-center gap-1">
+                              {label}
+                              {sortable && <ChevronsUpDown className="h-3 w-3 text-[#5FE3D4]" strokeWidth={2} />}
+                            </span>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pageCategories.map((category) => (
+                        <tr key={category.id} className="group transition hover:bg-[#f2f6fb]">
+                          <td className="border-b border-slate-100 px-4 py-3 group-last:border-b-0">
+                            <RecordThumbnail alt={category.name} icon={FolderKanban} image={category.image} />
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3 text-xs font-semibold text-[#00877F] group-last:border-b-0">
+                            {category.categoryCode}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3 text-xs font-bold text-[#082B59] group-last:border-b-0">
+                            <button
+                              className="cursor-pointer text-left transition hover:text-[#00877F]"
+                              onClick={() => setViewingCategory(category)}
+                              type="button"
+                            >
+                              {category.name}
+                            </button>
+                          </td>
+                          <td className="max-w-sm border-b border-slate-100 px-4 py-3 text-xs text-slate-500 group-last:border-b-0">
+                            <span className="line-clamp-2">{category.description || "—"}</span>
+                          </td>
+                          <td className="border-b border-slate-100 px-4 py-3 group-last:border-b-0">
+                            <RecordStatusBadge status={category.status} />
+                          </td>
+                          <td className="border-b border-slate-100 px-4 py-3 group-last:border-b-0">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                aria-label={`View ${category.name}`}
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#00877F] bg-[#00877F] text-white shadow-xs transition hover:bg-white hover:text-[#00877F]"
+                                onClick={() => setViewingCategory(category)}
+                                title="View details"
+                                type="button"
+                              >
+                                <Eye className="h-3.5 w-3.5" strokeWidth={2} />
+                              </button>
+                              <button
+                                aria-label={`Edit ${category.name}`}
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#00877F]/50 bg-white text-[#00877F] transition hover:border-[#00877F] hover:bg-[#00877F] hover:text-white"
+                                onClick={() => openEditForm(category)}
+                                title="Edit category"
+                                type="button"
+                              >
+                                <Pencil className="h-3.5 w-3.5" strokeWidth={2} />
+                              </button>
+                              <button
+                                aria-label={`Delete ${category.name}`}
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#00877F] bg-[#00877F] text-white shadow-xs transition hover:bg-white hover:text-[#00877F]"
+                                onClick={() => openDeleteModal(category)}
+                                title="Delete category"
+                                type="button"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-3.5 border-t border-slate-100 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
+              {pageCategories.map((category) => (
+                <article
+                  key={category.id}
+                  className="rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-[#00877F]/40 hover:shadow-[0_10px_24px_-16px_rgba(0,135,127,0.3)]"
+                >
+                  <div className="flex items-start gap-3">
+                    <RecordThumbnail alt={category.name} icon={FolderKanban} image={category.image} />
+                    <div className="min-w-0 flex-1">
+                      <h4 className="truncate text-sm font-bold text-[#082B59]">{category.name}</h4>
+                      <p className="mt-0.5 truncate text-[11px] font-medium text-[#00877F]">{category.categoryCode}</p>
+                    </div>
+                    <RecordStatusBadge status={category.status} />
+                  </div>
+                  <p className="mt-4 min-h-10 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-600 line-clamp-2">
+                    {category.description || "No description provided."}
+                  </p>
+                  <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
+                    <button
+                      aria-label={`View ${category.name}`}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#00877F] bg-[#00877F] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-white hover:text-[#00877F]"
+                      onClick={() => setViewingCategory(category)}
+                      type="button"
+                    >
+                      <Eye className="h-3.5 w-3.5" strokeWidth={2} /> View
+                    </button>
+                    <button
+                      aria-label={`Edit ${category.name}`}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#00877F]/50 bg-white px-2.5 text-[11px] font-semibold text-[#00877F] transition hover:border-[#00877F] hover:bg-[#00877F] hover:text-white"
+                      onClick={() => openEditForm(category)}
+                      type="button"
+                    >
+                      <Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit
+                    </button>
+                    <button
+                      aria-label={`Delete ${category.name}`}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#00877F] bg-[#00877F] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-white hover:text-[#00877F]"
+                      onClick={() => openDeleteModal(category)}
+                      type="button"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Delete
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )
+        ) : categories.length ? (
+          <div className="px-5 py-14 text-center text-sm text-slate-500">
+            <TriangleAlert className="mx-auto mb-2 h-5 w-5 text-[#00877F]" />
+            No categories match these filters.
+          </div>
+        ) : (
+          <div className="flex flex-col items-center px-6 py-14 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e3f5fc] text-[#087EBD]">
+              <FolderKanban className="h-5 w-5" />
+            </span>
+            <h4 className="mt-4 text-sm font-bold text-[#082B59]">No categories added yet</h4>
+            <p className="mt-1.5 max-w-sm text-xs leading-5 text-slate-500">
+              Add a category to save it to the pharmacy database.
+            </p>
+            <button
+              className="mt-5 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:from-[#00736C] hover:to-[#009389]"
+              onClick={openCreateForm}
+              type="button"
+            >
+              Add your first category
+            </button>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-3 rounded-b-[20px] border-t border-slate-100 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <span className="font-medium">
+            Showing {firstRecord}–{lastRecord} of {filteredCategories.length} records
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              aria-label="Previous page"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={safePage === 1}
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              type="button"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-gradient-to-r from-[#00877F] to-[#00A99D] px-2.5 text-xs font-bold text-white shadow-sm">
+              {safePage}
+            </span>
+            <span className="px-0.5 text-xs font-medium text-slate-500">of {pageCount}</span>
+            <button
+              aria-label="Next page"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={safePage >= pageCount}
+              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+              type="button"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <PageSizePicker
+              onChange={(nextSize) => {
+                setPageSize(nextSize);
+                setCurrentPage(1);
+              }}
+              value={pageSize}
+            />
+          </div>
+        </div>
       </section>
+
+      {viewingCategory && (
+        <FormModal className="max-w-2xl" onClose={() => setViewingCategory(null)} title="Category Details">
+          <div className="space-y-5 p-5 sm:p-7">
+            <div className="flex flex-col gap-4 rounded-2xl border border-[#00877F]/15 bg-gradient-to-r from-[#eef6fc] via-white to-[#e8f8f5] p-4 sm:flex-row sm:items-center">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white bg-gradient-to-br from-[#e2faf5] to-[#c7f0e9] text-[#00877F] shadow-sm">
+                {viewingCategory.image ? (
+                  <img alt={viewingCategory.name} className="h-full w-full object-cover" src={resolveMediaUrl(viewingCategory.image)} />
+                ) : (
+                  <FolderKanban className="h-7 w-7" strokeWidth={2} />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-bold tracking-tight text-[#082B59]">{viewingCategory.name}</h3>
+                  <RecordStatusBadge status={viewingCategory.status} />
+                </div>
+                <p className="mt-1 font-mono text-xs text-[#00877F]">{viewingCategory.categoryCode}</p>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DetailTile label="Category Code" value={viewingCategory.categoryCode} />
+              <DetailTile label="Status" value={viewingCategory.status === "active" ? "Active" : "Inactive"} />
+              <DetailTile label="Created At" value={formatRecordDate(viewingCategory.created_at || viewingCategory.createdAt)} />
+              <DetailTile label="Updated At" value={formatRecordDate(viewingCategory.updated_at || viewingCategory.updatedAt)} />
+            </div>
+
+            <DetailTile label="Description" value={viewingCategory.description || "No description provided."} />
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+              <button
+                className="cursor-pointer rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                onClick={() => setViewingCategory(null)}
+                type="button"
+              >
+                Close
+              </button>
+              <button
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-[#00877F] px-4 py-2 text-xs font-semibold text-white transition hover:bg-white hover:text-[#00877F]"
+                onClick={() => openDeleteModal(viewingCategory)}
+                type="button"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </button>
+              <button
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#082B59] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#051F42]"
+                onClick={() => openEditForm(viewingCategory)}
+                type="button"
+              >
+                <Pencil className="h-3.5 w-3.5" /> Edit Category
+              </button>
+            </div>
+          </div>
+        </FormModal>
+      )}
 
       {isFormOpen && (
         <FormModal title={editingCategory ? "Edit category" : "Add category"} onClose={closeForm}>
           <div className="flex items-start gap-3 border-b border-blue-100 bg-blue-50/70 px-5 py-3.5 sm:px-7">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-            <p className="text-xs leading-5 text-blue-800">{editingCategory ? "Category code is fixed. Renaming this category also updates medicines that use it." : "A category code will be assigned by the backend when this category is saved."}</p>
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#087EBD]" />
+            <p className="text-xs leading-5 text-[#082B59]">
+              {editingCategory
+                ? "Category code is fixed. Renaming this category also updates medicines that use it."
+                : "A category code will be assigned by the backend when this category is saved."}
+            </p>
           </div>
           <form onSubmit={submitForm}>
             <div className="grid gap-x-5 gap-y-5 p-5 sm:grid-cols-2 sm:p-7">
               <FormField label="Category code" name="categoryCode" value={editingCategory?.categoryCode || "Assigned when saved"} readOnly hint={editingCategory ? "Cannot be changed" : "Automatically generated"} />
               <FormField label="Category name" name="name" value={form.name} onChange={updateForm} placeholder="e.g. Pain relief, Vitamins" required />
-              <div className="sm:col-span-2"><ImageUpload value={image} onChange={(file) => { setImage(file || null); setError(""); }} /></div>
+              <div className="sm:col-span-2">
+                <ImageUpload value={image} onChange={(file) => { setImage(file || null); setError(""); }} />
+              </div>
               {existingImage && (
-                <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-600 sm:col-span-2">
-                  <span className="truncate">Current image: {existingImage.split("/").pop()}</span>
-                  <button className="shrink-0 font-semibold text-rose-600 hover:text-rose-700" onClick={() => { setExistingImage(""); setImage(null); }} type="button">Remove image</button>
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 sm:col-span-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <img alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" src={resolveMediaUrl(existingImage)} />
+                    <span className="truncate">Current image: {existingImage.split("/").pop()}</span>
+                  </div>
+                  <button
+                    className="shrink-0 cursor-pointer font-semibold text-[#082B59] hover:text-[#00877F]"
+                    onClick={() => { setExistingImage(""); setImage(null); }}
+                    type="button"
+                  >
+                    Remove image
+                  </button>
                 </div>
               )}
               <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">Description
-                <textarea className="mt-2 min-h-24 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10" name="description" onChange={updateForm} placeholder="Describe the category..." value={form.description} />
+                <textarea className="mt-2 min-h-24 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15" name="description" onChange={updateForm} placeholder="Describe the category..." value={form.description} />
               </label>
               <StatusToggle checked={active} onChange={(value) => { setActive(value); setError(""); }} />
               <div className="hidden sm:block" />
@@ -299,6 +712,22 @@ export default function CategoryForm() {
             </div>
           </form>
         </FormModal>
+      )}
+
+      {deletingCategory && (
+        <RecordDeleteModal
+          error={deleteError}
+          isDeleting={isDeleting}
+          name={deletingCategory.name}
+          onClose={() => {
+            if (!isDeleting) {
+              setDeletingCategory(null);
+              setDeleteError("");
+            }
+          }}
+          onConfirm={confirmDeleteCategory}
+          title="Delete Category?"
+        />
       )}
     </div>
   );
