@@ -731,9 +731,9 @@ export default function AllMedicines() {
                         <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-bold text-[#082B59] group-last:border-b-0">{medicine.price.toFixed(2)}</td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><StatusBadge status={medicine.status} /></td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><div className="flex items-center gap-1.5">
-                          <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e3f5fc] text-[#087EBD] transition hover:bg-[#cdeaf8]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
-                          <Link aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#00877F] transition hover:bg-[#c8efe8]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></Link>
-                          <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#eaf1fa] text-[#082B59] transition hover:bg-[#d6e4f5]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
+                          <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#087EBD] text-white shadow-xs transition hover:bg-[#075B91]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
+                          <Link aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#082B59]/25 bg-white text-[#082B59] transition hover:border-[#082B59] hover:bg-[#082B59] hover:text-white" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></Link>
+                          <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#082B59] text-white shadow-xs transition hover:bg-[#051F42]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
                         </div></td>
                       </tr>
                     ))}
@@ -758,9 +758,9 @@ export default function AllMedicines() {
                   <div className="col-span-2 flex items-center justify-between"><span className="text-[10px] font-medium text-slate-400">Price / pack</span><span className="text-sm font-bold text-[#082B59]">₹{medicine.price.toFixed(2)}</span></div>
                 </div>
                 <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
-                  <Link aria-label={`View ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e3f5fc] px-2.5 text-[11px] font-semibold text-[#087EBD] transition hover:bg-[#cdeaf8]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</Link>
-                  <Link aria-label={`Edit ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e2f7f3] px-2.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#c8efe8]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit</Link>
-                  <button aria-label={`Delete ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#eaf1fa] px-2.5 text-[11px] font-semibold text-[#082B59] transition hover:bg-[#d6e4f5]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Delete</button>
+                  <Link aria-label={`View ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#087EBD] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-[#075B91]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</Link>
+                  <Link aria-label={`Edit ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#082B59]/25 bg-white px-2.5 text-[11px] font-semibold text-[#082B59] transition hover:border-[#082B59] hover:bg-[#082B59] hover:text-white" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit</Link>
+                  <button aria-label={`Delete ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#082B59] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-[#051F42]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Delete</button>
                 </div>
               </article>
             ))}
