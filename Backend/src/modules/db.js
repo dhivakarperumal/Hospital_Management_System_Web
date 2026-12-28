@@ -417,6 +417,7 @@ async function initializeDatabase(pool) {
       payment_status ENUM('pending','paid','failed','refunded') NOT NULL DEFAULT 'pending',
       payment_method VARCHAR(32) NULL,
       transaction_id VARCHAR(191) NULL,
+      razorpay_order_id VARCHAR(191) NULL UNIQUE,
       verification_remarks TEXT NULL,
       verified_at TIMESTAMP NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -425,6 +426,16 @@ async function initializeDatabase(pool) {
       CONSTRAINT hospital_payment_plan_fk FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  const [subscriptionPaymentColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_subscription_payments'`,
+  );
+  if (!subscriptionPaymentColumns.some((column) => column.COLUMN_NAME === "razorpay_order_id")) {
+    await pool.query(
+      "ALTER TABLE hospital_subscription_payments ADD COLUMN razorpay_order_id VARCHAR(191) NULL UNIQUE AFTER transaction_id",
+    );
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_employees (

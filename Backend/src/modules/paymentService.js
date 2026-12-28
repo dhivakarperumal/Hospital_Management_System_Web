@@ -1,3 +1,6 @@
+const Razorpay = require("razorpay");
+const { createHmac, timingSafeEqual } = require("node:crypto");
+
 const ALLOWED_METHODS = ["upi", "razorpay", "cash", "card", "bank", "other"];
 const ALLOWED_STATUSES = ["paid", "pending", "failed", "refunded"];
 const ALLOWED_DURATIONS = ["monthly", "quarterly", "half_yearly", "yearly", "days", "lifetime"];
@@ -75,6 +78,44 @@ function computePlanAmount(plan, duration) {
   if (plan.plan_type === "lifetime" || duration === "lifetime") return Number(plan.lifetime_price);
   if (duration === "days") return Number(plan.days_price);
   return Number(plan[`${duration}_price`]);
+}
+
+function getRazorpayClient() {
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  if (!keyId || !keySecret) return null;
+  return { client: new Razorpay({ key_id: keyId, key_secret: keySecret }), keyId };
+}
+
+function isValidRazorpaySignature(orderId, paymentId, signature) {
+  if (!orderId || !paymentId || !signature) return false;
+  const expected = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+    .update(`${orderId}|${paymentId}`)
+    .digest();
+  let received;
+  try {
+    received = Buffer.from(signature, "hex");
+  } catch {
+    return false;
+  }
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+async function findAdminBranch(connection, adminUserId) {
+  const [users] = await connection.execute(
+    "SELECT id, hospital_id FROM users WHERE id = ? AND LOWER(role) = 'admin' LIMIT 1",
+    [adminUserId],
+  );
+  if (!users[0]) return null;
+  const [branches] = await connection.execute(
+    `SELECT id, subscription_end_date
+     FROM hospital_branches
+     WHERE owner_user_id = ? OR id = ?
+     ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, id DESC
+     LIMIT 1 FOR UPDATE`,
+    [users[0].id, users[0].hospital_id, users[0].hospital_id],
+  );
+  return branches[0] || null;
 }
 
 function sanitizePositiveInt(value, fallback, max = 100) {
@@ -557,6 +598,201 @@ function createPaymentService(pool) {
           endDate,
           amount,
         };
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
+    async createAdminCheckoutOrder(body = {}, adminUserId = null) {
+      const planId = Number(body.planId);
+      const duration = String(body.duration || "").trim().toLowerCase();
+      if (!Number.isSafeInteger(Number(adminUserId)) || Number(adminUserId) < 1) {
+        return { error: "Your admin account could not be verified.", status: 401 };
+      }
+      if (!Number.isSafeInteger(planId) || planId < 1) {
+        return { error: "Choose a valid subscription plan.", status: 400 };
+      }
+      if (!ALLOWED_DURATIONS.includes(duration) || duration === "days") {
+        return { error: "Choose a valid subscription billing period.", status: 400 };
+      }
+
+      const razorpay = getRazorpayClient();
+      if (!razorpay) {
+        return { error: "Online payments are not configured. Please contact the hospital administrator.", status: 503 };
+      }
+
+      const [plans] = await pool.execute(
+        "SELECT * FROM subscription_plans WHERE id = ? AND status = 'active' LIMIT 1",
+        [planId],
+      );
+      const plan = plans[0];
+      if (!plan) return { error: "The selected plan is unavailable.", status: 404 };
+      if (plan.plan_type === "trial") {
+        return { error: "Trial plans cannot be purchased through online checkout.", status: 400 };
+      }
+      if ((plan.plan_type === "lifetime" && duration !== "lifetime")
+        || (duration === "lifetime" && plan.plan_type !== "lifetime" && !Number(plan.lifetime_price))) {
+        return { error: "That billing period is not available for the selected plan.", status: 400 };
+      }
+
+      const amount = computePlanAmount(plan, duration);
+      const amountPaise = Math.round(amount * 100);
+      if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(amountPaise)) {
+        return { error: "The selected plan has no valid price for this billing period.", status: 400 };
+      }
+
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const branch = await findAdminBranch(connection, adminUserId);
+        if (!branch) {
+          await connection.rollback();
+          return { error: "Your admin account is not associated with a hospital branch.", status: 403 };
+        }
+
+        const [insertResult] = await connection.execute(
+          `INSERT INTO hospital_subscription_payments
+           (branch_id, plan_id, subscription_duration, amount, payment_status, payment_method)
+           VALUES (?, ?, ?, ?, 'pending', 'razorpay')`,
+          [branch.id, planId, duration, amount],
+        );
+        const order = await razorpay.client.orders.create({
+          amount: amountPaise,
+          currency: "INR",
+          receipt: `SUB-${insertResult.insertId}`,
+          notes: {
+            payment_record_id: String(insertResult.insertId),
+            branch_id: String(branch.id),
+            plan_id: String(planId),
+          },
+        });
+        await connection.execute(
+          "UPDATE hospital_subscription_payments SET razorpay_order_id = ? WHERE id = ?",
+          [order.id, insertResult.insertId],
+        );
+        await connection.commit();
+        return {
+          paymentRecordId: insertResult.insertId,
+          orderId: order.id,
+          keyId: razorpay.keyId,
+          amount: order.amount,
+          currency: order.currency,
+          planName: plan.plan_name,
+          duration,
+        };
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
+    async verifyAdminCheckout(body = {}, adminUserId = null) {
+      const orderId = String(body.razorpay_order_id || "").trim();
+      const paymentId = String(body.razorpay_payment_id || "").trim();
+      const signature = String(body.razorpay_signature || "").trim();
+      if (!orderId || !paymentId || !signature) {
+        return { error: "Razorpay payment details are incomplete.", status: 400 };
+      }
+      if (!Number.isSafeInteger(Number(adminUserId)) || Number(adminUserId) < 1) {
+        return { error: "Your admin account could not be verified.", status: 401 };
+      }
+
+      const razorpay = getRazorpayClient();
+      if (!razorpay) {
+        return { error: "Online payments are not configured. Please contact the hospital administrator.", status: 503 };
+      }
+      if (!isValidRazorpaySignature(orderId, paymentId, signature)) {
+        return { error: "Razorpay could not verify the payment signature.", status: 400 };
+      }
+
+      const remotePayment = await razorpay.client.payments.fetch(paymentId);
+      if (remotePayment.order_id !== orderId || remotePayment.status !== "captured") {
+        return { error: "The Razorpay payment is not captured for this order.", status: 409 };
+      }
+
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const branch = await findAdminBranch(connection, adminUserId);
+        if (!branch) {
+          await connection.rollback();
+          return { error: "Your admin account is not associated with a hospital branch.", status: 403 };
+        }
+
+        const [payments] = await connection.execute(
+          `SELECT * FROM hospital_subscription_payments
+           WHERE razorpay_order_id = ? AND branch_id = ?
+           LIMIT 1 FOR UPDATE`,
+          [orderId, branch.id],
+        );
+        const payment = payments[0];
+        if (!payment) {
+          await connection.rollback();
+          return { error: "The payment order was not found for your hospital.", status: 404 };
+        }
+        if (payment.payment_status === "paid") {
+          await connection.rollback();
+          return { error: "This payment has already been applied.", status: 409 };
+        }
+        if (Number(remotePayment.amount) !== Math.round(Number(payment.amount) * 100)
+          || String(remotePayment.currency).toUpperCase() !== "INR") {
+          await connection.rollback();
+          return { error: "The payment amount does not match the selected subscription.", status: 400 };
+        }
+
+        const today = todayUtcIso();
+        let startDate = today;
+        if (payment.subscription_duration !== "lifetime") {
+          const currentEndDate = normalizeDateOnly(branch.subscription_end_date);
+          if (currentEndDate && currentEndDate >= today) {
+            const nextStart = new Date(`${currentEndDate}T00:00:00.000Z`);
+            nextStart.setUTCDate(nextStart.getUTCDate() + 1);
+            startDate = nextStart.toISOString().slice(0, 10);
+          }
+        }
+        const [plans] = await connection.execute(
+          "SELECT * FROM subscription_plans WHERE id = ? LIMIT 1",
+          [payment.plan_id],
+        );
+        if (!plans[0]) {
+          await connection.rollback();
+          return { error: "The subscription plan linked to this payment is no longer available.", status: 409 };
+        }
+        const endDate = computeEndDate(startDate, payment.subscription_duration, plans[0]);
+        if (payment.subscription_duration !== "lifetime" && !endDate) {
+          await connection.rollback();
+          return { error: "The subscription period could not be applied. Please contact support.", status: 409 };
+        }
+
+        await connection.execute(
+          `UPDATE hospital_subscription_payments
+           SET payment_status = 'paid',
+               payment_method = 'razorpay',
+               transaction_id = ?,
+               verification_remarks = 'Payment verified by Razorpay',
+               verified_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [paymentId, payment.id],
+        );
+        await connection.execute(
+          `UPDATE hospital_branches
+           SET plan_id = ?,
+               subscription_duration = ?,
+               subscription_start_date = ?,
+               subscription_end_date = ?,
+               subscription_status = 'active',
+               status = CASE WHEN approval_status = 'approved' THEN 'active' ELSE status END,
+               updated_by = ?
+           WHERE id = ?`,
+          [payment.plan_id, payment.subscription_duration, startDate, endDate, adminUserId, branch.id],
+        );
+        await connection.commit();
+        return { paymentRecordId: payment.id };
       } catch (error) {
         await connection.rollback();
         throw error;

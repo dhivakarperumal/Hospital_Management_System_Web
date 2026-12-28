@@ -82,6 +82,38 @@ function createPaymentController(paymentService) {
         next(error);
       }
     },
+
+    async createAdminCheckoutOrder(request, response, next) {
+      try {
+        const result = await paymentService.createAdminCheckoutOrder(
+          request.body || {},
+          request.auth?.id || null,
+        );
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        response.status(201).json({
+          message: "Razorpay checkout order created.",
+          data: result,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+
+    async verifyAdminCheckout(request, response, next) {
+      try {
+        const result = await paymentService.verifyAdminCheckout(
+          request.body || {},
+          request.auth?.id || null,
+        );
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        response.json({
+          message: "Payment verified and hospital subscription activated.",
+          data: { paymentRecordId: result.paymentRecordId },
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 

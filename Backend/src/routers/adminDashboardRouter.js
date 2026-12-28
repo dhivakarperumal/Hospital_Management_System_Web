@@ -151,6 +151,11 @@ function createAdminDashboardRouter(pool) {
   router.get("/admin/dashboard", requireAdmin, async (request, response, next) => {
     try {
       const userId = request.auth.id;
+      const [userRows] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE id = ? LIMIT 1",
+        [userId],
+      );
+      const linkedHospitalId = userRows[0]?.hospital_id || null;
       const [branchRows] = await pool.execute(
         `SELECT
            h.id,
@@ -184,10 +189,10 @@ function createAdminDashboardRouter(pool) {
            p.features
          FROM hospital_branches h
          LEFT JOIN subscription_plans p ON p.id = h.plan_id
-         WHERE h.owner_user_id = ?
-         ORDER BY h.id DESC
+         WHERE h.owner_user_id = ? OR h.id = ?
+         ORDER BY CASE WHEN h.id = ? THEN 0 ELSE 1 END, h.id DESC
          LIMIT 1`,
-        [userId],
+        [userId, linkedHospitalId, linkedHospitalId],
       );
 
       const branchRow = branchRows[0] || null;
