@@ -17,6 +17,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Tags,
+  Trash2,
   X,
 } from "lucide-react";
 import CustomSelect from "../../Components/CustomSelect.jsx";
@@ -130,6 +131,7 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
   const [subLoading, setSubLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [modalError, setModalError] = useState("");
 
@@ -423,6 +425,27 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
     }
   }
 
+  async function deleteCategory(category) {
+    if (deletingId) return;
+    const confirmed = window.confirm(
+      `Delete "${category.name}" and its subcategories? It will be removed from equipment selection.`,
+    );
+    if (!confirmed) return;
+
+    setDeletingId(category.id);
+    try {
+      await api.delete(`/equipment/categories/${category.id}`, { data: { hospitalId } });
+      toast.success("Category deleted.");
+      await loadCategories();
+    } catch (requestError) {
+      const message = requestError.response?.data?.message || "Category could not be deleted.";
+      setError(message);
+      toast.error(message);
+    } finally {
+      setDeletingId("");
+    }
+  }
+
   async function toggleSubcategory(subcategory) {
     if (togglingId) return;
     const nextStatus = subcategory.status === "active" ? "inactive" : "active";
@@ -645,7 +668,7 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
       </section>
 
       {/* Master-Detail Workspace */}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(350px,0.9fr)]">
+      <div className="grid items-start gap-5">
         {/* Left: Categories Table */}
         <section className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.22)]">
           {loading ? (
@@ -753,7 +776,7 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                                   {category.name}
                                 </span>
                                 <span className="superadmin-text-muted mt-0.5 block text-[11px] font-medium">
-                                  {isSelected ? "Viewing subcategories" : "Click to manage subcategories"}
+                                  {isSelected ? "Selected category" : "Click to select category"}
                                 </span>
                               </span>
                             </button>
@@ -801,20 +824,38 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
                                 </button>
                                 <button
                                   type="button"
+                                  role="switch"
+                                  aria-checked={isActive}
+                                  aria-label={`${category.name} status`}
                                   disabled={isToggling}
                                   onClick={() => toggleCategory(category)}
                                   title={isActive ? "Deactivate category" : "Activate category"}
-                                  aria-label={`${isActive ? "Deactivate" : "Activate"} ${category.name}`}
-                                  className={`cursor-pointer rounded-lg p-2 transition disabled:cursor-wait disabled:opacity-50 ${
-                                    isActive
-                                      ? "superadmin-shop-icon-btn-rose"
-                                      : "text-emerald-700 hover:bg-emerald-50"
+                                  className={`superadmin-profile-switch relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-wait disabled:opacity-50 ${
+                                    isActive ? "superadmin-profile-switch-on" : "superadmin-profile-switch-off"
                                   }`}
                                 >
                                   {isToggling ? (
+                                    <LoaderCircle size={13} className="absolute left-1 top-1 animate-spin text-white" aria-hidden="true" />
+                                  ) : (
+                                    <span
+                                      className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                                        isActive ? "left-6" : "left-1"
+                                      }`}
+                                    />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={Boolean(deletingId)}
+                                  onClick={() => deleteCategory(category)}
+                                  title="Delete category"
+                                  aria-label={`Delete ${category.name}`}
+                                  className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition disabled:cursor-wait disabled:opacity-50"
+                                >
+                                  {deletingId === category.id ? (
                                     <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
                                   ) : (
-                                    <Power size={15} aria-hidden="true" />
+                                    <Trash2 size={15} aria-hidden="true" />
                                   )}
                                 </button>
                               </>
@@ -837,13 +878,13 @@ export default function EquipmentCategories({ basePath = "/admin/equipment" }) {
               {categories.length === 1 ? "category" : "categories"}
             </p>
             <span className="superadmin-text-subtle text-[11px] font-semibold">
-              Click a row to inspect subcategories
+              Equipment classification categories
             </span>
           </footer>
         </section>
 
         {/* Right: Subcategories Panel */}
-        <section className="superadmin-dashboard-section overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.18)] xl:sticky xl:top-24">
+        <section className="hidden superadmin-dashboard-section overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.18)] xl:sticky xl:top-24">
           <header className="superadmin-divider flex items-center justify-between gap-3 border-b bg-gradient-to-r from-[var(--color-light-teal)]/55 via-white to-[var(--color-light-blue)]/45 px-5 py-4">
             <div className="flex min-w-0 items-center gap-3">
               <span className="superadmin-profile-tab-icon-active flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm">

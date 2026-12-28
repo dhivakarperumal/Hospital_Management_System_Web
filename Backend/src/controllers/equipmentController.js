@@ -189,6 +189,20 @@ function createEquipmentController(service) {
       }
     },
 
+    async deleteCategory(request, response, next) {
+      try {
+        const removed = await service.deleteCategory(
+          request.equipmentAccess,
+          request.params.id,
+          request.body || {},
+        );
+        if (!removed) return response.status(404).json({ message: "Equipment category was not found." });
+        response.json({ message: "Equipment category deleted." });
+      } catch (error) {
+        next(error);
+      }
+    },
+
     async createSubcategory(request, response, next) {
       try {
         const subcategory = await service.createSubcategory(request.equipmentAccess, request.body || {});

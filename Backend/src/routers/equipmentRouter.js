@@ -13,6 +13,7 @@ function createEquipmentRouter(controller, equipmentAccess) {
   router.post("/equipment/categories", controller.createCategory);
   router.put("/equipment/categories/:id", controller.updateCategory);
   router.patch("/equipment/categories/:id/status", controller.setCategoryStatus);
+  router.delete("/equipment/categories/:id", controller.deleteCategory);
   router.get("/equipment/subcategories/:categoryId", controller.subcategories);
   router.post("/equipment/subcategories", controller.createSubcategory);
   router.put("/equipment/subcategories/:id", controller.updateSubcategory);

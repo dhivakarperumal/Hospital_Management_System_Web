@@ -1011,6 +1011,44 @@ function createEquipmentService(pool) {
       return result.affectedRows > 0;
     },
 
+    async deleteCategory(access, categoryId, body = {}) {
+      if (!UUID_PATTERN.test(String(categoryId || ""))) return false;
+      const hospitalId = await getTargetHospital(pool, access, body.hospitalId);
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [categories] = await connection.execute(
+          `SELECT id FROM equipment_categories
+           WHERE id = ? AND hospital_id = ? AND is_deleted = FALSE
+           LIMIT 1 FOR UPDATE`,
+          [categoryId, hospitalId],
+        );
+        if (!categories[0]) {
+          await connection.rollback();
+          return false;
+        }
+        await connection.execute(
+          `UPDATE equipment_subcategories
+           SET is_deleted = TRUE, status = 'inactive', updated_by = ?
+           WHERE category_id = ? AND hospital_id = ? AND is_deleted = FALSE`,
+          [access.userId, categoryId, hospitalId],
+        );
+        await connection.execute(
+          `UPDATE equipment_categories
+           SET is_deleted = TRUE, status = 'inactive', updated_by = ?
+           WHERE id = ? AND hospital_id = ?`,
+          [access.userId, categoryId, hospitalId],
+        );
+        await connection.commit();
+        return true;
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
     async createSubcategory(access, body = {}) {
       const hospitalId = await getTargetHospital(pool, access, body.hospitalId);
       const categoryId = String(body.categoryId || "");
