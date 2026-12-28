@@ -69,39 +69,39 @@ function Metric({ label, value, trend, icon: Icon, tone, direction = "up" }) {
   const tones = {
     teal: {
       cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(204,244,237,0.52) 100%)",
-      cardShadow: "0 14px 32px -18px rgba(13, 148, 136, 0.28), 0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
-      ring: "ring-teal-100/70",
-      iconWrap: "bg-gradient-to-br from-[#e2faf5] to-[#b8ece3] text-[#0d9488] shadow-[0_8px_16px_-8px_rgba(13,148,136,0.45),inset_0_1px_0_rgba(255,255,255,0.95)]",
-      footer: "text-[#0f766e]",
-      waveOuter: "rgba(153, 230, 219, 0.40)",
-      waveInner: "rgba(193, 240, 232, 0.56)",
+      cardShadow: "0 14px 32px -18px rgba(0, 135, 127, 0.28), 0 4px 14px -6px rgba(8, 43, 89, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+      ring: "ring-[#00A99D]/20",
+      iconWrap: "bg-gradient-to-br from-[#e2faf5] to-[#b8ece3] text-[#00877F] shadow-[0_8px_16px_-8px_rgba(0,135,127,0.45),inset_0_1px_0_rgba(255,255,255,0.95)]",
+      footer: "text-[#00877F]",
+      waveOuter: "rgba(153, 230, 219, 0.42)",
+      waveInner: "rgba(193, 240, 232, 0.58)",
     },
     blue: {
       cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(212,231,255,0.56) 100%)",
-      cardShadow: "0 14px 32px -18px rgba(37, 99, 235, 0.26), 0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
-      ring: "ring-blue-100/70",
-      iconWrap: "bg-gradient-to-br from-[#e6f0ff] to-[#c4dcff] text-[#1d4ed8] shadow-[0_8px_16px_-8px_rgba(37,99,235,0.42),inset_0_1px_0_rgba(255,255,255,0.95)]",
-      footer: "text-[#1d4ed8]",
-      waveOuter: "rgba(166, 203, 255, 0.40)",
-      waveInner: "rgba(202, 224, 255, 0.56)",
+      cardShadow: "0 14px 32px -18px rgba(8, 43, 89, 0.26), 0 4px 14px -6px rgba(8, 43, 89, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+      ring: "ring-[#082B59]/15",
+      iconWrap: "bg-gradient-to-br from-[#e6f0ff] to-[#c4dcff] text-[#082B59] shadow-[0_8px_16px_-8px_rgba(8,43,89,0.4),inset_0_1px_0_rgba(255,255,255,0.95)]",
+      footer: "text-[#082B59]",
+      waveOuter: "rgba(166, 203, 255, 0.42)",
+      waveInner: "rgba(202, 224, 255, 0.58)",
     },
-    amber: {
-      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(255,233,209,0.56) 100%)",
-      cardShadow: "0 14px 32px -18px rgba(217, 119, 6, 0.24), 0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
-      ring: "ring-amber-100/75",
-      iconWrap: "bg-gradient-to-br from-[#fff3e2] to-[#ffdfbc] text-[#b45309] shadow-[0_8px_16px_-8px_rgba(217,119,6,0.38),inset_0_1px_0_rgba(255,255,255,0.95)]",
-      footer: "text-[#b45309]",
-      waveOuter: "rgba(253, 212, 170, 0.44)",
-      waveInner: "rgba(254, 231, 204, 0.58)",
+    cyan: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(209,240,247,0.56) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(8, 126, 189, 0.24), 0 4px 14px -6px rgba(8, 43, 89, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+      ring: "ring-[#087EBD]/20",
+      iconWrap: "bg-gradient-to-br from-[#e3f5fc] to-[#bce4f5] text-[#087EBD] shadow-[0_8px_16px_-8px_rgba(8,126,189,0.4),inset_0_1px_0_rgba(255,255,255,0.95)]",
+      footer: "text-[#087EBD]",
+      waveOuter: "rgba(165, 218, 240, 0.44)",
+      waveInner: "rgba(200, 234, 247, 0.58)",
     },
-    rose: {
-      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(255,220,231,0.56) 100%)",
-      cardShadow: "0 14px 32px -18px rgba(225, 29, 72, 0.24), 0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
-      ring: "ring-rose-100/75",
-      iconWrap: "bg-gradient-to-br from-[#ffe6ec] to-[#ffc9d6] text-[#e11d48] shadow-[0_8px_16px_-8px_rgba(225,29,72,0.38),inset_0_1px_0_rgba(255,255,255,0.95)]",
-      footer: "text-[#be123c]",
-      waveOuter: "rgba(251, 182, 201, 0.42)",
-      waveInner: "rgba(253, 212, 224, 0.56)",
+    navyTeal: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(214,234,244,0.56) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(8, 43, 89, 0.24), 0 4px 14px -6px rgba(0, 135, 127, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+      ring: "ring-[#082B59]/15",
+      iconWrap: "bg-gradient-to-br from-[#e0f2f2] to-[#c5dfef] text-[#082B59] shadow-[0_8px_16px_-8px_rgba(8,43,89,0.38),inset_0_1px_0_rgba(255,255,255,0.95)]",
+      footer: "text-[#00877F]",
+      waveOuter: "rgba(154, 206, 224, 0.42)",
+      waveInner: "rgba(192, 227, 236, 0.58)",
     },
   };
   const style = tones[tone] || tones.teal;
@@ -544,8 +544,8 @@ export default function AllMedicines() {
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric label="Total Medicines" value={medicines.length} trend="+ records" icon={Pill} tone="teal" />
         <Metric label="In Stock" value={inStockCount} trend="+ with stock" icon={Box} tone="blue" />
-        <Metric label="Low Stock" value={lowStockCount} trend="below 20 units" icon={AlertTriangle} tone="amber" direction="down" />
-        <Metric label="Expired" value={expiredCount} trend="past expiry date" icon={CalendarDays} tone="rose" direction="down" />
+        <Metric label="Low Stock" value={lowStockCount} trend="below 20 units" icon={AlertTriangle} tone="cyan" direction="down" />
+        <Metric label="Expired" value={expiredCount} trend="past expiry date" icon={CalendarDays} tone="navyTeal" direction="down" />
       </section>
 
       {loadError && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">{loadError}</p>}
@@ -731,13 +731,13 @@ export default function AllMedicines() {
                         <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-bold text-[#082B59] group-last:border-b-0">{medicine.price.toFixed(2)}</td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><StatusBadge status={medicine.status} /></td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><div className="flex items-center gap-1.5">
-                          <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e4efff] text-[#1d4ed8] transition hover:bg-[#cfe2ff]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
-                          <Link aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#007a73] transition hover:bg-[#ccf0e9]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></Link>
-                          <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ffe6ec] text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
+                          <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e3f5fc] text-[#087EBD] transition hover:bg-[#cdeaf8]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
+                          <Link aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#00877F] transition hover:bg-[#c8efe8]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></Link>
+                          <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#eaf1fa] text-[#082B59] transition hover:bg-[#d6e4f5]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
                         </div></td>
                       </tr>
                     ))}
-                    {pageMedicines.length === 0 && <tr><td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={11}><TriangleAlert className="mx-auto mb-2 h-5 w-5 text-slate-400" />No medicines match these filters.</td></tr>}
+                    {pageMedicines.length === 0 && <tr><td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={11}><TriangleAlert className="mx-auto mb-2 h-5 w-5 text-[#00877F]" />No medicines match these filters.</td></tr>}
                   </tbody>
                 </table>
               </div>
@@ -758,9 +758,9 @@ export default function AllMedicines() {
                   <div className="col-span-2 flex items-center justify-between"><span className="text-[10px] font-medium text-slate-400">Price / pack</span><span className="text-sm font-bold text-[#082B59]">₹{medicine.price.toFixed(2)}</span></div>
                 </div>
                 <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
-                  <Link aria-label={`View ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e4efff] px-2.5 text-[11px] font-semibold text-[#1d4ed8] transition hover:bg-[#cfe2ff]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</Link>
-                  <Link aria-label={`Edit ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e2f7f3] px-2.5 text-[11px] font-semibold text-[#007a73] transition hover:bg-[#ccf0e9]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit</Link>
-                  <button aria-label={`Delete ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#ffe6ec] px-2.5 text-[11px] font-semibold text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Delete</button>
+                  <Link aria-label={`View ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e3f5fc] px-2.5 text-[11px] font-semibold text-[#087EBD] transition hover:bg-[#cdeaf8]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</Link>
+                  <Link aria-label={`Edit ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e2f7f3] px-2.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#c8efe8]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit</Link>
+                  <button aria-label={`Delete ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#eaf1fa] px-2.5 text-[11px] font-semibold text-[#082B59] transition hover:bg-[#d6e4f5]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Delete</button>
                 </div>
               </article>
             ))}
