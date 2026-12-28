@@ -91,6 +91,232 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS medicine_category (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      category_code VARCHAR(64) NOT NULL UNIQUE,
+      name VARCHAR(191) NOT NULL,
+      description TEXT NULL,
+      image VARCHAR(512) NULL,
+      status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY medicine_category_superadmin_idx (superadmin_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS medicine_type (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      type_code VARCHAR(64) NOT NULL UNIQUE,
+      name VARCHAR(191) NOT NULL,
+      administration_route VARCHAR(191) NULL,
+      description TEXT NULL,
+      storage_instruction TEXT NULL,
+      status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      image VARCHAR(512) NULL,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY medicine_type_superadmin_idx (superadmin_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS medicines (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      code VARCHAR(64) NOT NULL UNIQUE,
+      name VARCHAR(191) NOT NULL,
+      generic_name VARCHAR(191) NULL,
+      status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+      hospital_id VARCHAR(64) NULL,
+      hospital_name VARCHAR(191) NULL,
+      brand_name VARCHAR(191) NULL,
+      category VARCHAR(191) NOT NULL,
+      medicine_type VARCHAR(191) NOT NULL,
+      pack_size VARCHAR(191) NULL,
+      pack_price DECIMAL(12,2) NULL,
+      stock_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+      description TEXT NULL,
+      manufacturing_date DATE NULL,
+      expiry_date DATE NULL,
+      purchase_date DATE NULL,
+      supplier_name VARCHAR(191) NULL,
+      prescription_required BOOLEAN NOT NULL DEFAULT FALSE,
+      side_effects JSON NOT NULL,
+      dosage_instruction TEXT NULL,
+      images JSON NOT NULL,
+      mrp DECIMAL(12,2) NULL,
+      offer_percentage DECIMAL(5,2) NULL,
+      selling_price DECIMAL(12,2) NULL,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY medicines_superadmin_idx (superadmin_id),
+      KEY medicines_category_idx (category),
+      KEY medicines_type_idx (medicine_type)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS prescriptions (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      prescription_code VARCHAR(64) NOT NULL UNIQUE,
+      prescription_date DATE NOT NULL,
+      prescription_image VARCHAR(512) NULL,
+      patient_name VARCHAR(191) NULL,
+      patient_id VARCHAR(64) NULL,
+      patient_age TINYINT UNSIGNED NULL,
+      patient_gender VARCHAR(32) NULL,
+      patient_mobile VARCHAR(32) NULL,
+      patient_blood_group VARCHAR(8) NULL,
+      medicine_items JSON NOT NULL,
+      pharmacist_id BIGINT UNSIGNED NOT NULL,
+      pharmacist_name VARCHAR(191) NOT NULL,
+      total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_status ENUM('unpaid', 'paid', 'partial') NOT NULL DEFAULT 'unpaid',
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY prescriptions_date_idx (prescription_date),
+      KEY prescriptions_pharmacist_idx (pharmacist_id),
+      KEY prescriptions_superadmin_idx (superadmin_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  const [prescriptionColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'prescriptions'`,
+  );
+  const existingPrescriptionColumns = new Set(prescriptionColumns.map((column) => column.COLUMN_NAME));
+  const patientColumnMigrations = [
+    ["patient_name", "VARCHAR(191) NULL"],
+    ["patient_id", "VARCHAR(64) NULL"],
+    ["patient_age", "TINYINT UNSIGNED NULL"],
+    ["patient_gender", "VARCHAR(32) NULL"],
+    ["patient_mobile", "VARCHAR(32) NULL"],
+    ["patient_blood_group", "VARCHAR(8) NULL"],
+  ];
+  for (const [column, definition] of patientColumnMigrations) {
+    if (!existingPrescriptionColumns.has(column)) {
+      await pool.query(`ALTER TABLE prescriptions ADD COLUMN ${column} ${definition}`);
+    }
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pharmacy_orders (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      invoice_number VARCHAR(64) NOT NULL UNIQUE,
+      prescription_id CHAR(36) NULL UNIQUE,
+      customer_id BIGINT UNSIGNED NULL,
+      customer_name VARCHAR(191) NOT NULL,
+      customer_phone VARCHAR(32) NULL,
+      order_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
+      discount_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+      tax_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+      total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      amount_paid DECIMAL(12,2) NOT NULL DEFAULT 0,
+      balance_due DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_status ENUM('unpaid', 'partial', 'paid', 'refunded') NOT NULL DEFAULT 'unpaid',
+      order_status ENUM('draft', 'confirmed', 'dispensed', 'cancelled') NOT NULL DEFAULT 'draft',
+      pharmacist_id BIGINT UNSIGNED NOT NULL,
+      pharmacist_name VARCHAR(191) NOT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY pharmacy_orders_date_idx (order_date),
+      KEY pharmacy_orders_pharmacist_idx (pharmacist_id),
+      KEY pharmacy_orders_superadmin_idx (superadmin_id),
+      CONSTRAINT pharmacy_order_prescription_fk FOREIGN KEY (prescription_id) REFERENCES prescriptions(id) ON DELETE RESTRICT,
+      CONSTRAINT pharmacy_order_customer_fk FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pharmacy_order_items (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      pharmacy_order_id CHAR(36) NOT NULL,
+      prescription_item_index INT UNSIGNED NOT NULL,
+      medicine_id CHAR(36) NULL,
+      medicine_name VARCHAR(191) NOT NULL,
+      generic_name VARCHAR(191) NULL,
+      medicine_type VARCHAR(191) NULL,
+      category VARCHAR(191) NULL,
+      dosage VARCHAR(191) NOT NULL,
+      frequency JSON NOT NULL,
+      route VARCHAR(191) NULL,
+      duration_days INT UNSIGNED NOT NULL,
+      timing VARCHAR(191) NULL,
+      instructions JSON NOT NULL,
+      tablets_per_dose INT UNSIGNED NOT NULL,
+      quantity INT UNSIGNED NOT NULL,
+      unit_price DECIMAL(12,2) NOT NULL,
+      line_total DECIMAL(12,2) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY pharmacy_order_item_unique (pharmacy_order_id, prescription_item_index),
+      KEY pharmacy_order_item_medicine_idx (medicine_id),
+      CONSTRAINT pharmacy_order_item_order_fk FOREIGN KEY (pharmacy_order_id) REFERENCES pharmacy_orders(id) ON DELETE CASCADE,
+      CONSTRAINT pharmacy_order_item_medicine_fk FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pharmacy_order_payments (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      pharmacy_order_id CHAR(36) NOT NULL,
+      amount DECIMAL(12,2) NOT NULL,
+      payment_method ENUM('cash', 'upi', 'card', 'other') NOT NULL,
+      transaction_reference VARCHAR(191) NULL,
+      payment_status ENUM('paid', 'refunded') NOT NULL DEFAULT 'paid',
+      paid_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      superadmin_id BIGINT UNSIGNED NOT NULL,
+      KEY pharmacy_order_payment_order_idx (pharmacy_order_id),
+      CONSTRAINT pharmacy_order_payment_order_fk FOREIGN KEY (pharmacy_order_id) REFERENCES pharmacy_orders(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  for (const tableName of ["medicine_category", "medicine_type"]) {
+    const [columns] = await pool.execute(
+      `SELECT COLUMN_NAME, COLUMN_TYPE
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+      [tableName],
+    );
+    const idColumn = columns.find((column) => column.COLUMN_NAME === "id");
+    if (idColumn?.COLUMN_TYPE.toLowerCase() !== "char(36)") {
+      const hasMigrationColumn = columns.some((column) => column.COLUMN_NAME === "uuid_migration_id");
+      if (!hasMigrationColumn) {
+        await pool.query(`ALTER TABLE ${tableName} ADD COLUMN uuid_migration_id CHAR(36) NULL`);
+      }
+      await pool.query(`UPDATE ${tableName} SET uuid_migration_id = COALESCE(uuid_migration_id, UUID())`);
+      await pool.query(
+        `ALTER TABLE ${tableName}
+         DROP PRIMARY KEY,
+         DROP COLUMN id,
+         CHANGE COLUMN uuid_migration_id id CHAR(36) NOT NULL FIRST,
+         ADD PRIMARY KEY (id)`,
+      );
+    }
+    if (columns.some((column) => column.COLUMN_NAME === "code_sequence")) {
+      await pool.query(`ALTER TABLE ${tableName} DROP COLUMN code_sequence`);
+    }
+  }
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS subscription_plans (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       plan_code VARCHAR(64) NOT NULL UNIQUE,

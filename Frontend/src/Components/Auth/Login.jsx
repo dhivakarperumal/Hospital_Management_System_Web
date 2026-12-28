@@ -120,6 +120,8 @@ function Login() {
       navigate("/superadmin", { replace: true });
     } else if (role === "admin") {
       navigate("/admin", { replace: true });
+    } else if (role === "pharmacist") {
+      navigate("/pharmacist", { replace: true });
     } else {
       navigate("/", { replace: true });
     }

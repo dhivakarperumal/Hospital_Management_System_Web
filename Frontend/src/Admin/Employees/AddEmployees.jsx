@@ -42,6 +42,8 @@ const TABS = [
   { id: "login", label: "Login & Access", hint: "Portal credentials", icon: Building2 },
 ];
 
+const ROLE_OPTIONS = ["employee", "doctor", "nurse", "pharmacist", "manager", "admin"];
+
 const HOSPITAL_DEPARTMENTS = [
   "General Medicine",
   "Cardiology",
@@ -1170,82 +1172,16 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
             )}
 
             {activeTab === "employment" && (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Field
-                  label="Department"
-                  name="department"
-                  value={form.department}
-                  onChange={handleChange}
-                  error={fieldErrors.department}
-                  list="hospital-department-options"
-                  placeholder="e.g. Cardiology, Nursing"
-                  required
-                />
-                <datalist id="hospital-department-options">
-                  {HOSPITAL_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept} />
-                  ))}
-                </datalist>
-                <Field
-                  label="Designation"
-                  name="designation"
-                  value={form.designation}
-                  onChange={handleChange}
-                  error={fieldErrors.designation}
-                  placeholder="e.g. Senior Nurse, Consultant"
-                  required
-                />
-                <Field
-                  label="Team Lead / Reporting Manager"
-                  name="reportingManager"
-                  value={form.reportingManager}
-                  onChange={handleChange}
-                  placeholder="Manager name"
-                />
-                <Field
-                  label="Joining Date"
-                  name="joiningDate"
-                  value={form.joiningDate}
-                  onChange={handleChange}
-                  error={fieldErrors.joiningDate}
-                  type="date"
-                  required
-                />
-                <Field
-                  label="Confirmation Date"
-                  name="confirmationDate"
-                  value={form.confirmationDate}
-                  onChange={handleChange}
-                  type="date"
-                />
-                <SelectField
-                  label="Employment Status"
-                  name="employmentStatus"
-                  value={form.employmentStatus}
-                  onChange={handleChange}
-                  options={["Active", "Probation", "Confirmed", "Inactive", "Resigned", "Terminated"]}
-                />
-                <SelectField
-                  label="Employment Type"
-                  name="employmentType"
-                  value={form.employmentType}
-                  onChange={handleChange}
-                  options={["Full-time", "Part-time", "Contract", "Intern", "Visiting"]}
-                />
-                <SelectField
-                  label="Assign Role"
-                  name="role"
-                  value={form.role || "employee"}
-                  onChange={handleChange}
-                  options={ASSIGN_ROLE_OPTIONS.includes(form.role || "employee") ? ASSIGN_ROLE_OPTIONS : [form.role || "employee", ...ASSIGN_ROLE_OPTIONS]}
-                />
-                <Field
-                  label="Work Location"
-                  name="workLocation"
-                  value={form.workLocation}
-                  onChange={handleChange}
-                  placeholder="Branch / ward / building"
-                />
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <Field label="Department" name="department" value={form.department} onChange={handleChange} required />
+                <Field label="Designation" name="designation" value={form.designation} onChange={handleChange} required />
+                <Field label="Team Lead / Reporting Manager" name="reportingManager" value={form.reportingManager} onChange={handleChange} />
+                <Field label="Joining Date" name="joiningDate" value={form.joiningDate} onChange={handleChange} type="date" required />
+                <Field label="Confirmation Date" name="confirmationDate" value={form.confirmationDate} onChange={handleChange} type="date" />
+                <SelectField label="Employment Status" name="employmentStatus" value={form.employmentStatus} onChange={handleChange} options={["Active", "Probation", "Confirmed", "Inactive", "Resigned", "Terminated"]} />
+                <SelectField label="Employment Type" name="employmentType" value={form.employmentType} onChange={handleChange} options={["Full-time", "Part-time", "Contract", "Intern", "Visiting"]} />
+                <SelectField label="Role" name="role" value={form.role} onChange={handleChange} options={["employee", "doctor", "nurse", "manager", "admin"]} />
+                <Field label="Work Location" name="workLocation" value={form.workLocation} onChange={handleChange} />
               </div>
             )}
 
@@ -1556,103 +1492,13 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
             )}
 
             {activeTab === "login" && (
-              <div className="space-y-5">
-                <div className="superadmin-shop-accent-box flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-3.5 text-xs font-medium text-[var(--color-secondary)]">
-                  <CheckCircle2 size={18} className="shrink-0 text-[var(--color-primary-dark)]" aria-hidden="true" />
-                  <span>
-                    Username is auto-filled from the employee’s name, official email from their personal email, and login mobile/password from their mobile number. Login role follows the assigned role when supported. You can change these before saving.
-                  </span>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field
-                    label="Username"
-                    name="username"
-                    value={form.username}
-                    onChange={handleChange}
-                    error={fieldErrors.username}
-                    placeholder="e.g. john.doe"
-                    required
-                  />
-                  <Field
-                    label="Official Email Address"
-                    name="officialEmail"
-                    value={form.officialEmail}
-                    onChange={handleChange}
-                    error={fieldErrors.officialEmail}
-                    type="email"
-                    placeholder="name@qtechxhospital.in"
-                    required
-                  />
-                  <Field
-                    label="Login Mobile Number"
-                    name="loginMobile"
-                    value={form.loginMobile}
-                    onChange={handleChange}
-                    error={fieldErrors.loginMobile}
-                    inputMode="numeric"
-                    maxLength={10}
-                    placeholder={form.mobileNumber || "9876543210"}
-                    hint="Auto-filled from personal mobile; you can change it."
-                    required
-                  />
-                  <SelectField
-                    label="Login Role"
-                    name="loginRole"
-                    value={form.loginRole}
-                    onChange={handleChange}
-                    error={fieldErrors.loginRole}
-                    options={["employee", "doctor", "nurse", "manager", "admin"]}
-                    formatOption={(opt) => opt.charAt(0).toUpperCase() + opt.slice(1)}
-                    required
-                  />
-                  <SelectField
-                    label="Account Status"
-                    name="accountStatus"
-                    value={form.accountStatus}
-                    onChange={handleChange}
-                    options={["active", "inactive"]}
-                    formatOption={(opt) => opt.charAt(0).toUpperCase() + opt.slice(1)}
-                  />
-                  <label className={labelClass}>
-                    <span>
-                      Temporary Password
-                      {!isEditing && <span className="ml-1 text-rose-600">*</span>}
-                    </span>
-                    <span className="relative block">
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        name="temporaryPassword"
-                        value={form.temporaryPassword}
-                        onChange={handleChange}
-                        autoComplete="new-password"
-                        required={!isEditing}
-                        aria-invalid={Boolean(fieldErrors.temporaryPassword)}
-                        aria-describedby={fieldErrors.temporaryPassword ? "temporaryPassword-error" : undefined}
-                        placeholder={isEditing ? "Leave blank to keep current" : "Minimum 8 characters"}
-                        className={`${inputClass} pr-11 ${fieldErrors.temporaryPassword ? errorInputClass : ""}`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((visible) => !visible)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        aria-pressed={showPassword}
-                        className="superadmin-profile-eye-btn absolute right-2 top-1/2 mt-0.5 -translate-y-1/2 cursor-pointer rounded-lg p-2 transition focus:outline-none"
-                      >
-                        {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
-                      </button>
-                    </span>
-                    {fieldErrors.temporaryPassword && (
-                      <span
-                        id="temporaryPassword-error"
-                        role="alert"
-                        className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-rose-600"
-                      >
-                        {fieldErrors.temporaryPassword}
-                      </span>
-                    )}
-                  </label>
-                </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Username" name="username" value={form.username} onChange={handleChange} required />
+                <Field label="Official Email Address" name="officialEmail" value={form.officialEmail} onChange={handleChange} type="email" required />
+                <Field label="Mobile Number" name="loginMobile" value={form.loginMobile || form.mobileNumber} onChange={handleChange} required />
+                <SelectField label="Login Role" name="loginRole" value={form.loginRole} onChange={handleChange} options={["employee", "doctor", "nurse", "manager", "admin"]} required />
+                <SelectField label="Account Status" name="accountStatus" value={form.accountStatus} onChange={handleChange} options={["active", "inactive"]} />
+                <Field label="Temporary Password" name="temporaryPassword" value={form.temporaryPassword} onChange={handleChange} type="password" required={!isEditing} />
               </div>
             )}
           </div>

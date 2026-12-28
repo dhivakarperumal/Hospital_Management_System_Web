@@ -2,7 +2,7 @@ import React, { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
-import { createHashRouter, RouterProvider } from "react-router-dom";
+import { createHashRouter, Navigate, RouterProvider } from "react-router-dom";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider } from "./PrivateRouter/AuthContext.jsx";
 import { StoreProvider } from "./PrivateRouter/StoreContext.jsx";
@@ -20,6 +20,19 @@ const Register = React.lazy(() => import("./Components/Auth/Register.jsx"));
 // Lazy Load Admin Components
 const AdminPanel = React.lazy(() => import("./Admin/AdminPanel.jsx"));
 const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
+const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
+const PharmacistDashboard = React.lazy(() => import("./Pharmacist/pages/Dashboard.jsx"));
+const MedicineTypeForm = React.lazy(() => import("./Pharmacist/pages/MedicineTypeForm.jsx"));
+const CategoryForm = React.lazy(() => import("./Pharmacist/pages/CategoryForm.jsx"));
+const AddMedicine = React.lazy(() => import("./Pharmacist/pages/AddMedicine.jsx"));
+const AllMedicines = React.lazy(() => import("./Pharmacist/pages/AllMedicines.jsx"));
+const Prescriptions = React.lazy(() => import("./Pharmacist/pages/Prescriptions.jsx"));
+const InventoryManagement = React.lazy(() => import("./Pharmacist/pages/InventoryManagement.jsx"));
+const ExpiryManagement = React.lazy(() => import("./Pharmacist/pages/ExpiryManagement.jsx"));
+const SalesBilling = React.lazy(() => import("./Pharmacist/pages/SalesBilling.jsx"));
+const ReportsAnalytics = React.lazy(() => import("./Pharmacist/pages/ReportsAnalytics.jsx"));
+const PharmacistSettings = React.lazy(() => import("./Pharmacist/pages/Settings.jsx"));
+const PharmacistProfile = React.lazy(() => import("./Pharmacist/pages/Profile.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
@@ -133,6 +146,27 @@ const router = createHashRouter([
       { path: "settings", element: <SuperSettings /> },
       { path: "code-settings", element: <CodeSettings backTo="/superadmin/settings" scope="superadmin" /> },
       { path: "materials", element: <AllHospital /> },
+    ],
+  },
+  {
+    path: "/pharmacist",
+    element: <PharmacistPanel />,
+    errorElement: <ErrorPage />,
+    children: [
+      { index: true, element: <PharmacistDashboard /> },
+      { path: "medicines", element: <Navigate to="/pharmacist/medicines/all" replace /> },
+      { path: "medicines/types", element: <MedicineTypeForm /> },
+      { path: "medicines/categories", element: <CategoryForm /> },
+      { path: "medicines/add", element: <AddMedicine /> },
+      { path: "medicines/all", element: <AllMedicines /> },
+      { path: "prescriptions", element: <Prescriptions /> },
+      { path: "inventory", element: <InventoryManagement /> },
+      { path: "stock-update", element: <Navigate to="/pharmacist/inventory" replace /> },
+      { path: "expiry", element: <ExpiryManagement /> },
+      { path: "sales", element: <SalesBilling /> },
+      { path: "reports", element: <ReportsAnalytics /> },
+      { path: "settings", element: <PharmacistSettings /> },
+      { path: "profile", element: <PharmacistProfile /> },
     ],
   },
 ]);
