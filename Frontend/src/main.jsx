@@ -30,7 +30,7 @@ const AllMedicines = React.lazy(() => import("./Pharmacist/Medicine/AllMedicines
 const MedicineDetails = React.lazy(() => import("./Pharmacist/Medicine/MedicineDetails.jsx"));
 const Prescriptions = React.lazy(() => import("./Pharmacist/Prescription/Prescriptions.jsx"));
 const InventoryManagement = React.lazy(() => import("./Pharmacist/Medicine/InventoryManagement.jsx"));
-const ExpiryManagement = React.lazy(() => import("./Pharmacist/Expiry/ExpiryManagement.jsx"));
+const ExpiryManagement = React.lazy(() => import("./Pharmacist/Medicine/ExpiryManagement.jsx"));
 const SalesBilling = React.lazy(() => import("./Pharmacist/Billing/SalesBilling.jsx"));
 const ReportsAnalytics = React.lazy(() => import("./Pharmacist/Report/ReportsAnalytics.jsx"));
 const PharmacistSettings = React.lazy(() => import("./Pharmacist/Settings/Settings.jsx"));
