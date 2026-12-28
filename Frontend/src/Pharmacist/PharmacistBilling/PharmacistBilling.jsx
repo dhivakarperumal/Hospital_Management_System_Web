@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
-  ClipboardList,
   CreditCard,
   FileText,
   IndianRupee,
@@ -345,6 +344,14 @@ export default function PharmacistBilling() {
   };
 
   const sourceItems = prescription?.medicines || [];
+  const isDraftModalOpen = Boolean(!isLoading && prescription && !isOrderModalOpen);
+  const isAnyModalOpen = isOrderModalOpen || isDraftModalOpen;
+
+  const closeDraftModal = () => {
+    if (isSubmitting) return;
+    setPrescription(null);
+    setError("");
+  };
 
   return (
     <div className="animate-in fade-in space-y-5">
@@ -381,12 +388,12 @@ export default function PharmacistBilling() {
         />
       </section>
 
-      {error && !isOrderModalOpen && (
+      {error && !isAnyModalOpen && (
         <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
           {error}
         </p>
       )}
-      {notice && !isOrderModalOpen && (
+      {notice && !isAnyModalOpen && (
         <div
           className="flex items-center justify-between gap-3 rounded-xl border border-[#00877F]/25 bg-[#e5f6f3] px-4 py-3 text-xs font-medium text-[#006660]"
           role="status"
@@ -398,7 +405,7 @@ export default function PharmacistBilling() {
         </div>
       )}
 
-      {isLoading ? (
+      {isLoading && (
         <section
           className="rounded-[20px] border border-white/90 bg-white/95 px-5 py-14 text-center text-sm text-slate-500 ring-1 ring-[#00877F]/15 backdrop-blur-md"
           style={{
@@ -406,79 +413,6 @@ export default function PharmacistBilling() {
           }}
         >
           Loading billing records…
-        </section>
-      ) : prescription ? (
-        <section
-          className="overflow-hidden rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-[#00877F]/15 backdrop-blur-md"
-          style={{
-            boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 4px 14px -6px rgba(0, 135, 127, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
-          }}
-        >
-          <div
-            className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-white sm:px-6"
-            style={{ background: "linear-gradient(125deg, #082B59 0%, #0A5273 55%, #00877F 100%)" }}
-          >
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7BE9DD]">Draft Setup</p>
-              <h3 className="text-lg font-bold tracking-tight">Create Bill from Prescription</h3>
-              <p className="text-xs text-white/80">
-                {prescription.prescriptionId} · {String(prescription.date).slice(0, 10)} · Prescribed by {prescription.pharmacistName}
-              </p>
-            </div>
-            <button
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-4 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-white/25"
-              onClick={() => navigate("/pharmacist/prescriptions")}
-              type="button"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Prescriptions
-            </button>
-          </div>
-
-          <div className="space-y-5 p-5 sm:p-6">
-            <MedicineItems items={sourceItems} />
-            <div className="flex justify-end">
-              <span className="rounded-full bg-[#e5f6f3] px-4 py-1.5 text-sm font-extrabold text-[#007a73]">
-                Prescription total: {money(prescription.totalAmount)}
-              </span>
-            </div>
-            <form className="grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2" onSubmit={createDraft}>
-              <TextField label="Customer / patient name" onChange={(event) => setCustomerName(event.target.value)} placeholder="Enter customer or patient name" required value={customerName} />
-              <TextField label="Phone number" onChange={(event) => setCustomerPhone(event.target.value)} placeholder="Enter phone number (optional)" value={customerPhone} />
-              <p className="text-[11px] font-medium text-slate-500 sm:col-span-2">
-                Creating this draft does not change stock or collect payment. You can review it before confirming.
-              </p>
-              <button
-                className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2"
-                disabled={isSubmitting}
-                type="submit"
-              >
-                {isSubmitting ? "Creating draft…" : "Create Billing Draft"}
-              </button>
-            </form>
-          </div>
-        </section>
-      ) : (
-        <section
-          className="relative z-20 rounded-[20px] border border-white/90 p-6 text-center ring-1 ring-[#00877F]/15 backdrop-blur-md"
-          style={{
-            background: "linear-gradient(135deg, rgba(232,241,252,0.52) 0%, rgba(255,255,255,0.97) 52%, rgba(215,245,240,0.6) 100%)",
-            boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 6px 18px -10px rgba(0, 135, 127, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
-          }}
-        >
-          <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#dcf6f2] to-[#bcece5] text-[#00877F] shadow-[0_8px_16px_-8px_rgba(0,135,127,0.4)]">
-            <ClipboardList className="h-6 w-6" strokeWidth={2} />
-          </span>
-          <h3 className="text-base font-bold text-[#082B59]">Select a Prescription to Bill</h3>
-          <p className="mt-1 text-xs text-slate-500">
-            Open Prescriptions and select Create bill to load its medicines here, or pick an existing bill below.
-          </p>
-          <Link
-            className="mt-4 inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389]"
-            to="/pharmacist/prescriptions"
-          >
-            Go to Prescriptions
-          </Link>
         </section>
       )}
 
@@ -835,6 +769,87 @@ export default function PharmacistBilling() {
                 </div>
               </div>
             )}
+          </div>
+        </FormModal>
+      )}
+
+      {isDraftModalOpen && (
+        <FormModal
+          className="max-w-5xl"
+          footer={(
+            <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#082B59]/25 bg-white px-4 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb] disabled:opacity-50"
+                disabled={isSubmitting}
+                onClick={() => navigate("/pharmacist/prescriptions")}
+                type="button"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to Prescriptions
+              </button>
+              <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center">
+                <button
+                  className="h-10 cursor-pointer rounded-full border border-slate-200/90 bg-white px-5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                  disabled={isSubmitting}
+                  onClick={closeDraftModal}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={isSubmitting}
+                  form="billing-draft-form"
+                  type="submit"
+                >
+                  {isSubmitting ? "Creating draft…" : "Create Billing Draft"}
+                </button>
+              </div>
+            </div>
+          )}
+          icon={ReceiptText}
+          kicker="Draft Setup"
+          onClose={closeDraftModal}
+          subtitle={`${prescription.prescriptionId} · ${String(prescription.date).slice(0, 10)} · Prescribed by ${prescription.pharmacistName}`}
+          title="Create Bill from Prescription"
+        >
+          <div className="space-y-5 p-5 sm:p-6">
+            {error && (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
+                {error}
+              </p>
+            )}
+
+            <MedicineItems items={sourceItems} />
+
+            <div className="flex justify-end">
+              <span className="rounded-full bg-[#e5f6f3] px-4 py-1.5 text-sm font-extrabold text-[#007a73]">
+                Prescription total: {money(prescription.totalAmount)}
+              </span>
+            </div>
+
+            <form
+              className="grid gap-4 rounded-2xl border border-white/90 bg-white/90 p-4 shadow-[0_8px_20px_-14px_rgba(8,43,89,0.16)] sm:grid-cols-2"
+              id="billing-draft-form"
+              onSubmit={createDraft}
+            >
+              <TextField
+                label="Customer / patient name"
+                onChange={(event) => setCustomerName(event.target.value)}
+                placeholder="Enter customer or patient name"
+                required
+                value={customerName}
+              />
+              <TextField
+                label="Phone number"
+                onChange={(event) => setCustomerPhone(event.target.value)}
+                placeholder="Enter phone number (optional)"
+                value={customerPhone}
+              />
+              <p className="text-[11px] font-medium text-slate-500 sm:col-span-2">
+                Creating this draft does not change stock or collect payment. You can review it before confirming.
+              </p>
+            </form>
           </div>
         </FormModal>
       )}

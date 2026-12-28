@@ -50,10 +50,10 @@ const navigation = [
       { label: "Category", path: "/pharmacist/medicines/categories", icon: FolderKanban, badgeKey: "categoryCount" },
       { label: "Medicine Type", path: "/pharmacist/medicines/types", icon: Pill, badgeKey: "medicineTypeCount" },
       { label: "Inventory Management", path: "/pharmacist/inventory", icon: Boxes, badgeKey: "inStockMedicineCount" },
+      { label: "Expiry Management", path: "/pharmacist/expiry", icon: Clock3, badgeKey: "expiry" },
     ],
   },
   { label: "Prescriptions", path: "/pharmacist/prescriptions", icon: ClipboardList, badgeKey: "prescriptions" },
-  { label: "Expiry Management", path: "/pharmacist/expiry", icon: Clock3, badgeKey: "expiry" },
   { label: "Sales & Billing", path: "/pharmacist/sales", icon: ShoppingCart },
   { label: "Reports & Analytics", path: "/pharmacist/reports", icon: BarChart3 },
 ];
@@ -64,7 +64,9 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
   const { name, email, roleLabel, initials, avatarUrl } = getPharmacistIdentity(user);
   const [sidebarCounts, setSidebarCounts] = useState({});
   const [medicinesOpen, setMedicinesOpen] = useState(() =>
-    pathname.startsWith("/pharmacist/medicines") || pathname === "/pharmacist/inventory"
+    pathname.startsWith("/pharmacist/medicines") ||
+    pathname === "/pharmacist/inventory" ||
+    pathname === "/pharmacist/expiry"
   );
 
   useEffect(() => {
@@ -145,7 +147,10 @@ export default function PharmacistSidebar({ isOpen, onClose }) {
         {navigation.map(({ label, path, icon: Icon, end, badgeKey, children }) => {
           const badge = badgeKey ? sidebarCounts[badgeKey] : undefined;
           if (children) {
-            const isActive = pathname.startsWith("/pharmacist/medicines") || pathname === "/pharmacist/inventory";
+            const isActive =
+              pathname.startsWith("/pharmacist/medicines") ||
+              pathname === "/pharmacist/inventory" ||
+              pathname === "/pharmacist/expiry";
             return (
               <div key={label}>
                 <button
