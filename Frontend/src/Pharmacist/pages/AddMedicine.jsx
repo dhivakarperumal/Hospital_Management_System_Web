@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Boxes, ImagePlus, Plus, Trash2 } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Boxes, ImagePlus, Plus, Trash2 } from "lucide-react";
 import api from "../../api";
+import { resolveMediaUrl } from "../../utils/media";
 import { FormActions, FormField, StatusToggle } from "../components/FormControls";
 import { PageHeading } from "../components/SectionPage";
+
+const MAX_IMAGES = 10;
 
 const initialForm = {
   name: "",
@@ -27,7 +30,40 @@ const initialForm = {
   sellingPrice: "",
 };
 
-function ImageGalleryUpload({ images, onChange }) {
+function formatDateInput(value) {
+  if (!value) return "";
+  return String(value).slice(0, 10);
+}
+
+function toTextValue(value) {
+  return value === null || value === undefined ? "" : String(value);
+}
+
+function mapMedicineToForm(medicine) {
+  return {
+    name: toTextValue(medicine.name),
+    genericName: toTextValue(medicine.genericName),
+    hospitalId: toTextValue(medicine.hospitalId),
+    hospitalName: toTextValue(medicine.hospitalName),
+    brandName: toTextValue(medicine.brandName),
+    category: toTextValue(medicine.category),
+    medicineType: toTextValue(medicine.medicineType),
+    packSize: toTextValue(medicine.packSize),
+    packPrice: toTextValue(medicine.packPrice),
+    stockQuantity: toTextValue(medicine.stockQuantity ?? 0),
+    description: toTextValue(medicine.description),
+    manufacturingDate: formatDateInput(medicine.manufacturingDate),
+    expiryDate: formatDateInput(medicine.expiryDate),
+    purchaseDate: formatDateInput(medicine.purchaseDate),
+    supplierName: toTextValue(medicine.supplierName),
+    dosageInstruction: toTextValue(medicine.dosageInstruction),
+    mrp: toTextValue(medicine.mrp),
+    offerPercentage: toTextValue(medicine.offerPercentage),
+    sellingPrice: toTextValue(medicine.sellingPrice),
+  };
+}
+
+function ImageGalleryUpload({ existingImages = [], onRemoveExisting, images, onChange }) {
   const previews = useMemo(
     () => images.map((file) => ({ file, url: URL.createObjectURL(file) })),
     [images]
@@ -37,28 +73,49 @@ function ImageGalleryUpload({ images, onChange }) {
     previews.forEach(({ url }) => URL.revokeObjectURL(url));
   }, [previews]);
 
+  const totalCount = existingImages.length + images.length;
+
   const addImages = (event) => {
     const selectedFiles = Array.from(event.target.files || []);
-    onChange((current) => [...current, ...selectedFiles]);
+    const remaining = Math.max(0, MAX_IMAGES - existingImages.length - images.length);
+    if (remaining > 0) {
+      onChange((current) => [...current, ...selectedFiles.slice(0, remaining)]);
+    }
     event.target.value = "";
   };
 
   return (
     <div>
-      <span className="text-xs font-semibold text-slate-700">Medicine images</span>
-      <label className="mt-2 flex min-h-28 cursor-pointer items-center gap-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-4 transition hover:border-teal-400 hover:bg-teal-50/40">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 shadow-sm"><ImagePlus className="h-5 w-5" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-xs font-semibold text-slate-700">Upload medicine images</span>
-          <span className="mt-1 block text-[10px] font-normal text-slate-500">Select up to 10 PNG, JPG or WEBP images. They will be saved with this medicine.</span>
-        </span>
-        <span className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-600">Browse files</span>
-        <input accept="image/png,image/jpeg,image/webp" className="sr-only" multiple onChange={addImages} type="file" />
-      </label>
-      {previews.length > 0 && (
+      <span className="text-xs font-semibold text-slate-700">Medicine images ({totalCount}/{MAX_IMAGES})</span>
+      {totalCount < MAX_IMAGES && (
+        <label className="mt-2 flex min-h-28 cursor-pointer items-center gap-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-4 transition hover:border-teal-400 hover:bg-teal-50/40">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 shadow-sm"><ImagePlus className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-semibold text-slate-700">Upload medicine images</span>
+            <span className="mt-1 block text-[10px] font-normal text-slate-500">Select up to {MAX_IMAGES} PNG, JPG or WEBP images. They will be saved with this medicine.</span>
+          </span>
+          <span className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-600">Browse files</span>
+          <input accept="image/png,image/jpeg,image/webp" className="sr-only" multiple onChange={addImages} type="file" />
+        </label>
+      )}
+      {(existingImages.length > 0 || previews.length > 0) && (
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {existingImages.map((src, index) => (
+            <div key={`${src}-${index}`} className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <img alt={`Saved medicine image ${index + 1}`} className="h-28 w-full object-cover" src={resolveMediaUrl(src)} />
+              <p className="truncate px-2.5 py-2 text-[10px] font-medium text-slate-500">Saved image {index + 1}</p>
+              <button
+                aria-label={`Remove saved image ${index + 1}`}
+                className="absolute right-2 top-2 rounded-lg bg-white/90 p-1.5 text-slate-600 shadow-sm transition hover:text-rose-600"
+                onClick={() => onRemoveExisting(index)}
+                type="button"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
           {previews.map(({ file, url }, index) => (
-            <div key={`${file.name}-${file.lastModified}-${index}`} className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div key={`${file.name}-${file.lastModified}-${index}`} className="group relative overflow-hidden rounded-xl border border-teal-200 bg-white">
               <img alt={file.name} className="h-28 w-full object-cover" src={url} />
               <p className="truncate px-2.5 py-2 text-[10px] font-medium text-slate-600">{file.name}</p>
               <button
@@ -78,6 +135,12 @@ function ImageGalleryUpload({ images, onChange }) {
 }
 
 function SelectField({ label, name, value, onChange, options, required = false }) {
+  const uniqueOptions = useMemo(() => {
+    const list = Array.from(new Set(options.filter(Boolean)));
+    if (value && !list.includes(value)) list.unshift(value);
+    return list;
+  }, [options, value]);
+
   return (
     <label className="block text-xs font-semibold text-slate-700">
       {label}{required && <span className="ml-1 text-rose-500">*</span>}
@@ -89,16 +152,21 @@ function SelectField({ label, name, value, onChange, options, required = false }
         value={value}
       >
         <option value="">Select {label.toLowerCase()}</option>
-        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+        {uniqueOptions.map((option) => <option key={option} value={option}>{option}</option>)}
       </select>
     </label>
   );
 }
 
 export default function AddMedicine() {
+  const { id } = useParams();
+  const isEditMode = Boolean(id);
   const navigate = useNavigate();
   const [form, setForm] = useState(initialForm);
+  const [loadedMedicine, setLoadedMedicine] = useState(null);
+  const [medicineCode, setMedicineCode] = useState("");
   const [sideEffects, setSideEffects] = useState([""]);
+  const [existingImages, setExistingImages] = useState([]);
   const [images, setImages] = useState([]);
   const [isActive, setIsActive] = useState(true);
   const [prescriptionRequired, setPrescriptionRequired] = useState(false);
@@ -106,13 +174,36 @@ export default function AddMedicine() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingOptions, setIsLoadingOptions] = useState(true);
+  const [isLoadingMedicine, setIsLoadingMedicine] = useState(isEditMode);
   const [categories, setCategories] = useState([]);
   const [medicineTypes, setMedicineTypes] = useState([]);
 
+  const applyMedicine = (medicine) => {
+    setLoadedMedicine(medicine);
+    setMedicineCode(medicine.code || "");
+    setForm(mapMedicineToForm(medicine));
+    const loadedSideEffects = Array.isArray(medicine.sideEffects)
+      ? medicine.sideEffects.filter(Boolean)
+      : [];
+    setSideEffects(loadedSideEffects.length ? loadedSideEffects : [""]);
+    setExistingImages(Array.isArray(medicine.images) ? medicine.images : []);
+    setImages([]);
+    setIsActive(medicine.status !== "inactive");
+    setPrescriptionRequired(Boolean(medicine.prescriptionRequired));
+  };
+
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.get("/medicine-categories"), api.get("/medicine-types")])
-      .then(([categoryResponse, typeResponse]) => {
+    setError("");
+    setSaved("");
+    setIsLoadingOptions(true);
+    setIsLoadingMedicine(Boolean(id));
+
+    const requests = [api.get("/medicine-categories"), api.get("/medicine-types")];
+    if (id) requests.push(api.get(`/medicines/${id}`));
+
+    Promise.all(requests)
+      .then(([categoryResponse, typeResponse, medicineResponse]) => {
         if (cancelled) return;
         setCategories((categoryResponse.data.categories || [])
           .filter((category) => category.status === "active")
@@ -120,19 +211,39 @@ export default function AddMedicine() {
         setMedicineTypes((typeResponse.data.medicineTypes || [])
           .filter((type) => type.status === "active")
           .map((type) => type.name));
+
+        if (id && medicineResponse?.data?.medicine) {
+          applyMedicine(medicineResponse.data.medicine);
+        } else if (!id) {
+          setLoadedMedicine(null);
+          setMedicineCode("");
+          setForm(initialForm);
+          setSideEffects([""]);
+          setExistingImages([]);
+          setImages([]);
+          setIsActive(true);
+          setPrescriptionRequired(false);
+        }
       })
       .catch((requestError) => {
         if (!cancelled) {
-          setError(requestError.response?.data?.message || "Could not load medicine categories and types.");
+          setError(
+            requestError.response?.data?.message
+              || (id ? "Could not load the medicine details." : "Could not load medicine categories and types."),
+          );
         }
       })
       .finally(() => {
-        if (!cancelled) setIsLoadingOptions(false);
+        if (!cancelled) {
+          setIsLoadingOptions(false);
+          setIsLoadingMedicine(false);
+        }
       });
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [id]);
 
   const updateForm = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
@@ -141,11 +252,16 @@ export default function AddMedicine() {
   };
 
   const resetForm = () => {
-    setForm(initialForm);
-    setSideEffects([""]);
-    setImages([]);
-    setIsActive(true);
-    setPrescriptionRequired(false);
+    if (isEditMode && loadedMedicine) {
+      applyMedicine(loadedMedicine);
+    } else {
+      setForm(initialForm);
+      setSideEffects([""]);
+      setExistingImages([]);
+      setImages([]);
+      setIsActive(true);
+      setPrescriptionRequired(false);
+    }
     setSaved("");
     setError("");
   };
@@ -156,29 +272,39 @@ export default function AddMedicine() {
     setSaved("");
     setError("");
     try {
-      let imagePaths = [];
+      let uploadedImagePaths = [];
       if (images.length) {
         const imageData = new FormData();
         images.forEach((image) => imageData.append("images", image));
         const uploadResponse = await api.post("/medicines/upload-images", imageData);
-        imagePaths = uploadResponse.data?.images;
-        if (!Array.isArray(imagePaths) || imagePaths.length !== images.length) {
+        uploadedImagePaths = uploadResponse.data?.images;
+        if (!Array.isArray(uploadedImagePaths) || uploadedImagePaths.length !== images.length) {
           throw new Error("The server did not return all uploaded medicine image paths.");
         }
       }
 
-      const { data } = await api.post("/medicines", {
+      const payload = {
         ...form,
         status: isActive ? "active" : "inactive",
         prescriptionRequired,
         sideEffects: sideEffects.map((effect) => effect.trim()).filter(Boolean),
-        images: imagePaths,
-      });
-      resetForm();
-      navigate("/pharmacist/medicines/all", {
-        replace: true,
-        state: { notice: `Medicine ${data.medicine.code} saved successfully.` },
-      });
+        images: [...existingImages, ...uploadedImagePaths].slice(0, MAX_IMAGES),
+      };
+
+      if (isEditMode) {
+        const { data } = await api.put(`/medicines/${id}`, payload);
+        navigate("/pharmacist/medicines/all", {
+          replace: true,
+          state: { notice: `Medicine ${data.medicine.name} updated successfully.` },
+        });
+      } else {
+        const { data } = await api.post("/medicines", payload);
+        resetForm();
+        navigate("/pharmacist/medicines/all", {
+          replace: true,
+          state: { notice: `Medicine ${data.medicine.code} saved successfully.` },
+        });
+      }
     } catch (requestError) {
       setError(requestError.response?.data?.message || requestError.message || "Could not save the medicine.");
     } finally {
@@ -186,11 +312,39 @@ export default function AddMedicine() {
     }
   };
 
+  if (isEditMode && isLoadingMedicine) {
+    return (
+      <div className="animate-in fade-in space-y-4">
+        <Link
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#0b6e69] transition hover:text-[#006660]"
+          to="/pharmacist/medicines/all"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back to All Medicines
+        </Link>
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-14 text-center text-sm text-slate-500">
+          Loading medicine for editing…
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="animate-in fade-in">
+      {isEditMode && (
+        <div className="mb-4">
+          <Link
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-teal-300 hover:text-[#0b6e69]"
+            to="/pharmacist/medicines/all"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to All Medicines
+          </Link>
+        </div>
+      )}
       <PageHeading
-        title="Add Medicine"
-        description="Enter medicine details, pricing, storage dates, and dispensing instructions."
+        title={isEditMode ? "Edit Medicine" : "Add Medicine"}
+        description={isEditMode
+          ? "Update medicine details, pricing, stock count, dates, and dispensing instructions."
+          : "Enter medicine details, pricing, storage dates, and dispensing instructions."}
       />
       <form onSubmit={submitForm} className="space-y-5">
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
@@ -199,10 +353,18 @@ export default function AddMedicine() {
               <h3 className="text-sm font-bold text-slate-800">Medicine information</h3>
               <p className="mt-1 text-xs text-slate-500">Basic identification and catalogue details.</p>
             </div>
-            <span className="rounded-full bg-teal-50 px-3 py-1 text-[10px] font-semibold text-teal-700">Saved to database</span>
+            <span className="rounded-full bg-teal-50 px-3 py-1 text-[10px] font-semibold text-teal-700">
+              {isEditMode ? "Editing record" : "Saved to database"}
+            </span>
           </div>
           <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-            <FormField label="Medicine code" name="code" value="Assigned when saved" readOnly hint="Automatically generated" />
+            <FormField
+              label="Medicine code"
+              name="code"
+              value={isEditMode ? (medicineCode || "—") : "Assigned when saved"}
+              readOnly
+              hint={isEditMode ? "Cannot be changed" : "Automatically generated"}
+            />
             <FormField label="Medicine name" name="name" value={form.name} onChange={updateForm} placeholder="Enter medicine name" required />
             <FormField label="Generic name" name="genericName" value={form.genericName} onChange={updateForm} placeholder="Enter generic name" />
             <FormField label="Hospital ID" name="hospitalId" value={form.hospitalId} onChange={updateForm} placeholder="Enter hospital ID" />
@@ -357,12 +519,25 @@ export default function AddMedicine() {
             <h3 className="text-sm font-bold text-slate-800">Medicine images</h3>
             <p className="mt-1 text-xs text-slate-500">Upload one or more images for this medicine.</p>
           </div>
-          <ImageGalleryUpload images={images} onChange={(update) => { setImages(update); setError(""); }} />
+          <ImageGalleryUpload
+            existingImages={existingImages}
+            images={images}
+            onChange={(update) => { setImages(update); setError(""); }}
+            onRemoveExisting={(removeIndex) => {
+              setExistingImages((current) => current.filter((_, idx) => idx !== removeIndex));
+              setError("");
+            }}
+          />
         </section>
 
         <section className="rounded-2xl border border-teal-100 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
           {error && <p className="mb-4 text-xs text-rose-700" role="alert">{error}</p>}
-          <FormActions disabled={isSubmitting || isLoadingOptions} onReset={resetForm} saved={saved || (isSubmitting ? "Saving medicine…" : "")} submitLabel={isSubmitting ? "Saving…" : "Save medicine"} />
+          <FormActions
+            disabled={isSubmitting || isLoadingOptions || (isEditMode && !loadedMedicine)}
+            onReset={resetForm}
+            saved={saved || (isSubmitting ? (isEditMode ? "Updating medicine…" : "Saving medicine…") : "")}
+            submitLabel={isSubmitting ? (isEditMode ? "Updating…" : "Saving…") : (isEditMode ? "Update medicine" : "Save medicine")}
+          />
         </section>
       </form>
     </div>

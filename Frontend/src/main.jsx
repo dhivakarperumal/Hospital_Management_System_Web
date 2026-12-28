@@ -26,6 +26,7 @@ const MedicineTypeForm = React.lazy(() => import("./Pharmacist/pages/MedicineTyp
 const CategoryForm = React.lazy(() => import("./Pharmacist/pages/CategoryForm.jsx"));
 const AddMedicine = React.lazy(() => import("./Pharmacist/pages/AddMedicine.jsx"));
 const AllMedicines = React.lazy(() => import("./Pharmacist/pages/AllMedicines.jsx"));
+const MedicineDetails = React.lazy(() => import("./Pharmacist/pages/MedicineDetails.jsx"));
 const Prescriptions = React.lazy(() => import("./Pharmacist/pages/Prescriptions.jsx"));
 const InventoryManagement = React.lazy(() => import("./Pharmacist/pages/InventoryManagement.jsx"));
 const ExpiryManagement = React.lazy(() => import("./Pharmacist/pages/ExpiryManagement.jsx"));
@@ -139,7 +140,9 @@ const router = createHashRouter([
       { path: "medicines/types", element: <MedicineTypeForm /> },
       { path: "medicines/categories", element: <CategoryForm /> },
       { path: "medicines/add", element: <AddMedicine /> },
+      { path: "medicines/edit/:id", element: <AddMedicine /> },
       { path: "medicines/all", element: <AllMedicines /> },
+      { path: "medicines/:id", element: <MedicineDetails /> },
       { path: "prescriptions", element: <Prescriptions /> },
       { path: "inventory", element: <InventoryManagement /> },
       { path: "stock-update", element: <Navigate to="/pharmacist/inventory" replace /> },

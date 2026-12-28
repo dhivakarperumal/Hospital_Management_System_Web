@@ -31,11 +31,7 @@ import {
 import { Link, useLocation } from "react-router-dom";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
-import {
-  MedicineDeleteModal,
-  MedicineDetailsModal,
-  MedicineEditModal,
-} from "../components/MedicineModals";
+import { MedicineDeleteModal } from "../components/MedicineModals";
 
 const statusStyles = {
   Active: "bg-[#e0f7ee] text-[#0f7a4f]",
@@ -268,10 +264,6 @@ export default function AllMedicines() {
   const [pageSize, setPageSize] = useState(5);
   const [selectedIds, setSelectedIds] = useState([]);
   const [notice, setNotice] = useState("");
-  const [activeCategories, setActiveCategories] = useState([]);
-  const [activeTypes, setActiveTypes] = useState([]);
-  const [viewingMedicine, setViewingMedicine] = useState(null);
-  const [editingMedicine, setEditingMedicine] = useState(null);
   const [deletingMedicine, setDeletingMedicine] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -284,32 +276,12 @@ export default function AllMedicines() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.allSettled([
-      api.get("/medicines"),
-      api.get("/medicine-categories"),
-      api.get("/medicine-types"),
-    ])
-      .then(([medicinesResult, categoriesResult, typesResult]) => {
-        if (cancelled) return;
-        if (medicinesResult.status === "fulfilled") {
-          setMedicines(medicinesResult.value.data.medicines || []);
-        } else {
-          setLoadError(medicinesResult.reason?.response?.data?.message || "Could not load medicines.");
-        }
-        if (categoriesResult.status === "fulfilled") {
-          setActiveCategories(
-            (categoriesResult.value.data.categories || [])
-              .filter((item) => item.status === "active")
-              .map((item) => item.name),
-          );
-        }
-        if (typesResult.status === "fulfilled") {
-          setActiveTypes(
-            (typesResult.value.data.medicineTypes || [])
-              .filter((item) => item.status === "active")
-              .map((item) => item.name),
-          );
-        }
+    api.get("/medicines")
+      .then(({ data }) => {
+        if (!cancelled) setMedicines(data.medicines || []);
+      })
+      .catch((requestError) => {
+        if (!cancelled) setLoadError(requestError.response?.data?.message || "Could not load medicines.");
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -407,17 +379,7 @@ export default function AllMedicines() {
     event.target.value = "";
   };
 
-  const handleMedicineSaved = (updatedMedicine) => {
-    setMedicines((current) => current.map((item) => (
-      item.id === updatedMedicine.id ? updatedMedicine : item
-    )));
-    setEditingMedicine(null);
-    setViewingMedicine(null);
-    setNotice(`Medicine ${updatedMedicine.name} updated successfully.`);
-  };
-
   const openDeleteModal = (medicine) => {
-    setViewingMedicine(null);
     setDeleteError("");
     setDeletingMedicine(medicine);
   };
@@ -617,13 +579,12 @@ export default function AllMedicines() {
                     <td className="px-5 py-3.5"><input aria-label={`Select ${medicine.name}`} checked={selectedIds.includes(medicine.id)} className="h-4 w-4 rounded border-slate-300 accent-[#007a73]" onChange={() => setSelectedIds((current) => current.includes(medicine.id) ? current.filter((id) => id !== medicine.id) : [...current, medicine.id])} type="checkbox" /></td>
                     <td className="px-3 py-3"><MedicineThumbnail medicine={medicine} /></td>
                     <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-[#0f1f3d]">
-                      <button
-                        className="text-left transition hover:text-[#007a73]"
-                        onClick={() => setViewingMedicine(medicine)}
-                        type="button"
+                      <Link
+                        className="transition hover:text-[#007a73]"
+                        to={`/pharmacist/medicines/${medicine.id}`}
                       >
                         {medicine.name}
-                      </button>
+                      </Link>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">{medicine.generic}</td>
                     <td className="px-3 py-3"><span className="inline-flex whitespace-nowrap rounded-full bg-[#dff5f0] px-3 py-1 text-[11px] font-semibold text-[#0f766e]">{medicine.category}</span></td>
@@ -633,8 +594,8 @@ export default function AllMedicines() {
                     <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-[#0f1f3d]">{medicine.price.toFixed(2)}</td>
                     <td className="px-3 py-3"><StatusBadge status={medicine.status} /></td>
                     <td className="px-3 py-3"><div className="flex items-center gap-1.5">
-                      <button aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e4efff] text-[#1d4ed8] transition hover:bg-[#cfe2ff]" onClick={() => setViewingMedicine(medicine)} type="button"><Eye className="h-3.5 w-3.5" strokeWidth={2} /></button>
-                      <button aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#007a73] transition hover:bg-[#ccf0e9]" onClick={() => setEditingMedicine(medicine)} type="button"><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></button>
+                      <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e4efff] text-[#1d4ed8] transition hover:bg-[#cfe2ff]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
+                      <Link aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#007a73] transition hover:bg-[#ccf0e9]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></Link>
                       <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ffe6ec] text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
                     </div></td>
                   </tr>
@@ -658,8 +619,8 @@ export default function AllMedicines() {
                   <div className="col-span-2 flex items-center justify-between"><span className="text-[10px] font-medium text-slate-400">Price / pack</span><span className="text-sm font-bold text-[#0f1f3d]">₹{medicine.price.toFixed(2)}</span></div>
                 </div>
                 <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
-                  <button aria-label={`View ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e4efff] px-2.5 text-[11px] font-semibold text-[#1d4ed8] transition hover:bg-[#cfe2ff]" onClick={() => setViewingMedicine(medicine)} type="button"><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</button>
-                  <button aria-label={`Edit ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e2f7f3] px-2.5 text-[11px] font-semibold text-[#007a73] transition hover:bg-[#ccf0e9]" onClick={() => setEditingMedicine(medicine)} type="button"><Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit</button>
+                  <Link aria-label={`View ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e4efff] px-2.5 text-[11px] font-semibold text-[#1d4ed8] transition hover:bg-[#cfe2ff]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</Link>
+                  <Link aria-label={`Edit ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e2f7f3] px-2.5 text-[11px] font-semibold text-[#007a73] transition hover:bg-[#ccf0e9]" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit</Link>
                   <button aria-label={`Delete ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#ffe6ec] px-2.5 text-[11px] font-semibold text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Delete</button>
                 </div>
               </article>
@@ -688,29 +649,6 @@ export default function AllMedicines() {
         </div>
       </section>
       <p className="text-center text-[10px] text-slate-400">Medicine details, stock counts, and pricing are loaded from the database.</p>
-
-      {viewingMedicine && (
-        <MedicineDetailsModal
-          medicine={viewingMedicine}
-          onClose={() => setViewingMedicine(null)}
-          onDelete={openDeleteModal}
-          onEdit={(medicine) => {
-            setViewingMedicine(null);
-            setEditingMedicine(medicine);
-          }}
-          StatusBadge={StatusBadge}
-        />
-      )}
-
-      {editingMedicine && (
-        <MedicineEditModal
-          categories={activeCategories}
-          medicine={editingMedicine}
-          medicineTypes={activeTypes}
-          onClose={() => setEditingMedicine(null)}
-          onSaved={handleMedicineSaved}
-        />
-      )}
 
       {deletingMedicine && (
         <MedicineDeleteModal

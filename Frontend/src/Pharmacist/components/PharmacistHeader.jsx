@@ -26,7 +26,10 @@ export default function PharmacistHeader({ onMenuClick }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { name, email, roleLabel, initials, avatarUrl } = getPharmacistIdentity(user);
-  const title = pageNames[pathname] || "Pharmacy";
+  const title = pageNames[pathname]
+    || (pathname.startsWith("/pharmacist/medicines/edit/") ? "Edit Medicine" : null)
+    || (/^\/pharmacist\/medicines\/[^/]+$/.test(pathname) ? "Medicine Details" : null)
+    || "Pharmacy";
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const profileMenuRef = useRef(null);
