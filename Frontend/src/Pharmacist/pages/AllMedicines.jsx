@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -6,13 +6,16 @@ import {
   ArrowUpDown,
   Box,
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
   Download,
+  Eye,
   FileDown,
   LayoutGrid,
+  Pencil,
   Pill,
   PillBottle,
   Plus,
@@ -28,6 +31,11 @@ import {
 import { Link, useLocation } from "react-router-dom";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
+import {
+  MedicineDeleteModal,
+  MedicineDetailsModal,
+  MedicineEditModal,
+} from "../components/MedicineModals";
 
 const statusStyles = {
   Active: "bg-[#e0f7ee] text-[#0f7a4f]",
@@ -160,23 +168,88 @@ function Metric({ label, value, trend, icon: Icon, tone, direction = "up" }) {
 }
 
 function FilterSelect({ label, value, options, onChange, icon: Icon }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef(null);
+  const selectedOption = options.find((option) => option.value === value) || options[0];
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleOutsideClick = (event) => {
+      if (!containerRef.current?.contains(event.target)) {
+        setIsOpen(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isOpen]);
+
+  const handleSelect = (nextValue) => {
+    onChange({ target: { value: nextValue } });
+    setIsOpen(false);
+  };
+
   return (
-    <label className="flex shrink-0 flex-col gap-1.5 text-xs font-semibold text-slate-700">
+    <div className="relative flex shrink-0 flex-col gap-1.5 text-xs font-semibold text-slate-700" ref={containerRef}>
       <span className="inline-flex items-center gap-1.5 px-1">
         {Icon && <Icon className="h-3.5 w-3.5 text-slate-600" strokeWidth={2} />}
         <span>{label}</span>
       </span>
-      <span className="relative inline-flex items-center">
-        <select
-          className="h-10 w-auto min-w-[160px] max-w-[240px] cursor-pointer appearance-none rounded-full border border-slate-200/90 bg-white/95 pl-4 pr-9 text-xs font-semibold text-slate-800 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.1)] outline-none transition hover:border-teal-300 focus:border-[#007a73] focus:ring-4 focus:ring-teal-500/10"
-          onChange={onChange}
-          value={value}
+      <button
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        aria-label={label}
+        className={`flex h-10 min-w-[160px] max-w-[240px] cursor-pointer items-center justify-between gap-2.5 rounded-full border bg-white/95 pl-4 pr-3.5 text-xs font-semibold text-slate-800 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.1)] outline-none transition ${
+          isOpen
+            ? "border-[#007a73] ring-4 ring-teal-500/10"
+            : "border-slate-200/90 hover:border-teal-300"
+        }`}
+        onClick={() => setIsOpen((open) => !open)}
+        type="button"
+      >
+        <span className="truncate">{selectedOption?.label}</span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-slate-600 transition-transform duration-200 ${isOpen ? "rotate-180 text-[#007a73]" : ""}`}
+          strokeWidth={2}
+        />
+      </button>
+
+      {isOpen && (
+        <ul
+          aria-label={label}
+          className="absolute left-0 top-full z-40 mt-2 max-h-60 min-w-full overflow-y-auto rounded-2xl border border-teal-100/90 bg-white/98 p-1.5 shadow-[0_18px_40px_-14px_rgba(15,23,42,0.2),0_4px_12px_-4px_rgba(0,122,115,0.14)] backdrop-blur-md"
+          role="listbox"
         >
-          {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-slate-600" strokeWidth={2} />
-      </span>
-    </label>
+          {options.map((option) => {
+            const isSelected = option.value === value;
+            return (
+              <li key={option.value} role="none">
+                <button
+                  aria-selected={isSelected}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-left text-xs transition ${
+                    isSelected
+                      ? "bg-[#e6f5f2] font-semibold text-[#007a73]"
+                      : "font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                  onClick={() => handleSelect(option.value)}
+                  role="option"
+                  type="button"
+                >
+                  <span>{option.label}</span>
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#007a73]" strokeWidth={2.5} />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -195,6 +268,13 @@ export default function AllMedicines() {
   const [pageSize, setPageSize] = useState(5);
   const [selectedIds, setSelectedIds] = useState([]);
   const [notice, setNotice] = useState("");
+  const [activeCategories, setActiveCategories] = useState([]);
+  const [activeTypes, setActiveTypes] = useState([]);
+  const [viewingMedicine, setViewingMedicine] = useState(null);
+  const [editingMedicine, setEditingMedicine] = useState(null);
+  const [deletingMedicine, setDeletingMedicine] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
     if (location.state?.notice) {
@@ -204,12 +284,32 @@ export default function AllMedicines() {
 
   useEffect(() => {
     let cancelled = false;
-    api.get("/medicines")
-      .then(({ data }) => {
-        if (!cancelled) setMedicines(data.medicines || []);
-      })
-      .catch((requestError) => {
-        if (!cancelled) setLoadError(requestError.response?.data?.message || "Could not load medicines.");
+    Promise.allSettled([
+      api.get("/medicines"),
+      api.get("/medicine-categories"),
+      api.get("/medicine-types"),
+    ])
+      .then(([medicinesResult, categoriesResult, typesResult]) => {
+        if (cancelled) return;
+        if (medicinesResult.status === "fulfilled") {
+          setMedicines(medicinesResult.value.data.medicines || []);
+        } else {
+          setLoadError(medicinesResult.reason?.response?.data?.message || "Could not load medicines.");
+        }
+        if (categoriesResult.status === "fulfilled") {
+          setActiveCategories(
+            (categoriesResult.value.data.categories || [])
+              .filter((item) => item.status === "active")
+              .map((item) => item.name),
+          );
+        }
+        if (typesResult.status === "fulfilled") {
+          setActiveTypes(
+            (typesResult.value.data.medicineTypes || [])
+              .filter((item) => item.status === "active")
+              .map((item) => item.name),
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -230,6 +330,7 @@ export default function AllMedicines() {
       else if (displayStatus === "Active" && stock < 20) displayStatus = "Low Stock";
       return {
         ...medicine,
+        rawStatus: medicine.status,
         generic: medicine.genericName || "—",
         type: medicine.medicineType || "—",
         strength: formatPackSize(medicine.packSize),
@@ -306,8 +407,39 @@ export default function AllMedicines() {
     event.target.value = "";
   };
 
-  const showActionNotice = (action, medicine) => {
-    setNotice(`${action} is not available for ${medicine.name} yet.`);
+  const handleMedicineSaved = (updatedMedicine) => {
+    setMedicines((current) => current.map((item) => (
+      item.id === updatedMedicine.id ? updatedMedicine : item
+    )));
+    setEditingMedicine(null);
+    setViewingMedicine(null);
+    setNotice(`Medicine ${updatedMedicine.name} updated successfully.`);
+  };
+
+  const openDeleteModal = (medicine) => {
+    setViewingMedicine(null);
+    setDeleteError("");
+    setDeletingMedicine(medicine);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingMedicine) return;
+    setIsDeleting(true);
+    setDeleteError("");
+    try {
+      await api.delete(`/medicines/${deletingMedicine.id}`);
+      const deletedId = deletingMedicine.id;
+      const deletedName = deletingMedicine.name;
+      setMedicines((current) => current.filter((item) => item.id !== deletedId));
+      setSelectedIds((current) => current.filter((id) => id !== deletedId));
+      setDeletingMedicine(null);
+      setCurrentPage((page) => Math.max(1, Math.min(page, Math.ceil((filteredMedicines.length - 1) / pageSize) || 1)));
+      setNotice(`Medicine ${deletedName} deleted successfully.`);
+    } catch (requestError) {
+      setDeleteError(requestError.response?.data?.message || "Could not delete the medicine.");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -322,16 +454,15 @@ export default function AllMedicines() {
       {loadError && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">{loadError}</p>}
 
       <section
-        className="relative overflow-hidden rounded-[20px] border border-white/90 p-4 ring-1 ring-teal-100/60 backdrop-blur-md sm:p-5"
+        className="relative z-20 rounded-[20px] border border-white/90 p-4 ring-1 ring-teal-100/60 backdrop-blur-md sm:p-5"
         style={{
           background: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.93) 65%, rgba(220,246,241,0.58) 100%)",
           boxShadow: "0 14px 32px -20px rgba(13, 148, 136, 0.22), 0 4px 14px -6px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
         }}
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -right-12 h-48 w-72 rounded-full bg-teal-100/40 blur-sm"
-        />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]">
+          <div className="absolute -bottom-24 -right-12 h-48 w-72 rounded-full bg-teal-100/40 blur-sm" />
+        </div>
         <div className="relative space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <label className="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/95 px-4 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.08)] transition focus-within:border-[#007a73] focus-within:ring-4 focus-within:ring-teal-500/10 sm:max-w-sm">
@@ -485,7 +616,15 @@ export default function AllMedicines() {
                   <tr key={medicine.id} className="transition hover:bg-[#f4fbfa]">
                     <td className="px-5 py-3.5"><input aria-label={`Select ${medicine.name}`} checked={selectedIds.includes(medicine.id)} className="h-4 w-4 rounded border-slate-300 accent-[#007a73]" onChange={() => setSelectedIds((current) => current.includes(medicine.id) ? current.filter((id) => id !== medicine.id) : [...current, medicine.id])} type="checkbox" /></td>
                     <td className="px-3 py-3"><MedicineThumbnail medicine={medicine} /></td>
-                    <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-[#0f1f3d]">{medicine.name}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-[#0f1f3d]">
+                      <button
+                        className="text-left transition hover:text-[#007a73]"
+                        onClick={() => setViewingMedicine(medicine)}
+                        type="button"
+                      >
+                        {medicine.name}
+                      </button>
+                    </td>
                     <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">{medicine.generic}</td>
                     <td className="px-3 py-3"><span className="inline-flex whitespace-nowrap rounded-full bg-[#dff5f0] px-3 py-1 text-[11px] font-semibold text-[#0f766e]">{medicine.category}</span></td>
                     <td className="px-3 py-3"><span className="inline-flex whitespace-nowrap rounded-full bg-[#e4efff] px-3 py-1 text-[11px] font-semibold text-[#1d4ed8]">{medicine.type}</span></td>
@@ -494,8 +633,9 @@ export default function AllMedicines() {
                     <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-[#0f1f3d]">{medicine.price.toFixed(2)}</td>
                     <td className="px-3 py-3"><StatusBadge status={medicine.status} /></td>
                     <td className="px-3 py-3"><div className="flex items-center gap-1.5">
-                      <button aria-label={`Edit ${medicine.name}`} className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#007a73] transition hover:bg-[#ccf0e9]" onClick={() => showActionNotice("Edit", medicine)}><Pill className="h-3.5 w-3.5" strokeWidth={2} /></button>
-                      <button aria-label={`Delete ${medicine.name}`} className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ffe6ec] text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => showActionNotice("Delete", medicine)}><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
+                      <button aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e4efff] text-[#1d4ed8] transition hover:bg-[#cfe2ff]" onClick={() => setViewingMedicine(medicine)} type="button"><Eye className="h-3.5 w-3.5" strokeWidth={2} /></button>
+                      <button aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e2f7f3] text-[#007a73] transition hover:bg-[#ccf0e9]" onClick={() => setEditingMedicine(medicine)} type="button"><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></button>
+                      <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ffe6ec] text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
                     </div></td>
                   </tr>
                 ))}
@@ -516,6 +656,11 @@ export default function AllMedicines() {
                   <div><p className="text-[10px] font-medium text-slate-400">Category / Type</p><p className="mt-1 font-semibold text-slate-700">{medicine.category} · {medicine.type}</p></div>
                   <div><p className="text-[10px] font-medium text-slate-400">Units per pack / Stock units</p><p className="mt-1 font-semibold text-slate-700">{medicine.strength} · <span className={medicine.stock < 20 ? "text-[#d97706]" : ""}>{medicine.stock}</span></p></div>
                   <div className="col-span-2 flex items-center justify-between"><span className="text-[10px] font-medium text-slate-400">Price / pack</span><span className="text-sm font-bold text-[#0f1f3d]">₹{medicine.price.toFixed(2)}</span></div>
+                </div>
+                <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
+                  <button aria-label={`View ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e4efff] px-2.5 text-[11px] font-semibold text-[#1d4ed8] transition hover:bg-[#cfe2ff]" onClick={() => setViewingMedicine(medicine)} type="button"><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</button>
+                  <button aria-label={`Edit ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#e2f7f3] px-2.5 text-[11px] font-semibold text-[#007a73] transition hover:bg-[#ccf0e9]" onClick={() => setEditingMedicine(medicine)} type="button"><Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit</button>
+                  <button aria-label={`Delete ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#ffe6ec] px-2.5 text-[11px] font-semibold text-[#e11d48] transition hover:bg-[#ffd4de]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Delete</button>
                 </div>
               </article>
             ))}
@@ -543,6 +688,44 @@ export default function AllMedicines() {
         </div>
       </section>
       <p className="text-center text-[10px] text-slate-400">Medicine details, stock counts, and pricing are loaded from the database.</p>
+
+      {viewingMedicine && (
+        <MedicineDetailsModal
+          medicine={viewingMedicine}
+          onClose={() => setViewingMedicine(null)}
+          onDelete={openDeleteModal}
+          onEdit={(medicine) => {
+            setViewingMedicine(null);
+            setEditingMedicine(medicine);
+          }}
+          StatusBadge={StatusBadge}
+        />
+      )}
+
+      {editingMedicine && (
+        <MedicineEditModal
+          categories={activeCategories}
+          medicine={editingMedicine}
+          medicineTypes={activeTypes}
+          onClose={() => setEditingMedicine(null)}
+          onSaved={handleMedicineSaved}
+        />
+      )}
+
+      {deletingMedicine && (
+        <MedicineDeleteModal
+          error={deleteError}
+          isDeleting={isDeleting}
+          medicine={deletingMedicine}
+          onClose={() => {
+            if (!isDeleting) {
+              setDeletingMedicine(null);
+              setDeleteError("");
+            }
+          }}
+          onConfirm={handleConfirmDelete}
+        />
+      )}
     </div>
   );
 }
