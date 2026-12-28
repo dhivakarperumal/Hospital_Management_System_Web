@@ -40,7 +40,7 @@ const TABS = [
   { id: "login", label: "Login & Access", hint: "Portal credentials", icon: Building2 },
 ];
 
-const ROLE_OPTIONS = ["employee", "doctor", "nurse", "pharmacist", "receptionist", "lab technician", "manager", "admin"];
+const ROLE_OPTIONS = ["doctor", "nurse", "pharmacist", "receptionist", "lab technician", "manager", "admin"];
 
 const formatRoleLabel = (role) =>
   String(role || "").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -137,7 +137,7 @@ const EMPTY_FORM = {
   username: "",
   officialEmail: "",
   loginMobile: "",
-  loginRole: "employee",
+  loginRole: "",
   accessPermissions: [],
   temporaryPassword: "",
   accountStatus: "active",
@@ -188,7 +188,7 @@ const buildSuggestedUsername = (firstName, lastName) =>
 
 const getLoginRoleForEmployeeRole = (role) => {
   const normalizedRole = String(role || "").trim().toLowerCase();
-  return ["admin", "doctor", "nurse", "pharmacist", "receptionist", "lab technician", "manager"].includes(normalizedRole) ? normalizedRole : "employee";
+  return ROLE_OPTIONS.includes(normalizedRole) ? normalizedRole : "";
 };
 
 const ALLOWED_PROFILE_IMAGE_TYPES = new Set([
