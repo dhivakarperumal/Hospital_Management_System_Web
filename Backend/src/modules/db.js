@@ -454,7 +454,6 @@ async function initializeDatabase(pool) {
       department VARCHAR(120) NULL,
       designation VARCHAR(120) NULL,
       employee_category VARCHAR(100) NULL,
-      reporting_manager VARCHAR(120) NULL,
       joining_date DATE NULL,
       confirmation_date DATE NULL,
       employment_status VARCHAR(30) NOT NULL DEFAULT 'Active',
@@ -736,6 +735,9 @@ async function initializeDatabase(pool) {
   }
   if (existingEmployeeColumns.has("referral_code")) {
     await pool.query("ALTER TABLE hospital_employees DROP COLUMN referral_code");
+  }
+  if (existingEmployeeColumns.has("reporting_manager")) {
+    await pool.query("ALTER TABLE hospital_employees DROP COLUMN reporting_manager");
   }
 
   const [hospitalColumns] = await pool.execute(

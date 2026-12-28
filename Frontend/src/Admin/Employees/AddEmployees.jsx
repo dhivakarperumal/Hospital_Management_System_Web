@@ -108,7 +108,6 @@ const EMPTY_FORM = {
   emergencyContactAddress: "",
   department: "",
   designation: "",
-  reportingManager: "",
   joiningDate: "",
   confirmationDate: "",
   employmentStatus: "Active",
@@ -1170,7 +1169,6 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Field label="Department" name="department" value={form.department} onChange={handleChange} required />
                 <Field label="Designation" name="designation" value={form.designation} onChange={handleChange} required />
-                <Field label="Team Lead / Reporting Manager" name="reportingManager" value={form.reportingManager} onChange={handleChange} />
                 <Field label="Joining Date" name="joiningDate" value={form.joiningDate} onChange={handleChange} type="date" required />
                 <Field label="Confirmation Date" name="confirmationDate" value={form.confirmationDate} onChange={handleChange} type="date" />
                 <SelectField label="Employment Status" name="employmentStatus" value={form.employmentStatus} onChange={handleChange} options={["Active", "Probation", "Confirmed", "Inactive", "Resigned", "Terminated"]} />
