@@ -307,6 +307,67 @@ function MetricGroupPanel({ title, subtitle, icon: Icon, iconTone = "forest", ba
   );
 }
 
+function DoctorDashboardSummary({ doctorName, branchName, metrics, error, refreshing, onRefresh }) {
+  const cards = [
+    { label: "Total Appointments", value: metrics?.totalAppointments, icon: CalendarDays },
+    { label: "Today's Appointments", value: metrics?.today, icon: CalendarCheck2 },
+    { label: "Upcoming Appointments", value: metrics?.upcoming, icon: CalendarClock },
+    { label: "Confirmed", value: metrics?.confirmed, icon: CheckCircle2 },
+    { label: "Waiting", value: metrics?.waiting, icon: ClipboardPlus },
+    { label: "Completed", value: metrics?.completed, icon: CheckCircle2 },
+    { label: "Cancelled", value: metrics?.cancelled, icon: CalendarDays },
+    { label: "No-Show", value: metrics?.noShow, icon: AlertCircle },
+    { label: "Patients with Appointments", value: metrics?.totalPatients, icon: Users },
+  ];
+
+  return (
+    <div className="space-y-5 pb-8">
+      <section className="superadmin-dashboard-hero flex flex-wrap items-center justify-between gap-5 rounded-3xl border px-6 py-7">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/75">Doctor dashboard</p>
+          <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
+            Welcome back, {doctorName}
+          </h1>
+          <p className="mt-2 text-sm text-white/75">
+            {branchName || "Your hospital"} · Your appointment overview
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60"
+        >
+          <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+          {refreshing ? "Refreshing" : "Refresh"}
+        </button>
+      </section>
+
+      {error && (
+        <div role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+          {error}
+        </div>
+      )}
+
+      <section aria-label="Doctor appointment statistics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {cards.map(({ label, value, icon: Icon }) => (
+          <article key={label} className="superadmin-dashboard-panel flex items-center gap-4 rounded-2xl border p-5">
+            <span className="superadmin-metric-forest flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
+              <Icon size={20} />
+            </span>
+            <div className="min-w-0">
+              <p className="superadmin-text-muted text-xs font-semibold">{label}</p>
+              <p className="superadmin-heading mt-1 text-2xl font-black">
+                {value === undefined ? "—" : formatCount(value)}
+              </p>
+            </div>
+          </article>
+        ))}
+      </section>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const { user, profileName } = useContext(AuthContext);
   const [data, setData] = useState(null);
@@ -314,14 +375,19 @@ export default function Dashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [syncMeta, setSyncMeta] = useState({ dateLabel: "", timeLabel: "" });
+  const isDoctor = user?.role === "doctor";
+  const dashboardEndpoint = isDoctor ? "/doctor/dashboard" : "/admin/dashboard";
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const response = await api.get("/admin/dashboard");
+      const response = await api.get(dashboardEndpoint);
       if (!response.data?.data) {
         throw new TypeError("Dashboard response is invalid.");
+      }
+      if (isDoctor && (!response.data.data.branch || !response.data.data.metrics)) {
+        throw new TypeError("Doctor dashboard response is incomplete.");
       }
       const now = new Date();
       setData(response.data.data);
@@ -337,7 +403,7 @@ export default function Dashboard() {
       setError("");
       if (isRefresh) toast.success("Dashboard refreshed.");
     } catch (err) {
-      console.error("Admin dashboard load error:", err);
+      console.error("Dashboard load error:", err);
       const message = err.response?.data?.message
         || "Could not load your hospital dashboard. Please ensure the backend server is running.";
       setError(message);
@@ -346,7 +412,7 @@ export default function Dashboard() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [dashboardEndpoint, isDoctor]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadDashboard(false), 0);
@@ -432,6 +498,19 @@ export default function Dashboard() {
         </div>
         <div className="superadmin-skeleton h-56 animate-pulse rounded-3xl" />
       </div>
+    );
+  }
+
+  if (isDoctor) {
+    return (
+      <DoctorDashboardSummary
+        doctorName={data?.doctor?.name || profileName || "Doctor"}
+        branchName={data?.branch?.name}
+        metrics={data?.metrics}
+        error={error}
+        refreshing={refreshing}
+        onRefresh={() => void loadDashboard(true)}
+      />
     );
   }
 

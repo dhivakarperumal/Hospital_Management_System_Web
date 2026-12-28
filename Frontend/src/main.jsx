@@ -21,6 +21,8 @@ const Register = React.lazy(() => import("./Components/Auth/Register.jsx"));
 // Lazy Load Admin Components
 const AdminPanel = React.lazy(() => import("./Admin/AdminPanel.jsx"));
 const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
+const DoctorPanel = React.lazy(() => import("./DoctorAdmin/DoctorPanel.jsx"));
+const DoctorDashboard = React.lazy(() => import("./DoctorAdmin/DoctorDashboard.jsx"));
 const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
 const PharmacistDashboard = React.lazy(() => import("./Pharmacist/pages/Dashboard.jsx"));
 const MedicineTypeForm = React.lazy(() => import("./Pharmacist/pages/MedicineTypeForm.jsx"));
@@ -91,6 +93,18 @@ const router = createHashRouter([
   },
   { path: "/login", element: <Login /> },
   { path: "/register", element: <Register /> },
+  {
+    path: "/doctor",
+    element: (
+      <PrivateRoute allowedRoles={["doctor"]}>
+        <DoctorPanel />
+      </PrivateRoute>
+    ),
+    errorElement: <ErrorPage />,
+    children: [
+      { index: true, element: <DoctorDashboard /> },
+    ],
+  },
   {
     path: "/admin",
     element: (
@@ -174,6 +188,8 @@ const router = createHashRouter([
     ],
   },
 ]);
+
+
 
 createRoot(document.getElementById("root")).render(
   <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>

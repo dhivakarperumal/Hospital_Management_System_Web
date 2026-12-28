@@ -3,11 +3,13 @@ import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
   BarChart3,
-  Building2,
-  CalendarCheck,
+  CalendarDays,
   ChevronLeft,
   ChevronDown,
+  ClipboardList,
   FlaskConical,
+  FileText,
+  FolderHeart,
   HeartPulse,
   Home,
   LayoutDashboard,
@@ -16,58 +18,170 @@ import {
   Receipt,
   Stethoscope,
   Users,
+  UserPlus,
+  Wrench,
   X,
 } from "lucide-react";
 import { useAuth } from "../PrivateRouter/AuthContext";
 import { resolveMediaUrl } from "../utils/media";
 
+const soonItems = (labels, icon) => labels.map((label) => ({ label, icon, soon: true }));
+
 const NAV_GROUPS = [
   {
-    heading: "Overview",
+    heading: "Main Menu",
     items: [
-      { path: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
-    ],
-  },
-  {
-    heading: "Clinical Care",
-    items: [
-      { path: "/admin/patients", label: "Patients", icon: Users },
+      { path: "/doctor", label: "Dashboard", icon: LayoutDashboard, exact: true },
+      { label: "Quick Registration", icon: UserPlus, soon: true },
       {
-        label: "Appointments",
-        icon: CalendarCheck,
-        children: [
-          { path: "/admin/appointments", label: "All appointments", exact: true },
-          { path: "/admin/appointments/add", label: "Book appointment", exact: true },
-        ],
-      },
-      
-      {
-        label: "Employee Management",
+        label: "Patient Management",
         icon: Users,
-        children: [
-          { path: "/admin/employees", label: "All Employees", exact: true },
-          { path: "/admin/employees/add", label: "Add Employee", exact: true },
-        ],
+        children: soonItems(
+          [
+            "All Patients", "Add New Patient", "Patient Visit History",
+            "Patient Medical History", "Patient Documents",
+          ],
+          FileText,
+        ),
       },
-      { label: "Lab Reports", icon: FlaskConical, soon: true },
     ],
   },
   {
-    heading: "Operations",
+    heading: "Clinical Services",
     items: [
-      { label: "Pharmacy", icon: Pill, soon: true },
-      { label: "Billing", icon: Receipt, soon: true },
-      { label: "Reports", icon: BarChart3, soon: true },
+      {
+        label: "Appointment Management",
+        icon: CalendarDays,
+        children: soonItems(
+          [
+            "All Appointments", "Book Appointment", "Today's Appointments",
+            "Upcoming Appointments", "Appointment Calendar", "Walk-in Patients",
+            "Cancelled Appointments",
+          ],
+          CalendarDays,
+        ),
+      },
+      {
+        label: "Patient Queue Management",
+        icon: ClipboardList,
+        children: soonItems(
+          ["Today's Queue", "Waiting Patients", "Current Patient", "Completed Patients", "Missed Patients", "Token Management"],
+          ClipboardList,
+        ),
+      },
+      {
+        label: "Doctor Consultation",
+        icon: Stethoscope,
+        children: soonItems(
+          [
+            "New Consultation", "Consultation History", "Patient Vitals", "Clinical Examination",
+            "Diagnosis Management", "Treatment Management", "Previous Consultation",
+          ],
+          Stethoscope,
+        ),
+      },
+      {
+        label: "Prescription Management",
+        icon: Pill,
+        children: soonItems(
+          ["Create Prescription", "Prescription History", "Medicine Master", "Medicine Categories", "Prescription Templates"],
+          Pill,
+        ),
+      },
+      {
+        label: "Laboratory Management",
+        icon: FlaskConical,
+        children: soonItems(
+          [
+            "Lab Dashboard", "Lab Test Master", "Lab Categories", "Book Lab Tests", "Sample Collection",
+            "Lab Test Processing", "Lab Report Entry", "Pending Lab Reports", "Completed Lab Reports",
+          ],
+          FlaskConical,
+        ),
+      },
+      {
+        label: "Pharmacy Management",
+        icon: Pill,
+        children: soonItems(
+          [
+            "Pharmacy Dashboard", "Medicine Master", "Medicine Categories", "Medicine Purchase",
+            "Medicine Sales", "Medicine Stock", "Batch Management", "Expiry Management",
+            "Low Stock Medicines", "Stock Adjustment",
+          ],
+          Pill,
+        ),
+      },
+      {
+        label: "Follow-up Management",
+        icon: CalendarDays,
+        children: soonItems(
+          [
+            "Today's Follow-ups", "Upcoming Follow-ups", "Pending Follow-ups", "Missed Follow-ups",
+            "Follow-up History", "Follow-up Reminders",
+          ],
+          CalendarDays,
+        ),
+      },
+      {
+        label: "Medical Records",
+        icon: FolderHeart,
+        children: soonItems(
+          [
+            "Patient Medical Records", "Medical History", "X-Ray Reports", "Scan Reports",
+            "ECG Reports", "Uploaded Documents", "Medical Certificates",
+          ],
+          FolderHeart,
+        ),
+      },
+    ],
+  },
+  {
+    heading: "Administration",
+    items: [
+      {
+        label: "Equipment Management",
+        icon: Wrench,
+        children: soonItems(
+          [
+            "Equipment List", "Add Equipment", "Equipment Categories", "Equipment Maintenance",
+            "Service History", "Warranty Tracking",
+          ],
+          Wrench,
+        ),
+      },
+      {
+        label: "Expense Management",
+        icon: Receipt,
+        children: soonItems(
+          [
+            "Expense Dashboard", "Add New Expense", "Expense Categories", "Expense Transactions",
+            "Vendor Management", "Expense Reports",
+          ],
+          Receipt,
+        ),
+      },
+      {
+        label: "Reports & Analytics",
+        icon: BarChart3,
+        children: soonItems(
+          [
+            "Patient Reports", "Appointment Reports", "Consultation Reports", "Diagnosis Reports",
+            "Prescription Reports", "Laboratory Reports", "Pharmacy Reports", "Daily Collection",
+            "Monthly Collection", "Payment Reports", "Expense Reports", "Profit & Loss Reports",
+          ],
+          BarChart3,
+        ),
+      },
     ],
   },
 ];
 
 const formatRole = (role) => {
-  if (!role) return "ADMIN";
+  if (!role) return "DOCTOR";
   return String(role).trim().toUpperCase();
 };
 
-const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
+const DoctorSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const { user, profileName, role, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -83,18 +197,10 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
-  useEffect(() => {
-    if (location.pathname.startsWith("/admin/employees")) {
-      setOpenDropdowns((current) => ({ ...current, "Employee Management": true }));
-    }
-    if (location.pathname.startsWith("/admin/appointments")) {
-      setOpenDropdowns((current) => ({ ...current, Appointments: true }));
-    }
-  }, [location.pathname]);
-
   const avatarUrl = resolveMediaUrl(user?.profile_image);
-  const displayName = profileName || "Admin User";
+  const displayName = profileName || "Doctor User";
   const displayInitial = displayName.charAt(0).toUpperCase();
+  const visibleNavGroups = NAV_GROUPS;
 
   const isActiveRoute = (item) => {
     if (!item.path) return false;
@@ -132,7 +238,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
 
       {/* Sidebar */}
       <aside
-        aria-label="Hospital admin navigation"
+        aria-label="Doctor navigation"
         className={`font-portal fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/10 bg-gradient-to-b from-[#041730] via-[#062142] to-[#041A33] text-white shadow-[8px_0_32px_-12px_rgba(2,12,28,0.45)] transition-all duration-300 ease-in-out ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         } lg:translate-x-0 ${collapsed ? "w-80 max-w-[85vw] lg:w-20" : "w-80 max-w-[85vw]"}`}
@@ -161,12 +267,12 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
           )}
 
           <Link
-            to="/admin"
+            to="/doctor"
             onClick={() => isOpen && onClose?.()}
             className={`group relative z-10 flex min-w-0 items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4] ${
               collapsed ? "rounded-[14px]" : "flex-1 gap-3.5 rounded-xl"
             }`}
-            aria-label="Q Techx Hospital Admin Dashboard"
+            aria-label="Q Techx Hospital Doctor Dashboard"
           >
             {collapsed ? (
               <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-white shadow-[0_0_20px_-4px_rgba(95,227,212,0.55),0_8px_20px_-10px_rgba(0,0,0,0.65)] ring-[1.5px] ring-[#5FE3D4]/75 transition-transform duration-200 group-hover:scale-[1.04]">
@@ -199,7 +305,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                       aria-hidden="true"
                       className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_rgba(95,227,212,0.95)]"
                     />
-                    Admin Panel
+                    Doctor Panel
                   </span>
                 </div>
               </>
@@ -220,7 +326,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
 
         {/* Navigation Groups */}
         <nav className="relative z-10 flex-1 space-y-6 overflow-y-auto px-3 py-6 hide-scrollbar">
-          {NAV_GROUPS.map((group, groupIndex) => (
+          {visibleNavGroups.map((group, groupIndex) => (
             <div key={group.heading}>
               {collapsed ? (
                 groupIndex > 0 && <div className="mx-3 mb-5 h-px bg-white/10" />
@@ -237,7 +343,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                     item.children?.some((child) => isActiveRoute(child))
                   );
                   const active = isActiveRoute(item) || hasActiveChild;
-                  const isExpanded = Boolean(openDropdowns[item.label]);
+                  const isExpanded = openDropdowns[item.label] ?? hasActiveChild;
 
                   const itemBaseClass = collapsed
                     ? "group relative mx-auto flex h-12 w-12 items-center justify-center rounded-xl transition-all duration-200"
@@ -284,15 +390,13 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                             aria-expanded={collapsed ? undefined : isExpanded}
                             onClick={() => {
                               if (collapsed) {
-                                const firstChildPath = item.children[0]?.path;
-                                if (firstChildPath) navigate(firstChildPath);
-                                if (isOpen) onClose?.();
-                              } else {
-                                setOpenDropdowns((current) => ({
-                                  ...current,
-                                  [item.label]: !current[item.label],
-                                }));
+                                onToggleCollapse?.();
+                                setOpenDropdowns((current) => ({ ...current, [item.label]: true }));
+                                return;
                               }
+                              setOpenDropdowns((current) => ({
+                                [item.label]: !(current[item.label] ?? hasActiveChild),
+                              }));
                             }}
                             className={`${itemBaseClass} ${stateClass} cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4]`}
                           >
@@ -344,42 +448,58 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                               {item.children.map((child) => {
                                 const childActive = isActiveRoute(child);
                                 return (
-                                  <li key={child.path} className="relative">
+                                  <li key={child.path || child.label} className="relative">
                                     {childActive && (
                                       <span
                                         aria-hidden="true"
                                         className="pointer-events-none absolute -left-[17.5px] top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full bg-gradient-to-b from-[#8FF3E7] via-[#00D1C1] to-[#38BDF8] shadow-[0_0_10px_rgba(95,227,212,0.9)]"
                                       />
                                     )}
-                                    <NavLink
-                                      to={child.path}
-                                      end={child.exact}
-                                      aria-current={childActive ? "page" : undefined}
-                                      onClick={() => isOpen && onClose?.()}
-                                      className={`group/child relative flex items-center gap-2.5 overflow-hidden rounded-xl border px-3 ${childActive ? "py-3" : "py-2"} text-[13px] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4] ${
-                                        childActive
-                                          ? "border-[#5FE3D4]/35 bg-gradient-to-r from-[#00A99D]/28 via-[#087EBD]/16 to-white/[0.04] font-semibold text-white shadow-[0_8px_20px_-10px_rgba(0,169,157,0.75),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm"
-                                          : "border-transparent font-medium text-white/65 hover:border-white/10 hover:bg-white/[0.06] hover:text-white"
-                                      }`}
-                                    >
-                                      {childActive && (
+                                    {child.soon ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleComingSoon(child.label)}
+                                        className="group/child relative flex w-full items-center gap-2.5 overflow-hidden rounded-xl border border-transparent px-3 py-2 text-left text-[13px] font-medium text-white/55 transition-all duration-200 hover:border-white/10 hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4]"
+                                      >
+                                        <span aria-hidden="true" className="relative z-10 h-1.5 w-1.5 shrink-0 rounded-full bg-white/25" />
+                                        <span className="relative z-10 flex-1 truncate tracking-[0.01em]">
+                                          {child.label}
+                                        </span>
+                                        <span className="rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#9DC0DB]/85">
+                                          Soon
+                                        </span>
+                                      </button>
+                                    ) : (
+                                      <NavLink
+                                        to={child.path}
+                                        end={child.exact}
+                                        aria-current={childActive ? "page" : undefined}
+                                        onClick={() => isOpen && onClose?.()}
+                                        className={`group/child relative flex items-center gap-2.5 overflow-hidden rounded-xl border px-3 ${childActive ? "py-3" : "py-2"} text-[13px] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4] ${
+                                          childActive
+                                            ? "border-[#5FE3D4]/35 bg-gradient-to-r from-[#00A99D]/28 via-[#087EBD]/16 to-white/[0.04] font-semibold text-white shadow-[0_8px_20px_-10px_rgba(0,169,157,0.75),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm"
+                                            : "border-transparent font-medium text-white/65 hover:border-white/10 hover:bg-white/[0.06] hover:text-white"
+                                        }`}
+                                      >
+                                        {childActive && (
+                                          <span
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute -left-2 top-1/2 h-10 w-14 -translate-y-1/2 rounded-full bg-[#00D1C1]/20 blur-lg"
+                                          />
+                                        )}
                                         <span
                                           aria-hidden="true"
-                                          className="pointer-events-none absolute -left-2 top-1/2 h-10 w-14 -translate-y-1/2 rounded-full bg-[#00D1C1]/20 blur-lg"
+                                          className={`relative z-10 h-1.5 w-1.5 shrink-0 rounded-full transition-all duration-200 ${
+                                            childActive
+                                              ? "bg-[#5FE3D4] shadow-[0_0_8px_rgba(95,227,212,0.95)] ring-[3px] ring-[#5FE3D4]/20"
+                                              : "bg-white/25 group-hover/child:bg-[#7BE9DD]/85 group-hover/child:shadow-[0_0_6px_rgba(95,227,212,0.6)]"
+                                          }`}
                                         />
-                                      )}
-                                      <span
-                                        aria-hidden="true"
-                                        className={`relative z-10 h-1.5 w-1.5 shrink-0 rounded-full transition-all duration-200 ${
-                                          childActive
-                                            ? "bg-[#5FE3D4] shadow-[0_0_8px_rgba(95,227,212,0.95)] ring-[3px] ring-[#5FE3D4]/20"
-                                            : "bg-white/25 group-hover/child:bg-[#7BE9DD]/85 group-hover/child:shadow-[0_0_6px_rgba(95,227,212,0.6)]"
-                                        }`}
-                                      />
-                                      <span className="relative z-10 flex-1 truncate tracking-[0.01em]">
-                                        {child.label}
-                                      </span>
-                                    </NavLink>
+                                        <span className="relative z-10 flex-1 truncate tracking-[0.01em]">
+                                          {child.label}
+                                        </span>
+                                      </NavLink>
+                                    )}
                                   </li>
                                 );
                               })}
@@ -598,4 +718,4 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   );
 };
 
-export default Sidebar;
+export default DoctorSidebar;

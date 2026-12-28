@@ -17,6 +17,22 @@ function requireAdmin(request, response, next) {
   }
 }
 
+function requireDoctor(request, response, next) {
+  const [scheme, token] = (request.get("authorization") || "").split(" ");
+  if (scheme !== "Bearer" || !token) {
+    return response.status(401).json({ message: "Sign in to access the Doctor dashboard." });
+  }
+  try {
+    request.auth = jwt.verify(token, process.env.JWT_SECRET);
+    if (String(request.auth.role || "").toLowerCase() !== "doctor" || !request.auth.user_id) {
+      return response.status(403).json({ message: "Doctor access is required." });
+    }
+    return next();
+  } catch {
+    return response.status(401).json({ message: "The access token is invalid or expired." });
+  }
+}
+
 function safeJson(value) {
   if (!value) return {};
   if (typeof value === "object") return value;
@@ -78,6 +94,59 @@ function emptyHospitalMetrics() {
 
 function createAdminDashboardRouter(pool) {
   const router = express.Router();
+
+  router.get("/doctor/dashboard", requireDoctor, async (request, response, next) => {
+    try {
+      const [users] = await pool.execute(
+        "SELECT user_id, hospital_id, username FROM users WHERE user_id = ? AND LOWER(role) = 'doctor' LIMIT 1",
+        [request.auth.user_id],
+      );
+      const doctor = users[0];
+      if (!doctor) {
+        return response.status(401).json({ message: "The doctor account was not found." });
+      }
+      if (!doctor.hospital_id) {
+        return response.status(403).json({ message: "Your doctor account is not associated with a hospital branch." });
+      }
+
+      const [branches] = await pool.execute(
+        "SELECT shop_name FROM hospital_branches WHERE id = ? LIMIT 1",
+        [doctor.hospital_id],
+      );
+      if (!branches[0]) {
+        return response.status(403).json({ message: "Your assigned hospital branch was not found." });
+      }
+
+      const [[summary]] = await pool.execute(
+        `SELECT COUNT(*) AS totalAppointments,
+                COUNT(DISTINCT patient_id) AS totalPatients,
+                COALESCE(SUM(appointment_date = CURRENT_DATE AND status <> 'Cancelled'), 0) AS today,
+                COALESCE(SUM(appointment_date > CURRENT_DATE
+                  AND status NOT IN ('Cancelled', 'Completed', 'No-Show')), 0) AS upcoming,
+                COALESCE(SUM(status = 'Confirmed'), 0) AS confirmed,
+                COALESCE(SUM(status IN ('Checked-In', 'Waiting', 'In Consultation')), 0) AS waiting,
+                COALESCE(SUM(status = 'Completed'), 0) AS completed,
+                COALESCE(SUM(status = 'Cancelled'), 0) AS cancelled,
+                COALESCE(SUM(status = 'No-Show'), 0) AS noShow
+         FROM appointments
+         WHERE hospital_id = ? AND branch_id = ? AND doctor_id = ?`,
+        [doctor.hospital_id, doctor.hospital_id, doctor.user_id],
+      );
+      const metrics = Object.fromEntries(
+        Object.entries(summary).map(([key, value]) => [key, Number(value) || 0]),
+      );
+
+      return response.json({
+        data: {
+          doctor: { name: doctor.username },
+          branch: { name: branches[0].shop_name },
+          metrics,
+        },
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
 
   router.get("/admin/dashboard", requireAdmin, async (request, response, next) => {
     try {
