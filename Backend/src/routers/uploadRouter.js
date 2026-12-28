@@ -125,7 +125,7 @@ function requirePharmacistAccess(request, response, next) {
   return next();
 }
 
-function createUploadRouter(authService, appointmentAccess) {
+function createUploadRouter(authService, appointmentAccess, equipmentAccess) {
   const router = express.Router();
 
   router.post("/products/upload", requireAuthentication, requireAdmin, createUploadHandler({ field: "images", maxCount: 5, category: "products" }));
@@ -181,6 +181,13 @@ function createUploadRouter(authService, appointmentAccess) {
     appointmentAccess,
     createUploadHandler({ field: "documents", maxCount: 10, category: "documents", allowPdf: true }),
   );
+  if (equipmentAccess) {
+    router.post(
+      "/equipment/upload",
+      equipmentAccess,
+      createUploadHandler({ field: "documents", maxCount: 10, category: "equipment", allowPdf: true }),
+    );
+  }
 
   return router;
 }

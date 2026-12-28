@@ -351,6 +351,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_branches (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_uuid CHAR(36) NULL UNIQUE,
       shop_code VARCHAR(64) NOT NULL UNIQUE,
       shop_name VARCHAR(191) NOT NULL,
       hospital_type VARCHAR(100) NULL,
@@ -392,6 +393,26 @@ async function initializeDatabase(pool) {
       CONSTRAINT hospital_branch_plan_fk FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  const [hospitalUuidColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_branches' AND COLUMN_NAME = 'hospital_uuid'`,
+  );
+  if (!hospitalUuidColumns.length) {
+    await pool.query("ALTER TABLE hospital_branches ADD COLUMN hospital_uuid CHAR(36) NULL AFTER id");
+  }
+  await pool.query(
+    "UPDATE hospital_branches SET hospital_uuid = UUID() WHERE hospital_uuid IS NULL OR hospital_uuid = ''",
+  );
+  await pool.query("ALTER TABLE hospital_branches MODIFY COLUMN hospital_uuid CHAR(36) NOT NULL");
+  const [hospitalUuidIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_branches'
+       AND COLUMN_NAME = 'hospital_uuid' AND NON_UNIQUE = 0`,
+  );
+  if (!hospitalUuidIndexes.length) {
+    await pool.query("ALTER TABLE hospital_branches ADD UNIQUE KEY hospital_branch_uuid_unique (hospital_uuid)");
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_branch_documents (
@@ -426,6 +447,281 @@ async function initializeDatabase(pool) {
       CONSTRAINT hospital_payment_plan_fk FOREIGN KEY (plan_id) REFERENCES subscription_plans(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_categories (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      description TEXT NULL,
+      status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY equipment_category_hospital_name (hospital_id, name),
+      UNIQUE KEY equipment_category_hospital_id (id, hospital_id),
+      CONSTRAINT equipment_category_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_subcategories (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      category_id CHAR(36) NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY equipment_subcategory_hospital_name (hospital_id, category_id, name),
+      UNIQUE KEY equipment_subcategory_hospital_id (id, hospital_id),
+      KEY equipment_subcategory_category_idx (category_id, hospital_id, status),
+      CONSTRAINT equipment_subcategory_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_subcategory_category_fk FOREIGN KEY (category_id, hospital_id) REFERENCES equipment_categories(id, hospital_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_code VARCHAR(24) NOT NULL,
+      name VARCHAR(191) NOT NULL,
+      equipment_type VARCHAR(120) NULL,
+      category_id CHAR(36) NOT NULL,
+      subcategory_id CHAR(36) NULL,
+      manufacturer VARCHAR(191) NULL,
+      model_number VARCHAR(120) NULL,
+      serial_number VARCHAR(120) NULL,
+      quantity INT UNSIGNED NOT NULL DEFAULT 1,
+      description TEXT NULL,
+      image_url VARCHAR(512) NULL,
+      power_supply VARCHAR(120) NULL,
+      power_consumption VARCHAR(120) NULL,
+      equipment_capacity VARCHAR(191) NULL,
+      operating_system VARCHAR(120) NULL,
+      manufacturer_contact VARCHAR(191) NULL,
+      service_provider VARCHAR(191) NULL,
+      technical_specifications TEXT NULL,
+      equipment_condition ENUM('New','Good','Used','Damaged') NOT NULL DEFAULT 'New',
+      equipment_status ENUM('Available','Assigned','In Use','Under Maintenance','Under Repair','Out of Service') NOT NULL DEFAULT 'Available',
+      is_critical BOOLEAN NOT NULL DEFAULT FALSE,
+      remarks TEXT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY equipment_hospital_code (hospital_id, equipment_code),
+      UNIQUE KEY equipment_hospital_serial (hospital_id, serial_number),
+      KEY equipment_hospital_status (hospital_id, equipment_status, is_deleted),
+      KEY equipment_hospital_category (hospital_id, category_id, is_deleted),
+      CONSTRAINT equipment_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_category_fk FOREIGN KEY (category_id, hospital_id) REFERENCES equipment_categories(id, hospital_id),
+      CONSTRAINT equipment_subcategory_fk FOREIGN KEY (subcategory_id, hospital_id) REFERENCES equipment_subcategories(id, hospital_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_purchases (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      purchase_date DATE NULL,
+      purchase_order_number VARCHAR(120) NULL,
+      supplier_name VARCHAR(191) NULL,
+      invoice_number VARCHAR(120) NULL,
+      purchase_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+      gst_percentage DECIMAL(5,2) NOT NULL DEFAULT 0,
+      gst_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_status ENUM('Paid','Pending','Partial') NOT NULL DEFAULT 'Pending',
+      installation_date DATE NULL,
+      is_current BOOLEAN NOT NULL DEFAULT TRUE,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_purchase_current_idx (equipment_id, is_current, is_deleted),
+      CONSTRAINT equipment_purchase_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_purchase_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_allocations (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      department VARCHAR(191) NULL,
+      building_block VARCHAR(120) NULL,
+      floor VARCHAR(80) NULL,
+      room_number VARCHAR(80) NULL,
+      assigned_employee_id VARCHAR(255) NULL,
+      allocation_date DATE NULL,
+      remarks TEXT NULL,
+      is_current BOOLEAN NOT NULL DEFAULT TRUE,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_allocation_current_idx (equipment_id, is_current, is_deleted),
+      KEY equipment_allocation_location_idx (hospital_id, building_block, floor, room_number),
+      CONSTRAINT equipment_allocation_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_allocation_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE,
+      CONSTRAINT equipment_allocation_employee_fk FOREIGN KEY (assigned_employee_id) REFERENCES users(user_id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_documents (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      document_type VARCHAR(80) NOT NULL DEFAULT 'Other',
+      file_name VARCHAR(255) NOT NULL,
+      file_url VARCHAR(512) NOT NULL,
+      mime_type VARCHAR(120) NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_document_equipment_idx (equipment_id, is_deleted),
+      CONSTRAINT equipment_document_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_document_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_warranties (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      warranty_type ENUM('Manufacturer','Extended','None') NOT NULL DEFAULT 'None',
+      warranty_period_months INT UNSIGNED NULL,
+      warranty_start_date DATE NULL,
+      warranty_end_date DATE NULL,
+      certificate_url VARCHAR(512) NULL,
+      is_current BOOLEAN NOT NULL DEFAULT TRUE,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_warranty_current_idx (equipment_id, is_current, is_deleted),
+      CONSTRAINT equipment_warranty_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_warranty_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_maintenance (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      maintenance_date DATE NOT NULL,
+      maintenance_type VARCHAR(80) NOT NULL DEFAULT 'Preventive',
+      description TEXT NULL,
+      service_provider VARCHAR(191) NULL,
+      cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_maintenance_history_idx (equipment_id, maintenance_date, is_deleted),
+      CONSTRAINT equipment_maintenance_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_maintenance_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_maintenance_schedule (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      frequency ENUM('Daily','Weekly','Monthly','Quarterly','Half-Yearly','Yearly') NOT NULL,
+      last_maintenance_date DATE NULL,
+      next_maintenance_date DATE NULL,
+      is_current BOOLEAN NOT NULL DEFAULT TRUE,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_maintenance_schedule_current_idx (equipment_id, is_current, is_deleted),
+      CONSTRAINT equipment_maintenance_schedule_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_maintenance_schedule_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_calibrations (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      frequency ENUM('Daily','Weekly','Monthly','Quarterly','Half-Yearly','Yearly') NOT NULL,
+      last_calibration_date DATE NULL,
+      next_calibration_date DATE NULL,
+      is_current BOOLEAN NOT NULL DEFAULT TRUE,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_calibration_current_idx (equipment_id, is_current, is_deleted),
+      CONSTRAINT equipment_calibration_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_calibration_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_service_history (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      service_type VARCHAR(80) NOT NULL,
+      service_date DATE NULL,
+      description TEXT NULL,
+      service_provider VARCHAR(191) NULL,
+      cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_service_history_idx (equipment_id, service_date, is_deleted),
+      CONSTRAINT equipment_service_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_service_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_audit_logs (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NULL,
+      action VARCHAR(40) NOT NULL,
+      changes JSON NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_audit_history_idx (equipment_id, created_at, is_deleted),
+      CONSTRAINT equipment_audit_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_audit_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [subscriptionPaymentColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS

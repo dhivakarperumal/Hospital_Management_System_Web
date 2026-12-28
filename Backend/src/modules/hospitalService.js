@@ -195,9 +195,10 @@ function createHospitalService(pool) {
 
       const [result] = await pool.execute(
         `INSERT INTO hospital_branches
-         (shop_code, shop_name, hospital_type, registration_number, established_year, owner_name, owner_user_id, created_by, updated_by, pending_username, mobile, email, aadhaar_number, gst_number, address, city, district, state, pincode, departments, working_days, opening_time, closing_time, profile_image, hospital_logo, notes, status, approval_status, plan_id, subscription_duration, subscription_start_date, subscription_end_date, subscription_status)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, 'pending')`,
+         (hospital_uuid, shop_code, shop_name, hospital_type, registration_number, established_year, owner_name, owner_user_id, created_by, updated_by, pending_username, mobile, email, aadhaar_number, gst_number, address, city, district, state, pincode, departments, working_days, opening_time, closing_time, profile_image, hospital_logo, notes, status, approval_status, plan_id, subscription_duration, subscription_start_date, subscription_end_date, subscription_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, 'pending')`,
         [
+          randomUUID(),
           branchCode,
           String(payload.shopName).trim(),
           String(payload.hospitalType || "").trim() || null,

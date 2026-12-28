@@ -60,6 +60,10 @@ const AddPatient = React.lazy(() => import("./Admin/Patients/AddPatient.jsx"));
 const PatientDetails = React.lazy(() => import("./Admin/Patients/PatientDetails.jsx"));
 const AllAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AllAppointment.jsx"));
 const AddAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AddAppointment.jsx"));
+const AllEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AllEquipment.jsx"));
+const AddEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AddEquipment.jsx"));
+const EquipmentDetails = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentDetails.jsx"));
+const EquipmentCategories = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentCategories.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -151,6 +155,11 @@ const router = createHashRouter([
       { path: "appointments", element: <AllAppointment /> },
       { path: "appointments/add", element: <AddAppointment /> },
       { path: "appointments/:id/edit", element: <AddAppointment /> },
+      { path: "equipment", element: <AllEquipment /> },
+      { path: "equipment/add", element: <AddEquipment /> },
+      { path: "equipment/categories", element: <EquipmentCategories /> },
+      { path: "equipment/:id/edit", element: <AddEquipment /> },
+      { path: "equipment/:id", element: <EquipmentDetails /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },
       { path: "settings/delivery", element: <AdminDeliverySettings /> },
@@ -178,6 +187,11 @@ const router = createHashRouter([
       { index: true, element: <SuperDashboard /> },
       { path: "branches", element: <AllHospital /> },
       { path: "branches/:id", element: <HospitalDetails /> },
+      { path: "equipment", element: <AllEquipment basePath="/superadmin/equipment" /> },
+      { path: "equipment/add", element: <AddEquipment basePath="/superadmin/equipment" /> },
+      { path: "equipment/categories", element: <EquipmentCategories basePath="/superadmin/equipment" /> },
+      { path: "equipment/:id/edit", element: <AddEquipment basePath="/superadmin/equipment" /> },
+      { path: "equipment/:id", element: <EquipmentDetails basePath="/superadmin/equipment" /> },
       { path: "users", element: <UsersManagements /> },
       { path: "users/:id", element: <Usermanagementdetails /> },
       { path: "subscription-plans", element: <AllSubscriptionPlan /> },

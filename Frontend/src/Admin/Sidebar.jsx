@@ -16,6 +16,7 @@ import {
   Receipt,
   Stethoscope,
   Users,
+  Wrench,
   X,
 } from "lucide-react";
 import { useAuth } from "../PrivateRouter/AuthContext";
@@ -56,6 +57,15 @@ const NAV_GROUPS = [
     heading: "Operations",
     items: [
       { label: "Pharmacy", icon: Pill, soon: true },
+      {
+        label: "Equipment Management",
+        icon: Wrench,
+        children: [
+          { path: "/admin/equipment", label: "All Equipment", exact: true },
+          { path: "/admin/equipment/add", label: "Add Equipment", exact: true },
+          { path: "/admin/equipment/categories", label: "Categories", exact: true },
+        ],
+      },
       { label: "Billing", icon: Receipt, soon: true },
       { label: "Reports", icon: BarChart3, soon: true },
     ],
@@ -74,6 +84,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const [openDropdowns, setOpenDropdowns] = useState(() => ({
     "Employee Management": location.pathname.startsWith("/admin/employees"),
     Appointments: location.pathname.startsWith("/admin/appointments"),
+    "Equipment Management": location.pathname.startsWith("/admin/equipment"),
   }));
 
   // Close mobile drawer on Escape
@@ -90,6 +101,9 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
     if (location.pathname.startsWith("/admin/employees")) {
       setOpenDropdowns((current) => ({ ...current, "Employee Management": true }));
     }
+    if (location.pathname.startsWith("/admin/equipment")) {
+      setOpenDropdowns((current) => ({ ...current, "Equipment Management": true }));
+    }
   }, [location.pathname]);
 
   const avatarUrl = resolveMediaUrl(user?.profile_image);
@@ -98,7 +112,10 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const visibleNavGroups = role === "admin"
     ? NAV_GROUPS
     : NAV_GROUPS
-      .map((group) => ({ ...group, items: group.items.filter((item) => item.label === "Appointments") }))
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => ["Appointments", "Equipment Management"].includes(item.label)),
+      }))
       .filter((group) => group.items.length > 0);
 
   const isActiveRoute = (item) => {

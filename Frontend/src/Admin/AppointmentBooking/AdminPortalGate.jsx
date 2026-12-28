@@ -4,7 +4,11 @@ import { useAuth } from "../../PrivateRouter/AuthContext.jsx";
 export function AdminPortalGate({ children }) {
   const { user } = useAuth();
   const location = useLocation();
-  if (user?.role !== "admin" && !location.pathname.startsWith("/admin/appointments")) {
+  if (
+    user?.role !== "admin"
+    && !location.pathname.startsWith("/admin/appointments")
+    && !location.pathname.startsWith("/admin/equipment")
+  ) {
     return <Navigate to="/admin/appointments" replace />;
   }
   return children;
