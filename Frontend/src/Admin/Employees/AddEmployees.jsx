@@ -171,6 +171,59 @@ const EMPTY_FORM = {
   accountStatus: "active",
 };
 
+function getEmployeeForm(employee) {
+  const camelCaseFields = Object.fromEntries(
+    Object.entries(employee || {}).map(([key, value]) => [
+      key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase()),
+      value,
+    ]),
+  );
+  const toDateInput = (value) => {
+    if (!value) return "";
+    return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+  };
+
+  return {
+    ...EMPTY_FORM,
+    ...camelCaseFields,
+    profilePhoto: employee?.profilePhoto ?? employee?.profile_image ?? null,
+    drivingLicenceNumber: employee?.drivingLicenceNumber
+      ?? employee?.driving_license_number
+      ?? "",
+    personalEmail: employee?.personalEmail
+      ?? employee?.personal_email
+      ?? employee?.official_email
+      ?? "",
+    officialEmail: employee?.officialEmail
+      ?? employee?.official_email
+      ?? employee?.personal_email
+      ?? "",
+    mobileNumber: employee?.mobileNumber
+      ?? employee?.mobile_number
+      ?? employee?.login_mobile
+      ?? "",
+    loginMobile: employee?.loginMobile
+      ?? employee?.login_mobile
+      ?? employee?.mobile_number
+      ?? "",
+    dateOfBirth: toDateInput(camelCaseFields.dateOfBirth),
+    joiningDate: toDateInput(camelCaseFields.joiningDate),
+    confirmationDate: toDateInput(camelCaseFields.confirmationDate),
+    licenseExpiryDate: toDateInput(camelCaseFields.licenseExpiryDate),
+    education: Array.isArray(employee?.education) && employee.education.length
+      ? employee.education
+      : [{ ...EMPTY_EDUCATION_ROW }],
+    documents: employee?.documents && typeof employee.documents === "object"
+      ? employee.documents
+      : {},
+    accessPermissions: Array.isArray(employee?.accessPermissions)
+      ? employee.accessPermissions
+      : Array.isArray(employee?.access_permissions)
+        ? employee.access_permissions
+        : [],
+  };
+}
+
 const REQUIRED_BY_TAB = {
   personal: ["firstName", "lastName", "gender", "mobileNumber", "personalEmail"],
   employment: ["department", "designation", "joiningDate"],
@@ -368,7 +421,7 @@ function TextAreaField({ label, name, value, onChange, placeholder, rows = 3, cl
 function validateSingleField(name, value, isEditing) {
   const trimmed = String(value || "").trim();
   if (name === "firstName" && !trimmed) return "First name is required.";
-  if (name === "lastName" && !trimmed) return "Last name is required.";
+  if (name === "lastName" && !trimmed && !isEditing) return "Last name is required.";
   if (name === "gender" && !trimmed) return "Please select a gender.";
   if (name === "mobileNumber") {
     if (!trimmed) return "Mobile number is required.";
@@ -432,15 +485,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
   const profileInputRef = useRef(null);
   const [activeTab, setActiveTab] = useState("personal");
   const [completedTabs, setCompletedTabs] = useState(() => new Set());
-  const [form, setForm] = useState(() => ({
-    ...EMPTY_FORM,
-    ...(employee || {}),
-    profilePhoto: employee?.profilePhoto ?? employee?.profile_image ?? null,
-    education: Array.isArray(employee?.education) && employee.education.length
-      ? employee.education
-      : [{ ...EMPTY_EDUCATION_ROW }],
-    documents: employee?.documents && typeof employee.documents === "object" ? employee.documents : {},
-  }));
+  const [form, setForm] = useState(() => getEmployeeForm(employee));
   const [profilePhotoFile, setProfilePhotoFile] = useState(null);
   const [profilePreviewUrl, setProfilePreviewUrl] = useState("");
   const [profileImageError, setProfileImageError] = useState(false);

@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   Clock3,
   RefreshCw,
+  UserCheck,
+  UserPlus,
   UsersRound,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
@@ -22,14 +24,20 @@ const EMPTY_SUMMARY = {
   completed: 0,
   cancelled: 0,
   no_show: 0,
+  registeredPatients: 0,
+  newPatients: 0,
+  activePatients: 0,
 };
 
 const SUMMARY_CARDS = [
   { key: "today", label: "Today's Appointments", icon: CalendarCheck2, tone: "teal" },
+  { key: "registeredPatients", label: "Registered Patients", icon: UsersRound, tone: "slate" },
   { key: "upcoming", label: "Upcoming", icon: CalendarClock, tone: "blue" },
+  { key: "newPatients", label: "New Patient Records", icon: UserPlus, tone: "purple" },
   { key: "confirmed", label: "Confirmed", icon: CheckCircle2, tone: "green" },
   { key: "waiting", label: "Waiting Patients", icon: UsersRound, tone: "amber" },
   { key: "completed", label: "Completed", icon: CheckCircle2, tone: "purple" },
+  { key: "activePatients", label: "Active Patients", icon: UserCheck, tone: "green" },
   { key: "total", label: "Total Appointments", icon: CalendarClock, tone: "slate" },
 ];
 
@@ -86,18 +94,26 @@ export default function ReceptionistDashboard() {
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     try {
-      const [dashboardResponse, todayResponse, contextResponse] = await Promise.all([
+      const [dashboardResponse, todayResponse, contextResponse, patientsResponse] = await Promise.all([
         api.get("/appointments/dashboard"),
         api.get("/appointments/today"),
         api.get("/appointments/context"),
+        api.get("/admin/patients", { params: { page: 1, pageSize: 1 } }),
       ]);
       const nextSummary = dashboardResponse.data?.summary;
       const todayList = todayResponse.data?.appointments;
-      if (!nextSummary || !Array.isArray(todayList)) {
+      const patientSummary = patientsResponse.data?.summary;
+      if (!nextSummary || !Array.isArray(todayList) || !patientSummary) {
         throw new TypeError("Receptionist dashboard response is invalid.");
       }
 
-      setSummary({ ...EMPTY_SUMMARY, ...nextSummary });
+      setSummary({
+        ...EMPTY_SUMMARY,
+        ...nextSummary,
+        registeredPatients: Number(patientSummary.total || 0),
+        newPatients: Number(patientSummary.newPatients || 0),
+        activePatients: Number(patientSummary.active || 0),
+      });
       setAppointments(todayList);
       setBranchName(contextResponse.data?.branch?.name || "");
       setError("");
@@ -146,6 +162,13 @@ export default function ReceptionistDashboard() {
             <p className="mt-2 text-sm text-blue-50/90">{todayLabel} · Manage appointments and patient arrivals.</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Link
+              to="/receptionist/patients/add"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20"
+            >
+              <UserPlus size={17} aria-hidden="true" />
+              Register Patient
+            </Link>
             <Link
               to="/receptionist/appointments/add"
               className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-extrabold text-[#082B59] shadow-md transition hover:-translate-y-0.5 hover:bg-teal-50"

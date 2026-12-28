@@ -204,6 +204,7 @@ export default function AllEmployees() {
   const [viewMode, setViewMode] = useState("table");
   const [page, setPage] = useState(1);
   const [editingEmployee, setEditingEmployee] = useState(null);
+  const [deletingEmployeeId, setDeletingEmployeeId] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -307,8 +308,25 @@ export default function AllEmployees() {
     setPage(1);
   };
 
-  const handleUnavailableAction = (action) => {
-    toast(`${action} employee is not connected to the backend yet.`, { icon: "ℹ️" });
+  const handleDeleteEmployee = async (employee) => {
+    if (String(deletingEmployeeId) === String(employee.id)) return;
+    const name = getFullName(employee);
+    if (!window.confirm(
+      `Remove ${name} from the employee list? Their login will be disabled and their record retained for historical records.`,
+    )) return;
+
+    setDeletingEmployeeId(employee.id);
+    try {
+      const { data } = await api.delete(`/admin/employees/${employee.id}`);
+      setEmployees((current) => current.filter((item) => String(item.id) !== String(employee.id)));
+      if (String(editingEmployee?.id) === String(employee.id)) setEditingEmployee(null);
+      toast.success(data.message || "Employee archived.");
+    } catch (requestError) {
+      console.error("Could not archive employee:", requestError);
+      toast.error(requestError.response?.data?.message || "Could not remove employee.");
+    } finally {
+      setDeletingEmployeeId(null);
+    }
   };
 
   return (
@@ -644,10 +662,11 @@ export default function AllEmployees() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleUnavailableAction("Deleting")}
-                        title="Delete employee"
-                        aria-label={`Delete ${name}`}
-                        className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition"
+                        onClick={() => void handleDeleteEmployee(employee)}
+                        disabled={String(deletingEmployeeId) === String(employee.id)}
+                        title="Remove employee"
+                        aria-label={`Remove ${name}`}
+                        className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition disabled:cursor-wait disabled:opacity-50"
                       >
                         <Trash2 size={15} />
                       </button>
@@ -772,10 +791,11 @@ export default function AllEmployees() {
                           </button>
                           <button
                             type="button"
-                            title="Delete employee"
-                            aria-label={`Delete ${name}`}
-                            onClick={() => handleUnavailableAction("Deleting")}
-                            className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition"
+                            title="Remove employee"
+                            aria-label={`Remove ${name}`}
+                            onClick={() => void handleDeleteEmployee(employee)}
+                            disabled={String(deletingEmployeeId) === String(employee.id)}
+                            className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition disabled:cursor-wait disabled:opacity-50"
                           >
                             <Trash2 size={16} />
                           </button>
@@ -826,6 +846,7 @@ export default function AllEmployees() {
 
       {editingEmployee && (
         <AddEmployees
+          key={editingEmployee.id}
           employee={editingEmployee}
           onCancel={() => setEditingEmployee(null)}
           onSuccess={() => {

@@ -21,6 +21,7 @@ function createEmployeeRouter(controller) {
   router.get("/admin/employees/:id", requireAdmin, controller.get);
   router.post("/admin/employees", requireAdmin, controller.create);
   router.put("/admin/employees/:id", requireAdmin, controller.update);
+  router.delete("/admin/employees/:id", requireAdmin, controller.remove);
   return router;
 }
 

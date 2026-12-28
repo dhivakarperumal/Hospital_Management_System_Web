@@ -14,7 +14,7 @@ function createEmployeeService(pool) {
   return {
     async list(actorUserId) {
       const [employees] = await pool.execute(
-        "SELECT * FROM hospital_employees WHERE created_by = ? ORDER BY created_at DESC",
+        "SELECT * FROM hospital_employees WHERE created_by = ? AND deleted_at IS NULL ORDER BY created_at DESC",
         [actorUserId],
       );
       return employees.map(parseEmployee);
@@ -24,7 +24,7 @@ function createEmployeeService(pool) {
       const employeeId = Number(id);
       if (!Number.isSafeInteger(employeeId) || employeeId < 1) return null;
       const [employees] = await pool.execute(
-        "SELECT * FROM hospital_employees WHERE id = ? AND created_by = ? LIMIT 1",
+        "SELECT * FROM hospital_employees WHERE id = ? AND created_by = ? AND deleted_at IS NULL LIMIT 1",
         [employeeId, actorUserId],
       );
       return employees[0] ? parseEmployee(employees[0]) : null;
@@ -104,7 +104,7 @@ function createEmployeeService(pool) {
         await connection.beginTransaction();
         transactionStarted = true;
         const [employees] = await connection.execute(
-          "SELECT id, user_id FROM hospital_employees WHERE id = ? AND created_by = ? LIMIT 1 FOR UPDATE",
+          "SELECT id, user_id FROM hospital_employees WHERE id = ? AND created_by = ? AND deleted_at IS NULL LIMIT 1 FOR UPDATE",
           [employeeId, actorUserId],
         );
         if (!employees[0]) {
@@ -178,7 +178,7 @@ function createEmployeeService(pool) {
           ["updated_by", actorUserId],
         ];
         await connection.execute(
-          `UPDATE hospital_employees SET ${fields.map(([column]) => `${column} = ?`).join(", ")} WHERE id = ? AND created_by = ?`,
+          `UPDATE hospital_employees SET ${fields.map(([column]) => `${column} = ?`).join(", ")} WHERE id = ? AND created_by = ? AND deleted_at IS NULL`,
           [...fields.map(([, value]) => value), employeeId, actorUserId],
         );
 
@@ -218,6 +218,48 @@ function createEmployeeService(pool) {
           [employeeId, actorUserId],
         );
         return { employee: updatedEmployees[0] };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
+    async remove(id, actorUserId) {
+      const employeeId = Number(id);
+      if (!Number.isSafeInteger(employeeId) || employeeId < 1) {
+        return { error: "Employee not found.", status: 404 };
+      }
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const [employees] = await connection.execute(
+          "SELECT id, user_id FROM hospital_employees WHERE id = ? AND created_by = ? AND deleted_at IS NULL LIMIT 1 FOR UPDATE",
+          [employeeId, actorUserId],
+        );
+        if (!employees[0]) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Employee not found.", status: 404 };
+        }
+
+        await connection.execute(
+          "UPDATE hospital_employees SET deleted_at = CURRENT_TIMESTAMP, employment_status = 'Inactive', account_status = 'inactive', updated_by = ? WHERE id = ? AND created_by = ?",
+          [actorUserId, employeeId, actorUserId],
+        );
+        if (employees[0].user_id) {
+          await connection.execute(
+            "UPDATE users SET status = 'inactive', updated_by = ? WHERE id = ?",
+            [actorUserId, employees[0].user_id],
+          );
+        }
+        await connection.commit();
+        transactionStarted = false;
+        return { removed: true };
       } catch (error) {
         if (transactionStarted) await connection.rollback();
         throw error;

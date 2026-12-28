@@ -62,6 +62,19 @@ function createEmployeeController(service) {
         next(error);
       }
     },
+    async remove(request, response, next) {
+      try {
+        const actorUserId = request.auth.user_id;
+        if (!actorUserId) {
+          return response.status(401).json({ message: "Your account ID is missing. Sign in again." });
+        }
+        const result = await service.remove(request.params.id, actorUserId);
+        if (result.error) return response.status(result.status || 400).json({ message: result.error });
+        response.json({ message: "Employee archived and login access disabled." });
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 

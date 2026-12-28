@@ -492,6 +492,7 @@ async function initializeDatabase(pool) {
       profile_image VARCHAR(255) NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMP NULL DEFAULT NULL,
       CONSTRAINT hospital_employee_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
@@ -730,6 +731,9 @@ async function initializeDatabase(pool) {
   }
   if (!existingEmployeeColumns.has("shift_type")) {
     await pool.query("ALTER TABLE hospital_employees ADD COLUMN shift_type VARCHAR(30) NULL AFTER employment_type");
+  }
+  if (!existingEmployeeColumns.has("deleted_at")) {
+    await pool.query("ALTER TABLE hospital_employees ADD COLUMN deleted_at TIMESTAMP NULL DEFAULT NULL AFTER updated_at");
   }
 
   const [hospitalColumns] = await pool.execute(
