@@ -8,7 +8,6 @@ import {
   CircleCheck,
   CircleX,
   Eye,
-  Info,
   LayoutGrid,
   Pencil,
   Pill,
@@ -738,14 +737,6 @@ export default function MedicineTypeForm() {
           subtitle={editingType ? `Editing ${editingType.name}` : "Create a new medicine type record"}
           title={editingType ? "Edit medicine type" : "Add medicine type"}
         >
-          <div className="mx-5 mt-5 flex items-start gap-3 rounded-2xl border border-[#087EBD]/20 bg-[#e9f5fc]/85 px-4 py-3 backdrop-blur-sm sm:mx-7">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#087EBD]" />
-            <p className="text-xs leading-5 text-[#082B59]">
-              {editingType
-                ? "Type code is fixed. Renaming this type also updates medicines that use it."
-                : "A type code will be assigned by the backend when this medicine type is saved."}
-            </p>
-          </div>
           <form id="medicine-type-modal-form" onSubmit={submitForm}>
             <div className="grid gap-x-5 gap-y-4 p-5 sm:grid-cols-2 sm:p-7">
               <FormField label="Type code" name="typeCode" value={editingType?.typeCode || "Assigned when saved"} readOnly hint={editingType ? "Cannot be changed" : "Automatically generated"} />

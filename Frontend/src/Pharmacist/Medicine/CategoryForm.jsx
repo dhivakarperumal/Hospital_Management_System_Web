@@ -9,7 +9,6 @@ import {
   CircleX,
   Eye,
   FolderKanban,
-  Info,
   LayoutGrid,
   Pencil,
   Plus,
@@ -709,14 +708,6 @@ export default function CategoryForm() {
           subtitle={editingCategory ? `Editing ${editingCategory.name}` : "Create a new medicine category record"}
           title={editingCategory ? "Edit category" : "Add category"}
         >
-          <div className="mx-5 mt-5 flex items-start gap-3 rounded-2xl border border-[#087EBD]/20 bg-[#e9f5fc]/85 px-4 py-3 backdrop-blur-sm sm:mx-7">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#087EBD]" />
-            <p className="text-xs leading-5 text-[#082B59]">
-              {editingCategory
-                ? "Category code is fixed. Renaming this category also updates medicines that use it."
-                : "A category code will be assigned by the backend when this category is saved."}
-            </p>
-          </div>
           <form id="category-modal-form" onSubmit={submitForm}>
             <div className="grid gap-x-5 gap-y-4 p-5 sm:grid-cols-2 sm:p-7">
               <FormField label="Category code" name="categoryCode" value={editingCategory?.categoryCode || "Assigned when saved"} readOnly hint={editingCategory ? "Cannot be changed" : "Automatically generated"} />
