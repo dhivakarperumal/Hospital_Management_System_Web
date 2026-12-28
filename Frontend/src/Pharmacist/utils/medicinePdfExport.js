@@ -34,6 +34,7 @@ function getStatusClass(status) {
 }
 
 export function exportMedicinesPdf(medicines, filters = {}) {
+  const logoUrl = new URL("images/logo.png", document.baseURI).href;
   const generatedAt = new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
     month: "short",
@@ -112,9 +113,22 @@ export function exportMedicinesPdf(medicines, filters = {}) {
       .letterhead {
         display: flex;
         justify-content: space-between;
-        align-items: flex-end;
+        align-items: center;
         padding-bottom: 12px;
         border-bottom: 3px solid #082B59;
+      }
+
+      .letterhead-brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .brand-logo {
+        height: 48px;
+        width: auto;
+        object-fit: contain;
+        flex-shrink: 0;
       }
 
       .brand-kicker {
@@ -336,10 +350,13 @@ export function exportMedicinesPdf(medicines, filters = {}) {
   <body>
     <div class="report-shell">
       <header class="letterhead">
-        <div>
-          <p class="brand-kicker">Q Techx Hospital · Pharmacy Department</p>
-          <h1 class="report-title">Medicine Inventory Report</h1>
-          <p class="report-subtitle">Official catalogue snapshot exported from pharmacy records</p>
+        <div class="letterhead-brand">
+          <img class="brand-logo" src="${escapeHtml(logoUrl)}" alt="Q Techx Hospital" />
+          <div>
+            <p class="brand-kicker">Q Techx Hospital · Pharmacy Department</p>
+            <h1 class="report-title">Medicine Inventory Report</h1>
+            <p class="report-subtitle">Official catalogue snapshot exported from pharmacy records</p>
+          </div>
         </div>
         <div class="meta-block">
           <strong>${medicines.length} ${medicines.length === 1 ? "Record" : "Records"}</strong>
@@ -428,10 +445,19 @@ export function exportMedicinesPdf(medicines, filters = {}) {
     }
     frameWindow.addEventListener("afterprint", cleanup, { once: true });
     frameWindow.focus();
-    window.setTimeout(() => {
-      frameWindow.print();
-    }, 150);
-    window.setTimeout(cleanup, 60000);
+    const logoImage = frameWindow.document.querySelector(".brand-logo");
+    const triggerPrint = () => {
+      window.setTimeout(() => {
+        frameWindow.print();
+      }, 120);
+      window.setTimeout(cleanup, 60000);
+    };
+    if (logoImage && !logoImage.complete) {
+      logoImage.addEventListener("load", triggerPrint, { once: true });
+      logoImage.addEventListener("error", triggerPrint, { once: true });
+    } else {
+      triggerPrint();
+    }
   };
 
   const doc = iframe.contentDocument || iframe.contentWindow?.document;
