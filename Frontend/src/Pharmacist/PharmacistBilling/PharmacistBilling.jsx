@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import api from "../../api";
+import FormModal from "../FormModal";
 import {
   CustomFilterSelect,
   GlassMetric,
@@ -167,6 +168,7 @@ export default function PharmacistBilling() {
   const [prescription, setPrescription] = useState(incomingPrescription);
   const [orders, setOrders] = useState([]);
   const [currentOrder, setCurrentOrder] = useState(null);
+  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [initialPayment, setInitialPayment] = useState("0");
@@ -200,9 +202,11 @@ export default function PharmacistBilling() {
           setPrescription(sourcePrescription);
           setCurrentOrder(response.data.order);
           if (response.data.order) {
+            setIsOrderModalOpen(true);
             setCustomerName(response.data.order.customerName);
             setCustomerPhone(response.data.order.customerPhone || "");
           } else {
+            setIsOrderModalOpen(false);
             setCustomerName(sourcePrescription.patientName || "");
             setCustomerPhone(sourcePrescription.patientMobile || "");
           }
@@ -249,6 +253,7 @@ export default function PharmacistBilling() {
 
   const setOrder = (order) => {
     setCurrentOrder(order);
+    setIsOrderModalOpen(true);
     setPrescription(null);
     setInitialPayment("0");
     setPaymentAmount("");
@@ -256,6 +261,16 @@ export default function PharmacistBilling() {
     setTransactionReference("");
     setError("");
     setNotice("");
+  };
+
+  const closeOrderModal = () => {
+    if (isSubmitting) return;
+    if (prescription?.id && currentOrder?.prescriptionId === prescription.id) {
+      setPrescription(null);
+    }
+    setIsOrderModalOpen(false);
+    setCurrentOrder(null);
+    setError("");
   };
 
   const createDraft = async (event) => {
@@ -271,6 +286,8 @@ export default function PharmacistBilling() {
         customerPhone,
       });
       setCurrentOrder(data.order);
+      setIsOrderModalOpen(true);
+      setPrescription(null);
       setOrders((current) => [data.order, ...current.filter((order) => order.id !== data.order.id)]);
       setNotice(data.message);
     } catch (requestError) {
@@ -364,12 +381,12 @@ export default function PharmacistBilling() {
         />
       </section>
 
-      {error && (
+      {error && !isOrderModalOpen && (
         <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
           {error}
         </p>
       )}
-      {notice && (
+      {notice && !isOrderModalOpen && (
         <div
           className="flex items-center justify-between gap-3 rounded-xl border border-[#00877F]/25 bg-[#e5f6f3] px-4 py-3 text-xs font-medium text-[#006660]"
           role="status"
@@ -389,133 +406,6 @@ export default function PharmacistBilling() {
           }}
         >
           Loading billing records…
-        </section>
-      ) : currentOrder ? (
-        <section
-          className="overflow-hidden rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-[#00877F]/15 backdrop-blur-md"
-          style={{
-            boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 4px 14px -6px rgba(0, 135, 127, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
-          }}
-        >
-          <div
-            className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-white sm:px-6"
-            style={{ background: "linear-gradient(125deg, #082B59 0%, #0A5273 55%, #00877F 100%)" }}
-          >
-            <div className="flex items-center gap-3.5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 text-[#8FF3E7] backdrop-blur-md">
-                <ReceiptText className="h-5 w-5" strokeWidth={2} />
-              </span>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7BE9DD]">Active Invoice</p>
-                <h3 className="text-lg font-bold tracking-tight">{currentOrder.invoiceNumber}</h3>
-                <p className="text-xs text-white/80">
-                  {currentOrder.prescriptionId
-                    ? `Linked prescription · ${prescription?.prescriptionId || currentOrder.prescriptionId}`
-                    : "Pharmacy bill"}
-                  {" · "}
-                  {currentOrder.customerName}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusPill value={currentOrder.orderStatus} variant="order" />
-              <StatusPill value={currentOrder.paymentStatus} variant="payment" />
-            </div>
-          </div>
-
-          <div className="space-y-5 p-5 sm:p-6">
-            <MedicineItems items={currentOrder.items} />
-
-            <div className="ml-auto max-w-sm space-y-2 rounded-2xl border border-[#00877F]/15 bg-gradient-to-br from-[#f2f7fd] via-white to-[#ebf9f6] p-4 text-xs shadow-[0_8px_20px_-14px_rgba(8,43,89,0.2)]">
-              <div className="flex justify-between text-slate-600">
-                <span>Subtotal</span>
-                <span className="font-semibold text-[#082B59]">{money(currentOrder.subtotal)}</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Discount</span>
-                <span className="font-semibold text-[#082B59]">{money(currentOrder.discountTotal)}</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Tax</span>
-                <span className="font-semibold text-[#082B59]">{money(currentOrder.taxTotal)}</span>
-              </div>
-              <div className="flex justify-between border-t border-slate-200/80 pt-2 text-sm font-extrabold text-[#082B59]">
-                <span>Total</span>
-                <span>{money(currentOrder.totalAmount)}</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Paid</span>
-                <span className="font-semibold text-[#00877F]">{money(currentOrder.amountPaid)}</span>
-              </div>
-              <div className="flex justify-between font-bold text-[#087EBD]">
-                <span>Balance due</span>
-                <span>{money(currentOrder.balanceDue)}</span>
-              </div>
-            </div>
-
-            {currentOrder.orderStatus === "draft" && (
-              <form className="grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4" onSubmit={confirmBill}>
-                <TextField label="Initial payment" onChange={(event) => setInitialPayment(event.target.value)} placeholder="Enter amount received (0 if unpaid)" required type="number" value={initialPayment} />
-                <PaymentMethodField onChange={(event) => setPaymentMethod(event.target.value)} required={Number(initialPayment) > 0} value={paymentMethod} />
-                <TextField label="Transaction reference" onChange={(event) => setTransactionReference(event.target.value)} placeholder="Optional transaction reference" value={transactionReference} />
-                <button
-                  className="h-10 cursor-pointer self-end rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={isSubmitting}
-                  type="submit"
-                >
-                  {isSubmitting ? "Confirming…" : "Confirm bill & deduct stock"}
-                </button>
-              </form>
-            )}
-
-            {currentOrder.orderStatus === "confirmed" && Number(currentOrder.balanceDue) > 0 && (
-              <form className="grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4" onSubmit={recordPayment}>
-                <TextField label="Payment amount" onChange={(event) => setPaymentAmount(event.target.value)} placeholder={`Up to ${money(currentOrder.balanceDue)}`} required type="number" value={paymentAmount} />
-                <PaymentMethodField onChange={(event) => setPaymentMethod(event.target.value)} required value={paymentMethod} />
-                <TextField label="Transaction reference" onChange={(event) => setTransactionReference(event.target.value)} placeholder="Optional transaction reference" value={transactionReference} />
-                <button
-                  className="h-10 cursor-pointer self-end rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={isSubmitting}
-                  type="submit"
-                >
-                  {isSubmitting ? "Recording…" : "Record payment"}
-                </button>
-              </form>
-            )}
-
-            {currentOrder.orderStatus === "draft" && (
-              <p className="rounded-xl border border-[#087EBD]/20 bg-[#e9f5fc] px-3.5 py-2.5 text-xs font-medium text-[#082B59]">
-                This is a draft. Stock will only be deducted when you confirm the bill.
-              </p>
-            )}
-            {currentOrder.orderStatus === "confirmed" && Number(currentOrder.balanceDue) === 0 && (
-              <p className="rounded-xl border border-[#00877F]/25 bg-[#e5f6f3] px-3.5 py-2.5 text-xs font-semibold text-[#006660]">
-                Bill is fully paid and stock has been deducted.
-              </p>
-            )}
-
-            {currentOrder.payments?.length > 0 && (
-              <div className="border-t border-slate-100 pt-4">
-                <h4 className="mb-2.5 text-xs font-bold uppercase tracking-wide text-[#082B59]">Payment History</h4>
-                <div className="space-y-2">
-                  {currentOrder.payments.map((payment) => (
-                    <div
-                      className="flex flex-wrap justify-between gap-2 rounded-xl border border-[#082B59]/10 bg-[#f2f6fb]/70 px-3.5 py-2.5 text-xs"
-                      key={payment.id}
-                    >
-                      <span className="font-bold text-[#082B59]">
-                        {money(payment.amount)} · <span className="text-[#00877F]">{payment.method?.toUpperCase()}</span>
-                      </span>
-                      <span className="text-slate-500">
-                        {payment.paidAt ? new Date(payment.paidAt).toLocaleString() : ""}
-                        {payment.transactionReference ? ` · ${payment.transactionReference}` : ""}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
         </section>
       ) : prescription ? (
         <section
@@ -806,6 +696,148 @@ export default function PharmacistBilling() {
           </div>
         </div>
       </section>
+
+      {isOrderModalOpen && currentOrder && (
+        <FormModal
+          className="max-w-5xl"
+          footer={(
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusPill value={currentOrder.orderStatus} variant="order" />
+                <StatusPill value={currentOrder.paymentStatus} variant="payment" />
+              </div>
+              <button
+                className="cursor-pointer rounded-full border border-[#082B59]/25 bg-white px-5 py-2 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb] disabled:opacity-50"
+                disabled={isSubmitting}
+                onClick={closeOrderModal}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+          )}
+          icon={ReceiptText}
+          kicker="Active Invoice"
+          onClose={closeOrderModal}
+          subtitle={`${
+            currentOrder.prescriptionId
+              ? `Linked prescription · ${currentOrder.prescriptionId}`
+              : "Pharmacy bill"
+          } · ${currentOrder.customerName}`}
+          title={currentOrder.invoiceNumber}
+        >
+          <div className="space-y-5 p-5 sm:p-6">
+            {error && (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <div
+                className="flex items-center justify-between gap-3 rounded-xl border border-[#00877F]/25 bg-[#e5f6f3] px-4 py-3 text-xs font-medium text-[#006660]"
+                role="status"
+              >
+                <span>{notice}</span>
+                <button aria-label="Dismiss message" className="cursor-pointer" onClick={() => setNotice("")} type="button">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            <MedicineItems items={currentOrder.items} />
+
+            <div className="ml-auto max-w-sm space-y-2 rounded-2xl border border-[#00877F]/15 bg-white/95 p-4 text-xs shadow-[0_8px_20px_-14px_rgba(8,43,89,0.2)]">
+              <div className="flex justify-between text-slate-600">
+                <span>Subtotal</span>
+                <span className="font-semibold text-[#082B59]">{money(currentOrder.subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Discount</span>
+                <span className="font-semibold text-[#082B59]">{money(currentOrder.discountTotal)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Tax</span>
+                <span className="font-semibold text-[#082B59]">{money(currentOrder.taxTotal)}</span>
+              </div>
+              <div className="flex justify-between border-t border-slate-200/80 pt-2 text-sm font-extrabold text-[#082B59]">
+                <span>Total</span>
+                <span>{money(currentOrder.totalAmount)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Paid</span>
+                <span className="font-semibold text-[#00877F]">{money(currentOrder.amountPaid)}</span>
+              </div>
+              <div className="flex justify-between font-bold text-[#087EBD]">
+                <span>Balance due</span>
+                <span>{money(currentOrder.balanceDue)}</span>
+              </div>
+            </div>
+
+            {currentOrder.orderStatus === "draft" && (
+              <form className="grid gap-4 rounded-2xl border border-white/90 bg-white/90 p-4 shadow-[0_8px_20px_-14px_rgba(8,43,89,0.16)] sm:grid-cols-2 lg:grid-cols-4" onSubmit={confirmBill}>
+                <TextField label="Initial payment" onChange={(event) => setInitialPayment(event.target.value)} placeholder="Enter amount received (0 if unpaid)" required type="number" value={initialPayment} />
+                <PaymentMethodField onChange={(event) => setPaymentMethod(event.target.value)} required={Number(initialPayment) > 0} value={paymentMethod} />
+                <TextField label="Transaction reference" onChange={(event) => setTransactionReference(event.target.value)} placeholder="Optional transaction reference" value={transactionReference} />
+                <button
+                  className="h-10 cursor-pointer self-end rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={isSubmitting}
+                  type="submit"
+                >
+                  {isSubmitting ? "Confirming…" : "Confirm bill & deduct stock"}
+                </button>
+              </form>
+            )}
+
+            {currentOrder.orderStatus === "confirmed" && Number(currentOrder.balanceDue) > 0 && (
+              <form className="grid gap-4 rounded-2xl border border-white/90 bg-white/90 p-4 shadow-[0_8px_20px_-14px_rgba(8,43,89,0.16)] sm:grid-cols-2 lg:grid-cols-4" onSubmit={recordPayment}>
+                <TextField label="Payment amount" onChange={(event) => setPaymentAmount(event.target.value)} placeholder={`Up to ${money(currentOrder.balanceDue)}`} required type="number" value={paymentAmount} />
+                <PaymentMethodField onChange={(event) => setPaymentMethod(event.target.value)} required value={paymentMethod} />
+                <TextField label="Transaction reference" onChange={(event) => setTransactionReference(event.target.value)} placeholder="Optional transaction reference" value={transactionReference} />
+                <button
+                  className="h-10 cursor-pointer self-end rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={isSubmitting}
+                  type="submit"
+                >
+                  {isSubmitting ? "Recording…" : "Record payment"}
+                </button>
+              </form>
+            )}
+
+            {currentOrder.orderStatus === "draft" && (
+              <p className="rounded-xl border border-[#087EBD]/20 bg-[#e9f5fc] px-3.5 py-2.5 text-xs font-medium text-[#082B59]">
+                This is a draft. Stock will only be deducted when you confirm the bill.
+              </p>
+            )}
+            {currentOrder.orderStatus === "confirmed" && Number(currentOrder.balanceDue) === 0 && (
+              <p className="rounded-xl border border-[#00877F]/25 bg-[#e5f6f3] px-3.5 py-2.5 text-xs font-semibold text-[#006660]">
+                Bill is fully paid and stock has been deducted.
+              </p>
+            )}
+
+            {currentOrder.payments?.length > 0 && (
+              <div className="border-t border-slate-200/70 pt-4">
+                <h4 className="mb-2.5 text-xs font-bold uppercase tracking-wide text-[#082B59]">Payment History</h4>
+                <div className="space-y-2">
+                  {currentOrder.payments.map((payment) => (
+                    <div
+                      className="flex flex-wrap justify-between gap-2 rounded-xl border border-[#082B59]/10 bg-white/90 px-3.5 py-2.5 text-xs"
+                      key={payment.id}
+                    >
+                      <span className="font-bold text-[#082B59]">
+                        {money(payment.amount)} · <span className="text-[#00877F]">{payment.method?.toUpperCase()}</span>
+                      </span>
+                      <span className="text-slate-500">
+                        {payment.paidAt ? new Date(payment.paidAt).toLocaleString() : ""}
+                        {payment.transactionReference ? ` · ${payment.transactionReference}` : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </FormModal>
+      )}
     </div>
   );
 }
