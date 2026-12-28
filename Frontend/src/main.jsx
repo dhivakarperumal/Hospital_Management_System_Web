@@ -63,6 +63,8 @@ const AddPatient = React.lazy(() => import("./Admin/Patients/AddPatient.jsx"));
 const PatientDetails = React.lazy(() => import("./Admin/Patients/PatientDetails.jsx"));
 const AllAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AllAppointment.jsx"));
 const AddAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AddAppointment.jsx"));
+const FundManagement = React.lazy(() => import("./Admin/Finance/FundManagement.jsx"));
+const ExpensesManagement = React.lazy(() => import("./Admin/Finance/ExpensesManagement.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -122,6 +124,9 @@ const router = createHashRouter([
       { path: "appointments", element: <AllAppointment /> },
       { path: "appointments/add", element: <AddAppointment /> },
       { path: "appointments/:id/edit", element: <AddAppointment /> },
+      { path: "finance", element: <Navigate to="/admin/finance/funds" replace /> },
+      { path: "finance/funds", element: <FundManagement /> },
+      { path: "finance/expenses", element: <ExpensesManagement /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },
       { path: "settings/delivery", element: <AdminDeliverySettings /> },

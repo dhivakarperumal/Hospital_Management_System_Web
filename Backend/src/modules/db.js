@@ -690,6 +690,60 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_funds (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      fund_code VARCHAR(32) NOT NULL UNIQUE,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      hospital_name VARCHAR(191) NOT NULL,
+      title VARCHAR(191) NOT NULL,
+      category VARCHAR(100) NOT NULL,
+      entry_type ENUM('credit', 'debit') NOT NULL DEFAULT 'credit',
+      amount DECIMAL(12,2) NOT NULL,
+      payment_method ENUM('cash', 'upi', 'card', 'bank_transfer', 'cheque', 'other') NOT NULL DEFAULT 'bank_transfer',
+      transaction_reference VARCHAR(191) NULL,
+      entry_date DATE NOT NULL,
+      description TEXT NULL,
+      status ENUM('active', 'cancelled') NOT NULL DEFAULT 'active',
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY hospital_funds_scope_date (hospital_id, entry_date, entry_type, status),
+      CONSTRAINT hospital_funds_branch_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_expenses (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      transaction_code VARCHAR(32) NOT NULL UNIQUE,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      hospital_name VARCHAR(191) NOT NULL,
+      source_module ENUM('manual', 'doctor', 'pharmacist', 'lab_technician', 'fund') NOT NULL DEFAULT 'manual',
+      source_id CHAR(36) NULL,
+      source_reference VARCHAR(100) NULL,
+      entry_type ENUM('credit', 'debit') NOT NULL DEFAULT 'debit',
+      category VARCHAR(100) NOT NULL,
+      title VARCHAR(191) NOT NULL,
+      party_name VARCHAR(191) NULL,
+      amount DECIMAL(12,2) NOT NULL,
+      payment_method VARCHAR(40) NULL,
+      payment_status ENUM('paid', 'pending', 'partial', 'refunded', 'cancelled') NOT NULL DEFAULT 'paid',
+      transaction_reference VARCHAR(191) NULL,
+      entry_date DATE NOT NULL,
+      notes TEXT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY hospital_expense_source_unique (source_module, source_id),
+      KEY hospital_expenses_scope_date (hospital_id, entry_date, source_module, entry_type),
+      KEY hospital_expenses_status (hospital_id, payment_status),
+      CONSTRAINT hospital_expenses_branch_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [patientColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS

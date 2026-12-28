@@ -55,8 +55,15 @@ const NAV_GROUPS = [
   {
     heading: "Operations",
     items: [
+      {
+        label: "Finance",
+        icon: Receipt,
+        children: [
+          { path: "/admin/finance/funds", label: "Fund Management", exact: true },
+          { path: "/admin/finance/expenses", label: "Expenses Management", exact: true },
+        ],
+      },
       { label: "Pharmacy", icon: Pill, soon: true },
-      { label: "Billing", icon: Receipt, soon: true },
       { label: "Reports", icon: BarChart3, soon: true },
     ],
   },
@@ -74,6 +81,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const [openDropdowns, setOpenDropdowns] = useState(() => ({
     "Employee Management": location.pathname.startsWith("/admin/employees"),
     Appointments: location.pathname.startsWith("/admin/appointments"),
+    Finance: location.pathname.startsWith("/admin/finance"),
   }));
 
   // Close mobile drawer on Escape
@@ -89,6 +97,9 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   useEffect(() => {
     if (location.pathname.startsWith("/admin/employees")) {
       setOpenDropdowns((current) => ({ ...current, "Employee Management": true }));
+    }
+    if (location.pathname.startsWith("/admin/finance")) {
+      setOpenDropdowns((current) => ({ ...current, Finance: true }));
     }
   }, [location.pathname]);
 
