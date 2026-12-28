@@ -300,30 +300,6 @@ export default function AllMedicines() {
 
   return (
     <div className="animate-in fade-in space-y-5">
-      <section className="relative overflow-hidden rounded-2xl border border-teal-100 bg-gradient-to-r from-[#effbfc] via-[#f3fbff] to-white p-5 sm:p-6">
-        <div className="pointer-events-none absolute -right-6 -top-20 h-52 w-52 rounded-full border-[26px] border-teal-100/50" />
-        <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-4">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-teal-100 text-teal-700"><Pill className="h-7 w-7" /></span>
-            <div>
-              <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider text-teal-700 ring-1 ring-teal-100">Live database</div>
-              <h2 className="text-2xl font-bold tracking-tight text-slate-900">All Medicines</h2>
-              <p className="mt-1 text-xs text-slate-600 sm:text-sm">Manage and view medicines in the pharmacy inventory.</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2 self-start sm:self-center">
-            <Link to="/pharmacist/inventory" className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
-              Manage Stock
-            </Link>
-            <Link to="/pharmacist/medicines/add" className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm shadow-teal-700/20 transition hover:bg-teal-700">
-              <span className="text-base leading-none">+</span> Add Medicine
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {loadError && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">{loadError}</p>}
-
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric label="Total Medicines" value={medicines.length} trend="+ records" icon={Pill} tone="teal" />
         <Metric label="In Stock" value={inStockCount} trend="+ with stock" icon={Box} tone="blue" />
@@ -331,7 +307,9 @@ export default function AllMedicines() {
         <Metric label="Expired" value={expiredCount} trend="past expiry date" icon={CalendarDays} tone="rose" direction="down" />
       </section>
 
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm shadow-slate-200/40 sm:p-4">
+      {loadError && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">{loadError}</p>}
+
+      <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm shadow-slate-200/40 sm:p-4">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-end">
           <label className="flex h-10 min-w-[210px] flex-[1.5] items-center gap-2 rounded-xl border border-slate-200 px-3">
             <Search className="h-4 w-4 shrink-0 text-slate-400" />
@@ -364,9 +342,20 @@ export default function AllMedicines() {
             { value: "name", label: "Name (A–Z)" },
             { value: "stock", label: "Stock (low first)" },
           ]} />
-          <div className="flex h-10 shrink-0 items-center self-end rounded-xl border border-slate-200 p-1">
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+          <div className="flex h-10 shrink-0 items-center rounded-xl border border-slate-200 p-1">
             <button aria-label="Table view" aria-pressed={view === "table"} title="Table view" className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "table" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("table")}><Table2 className="h-4 w-4" /></button>
             <button aria-label="Card view" aria-pressed={view === "cards"} title="Card view" className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "cards" ? "bg-teal-600 text-white" : "text-slate-500 hover:bg-slate-50"}`} onClick={() => setView("cards")}><LayoutGrid className="h-4 w-4" /></button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/pharmacist/inventory" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-teal-200 bg-white px-4 text-xs font-bold text-teal-700 transition hover:bg-teal-50">
+              Manage Stock
+            </Link>
+            <Link to="/pharmacist/medicines/add" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 text-xs font-bold text-white shadow-sm shadow-teal-700/20 transition hover:bg-teal-700">
+              <span className="text-base leading-none">+</span> Add Medicine
+            </Link>
           </div>
         </div>
       </section>
