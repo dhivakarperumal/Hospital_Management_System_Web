@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronDown, Menu, Search, Settings, UserRound } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { createPortal } from "react-dom";
+import { Bell, ChevronDown, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { getPharmacistIdentity } from "../utils/identity";
 
@@ -22,11 +23,28 @@ const pageNames = {
 
 export default function PharmacistHeader({ onMenuClick }) {
   const { pathname } = useLocation();
-  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const { name, email, roleLabel, initials, avatarUrl } = getPharmacistIdentity(user);
   const title = pageNames[pathname] || "Pharmacy";
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const profileMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!showLogoutConfirm) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setShowLogoutConfirm(false);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [showLogoutConfirm]);
+
+  const handleLogout = () => {
+    setShowLogoutConfirm(false);
+    logout();
+    navigate("/login", { replace: true });
+  };
 
   useEffect(() => {
     if (!isProfileMenuOpen) return undefined;
@@ -119,10 +137,67 @@ export default function PharmacistHeader({ onMenuClick }) {
                 <Settings className="h-4 w-4" />
                 Settings
               </Link>
+              <div className="mt-1 border-t border-slate-100 pt-1">
+                <button
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium text-rose-600 transition hover:bg-rose-50 hover:text-rose-700"
+                  onClick={() => {
+                    setIsProfileMenuOpen(false);
+                    setShowLogoutConfirm(true);
+                  }}
+                  type="button"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Logout
+                </button>
+              </div>
             </div>
           )}
         </div>
       </div>
+
+      {showLogoutConfirm && createPortal(
+        <div
+          className="fixed inset-0 z-[1100] flex h-screen w-screen items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowLogoutConfirm(false);
+          }}
+          role="presentation"
+        >
+          <section
+            aria-labelledby="pharmacist-logout-title"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-2xl border border-slate-100 bg-white p-6 text-center shadow-2xl"
+            role="dialog"
+          >
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+              <LogOut className="h-6 w-6" />
+            </div>
+            <h2 className="text-lg font-bold text-slate-900" id="pharmacist-logout-title">
+              Confirm Logout
+            </h2>
+            <p className="mt-2 text-sm text-slate-500">
+              Are you sure you want to log out of your account?
+            </p>
+            <div className="mt-6 flex items-center justify-center gap-3">
+              <button
+                className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                onClick={() => setShowLogoutConfirm(false)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                className="flex-1 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-600/20 transition hover:bg-rose-700"
+                onClick={handleLogout}
+                type="button"
+              >
+                Logout
+              </button>
+            </div>
+          </section>
+        </div>,
+        document.body
+      )}
     </header>
   );
 }
