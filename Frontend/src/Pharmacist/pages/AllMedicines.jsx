@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
+  ArrowDownRight,
+  Box,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +15,7 @@ import {
   Search,
   Table2,
   Trash2,
+  TrendingUp,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -55,24 +56,97 @@ function MedicineThumbnail({ medicine }) {
 
 function Metric({ label, value, trend, icon: Icon, tone, direction = "up" }) {
   const tones = {
-    teal: "bg-teal-50 text-teal-700",
-    blue: "bg-blue-50 text-blue-700",
-    amber: "bg-amber-50 text-amber-700",
-    rose: "bg-rose-50 text-rose-700",
+    teal: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(204,244,237,0.52) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(13, 148, 136, 0.28), 0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+      ring: "ring-teal-100/70",
+      iconWrap: "bg-gradient-to-br from-[#e2faf5] to-[#b8ece3] text-[#0d9488] shadow-[0_8px_16px_-8px_rgba(13,148,136,0.45),inset_0_1px_0_rgba(255,255,255,0.95)]",
+      footer: "text-[#0f766e]",
+      waveOuter: "rgba(153, 230, 219, 0.40)",
+      waveInner: "rgba(193, 240, 232, 0.56)",
+    },
+    blue: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(212,231,255,0.56) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(37, 99, 235, 0.26), 0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+      ring: "ring-blue-100/70",
+      iconWrap: "bg-gradient-to-br from-[#e6f0ff] to-[#c4dcff] text-[#1d4ed8] shadow-[0_8px_16px_-8px_rgba(37,99,235,0.42),inset_0_1px_0_rgba(255,255,255,0.95)]",
+      footer: "text-[#1d4ed8]",
+      waveOuter: "rgba(166, 203, 255, 0.40)",
+      waveInner: "rgba(202, 224, 255, 0.56)",
+    },
+    amber: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(255,233,209,0.56) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(217, 119, 6, 0.24), 0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+      ring: "ring-amber-100/75",
+      iconWrap: "bg-gradient-to-br from-[#fff3e2] to-[#ffdfbc] text-[#b45309] shadow-[0_8px_16px_-8px_rgba(217,119,6,0.38),inset_0_1px_0_rgba(255,255,255,0.95)]",
+      footer: "text-[#b45309]",
+      waveOuter: "rgba(253, 212, 170, 0.44)",
+      waveInner: "rgba(254, 231, 204, 0.58)",
+    },
+    rose: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(255,220,231,0.56) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(225, 29, 72, 0.24), 0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+      ring: "ring-rose-100/75",
+      iconWrap: "bg-gradient-to-br from-[#ffe6ec] to-[#ffc9d6] text-[#e11d48] shadow-[0_8px_16px_-8px_rgba(225,29,72,0.38),inset_0_1px_0_rgba(255,255,255,0.95)]",
+      footer: "text-[#be123c]",
+      waveOuter: "rgba(251, 182, 201, 0.42)",
+      waveInner: "rgba(253, 212, 224, 0.56)",
+    },
   };
+  const style = tones[tone] || tones.teal;
+  const TrendIcon = direction === "down" ? ArrowDownRight : TrendingUp;
+
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-200/40 sm:p-5">
-      <div className="pointer-events-none absolute -bottom-8 -right-6 h-24 w-24 rounded-full bg-slate-50" />
-      <div className="relative flex items-center gap-3">
-        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${tones[tone]}`}><Icon className="h-5 w-5" /></span>
-        <div className="min-w-0">
-          <p className="truncate text-[11px] font-medium text-slate-500">{label}</p>
-          <div className="mt-1 flex flex-wrap items-baseline gap-2">
-            <span className="text-xl font-bold tracking-tight text-slate-900">{value}</span>
-            <span className={`inline-flex items-center text-[10px] font-semibold ${direction === "down" ? "text-rose-600" : "text-emerald-600"}`}>
-              {direction === "down" ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />}{trend}
-            </span>
+    <div
+      className={`group relative overflow-hidden rounded-[20px] border border-white/90 ring-1 ${style.ring} backdrop-blur-md transition duration-200 hover:-translate-y-0.5`}
+      style={{ background: style.cardBg, boxShadow: style.cardShadow }}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(125deg,rgba(255,255,255,0.85)_0%,rgba(255,255,255,0.18)_42%,rgba(255,255,255,0)_70%)]"
+      />
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 right-0 h-full w-full"
+        preserveAspectRatio="none"
+        viewBox="0 0 320 156"
+      >
+        <path
+          d="M198 156 C206 106, 252 68, 320 62 L320 156 Z"
+          fill={style.waveOuter}
+          stroke="rgba(255,255,255,0.65)"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M226 156 C236 112, 272 84, 320 80 L320 156 Z"
+          fill={style.waveInner}
+          stroke="rgba(255,255,255,0.55)"
+          strokeWidth="1"
+        />
+        <path
+          d="M192 156 C220 112, 266 96, 320 100 L320 156 Z"
+          fill="rgba(255,255,255,0.22)"
+        />
+      </svg>
+
+      <div className="relative px-5 pb-3.5 pt-5">
+        <div className="flex items-center gap-4">
+          <span
+            className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] border border-white/90 ${style.iconWrap}`}
+          >
+            <Icon className="h-7 w-7" strokeWidth={2} />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-semibold leading-tight text-slate-600">{label}</p>
+            <p className="mt-1.5 text-3xl font-extrabold leading-none tracking-tight text-[#0f1f3d]">{value}</p>
           </div>
+        </div>
+
+        <div className="mt-4 border-t border-slate-200/60 pt-2.5">
+          <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${style.footer}`}>
+            <TrendIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
+            <span>{trend}</span>
+          </span>
         </div>
       </div>
     </div>
@@ -250,9 +324,9 @@ export default function AllMedicines() {
 
       {loadError && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">{loadError}</p>}
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Total Medicines" value={medicines.length} trend="records" icon={Pill} tone="teal" />
-        <Metric label="In Stock" value={inStockCount} trend="with stock" icon={Package} tone="blue" />
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric label="Total Medicines" value={medicines.length} trend="+ records" icon={Pill} tone="teal" />
+        <Metric label="In Stock" value={inStockCount} trend="+ with stock" icon={Box} tone="blue" />
         <Metric label="Low Stock" value={lowStockCount} trend="below 20 units" icon={AlertTriangle} tone="amber" direction="down" />
         <Metric label="Expired" value={expiredCount} trend="past expiry date" icon={CalendarDays} tone="rose" direction="down" />
       </section>
