@@ -2,13 +2,25 @@ import { useEffect, useState } from "react";
 import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
+  Ambulance,
+  BarChart3,
+  BedDouble,
   CalendarCheck,
+  ClipboardList,
   ChevronLeft,
   ChevronDown,
+  CreditCard,
+  FileText,
+  FlaskConical,
   HeartPulse,
   Home,
   LayoutDashboard,
   LogOut,
+  MessageSquare,
+  Pill,
+  ShieldCheck,
+  Stethoscope,
+  Users,
   X,
 } from "lucide-react";
 import { useAuth } from "../PrivateRouter/AuthContext";
@@ -16,22 +28,40 @@ import { resolveMediaUrl } from "../utils/media";
 
 const NAV_GROUPS = [
   {
-    heading: "Overview",
+    heading: "HOSPITAL - RECEPTION",
     items: [
       { path: "/receptionist", label: "Dashboard", icon: LayoutDashboard, exact: true },
-    ],
-  },
-  {
-    heading: "Front Desk",
-    items: [
       {
-        label: "Appointments",
-        icon: CalendarCheck,
+        label: "Patient Management",
+        icon: Users,
         children: [
-          { path: "/receptionist/appointments", label: "All appointments", exact: true },
-          { path: "/receptionist/appointments/add", label: "Book appointment", exact: true },
+          { path: "/receptionist/patients", label: "All Patients", exact: true },
+          { path: "/receptionist/pendingpatients", label: "Pending Patients", exact: true },
+          { path: "/receptionist/pendingpatients", label: "Discharge Patients", exact: true },
+          { path: "/receptionist/patients/add", label: "Add New Patient", exact: true },
         ],
       },
+      {
+        label: "Appointment Management",
+        icon: CalendarCheck,
+        children: [
+          { path: "/receptionist/appointments", label: "All Appointments", exact: true },
+          { path: "/receptionist/appointments/add", label: "Book Appointment", exact: true },
+        ],
+      },
+      { label: "Token & Queue", icon: ClipboardList, soon: true },
+      { label: "Doctor Management", icon: Stethoscope, soon: true },
+      { label: "OP Management", icon: ClipboardList, soon: true },
+      { label: "IP Management", icon: BedDouble, soon: true },
+      { label: "Billing & Payments", icon: CreditCard, soon: true },
+      { label: "Laboratory", icon: FlaskConical, soon: true },
+      { label: "Pharmacy", icon: Pill, soon: true },
+      { label: "Emergency", icon: Ambulance, soon: true },
+      { label: "Patient Enquiries", icon: MessageSquare, soon: true },
+      { label: "Insurance & TPA", icon: ShieldCheck, soon: true },
+      { label: "Documents", icon: FileText, soon: true },
+      { label: "Communication", icon: MessageSquare, soon: true },
+      { label: "Reports", icon: BarChart3, soon: true },
     ],
   },
 ];
@@ -46,7 +76,8 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [openDropdowns, setOpenDropdowns] = useState(() => ({
-    Appointments: location.pathname.startsWith("/receptionist/appointments"),
+    "Patient Management": location.pathname.startsWith("/receptionist/patients"),
+    "Appointment Management": location.pathname.startsWith("/receptionist/appointments"),
   }));
 
   // Close mobile drawer on Escape
@@ -167,7 +198,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
                       aria-hidden="true"
                       className="h-1.5 w-1.5 rounded-full bg-[#5FE3D4] shadow-[0_0_8px_rgba(95,227,212,0.95)]"
                     />
-                    Receptionist Portal
+                    Hospital - Reception
                   </span>
                 </div>
               </>

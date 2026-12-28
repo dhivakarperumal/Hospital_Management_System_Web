@@ -3,6 +3,8 @@ import { Outlet } from "react-router-dom";
 import ReceptionistSidebar from "./ReceptionistSidebar";
 import ReceptionistHeader from "./ReceptionistHeader";
 
+const CURRENT_YEAR = new Date().getFullYear();
+
 const ReceptionistAdminPanel = () => {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);

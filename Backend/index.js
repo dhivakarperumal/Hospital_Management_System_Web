@@ -97,7 +97,7 @@ app.get("/api/health", async (request, response) => {
 app.use("/api/auth", createAuthRouter(authController));
 app.use("/api/users", createUserRouter(authService));
 app.use("/api/auth/users", createUserRouter(authService));
-app.use("/api", createUploadRouter(authService));
+app.use("/api", createUploadRouter(authService, appointmentAccess));
 app.use("/api", createSubscriptionPlanRouter(subscriptionPlanController));
 app.use("/api", createHospitalRouter(hospitalController));
 app.use("/api", createPaymentRouter(paymentController));

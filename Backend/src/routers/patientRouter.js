@@ -20,8 +20,8 @@ function requireAdmin(request, response, next) {
 function createPatientRouter(controller, appointmentAccess) {
   const router = express.Router();
   router.get("/admin/patients", appointmentAccess, controller.list);
-  router.get("/admin/patients/:id", requireAdmin, controller.get);
-  router.put("/admin/patients/:id", requireAdmin, controller.update);
+  router.get("/admin/patients/:id", appointmentAccess, controller.get);
+  router.put("/admin/patients/:id", appointmentAccess, controller.update);
   router.delete("/admin/patients/:id", requireAdmin, controller.remove);
   router.post("/admin/patients", appointmentAccess, controller.create);
   return router;
