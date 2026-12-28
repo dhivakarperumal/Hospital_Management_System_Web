@@ -608,11 +608,7 @@ export default function AllEmployees() {
                     </div>
 
                     <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-                      <div className="superadmin-shop-info-card rounded-xl border p-3">
-                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Department</dt>
-                        <dd className="superadmin-heading mt-1 truncate font-semibold">{employee.department || "—"}</dd>
-                      </div>
-                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                      <div className="superadmin-shop-info-card col-span-2 rounded-xl border p-3">
                         <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Designation</dt>
                         <dd className="superadmin-heading mt-1 truncate font-semibold">{employee.designation || "—"}</dd>
                       </div>
@@ -683,7 +679,7 @@ export default function AllEmployees() {
                 <tr>
                   <th className="whitespace-nowrap px-4 py-4">Employee ID</th>
                   <th className="px-4 py-4">Employee</th>
-                  <th className="px-4 py-4">Department</th>
+                  <th className="px-4 py-4">Designation</th>
                   <th className="px-4 py-4">Contact</th>
                   <th className="whitespace-nowrap px-4 py-4">Role</th>
                   <th className="whitespace-nowrap px-4 py-4">Status</th>
@@ -733,10 +729,7 @@ export default function AllEmployees() {
 
                       <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
                         <p className="superadmin-heading whitespace-nowrap font-semibold">
-                          {employee.department || "—"}
-                        </p>
-                        <p className="superadmin-text-muted mt-0.5 whitespace-nowrap text-xs">
-                          {employee.designation || "No designation"}
+                          {employee.designation || "—"}
                         </p>
                       </td>
 

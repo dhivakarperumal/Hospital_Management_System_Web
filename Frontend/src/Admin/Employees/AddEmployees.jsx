@@ -10,7 +10,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  CreditCard,
   Eye,
   EyeOff,
   FileText,
@@ -35,7 +34,6 @@ const TABS = [
   { id: "emergency", label: "Emergency Contact", hint: "Next of kin", icon: Users },
   { id: "employment", label: "Employment", hint: "Role & department", icon: BriefcaseBusiness },
   { id: "banking", label: "Salary & Banking", hint: "Payroll & bank", icon: Landmark },
-  { id: "identification", label: "Identification", hint: "License & vehicle", icon: CreditCard },
   { id: "education", label: "Education", hint: "Degrees & scores", icon: GraduationCap },
   { id: "professional", label: "Professional", hint: "Council & experience", icon: ShieldCheck },
   { id: "documents", label: "Documents", hint: "Certificates & KYC", icon: FileText },
@@ -135,12 +133,11 @@ const EMPTY_FORM = {
   emergencyContactAddress: "",
   department: "",
   designation: "",
-  reportingManager: "",
   joiningDate: "",
   confirmationDate: "",
   employmentStatus: "Active",
   employmentType: "Full-time",
-  role: "other staff",
+  role: "",
   workLocation: "",
   salaryType: "Monthly",
   basicSalary: "",
@@ -151,9 +148,6 @@ const EMPTY_FORM = {
   accountNumber: "",
   ifscCode: "",
   upiId: "",
-  drivingLicenceNumber: "",
-  vehicleRegistrationNumber: "",
-  referralCode: "",
   education: [{ ...EMPTY_EDUCATION_ROW }],
   professionalRegistrationNumber: "",
   registrationCouncil: "",
@@ -165,7 +159,7 @@ const EMPTY_FORM = {
   username: "",
   officialEmail: "",
   loginMobile: "",
-  loginRole: "employee",
+  loginRole: "",
   accessPermissions: [],
   temporaryPassword: "",
   accountStatus: "active",
@@ -226,7 +220,7 @@ function getEmployeeForm(employee) {
 
 const REQUIRED_BY_TAB = {
   personal: ["firstName", "lastName", "gender", "mobileNumber", "personalEmail"],
-  employment: ["department", "designation", "joiningDate"],
+  employment: ["designation", "joiningDate", "role"],
   login: ["username", "officialEmail", "loginMobile", "loginRole", "temporaryPassword"],
 };
 
@@ -238,7 +232,7 @@ const NUMERIC_10_FIELDS = new Set([
   "loginMobile",
 ]);
 
-const UPPERCASE_FIELDS = new Set(["panNumber", "ifscCode", "vehicleRegistrationNumber"]);
+const UPPERCASE_FIELDS = new Set(["panNumber", "ifscCode"]);
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const buildSuggestedUsername = (firstName, lastName) =>
@@ -257,6 +251,12 @@ const getLoginRoleForEmployeeRole = (role) => {
     ? normalizedRole
     : "employee";
 };
+
+const formatRoleOption = (role) =>
+  String(role)
+    .split(" ")
+    .map((word) => word === "hr" ? "HR" : `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(" ");
 
 const formatRoleOption = (role) =>
   String(role)
@@ -450,9 +450,9 @@ function validateSingleField(name, value, isEditing) {
   if (name === "panNumber" && trimmed && !/^[A-Z]{5}\d{4}[A-Z]$/.test(trimmed)) {
     return "Enter a valid 10-character PAN (e.g. ABCDE1234F).";
   }
-  if (name === "department" && !trimmed) return "Department is required.";
   if (name === "designation" && !trimmed) return "Designation is required.";
   if (name === "joiningDate" && !trimmed) return "Joining date is required.";
+  if (name === "role" && !trimmed) return "Please select a role.";
   if (name === "username") {
     if (!trimmed) return "Username is required.";
     if (trimmed.length < 3) return "Username must be at least 3 characters.";
@@ -474,7 +474,7 @@ function getFieldsForTab(tabId) {
     return ["firstName", "lastName", "gender", "mobileNumber", "alternateMobile", "personalEmail", "aadhaarNumber", "panNumber"];
   }
   if (tabId === "emergency") return ["emergencyContactNumber", "emergencyAlternateNumber"];
-  if (tabId === "employment") return ["department", "designation", "joiningDate"];
+  if (tabId === "employment") return ["designation", "joiningDate", "role"];
   if (tabId === "login") return ["username", "officialEmail", "loginMobile", "loginRole", "temporaryPassword"];
   return [];
 }
@@ -1235,9 +1235,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
 
             {activeTab === "employment" && (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <Field label="Department" name="department" value={form.department} onChange={handleChange} required />
                 <Field label="Designation" name="designation" value={form.designation} onChange={handleChange} required />
-                <Field label="Team Lead / Reporting Manager" name="reportingManager" value={form.reportingManager} onChange={handleChange} />
                 <Field label="Joining Date" name="joiningDate" value={form.joiningDate} onChange={handleChange} type="date" required />
                 <Field label="Confirmation Date" name="confirmationDate" value={form.confirmationDate} onChange={handleChange} type="date" />
                 <SelectField label="Employment Status" name="employmentStatus" value={form.employmentStatus} onChange={handleChange} options={["Active", "Probation", "Confirmed", "Inactive", "Resigned", "Terminated"]} />
@@ -1354,32 +1352,6 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                     className="sm:col-span-2 xl:col-span-3"
                   />
                 </div>
-              </div>
-            )}
-
-            {activeTab === "identification" && (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Field
-                  label="Driving Licence Number"
-                  name="drivingLicenceNumber"
-                  value={form.drivingLicenceNumber}
-                  onChange={handleChange}
-                  placeholder="e.g. TN0120220001234"
-                />
-                <Field
-                  label="Vehicle Registration Number"
-                  name="vehicleRegistrationNumber"
-                  value={form.vehicleRegistrationNumber}
-                  onChange={handleChange}
-                  placeholder="e.g. TN01AB1234"
-                />
-                <Field
-                  label="Referral Code"
-                  name="referralCode"
-                  value={form.referralCode}
-                  onChange={handleChange}
-                  placeholder="Optional referral code"
-                />
               </div>
             )}
 

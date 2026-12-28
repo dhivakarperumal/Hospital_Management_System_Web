@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { recordExternalLedgerEntry } = require("./financeService");
 
 const STATUSES = ["Booked", "Confirmed", "Checked-In", "Waiting", "In Consultation", "Completed", "Cancelled", "No-Show", "Rescheduled"];
 const APPOINTMENT_TYPES = ["In-Person", "Video Consultation", "Follow-up"];
@@ -257,12 +258,50 @@ function createAppointmentService(pool) {
   }
 
   async function insertPayment(executor, appointmentId, appointment, actorId) {
+    const paymentId = randomUUID();
     await executor.execute(
       `INSERT INTO appointment_payments
        (id, appointment_id, amount, payment_method, payment_status, transaction_reference, created_by, updated_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [randomUUID(), appointmentId, appointment.total_amount, appointment.payment_method, appointment.payment_status, appointment.transaction_reference, actorId, actorId],
+      [paymentId, appointmentId, appointment.total_amount, appointment.payment_method, appointment.payment_status, appointment.transaction_reference, actorId, actorId],
     );
+
+    const statusLower = String(appointment.payment_status || "").toLowerCase();
+    const amount = Number(appointment.total_amount || 0);
+    if (amount > 0 && ["paid", "partial", "refunded"].includes(statusLower)) {
+      const [metaRows] = await executor.execute(
+        `SELECT a.hospital_id, a.appointment_code, a.appointment_date,
+                b.shop_name AS hospital_name,
+                CONCAT(p.first_name, ' ', p.last_name) AS patient_name
+         FROM appointments a
+         INNER JOIN hospital_branches b ON b.id = a.branch_id
+         LEFT JOIN patients p ON p.patient_uuid = a.patient_id
+         WHERE a.id = ? LIMIT 1`,
+        [appointmentId],
+      );
+      const meta = metaRows[0];
+      if (meta?.hospital_id) {
+        await recordExternalLedgerEntry(executor, {
+          hospitalId: meta.hospital_id,
+          hospitalName: meta.hospital_name,
+          sourceModule: "doctor",
+          sourceId: paymentId,
+          sourceReference: meta.appointment_code || appointmentId,
+          entryType: statusLower === "refunded" ? "debit" : "credit",
+          category: statusLower === "refunded" ? "Consultation Refund" : "Consultation Fee",
+          title: statusLower === "refunded"
+            ? `Consultation refund (${meta.appointment_code || "APT"})`
+            : `Consultation fee (${meta.appointment_code || "APT"})`,
+          partyName: meta.patient_name || null,
+          amount,
+          paymentMethod: appointment.payment_method || null,
+          paymentStatus: statusLower,
+          transactionReference: appointment.transaction_reference || null,
+          entryDate: meta.appointment_date ? String(meta.appointment_date).slice(0, 10) : undefined,
+          actorId,
+        });
+      }
+    }
   }
 
   const appointmentSelect = `

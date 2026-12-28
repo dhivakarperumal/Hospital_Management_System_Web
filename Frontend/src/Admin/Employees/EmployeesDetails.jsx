@@ -230,7 +230,6 @@ export default function EmployeesDetails() {
               ["Personal email", employee.personal_email],
               ["Aadhaar number", maskValue(employee.aadhaar_number)],
               ["PAN number", maskValue(employee.pan_number)],
-              ["Referral code", employee.referral_code],
             ]}
             wideField={["Permanent address", employee.permanent_address]}
           />
@@ -282,7 +281,7 @@ export default function EmployeesDetails() {
           />
 
           <DetailSection
-            title="Professional & Identification"
+            title="Professional Details"
             icon={ShieldCheck}
             fields={[
               ["Registration number", employee.professional_registration_number],
@@ -291,8 +290,6 @@ export default function EmployeesDetails() {
               ["Experience", employee.years_of_experience != null && employee.years_of_experience !== "" ? `${employee.years_of_experience} yrs` : "—"],
               ["Previous hospital", employee.previous_hospital_name],
               ["License expiry", formatDate(employee.license_expiry_date)],
-              ["Driving licence", employee.driving_license_number],
-              ["Vehicle number", employee.vehicle_registration_number],
             ]}
           />
 

@@ -1,4 +1,18 @@
 const { randomUUID } = require("node:crypto");
+const { recordExternalLedgerEntry } = require("./financeService");
+
+async function resolvePharmacistHospital(connection, pharmacistId) {
+  if (!pharmacistId) return null;
+  const [rows] = await connection.execute(
+    `SELECT h.id, h.shop_name
+     FROM users u
+     INNER JOIN hospital_branches h ON h.id = u.hospital_id
+     WHERE u.id = ? LIMIT 1`,
+    [pharmacistId],
+  );
+  if (rows[0]) return { id: Number(rows[0].id), name: rows[0].shop_name };
+  return null;
+}
 
 function parseJson(value, fallback) {
   if (typeof value !== "string") return value ?? fallback;
@@ -310,12 +324,33 @@ function createPharmacyOrderService(pool) {
           [initialPayment, balance, paymentStatus, actorUserId, orderId],
         );
         if (initialPayment > 0) {
+          const paymentId = randomUUID();
           await connection.execute(
             `INSERT INTO pharmacy_order_payments (
               id, pharmacy_order_id, amount, payment_method, transaction_reference, created_by, superadmin_id
             ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [randomUUID(), orderId, initialPayment, paymentMethod, transactionReference, actorUserId, order.superadmin_id],
+            [paymentId, orderId, initialPayment, paymentMethod, transactionReference, actorUserId, order.superadmin_id],
           );
+          const hospital = await resolvePharmacistHospital(connection, order.pharmacist_id);
+          if (hospital) {
+            await recordExternalLedgerEntry(connection, {
+              hospitalId: hospital.id,
+              hospitalName: hospital.name,
+              sourceModule: "pharmacist",
+              sourceId: paymentId,
+              sourceReference: order.invoice_number,
+              entryType: "credit",
+              category: "Medicine Sale",
+              title: `Pharmacy bill ${order.invoice_number}`,
+              partyName: order.customer_name || null,
+              amount: initialPayment,
+              paymentMethod,
+              paymentStatus: "paid",
+              transactionReference: transactionReference || null,
+              entryDate: order.order_date ? String(order.order_date).slice(0, 10) : undefined,
+              actorId: actorUserId,
+            });
+          }
         }
         await updatePrescriptionPayment(connection, order.prescription_id, paymentStatus, actorUserId);
         await connection.commit();
@@ -356,12 +391,32 @@ function createPharmacyOrderService(pool) {
         const amountPaid = Number((Number(order.amount_paid) + amount).toFixed(2));
         const balance = Number((balanceDue - amount).toFixed(2));
         const paymentStatus = balance === 0 ? "paid" : "partial";
+        const paymentId = randomUUID();
         await connection.execute(
           `INSERT INTO pharmacy_order_payments (
             id, pharmacy_order_id, amount, payment_method, transaction_reference, created_by, superadmin_id
           ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [randomUUID(), orderId, amount, paymentMethod, transactionReference, actorUserId, order.superadmin_id],
+          [paymentId, orderId, amount, paymentMethod, transactionReference, actorUserId, order.superadmin_id],
         );
+        const hospital = await resolvePharmacistHospital(connection, order.pharmacist_id);
+        if (hospital) {
+          await recordExternalLedgerEntry(connection, {
+            hospitalId: hospital.id,
+            hospitalName: hospital.name,
+            sourceModule: "pharmacist",
+            sourceId: paymentId,
+            sourceReference: order.invoice_number,
+            entryType: "credit",
+            category: "Medicine Sale",
+            title: `Pharmacy payment ${order.invoice_number}`,
+            partyName: order.customer_name || null,
+            amount,
+            paymentMethod,
+            paymentStatus: "paid",
+            transactionReference: transactionReference || null,
+            actorId: actorUserId,
+          });
+        }
         await connection.execute(
           `UPDATE pharmacy_orders
            SET amount_paid = ?, balance_due = ?, payment_status = ?, updated_by = ?

@@ -1,0 +1,442 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  CalendarClock,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
+  CircleAlert,
+  Eye,
+  FileDown,
+  PackageX,
+  Pencil,
+  Pill,
+  Search,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import api from "../../api";
+import {
+  CustomFilterSelect,
+  GlassMetric,
+  PageSizePicker,
+  RecordThumbnail,
+} from "./CatalogueUI";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function localDateString() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function daysUntil(expiryDate, today) {
+  if (!expiryDate) return null;
+  const expiry = new Date(`${expiryDate}T00:00:00.000Z`).getTime();
+  const current = new Date(`${today}T00:00:00.000Z`).getTime();
+  return Math.round((expiry - current) / DAY_MS);
+}
+
+function formatDate(date) {
+  if (!date) return "Not recorded";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00.000Z`));
+}
+
+function getPriority(days) {
+  if (days === null) return "Missing date";
+  if (days < 0) return "Expired";
+  if (days <= 30) return "Critical";
+  if (days <= 90) return "Expiring soon";
+  return "Monitor";
+}
+
+function getTimeLeft(days) {
+  if (days === null) return "Add expiry date";
+  if (days < 0) return `Expired ${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} ago`;
+  if (days === 0) return "Expires today";
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+const priorityStyles = {
+  Expired: { wrap: "bg-[#eaf1fa] text-[#082B59]", dot: "bg-[#082B59]" },
+  Critical: { wrap: "bg-[#d8eaf6] text-[#075B91]", dot: "bg-[#087EBD]" },
+  "Expiring soon": { wrap: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#40A9DD]" },
+  Monitor: { wrap: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#00877F]" },
+  "Missing date": { wrap: "bg-slate-100 text-slate-600", dot: "bg-slate-400" },
+};
+
+export default function ExpiryManagement() {
+  const [medicines, setMedicines] = useState([]);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const today = localDateString();
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get("/medicines")
+      .then(({ data }) => {
+        if (!cancelled) setMedicines(data.medicines || []);
+      })
+      .catch((requestError) => {
+        if (!cancelled) setError(requestError.response?.data?.message || "Could not load medicine expiry details.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const expiringMedicines = useMemo(() => medicines
+    .filter((medicine) => Number(medicine.stockQuantity || 0) > 0)
+    .map((medicine) => {
+      const expiryDate = medicine.expiryDate ? String(medicine.expiryDate).slice(0, 10) : "";
+      const days = daysUntil(expiryDate, today);
+      return {
+        ...medicine,
+        expiryDate,
+        days,
+        priority: getPriority(days),
+      };
+    }), [medicines, today]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredMedicines = expiringMedicines
+    .filter((medicine) => {
+      const matchesSearch = !normalizedQuery || [
+        medicine.name,
+        medicine.genericName,
+        medicine.code,
+        medicine.category,
+      ].some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
+      if (!matchesSearch) return false;
+      if (filter === "expired") return medicine.days !== null && medicine.days < 0;
+      if (filter === "30") return medicine.days !== null && medicine.days >= 0 && medicine.days <= 30;
+      if (filter === "90") return medicine.days !== null && medicine.days >= 0 && medicine.days <= 90;
+      if (filter === "later") return medicine.days !== null && medicine.days > 90;
+      if (filter === "missing") return medicine.days === null;
+      return true;
+    })
+    .sort((first, second) => {
+      const firstDays = first.days ?? Number.MAX_SAFE_INTEGER;
+      const secondDays = second.days ?? Number.MAX_SAFE_INTEGER;
+      return firstDays - secondDays || String(first.name).localeCompare(String(second.name));
+    });
+
+  const expiredCount = expiringMedicines.filter((medicine) => medicine.days !== null && medicine.days < 0).length;
+  const within30Days = expiringMedicines.filter((medicine) => medicine.days !== null && medicine.days >= 0 && medicine.days <= 30).length;
+  const within90Days = expiringMedicines.filter((medicine) => medicine.days !== null && medicine.days >= 0 && medicine.days <= 90).length;
+  const missingExpiryCount = expiringMedicines.filter((medicine) => medicine.days === null).length;
+
+  const pageCount = Math.max(1, Math.ceil(filteredMedicines.length / pageSize));
+  const safePage = Math.min(currentPage, pageCount);
+  const pageMedicines = filteredMedicines.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const firstRecord = filteredMedicines.length ? (safePage - 1) * pageSize + 1 : 0;
+  const lastRecord = Math.min(safePage * pageSize, filteredMedicines.length);
+
+  return (
+    <div className="animate-in fade-in space-y-5">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <GlassMetric
+          direction={within30Days > 0 ? "down" : "up"}
+          icon={CircleAlert}
+          label="Expiring in 30 Days"
+          tone="cyan"
+          trend="Prioritise for review"
+          value={within30Days}
+        />
+        <GlassMetric
+          direction={within90Days > 0 ? "down" : "up"}
+          icon={CalendarClock}
+          label="Expiring in 90 Days"
+          tone="blue"
+          trend="Includes next 30 days"
+          value={within90Days}
+        />
+        <GlassMetric
+          direction={expiredCount > 0 ? "down" : "up"}
+          icon={PackageX}
+          label="Expired Medicines"
+          tone="navyTeal"
+          trend="Past expiry date"
+          value={expiredCount}
+        />
+        <GlassMetric
+          icon={CalendarClock}
+          label="Missing Expiry Date"
+          tone="teal"
+          trend="Needs date details"
+          value={missingExpiryCount}
+        />
+      </section>
+
+      {error && (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
+          {error}
+        </p>
+      )}
+
+      <section
+        className="relative z-20 rounded-[20px] border border-white/90 p-4 ring-1 ring-[#00877F]/15 backdrop-blur-md sm:p-5"
+        style={{
+          background: "linear-gradient(135deg, rgba(232,241,252,0.48) 0%, rgba(255,255,255,0.97) 50%, rgba(215,245,240,0.58) 100%)",
+          boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 6px 18px -10px rgba(0, 135, 127, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+        }}
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]">
+          <div className="absolute -bottom-24 -right-12 h-48 w-72 rounded-full bg-teal-100/45 blur-sm" />
+        </div>
+        <div className="relative space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/95 px-4 shadow-[0_2px_8px_-4px_rgba(8,43,89,0.09)] transition focus-within:border-[#00877F] focus-within:ring-4 focus-within:ring-[#00A99D]/15 sm:max-w-sm">
+              <Search className="h-4 w-4 shrink-0 text-[#00877F]" strokeWidth={2} />
+              <input
+                aria-label="Search expiry records"
+                className="w-full bg-transparent text-xs font-medium text-slate-700 outline-none placeholder:text-slate-400"
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search medicine, code, category..."
+                value={query}
+              />
+              {query && (
+                <button
+                  aria-label="Clear search"
+                  className="cursor-pointer text-slate-400 hover:text-[#082B59]"
+                  onClick={() => {
+                    setQuery("");
+                    setCurrentPage(1);
+                  }}
+                  type="button"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </label>
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+              <Link
+                className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#082B59]/30 bg-white/95 px-4 text-xs font-semibold text-[#082B59] shadow-[0_2px_8px_-4px_rgba(8,43,89,0.16)] transition hover:border-[#082B59]/50 hover:bg-[#eef4fb]"
+                to="/pharmacist/inventory"
+              >
+                <Pill className="h-4 w-4" strokeWidth={2} />
+                Manage Stock
+              </Link>
+              <button
+                className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389]"
+                onClick={() => window.print()}
+                type="button"
+              >
+                <FileDown className="h-4 w-4" strokeWidth={2.2} />
+                Expiry Report
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <CustomFilterSelect
+              icon={Activity}
+              label="Expiry Window"
+              onChange={(nextValue) => {
+                setFilter(nextValue);
+                setCurrentPage(1);
+              }}
+              options={[
+                { value: "all", label: "All Stocked Medicines" },
+                { value: "expired", label: "Expired" },
+                { value: "30", label: "Within 30 Days" },
+                { value: "90", label: "Within 90 Days" },
+                { value: "later", label: "Beyond 90 Days" },
+                { value: "missing", label: "Missing Expiry Date" },
+              ]}
+              value={filter}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section
+        className="relative z-10 rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-[#00877F]/15 backdrop-blur-md"
+        style={{
+          boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 4px 14px -6px rgba(0, 135, 127, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+        }}
+      >
+        <div className="flex flex-col justify-between gap-3 rounded-t-[20px] px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/90 bg-gradient-to-br from-[#dcf6f2] to-[#bcece5] text-[#007a73] shadow-[0_6px_12px_-6px_rgba(0,135,127,0.35)]">
+              <CalendarClock className="h-5 w-5" strokeWidth={2} />
+            </span>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">Stock Expiry Schedule</h3>
+              <span className="text-xs font-medium text-slate-500">
+                ({filteredMedicines.length} of {expiringMedicines.length} stocked medicines)
+              </span>
+            </div>
+          </div>
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#00877F]/30 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#007a73]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#00A99D]" />
+            Live expiry monitor
+          </span>
+        </div>
+
+        {isLoading ? (
+          <p className="px-5 py-14 text-center text-sm text-slate-500">Loading expiry details…</p>
+        ) : (
+          <div className="px-4 pb-4 sm:px-5">
+            <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[920px] border-separate border-spacing-0 text-left">
+                  <thead className="bg-[#082B59]">
+                    <tr>
+                      {[
+                        { label: "Medicine", sortable: true },
+                        { label: "Medicine code", sortable: false },
+                        { label: "Stock units", sortable: true },
+                        { label: "Expiry date", sortable: true },
+                        { label: "Time left", sortable: false },
+                        { label: "Priority", sortable: false },
+                        { label: "Actions", sortable: false },
+                      ].map(({ label, sortable }) => (
+                        <th
+                          className="whitespace-nowrap border-b-[3px] border-[#00A99D] px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white first:rounded-tl-2xl last:rounded-tr-2xl sm:px-5"
+                          key={label}
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            {label}
+                            {sortable && <ChevronsUpDown className="h-3 w-3 text-[#5FE3D4]" strokeWidth={2} />}
+                          </span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageMedicines.map((medicine) => {
+                      const firstImage = Array.isArray(medicine.images) ? medicine.images[0] : "";
+                      const pStyle = priorityStyles[medicine.priority] || priorityStyles["Missing date"];
+                      return (
+                        <tr className="group transition hover:bg-[#f2f6fb]" key={medicine.id}>
+                          <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
+                            <div className="flex items-center gap-3">
+                              <RecordThumbnail alt={medicine.name} icon={Pill} image={firstImage} />
+                              <div className="min-w-0">
+                                <Link
+                                  className="block truncate text-xs font-bold text-[#082B59] transition hover:text-[#00877F]"
+                                  to={`/pharmacist/medicines/${medicine.id}`}
+                                >
+                                  {medicine.name}
+                                </Link>
+                                {medicine.genericName && (
+                                  <p className="mt-0.5 truncate text-[11px] text-slate-500">{medicine.genericName}</p>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 font-mono text-[11px] font-medium text-[#00877F] group-last:border-b-0 sm:px-5">
+                            {medicine.code || "—"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-bold text-[#082B59] group-last:border-b-0 sm:px-5">
+                            {Number(medicine.stockQuantity || 0).toLocaleString()} units
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-medium text-slate-600 group-last:border-b-0 sm:px-5">
+                            {formatDate(medicine.expiryDate)}
+                          </td>
+                          <td className={`whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-semibold group-last:border-b-0 sm:px-5 ${medicine.days !== null && medicine.days <= 30 ? "text-[#082B59]" : "text-slate-600"}`}>
+                            {getTimeLeft(medicine.days)}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
+                            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${pStyle.wrap}`}>
+                              <span className={`h-1.5 w-1.5 rounded-full ${pStyle.dot}`} />
+                              {medicine.priority}
+                            </span>
+                          </td>
+                          <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
+                            <div className="flex items-center gap-1.5">
+                              <Link
+                                aria-label={`View ${medicine.name}`}
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#00877F] bg-[#00877F] text-white shadow-xs transition hover:bg-white hover:text-[#00877F]"
+                                title="View details"
+                                to={`/pharmacist/medicines/${medicine.id}`}
+                              >
+                                <Eye className="h-3.5 w-3.5" strokeWidth={2} />
+                              </Link>
+                              <Link
+                                aria-label={`Edit ${medicine.name}`}
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#00877F]/50 bg-white text-[#00877F] transition hover:border-[#00877F] hover:bg-[#00877F] hover:text-white"
+                                title="Edit medicine"
+                                to={`/pharmacist/medicines/edit/${medicine.id}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" strokeWidth={2} />
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {!pageMedicines.length && (
+                      <tr>
+                        <td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={7}>
+                          <TriangleAlert className="mx-auto mb-2 h-5 w-5 text-[#00877F]" />
+                          {expiringMedicines.length
+                            ? "No stocked medicines match this search or filter."
+                            : "No stocked medicines are available to track."}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-3 rounded-b-[20px] border-t border-slate-100 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <span className="font-medium">
+            Showing {firstRecord}–{lastRecord} of {filteredMedicines.length} records
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              aria-label="Previous page"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={safePage === 1}
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              type="button"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-gradient-to-r from-[#00877F] to-[#00A99D] px-2.5 text-xs font-bold text-white shadow-sm">
+              {safePage}
+            </span>
+            <span className="px-0.5 text-xs font-medium text-slate-500">of {pageCount}</span>
+            <button
+              aria-label="Next page"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={safePage >= pageCount}
+              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+              type="button"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <PageSizePicker
+              onChange={(nextSize) => {
+                setPageSize(nextSize);
+                setCurrentPage(1);
+              }}
+              value={pageSize}
+            />
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

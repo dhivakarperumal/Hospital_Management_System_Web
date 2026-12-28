@@ -37,11 +37,21 @@ const AllMedicines = React.lazy(() => import("./Pharmacist/Medicine/AllMedicines
 const MedicineDetails = React.lazy(() => import("./Pharmacist/Medicine/MedicineDetails.jsx"));
 const Prescriptions = React.lazy(() => import("./Pharmacist/Prescription/Prescriptions.jsx"));
 const InventoryManagement = React.lazy(() => import("./Pharmacist/Medicine/InventoryManagement.jsx"));
-const ExpiryManagement = React.lazy(() => import("./Pharmacist/Expiry/ExpiryManagement.jsx"));
-const SalesBilling = React.lazy(() => import("./Pharmacist/Billing/SalesBilling.jsx"));
-const ReportsAnalytics = React.lazy(() => import("./Pharmacist/Report/ReportsAnalytics.jsx"));
-const PharmacistSettings = React.lazy(() => import("./Pharmacist/Settings/Settings.jsx"));
-const PharmacistProfile = React.lazy(() => import("./Pharmacist/Profile/Profile.jsx"));
+const ExpiryManagement = React.lazy(() => import("./Pharmacist/Medicine/ExpiryManagement.jsx"));
+const PharmacistBilling = React.lazy(() => import("./Pharmacist/PharmacistBilling/PharmacistBilling.jsx"));
+const PharmacistReport = React.lazy(() => import("./Pharmacist/PharmacistReport/PharmacistReport.jsx"));
+const PharmacistSettings = React.lazy(() => import("./Pharmacist/PharmacistSettings/PharmacistSettings.jsx"));
+const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfile/PharmacistProfile.jsx"));
+// Lazy Load Lab Technician Components
+const LabTechnicianPanel = React.lazy(() => import("./LabTechnician/LabTechnicianPanel.jsx"));
+const LabTechnicianDashboard = React.lazy(() => import("./LabTechnician/Dashboard.jsx"));
+const LabBloodTest = React.lazy(() => import("./LabTechnician/Laboratory/BloodTest.jsx"));
+const LabUrineTest = React.lazy(() => import("./LabTechnician/Laboratory/UrineTest.jsx"));
+const DiagnosticsScan = React.lazy(() => import("./LabTechnician/Diagnostics/Scan.jsx"));
+const DiagnosticsEcg = React.lazy(() => import("./LabTechnician/Diagnostics/Ecg.jsx"));
+const DiagnosticsXray = React.lazy(() => import("./LabTechnician/Diagnostics/Xray.jsx"));
+const LabTechnicianProfile = React.lazy(() => import("./LabTechnician/LabTechnicianProfile/LabTechnicianProfile.jsx"));
+const LabTechnicianSettings = React.lazy(() => import("./LabTechnician/LabTechnicianSettings/LabTechnicianSettings.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
@@ -60,6 +70,8 @@ const AddPatient = React.lazy(() => import("./Admin/Patients/AddPatient.jsx"));
 const PatientDetails = React.lazy(() => import("./Admin/Patients/PatientDetails.jsx"));
 const AllAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AllAppointment.jsx"));
 const AddAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AddAppointment.jsx"));
+const FundManagement = React.lazy(() => import("./Admin/Finance/FundManagement.jsx"));
+const ExpensesManagement = React.lazy(() => import("./Admin/Finance/ExpensesManagement.jsx"));
 const AllEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AllEquipment.jsx"));
 const AddEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AddEquipment.jsx"));
 const EquipmentDetails = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentDetails.jsx"));
@@ -156,6 +168,9 @@ const router = createHashRouter([
       { path: "appointments", element: <AllAppointment /> },
       { path: "appointments/add", element: <AddAppointment /> },
       { path: "appointments/:id/edit", element: <AddAppointment /> },
+      { path: "finance", element: <Navigate to="/admin/finance/funds" replace /> },
+      { path: "finance/funds", element: <FundManagement /> },
+      { path: "finance/expenses", element: <ExpensesManagement /> },
       { path: "equipment", element: <AllEquipment /> },
       { path: "equipment/add", element: <AddEquipment /> },
       { path: "equipment/categories", element: <EquipmentCategories /> },
@@ -225,10 +240,29 @@ const router = createHashRouter([
       { path: "inventory", element: <InventoryManagement /> },
       { path: "stock-update", element: <Navigate to="/pharmacist/inventory" replace /> },
       { path: "expiry", element: <ExpiryManagement /> },
-      { path: "sales", element: <SalesBilling /> },
-      { path: "reports", element: <ReportsAnalytics /> },
+      { path: "sales", element: <PharmacistBilling /> },
+      { path: "reports", element: <PharmacistReport /> },
       { path: "settings", element: <PharmacistSettings /> },
       { path: "profile", element: <PharmacistProfile /> },
+    ],
+  },
+]);
+
+ {
+    path: "/lab-technician",
+    element: <LabTechnicianPanel />,
+    errorElement: <ErrorPage />,
+    children: [
+      { index: true, element: <LabTechnicianDashboard /> },
+      { path: "laboratory", element: <Navigate to="/lab-technician/laboratory/blood-test" replace /> },
+      { path: "laboratory/blood-test", element: <LabBloodTest /> },
+      { path: "laboratory/urine-test", element: <LabUrineTest /> },
+      { path: "diagnostics", element: <Navigate to="/lab-technician/diagnostics/scan" replace /> },
+      { path: "diagnostics/scan", element: <DiagnosticsScan /> },
+      { path: "diagnostics/ecg", element: <DiagnosticsEcg /> },
+      { path: "diagnostics/xray", element: <DiagnosticsXray /> },
+      { path: "profile", element: <LabTechnicianProfile /> },
+      { path: "settings", element: <LabTechnicianSettings /> },
     ],
   },
 ]);

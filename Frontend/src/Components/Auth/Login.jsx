@@ -126,6 +126,8 @@ function Login() {
       navigate("/doctor", { replace: true });
     } else if (role === "pharmacist") {
       navigate("/pharmacist", { replace: true });
+    } else if (role === "lab technician" || role === "lab_technician" || role === "labtechnician") {
+      navigate("/lab-technician", { replace: true });
     } else {
       navigate("/", { replace: true });
     }
