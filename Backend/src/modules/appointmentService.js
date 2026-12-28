@@ -334,7 +334,11 @@ function createAppointmentService(pool) {
       "SELECT id, channel, notification_type, delivery_status, scheduled_for, sent_at, created_at FROM appointment_notifications WHERE appointment_id = ? ORDER BY created_at DESC",
       [appointmentId],
     );
-    return { ...rows[0], history, payments, notifications };
+    const [slots] = await executor.execute(
+      "SELECT booking_date, start_time, status FROM appointment_slots WHERE appointment_id = ? AND hospital_id = ? LIMIT 1",
+      [appointmentId, hospitalId],
+    );
+    return { ...rows[0], history, payments, notifications, slot: slots[0] || null };
   }
 
   async function insertSlot(executor, branchId, hospitalId, doctorId, appointmentId, date, time, actorId) {

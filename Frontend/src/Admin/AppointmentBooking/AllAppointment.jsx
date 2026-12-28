@@ -1267,6 +1267,53 @@ export default function AllAppointment({ basePath = "/admin/appointments" } = {}
                         <p className="mt-1"><StatusBadge value={details.payment_status} styles={PAYMENT_BADGE_STYLES} /></p>
                       </div>
                     </div>
+
+                    <div className="space-y-2.5">
+                      <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">Payment History</p>
+                      {(details.payments || []).length ? (
+                        details.payments.map((payment) => (
+                          <article key={payment.id} className="superadmin-shop-info-card rounded-xl border p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="superadmin-heading text-xs font-extrabold tabular-nums">
+                                {formatCurrency(payment.amount)}
+                              </span>
+                              <StatusBadge value={payment.payment_status} styles={PAYMENT_BADGE_STYLES} />
+                            </div>
+                            <p className="superadmin-text-muted mt-1 text-[11px]">
+                              {payment.payment_method || "—"} · {new Date(payment.created_at).toLocaleString("en-IN")}
+                            </p>
+                            {payment.transaction_reference && (
+                              <p className="superadmin-text-muted mt-1 break-all text-[11px]">
+                                Reference: {payment.transaction_reference}
+                              </p>
+                            )}
+                          </article>
+                        ))
+                      ) : (
+                        <p className="superadmin-text-muted rounded-xl border border-dashed p-3 text-xs">No payment records.</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <h3 className="superadmin-heading flex items-center gap-2 text-sm font-extrabold">
+                      <span className="superadmin-table-icon flex h-7 w-7 items-center justify-center rounded-lg border">
+                        <CalendarCheck size={14} aria-hidden="true" />
+                      </span>
+                      Appointment Slot
+                    </h3>
+                    <div className="superadmin-shop-info-card rounded-xl border p-3.5 text-xs">
+                      {details.slot ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="superadmin-heading font-bold">
+                            {dateLabel(details.slot.booking_date)} · {timeLabel(details.slot.start_time)}
+                          </span>
+                          <StatusBadge value={details.slot.status} />
+                        </div>
+                      ) : (
+                        <p className="superadmin-text-muted">No active slot record is linked to this appointment.</p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-3">
@@ -1277,35 +1324,50 @@ export default function AllAppointment({ basePath = "/admin/appointments" } = {}
                       Status History
                     </h3>
                     <div className="space-y-2.5 border-l-2 border-[var(--color-primary)]/30 pl-4">
-                      {(details.history || []).map((entry, idx) => (
-                        <div key={`${entry.status}-${entry.updated_at}-${idx}`} className="superadmin-shop-info-card rounded-xl border p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <StatusBadge value={entry.status} />
-                            <span className="superadmin-text-muted text-[11px]">
-                              {new Date(entry.updated_at).toLocaleString("en-IN")}
-                            </span>
+                      {(details.history || []).length ? (
+                        details.history.map((entry, idx) => (
+                          <div key={`${entry.status}-${entry.updated_at}-${idx}`} className="superadmin-shop-info-card rounded-xl border p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <StatusBadge value={entry.status} />
+                              <span className="superadmin-text-muted text-[11px]">
+                                {new Date(entry.updated_at).toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                            {entry.notes && <p className="superadmin-text-muted mt-1.5 text-xs">{entry.notes}</p>}
                           </div>
-                          {entry.notes && <p className="superadmin-text-muted mt-1.5 text-xs">{entry.notes}</p>}
-                        </div>
-                      ))}
+                        ))
+                      ) : (
+                        <p className="superadmin-text-muted text-xs">No status history recorded.</p>
+                      )}
                     </div>
                   </div>
 
-                  {(details.notifications || []).length > 0 && (
-                    <div className="space-y-2">
-                      <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">Notifications</p>
-                      <div className="flex flex-wrap gap-2">
-                        {details.notifications.map((notification) => (
-                          <span
-                            key={notification.id}
-                            className="superadmin-table-pill rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize"
-                          >
-                            {notification.channel}: {notification.delivery_status}
-                          </span>
-                        ))}
-                      </div>
+                  <div className="space-y-2.5">
+                    <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">Notifications</p>
+                    {(details.notifications || []).length ? (
+                      details.notifications.map((notification) => (
+                        <article key={notification.id} className="superadmin-shop-info-card rounded-xl border p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="superadmin-heading text-xs font-bold capitalize">
+                              {notification.notification_type} · {notification.channel}
+                            </span>
+                            <span className="superadmin-table-pill rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize">
+                              {notification.delivery_status}
+                            </span>
+                          </div>
+                          <p className="superadmin-text-muted mt-1 text-[11px]">
+                            {notification.scheduled_for
+                              ? `Scheduled: ${new Date(notification.scheduled_for).toLocaleString("en-IN")}`
+                              : notification.sent_at
+                                ? `Sent: ${new Date(notification.sent_at).toLocaleString("en-IN")}`
+                                : "Not scheduled"}
+                          </p>
+                        </article>
+                      ))
+                    ) : (
+                      <p className="superadmin-text-muted rounded-xl border border-dashed p-3 text-xs">No notification records.</p>
+                    )}
                     </div>
-                  )}
                 </div>
               </div>
             </div>
