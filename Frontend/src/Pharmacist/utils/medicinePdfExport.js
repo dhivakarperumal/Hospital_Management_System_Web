@@ -1,3 +1,5 @@
+import { resolveMediaUrl } from "../../utils/media";
+
 function escapeHtml(value) {
   if (value === null || value === undefined) return "";
   return String(value)
@@ -22,8 +24,21 @@ function formatDate(value) {
 }
 
 function formatMoney(value) {
+  if (value === null || value === undefined || value === "") return "—";
   const num = Number(value);
-  return Number.isFinite(num) ? `₹${num.toFixed(2)}` : "₹0.00";
+  return Number.isFinite(num) ? `₹${num.toFixed(2)}` : "—";
+}
+
+function formatPercent(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const num = Number(value);
+  return Number.isFinite(num) ? `${num}%` : "—";
+}
+
+function formatText(value) {
+  if (value === null || value === undefined) return "—";
+  const text = String(value).trim();
+  return text || "—";
 }
 
 function getStatusClass(status) {
@@ -31,6 +46,136 @@ function getStatusClass(status) {
   if (status === "Low Stock") return "status-low";
   if (status === "Expired") return "status-expired";
   return "status-inactive";
+}
+
+function renderField(label, value, extraClass = "") {
+  return `
+    <div class="field-item">
+      <div class="field-label">${escapeHtml(label)}</div>
+      <div class="field-value ${extraClass}">${escapeHtml(value)}</div>
+    </div>`;
+}
+
+function renderMedicineCard(medicine, index) {
+  const images = Array.isArray(medicine.images)
+    ? medicine.images.map((img) => resolveMediaUrl(img)).filter(Boolean)
+    : [];
+  const sideEffects = Array.isArray(medicine.sideEffects)
+    ? medicine.sideEffects.map((item) => String(item || "").trim()).filter(Boolean)
+    : [];
+  const stock = Number(medicine.stock ?? medicine.stockQuantity ?? 0);
+  const primaryImage = images[0] || "";
+  const extraImages = images.slice(1, 5);
+  const remainingImages = Math.max(0, images.length - 5);
+
+  const imageBlock = primaryImage
+    ? `
+      <div class="image-main">
+        <img class="med-img" src="${escapeHtml(primaryImage)}" alt="${escapeHtml(medicine.name)}" />
+      </div>
+      ${
+        extraImages.length
+          ? `<div class="thumb-row">
+              ${extraImages
+                .map(
+                  (src, idx) =>
+                    `<div class="thumb-box"><img class="med-img" src="${escapeHtml(src)}" alt="${escapeHtml(medicine.name)} ${idx + 2}" /></div>`,
+                )
+                .join("")}
+              ${remainingImages > 0 ? `<div class="thumb-more">+${remainingImages}</div>` : ""}
+            </div>`
+          : ""
+      }`
+    : `
+      <div class="image-placeholder">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#00877F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
+          <path d="m8.5 8.5 7 7"/>
+        </svg>
+        <span>No Image</span>
+      </div>`;
+
+  const sideEffectsHtml = sideEffects.length
+    ? `<div class="tag-list">${sideEffects
+        .map((effect) => `<span class="tag-chip">${escapeHtml(effect)}</span>`)
+        .join("")}</div>`
+    : `<span class="muted-text">No side effects listed.</span>`;
+
+  return `
+    <article class="med-card">
+      <div class="med-card-header">
+        <div class="med-header-left">
+          <span class="med-index">#${index + 1}</span>
+          <div>
+            <div class="med-title">${escapeHtml(medicine.name)}</div>
+            <div class="med-sub">
+              ${escapeHtml(medicine.genericName || medicine.generic || "Generic name not specified")}
+              ${medicine.code ? ` &nbsp;·&nbsp; <span class="med-code">${escapeHtml(medicine.code)}</span>` : ""}
+            </div>
+          </div>
+        </div>
+        <div class="med-badges">
+          <span class="status-pill ${medicine.prescriptionRequired ? "rx-yes" : "rx-no"}">
+            ${medicine.prescriptionRequired ? "Rx Required" : "OTC / No Rx"}
+          </span>
+          <span class="status-pill ${getStatusClass(medicine.status)}">${escapeHtml(medicine.status)}</span>
+        </div>
+      </div>
+
+      <div class="med-card-body">
+        <div class="media-col">
+          ${imageBlock}
+        </div>
+
+        <div class="details-col">
+          <div class="section-box">
+            <div class="section-heading">Catalogue &amp; Inventory Details</div>
+            <div class="field-grid">
+              ${renderField("Brand Name", formatText(medicine.brandName))}
+              ${renderField("Category", formatText(medicine.category))}
+              ${renderField("Medicine Type", formatText(medicine.medicineType || medicine.type))}
+              ${renderField("Units / Pack", medicine.packSize ? `${medicine.packSize} units` : formatText(medicine.strength))}
+              ${renderField("Stock Units", `${stock} units`, stock < 20 ? "val-warn" : "val-navy")}
+              ${renderField("Supplier Name", formatText(medicine.supplierName))}
+              ${renderField("Hospital ID", formatText(medicine.hospitalId))}
+              ${renderField("Hospital Name", formatText(medicine.hospitalName))}
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-heading section-heading-teal">Pricing &amp; Dates</div>
+            <div class="field-grid">
+              ${renderField("Pack Price", formatMoney(medicine.packPrice))}
+              ${renderField("MRP", formatMoney(medicine.mrp))}
+              ${renderField("Offer %", formatPercent(medicine.offerPercentage))}
+              ${renderField("Selling Price", formatMoney(medicine.sellingPrice ?? medicine.price), "val-teal")}
+              ${renderField("Manufacturing Date", formatDate(medicine.manufacturingDate))}
+              ${renderField("Purchase Date", formatDate(medicine.purchaseDate))}
+              ${renderField("Expiry Date", formatDate(medicine.expiryDate), medicine.status === "Expired" ? "val-danger" : "")}
+              ${renderField("Record Status", medicine.rawStatus === "inactive" ? "Inactive" : "Active")}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="med-usage-section">
+        <div class="section-heading section-heading-navy">Description, Usage &amp; Precautions</div>
+        <div class="usage-grid">
+          <div class="usage-box">
+            <div class="field-label">Description</div>
+            <div class="usage-text">${escapeHtml(formatText(medicine.description))}</div>
+          </div>
+          <div class="usage-box">
+            <div class="field-label">Dosage Instruction</div>
+            <div class="usage-text">${escapeHtml(formatText(medicine.dosageInstruction))}</div>
+          </div>
+        </div>
+        <div class="side-effects-box">
+          <div class="field-label">Side Effects / Precautions</div>
+          ${sideEffectsHtml}
+        </div>
+      </div>
+    </article>`;
 }
 
 export function exportMedicinesPdf(medicines, filters = {}) {
@@ -43,8 +188,8 @@ export function exportMedicinesPdf(medicines, filters = {}) {
     minute: "2-digit",
   }).format(new Date());
 
-  const totalUnits = medicines.reduce((sum, item) => sum + Number(item.stock || 0), 0);
-  const inStockCount = medicines.filter((item) => Number(item.stock || 0) > 0).length;
+  const totalUnits = medicines.reduce((sum, item) => sum + Number(item.stock ?? item.stockQuantity ?? 0), 0);
+  const inStockCount = medicines.filter((item) => Number(item.stock ?? item.stockQuantity ?? 0) > 0).length;
   const lowStockCount = medicines.filter((item) => item.status === "Low Stock").length;
   const expiredCount = medicines.filter((item) => item.status === "Expired").length;
 
@@ -56,40 +201,19 @@ export function exportMedicinesPdf(medicines, filters = {}) {
     filters.sort && filters.sort !== "recent" ? `Sort: ${filters.sort}` : null,
   ].filter(Boolean);
 
-  const tableRows = medicines.length
-    ? medicines
-        .map(
-          (medicine, index) => `
-          <tr>
-            <td class="col-num">${index + 1}</td>
-            <td>
-              <div class="med-name">${escapeHtml(medicine.name)}</div>
-              ${medicine.code ? `<div class="med-code">${escapeHtml(medicine.code)}</div>` : ""}
-            </td>
-            <td>${escapeHtml(medicine.generic || "—")}</td>
-            <td>${escapeHtml(medicine.category || "—")}</td>
-            <td>${escapeHtml(medicine.type || "—")}</td>
-            <td class="col-center">${escapeHtml(medicine.strength || "—")}</td>
-            <td class="col-right ${Number(medicine.stock || 0) < 20 ? "stock-low" : "stock-ok"}">${Number(medicine.stock || 0)}</td>
-            <td class="col-right price-cell">${formatMoney(medicine.price)}</td>
-            <td class="col-center">${escapeHtml(formatDate(medicine.expiryDate))}</td>
-            <td class="col-center">
-              <span class="status-pill ${getStatusClass(medicine.status)}">${escapeHtml(medicine.status)}</span>
-            </td>
-          </tr>`,
-        )
-        .join("")
-    : `<tr><td colspan="10" class="empty-row">No medicine records match the current selection.</td></tr>`;
+  const cardsHtml = medicines.length
+    ? medicines.map((medicine, index) => renderMedicineCard(medicine, index)).join("")
+    : `<div class="empty-box">No medicine records match the current selection.</div>`;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Medicine Inventory Report</title>
+    <title>Medicine Catalogue &amp; Usage Report</title>
     <style>
       @page {
-        size: A4 landscape;
-        margin: 12mm 12mm 14mm 12mm;
+        size: A4 portrait;
+        margin: 12mm;
       }
 
       * {
@@ -114,66 +238,65 @@ export function exportMedicinesPdf(medicines, filters = {}) {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding-bottom: 12px;
+        padding-bottom: 11px;
         border-bottom: 3px solid #082B59;
       }
 
       .letterhead-brand {
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 12px;
       }
 
       .brand-logo {
-        height: 48px;
+        height: 44px;
         width: auto;
         object-fit: contain;
         flex-shrink: 0;
       }
 
       .brand-kicker {
-        margin: 0 0 3px 0;
-        font-size: 9px;
+        margin: 0 0 2px 0;
+        font-size: 8.5px;
         font-weight: 700;
-        letter-spacing: 0.18em;
+        letter-spacing: 0.16em;
         text-transform: uppercase;
         color: #00877F;
       }
 
       .report-title {
         margin: 0;
-        font-size: 22px;
+        font-size: 19px;
         font-weight: 800;
         letter-spacing: -0.02em;
         color: #082B59;
       }
 
       .report-subtitle {
-        margin: 3px 0 0 0;
-        font-size: 11px;
+        margin: 2px 0 0 0;
+        font-size: 10px;
         color: #64748b;
       }
 
       .meta-block {
         text-align: right;
-        font-size: 10px;
-        line-height: 1.55;
+        font-size: 9px;
+        line-height: 1.5;
         color: #475569;
       }
 
       .meta-block strong {
         color: #082B59;
-        font-size: 13px;
+        font-size: 12px;
         display: block;
-        margin-bottom: 2px;
       }
 
       .filters-bar {
-        margin-top: 10px;
+        margin-top: 9px;
         padding: 6px 10px;
         background: #f1f5f9;
         border-left: 3px solid #00877F;
-        font-size: 9.5px;
+        font-size: 9px;
         color: #334155;
       }
 
@@ -182,25 +305,23 @@ export function exportMedicinesPdf(medicines, filters = {}) {
         width: 100%;
         table-layout: fixed;
         border-collapse: separate;
-        border-spacing: 8px 0;
-        margin: 12px -8px 14px -8px;
+        border-spacing: 6px 0;
+        margin: 10px -6px 12px -6px;
       }
 
       .summary-cell {
         display: table-cell;
-        padding: 8px 12px;
+        padding: 7px 10px;
         border: 1px solid #cbd5e1;
         border-top: 3px solid #082B59;
         background: #f8fafc;
       }
 
       .summary-cell.accent-teal { border-top-color: #00877F; }
-      .summary-cell.accent-blue { border-top-color: #1d4ed8; }
-      .summary-cell.accent-amber { border-top-color: #d97706; }
-      .summary-cell.accent-rose { border-top-color: #be123c; }
+      .summary-cell.accent-blue { border-top-color: #087EBD; }
 
       .summary-label {
-        font-size: 8.5px;
+        font-size: 7.5px;
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
@@ -208,141 +329,323 @@ export function exportMedicinesPdf(medicines, filters = {}) {
       }
 
       .summary-value {
-        margin-top: 3px;
-        font-size: 16px;
+        margin-top: 2px;
+        font-size: 14px;
         font-weight: 800;
-        color: #0f172a;
+        color: #082B59;
       }
 
-      table.data-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 9.5px;
-      }
-
-      table.data-table thead {
-        display: table-header-group;
-      }
-
-      table.data-table tr {
+      .med-card {
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        overflow: hidden;
+        margin-bottom: 12px;
+        background: #ffffff;
         page-break-inside: avoid;
+        break-inside: avoid;
       }
 
-      table.data-table th {
+      .med-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
         background: #082B59;
+        border-bottom: 2.5px solid #00A99D;
+        padding: 8px 12px;
         color: #ffffff;
-        padding: 8px 7px;
+      }
+
+      .med-header-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+      }
+
+      .med-index {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 24px;
+        height: 22px;
+        padding: 0 6px;
+        border-radius: 4px;
+        background: #00877F;
+        color: #ffffff;
+        font-size: 9px;
+        font-weight: 800;
+      }
+
+      .med-title {
+        font-size: 12.5px;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+        color: #ffffff;
+      }
+
+      .med-sub {
+        margin-top: 1px;
         font-size: 8.5px;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        text-align: left;
-        border-bottom: 2px solid #00877F;
-      }
-
-      table.data-table td {
-        padding: 7px;
-        border-bottom: 1px solid #e2e8f0;
-        vertical-align: middle;
-        color: #334155;
-      }
-
-      table.data-table tbody tr:nth-child(even) td {
-        background: #f8fafc;
-      }
-
-      .col-num {
-        width: 28px;
-        text-align: center !important;
-        color: #64748b;
-        font-weight: 600;
-      }
-
-      .col-center {
-        text-align: center !important;
-      }
-
-      .col-right {
-        text-align: right !important;
-      }
-
-      .med-name {
-        font-weight: 700;
-        color: #0f172a;
+        color: #cbd5e1;
       }
 
       .med-code {
-        margin-top: 1px;
-        font-size: 7.5px;
         font-family: Consolas, "Courier New", monospace;
-        color: #64748b;
+        color: #7BE9DD;
       }
 
-      .stock-ok {
-        font-weight: 700;
-        color: #0f172a;
-      }
-
-      .stock-low {
-        font-weight: 700;
-        color: #b45309;
-      }
-
-      .price-cell {
-        font-weight: 700;
-        color: #082B59;
-        white-space: nowrap;
+      .med-badges {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
       }
 
       .status-pill {
         display: inline-block;
         padding: 2px 7px;
         border-radius: 3px;
-        font-size: 8px;
+        font-size: 7.5px;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
         white-space: nowrap;
       }
 
-      .status-active {
-        background: #dcfce7;
-        color: #166534;
-        border: 1px solid #86efac;
+      .status-active { background: #dcfce7; color: #166534; }
+      .status-low { background: #fef3c7; color: #92400e; }
+      .status-expired { background: #ffe4e6; color: #9f1239; }
+      .status-inactive { background: #e2e8f0; color: #334155; }
+      .rx-yes { background: #e0f2fe; color: #075985; }
+      .rx-no { background: #ccfbf1; color: #115e59; }
+
+      .med-card-body {
+        display: table;
+        width: 100%;
+        table-layout: fixed;
+        border-bottom: 1px solid #e2e8f0;
       }
 
-      .status-low {
-        background: #fef3c7;
-        color: #92400e;
-        border: 1px solid #fcd34d;
+      .media-col {
+        display: table-cell;
+        width: 128px;
+        vertical-align: top;
+        padding: 10px;
+        border-right: 1px solid #e2e8f0;
+        background: #f8fafc;
       }
 
-      .status-expired {
-        background: #ffe4e6;
-        color: #9f1239;
-        border: 1px solid #fda4af;
-      }
-
-      .status-inactive {
-        background: #f1f5f9;
-        color: #475569;
+      .image-main {
+        width: 106px;
+        height: 106px;
+        border-radius: 6px;
         border: 1px solid #cbd5e1;
+        overflow: hidden;
+        background: #ffffff;
       }
 
-      .empty-row {
-        padding: 28px !important;
-        text-align: center;
+      .med-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .thumb-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 5px;
+      }
+
+      .thumb-box {
+        width: 24px;
+        height: 24px;
+        border-radius: 3px;
+        border: 1px solid #cbd5e1;
+        overflow: hidden;
+        background: #ffffff;
+      }
+
+      .thumb-more {
+        width: 24px;
+        height: 24px;
+        border-radius: 3px;
+        background: #082B59;
+        color: #ffffff;
+        font-size: 7.5px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .image-placeholder {
+        width: 106px;
+        height: 106px;
+        border-radius: 6px;
+        border: 1px dashed #94a3b8;
+        background: #effaf8;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        font-size: 8px;
+        font-weight: 700;
+        color: #00877F;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      .details-col {
+        display: table-cell;
+        vertical-align: top;
+        padding: 9px 11px;
+      }
+
+      .section-box + .section-box {
+        margin-top: 8px;
+        padding-top: 7px;
+        border-top: 1px solid #e2e8f0;
+      }
+
+      .section-heading {
+        margin-bottom: 5px;
+        font-size: 8px;
+        font-weight: 800;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: #082B59;
+      }
+
+      .section-heading-teal {
+        color: #00877F;
+      }
+
+      .section-heading-navy {
+        color: #082B59;
+      }
+
+      .field-grid {
+        display: table;
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: collapse;
+      }
+
+      .field-item {
+        display: inline-block;
+        width: 24.5%;
+        vertical-align: top;
+        padding: 2px 6px 4px 0;
+      }
+
+      .field-label {
+        font-size: 7px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+      }
+
+      .field-value {
+        margin-top: 1px;
+        font-size: 9px;
+        font-weight: 600;
+        color: #0f172a;
+        word-break: break-word;
+      }
+
+      .val-navy { color: #082B59; font-weight: 800; }
+      .val-teal { color: #00877F; font-weight: 800; }
+      .val-warn { color: #b45309; font-weight: 800; }
+      .val-danger { color: #be123c; font-weight: 800; }
+
+      .med-usage-section {
+        padding: 9px 12px 10px 12px;
+        background: #f8fafc;
+      }
+
+      .usage-grid {
+        display: table;
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: separate;
+        border-spacing: 8px 0;
+        margin: 0 -8px;
+      }
+
+      .usage-box {
+        display: table-cell;
+        width: 50%;
+        vertical-align: top;
+        padding: 6px 8px;
+        border: 1px solid #e2e8f0;
+        border-radius: 5px;
+        background: #ffffff;
+      }
+
+      .usage-text {
+        margin-top: 2px;
+        font-size: 8.5px;
+        line-height: 1.45;
+        color: #334155;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .side-effects-box {
+        margin-top: 6px;
+        padding: 6px 8px;
+        border: 1px solid #e2e8f0;
+        border-radius: 5px;
+        background: #ffffff;
+      }
+
+      .tag-list {
+        margin-top: 4px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .tag-chip {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: #e5f6f3;
+        border: 1px solid #b8e4dc;
+        color: #006660;
+        font-size: 7.5px;
+        font-weight: 600;
+      }
+
+      .muted-text {
+        display: inline-block;
+        margin-top: 2px;
+        font-size: 8.5px;
         color: #64748b;
         font-style: italic;
       }
 
+      .empty-box {
+        padding: 30px;
+        border: 1px dashed #cbd5e1;
+        border-radius: 8px;
+        text-align: center;
+        color: #64748b;
+        font-size: 11px;
+      }
+
       .report-footer {
-        margin-top: 16px;
-        padding-top: 8px;
+        margin-top: 12px;
+        padding-top: 7px;
         border-top: 1px solid #cbd5e1;
         display: flex;
         justify-content: space-between;
-        font-size: 8.5px;
+        font-size: 8px;
         color: #64748b;
       }
     </style>
@@ -354,14 +657,14 @@ export function exportMedicinesPdf(medicines, filters = {}) {
           <img class="brand-logo" src="${escapeHtml(logoUrl)}" alt="Q Techx Hospital" />
           <div>
             <p class="brand-kicker">Q Techx Hospital · Pharmacy Department</p>
-            <h1 class="report-title">Medicine Inventory Report</h1>
-            <p class="report-subtitle">Official catalogue snapshot exported from pharmacy records</p>
+            <h1 class="report-title">Medicine Details &amp; Usage Report</h1>
+            <p class="report-subtitle">Complete inventory records including pricing, dates, dosage, precautions &amp; images</p>
           </div>
         </div>
         <div class="meta-block">
-          <strong>${medicines.length} ${medicines.length === 1 ? "Record" : "Records"}</strong>
+          <strong>${medicines.length} ${medicines.length === 1 ? "Medicine" : "Medicines"}</strong>
           <div>Generated: ${escapeHtml(generatedAt)}</div>
-          <div>Format: A4 Landscape</div>
+          <div>Format: A4 Portrait</div>
         </div>
       </header>
 
@@ -383,35 +686,17 @@ export function exportMedicinesPdf(medicines, filters = {}) {
           <div class="summary-label">Total Units</div>
           <div class="summary-value">${totalUnits.toLocaleString("en-IN")}</div>
         </div>
-        <div class="summary-cell accent-amber">
+        <div class="summary-cell accent-blue">
           <div class="summary-label">Low Stock (&lt; 20)</div>
           <div class="summary-value">${lowStockCount}</div>
         </div>
-        <div class="summary-cell accent-rose">
+        <div class="summary-cell accent-teal">
           <div class="summary-label">Expired</div>
           <div class="summary-value">${expiredCount}</div>
         </div>
       </section>
 
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th class="col-num">#</th>
-            <th>Medicine Name &amp; Code</th>
-            <th>Generic Name</th>
-            <th>Category</th>
-            <th>Type</th>
-            <th class="col-center">Units / Pack</th>
-            <th class="col-right">Stock Units</th>
-            <th class="col-right">Price / Pack</th>
-            <th class="col-center">Expiry Date</th>
-            <th class="col-center">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${tableRows}
-        </tbody>
-      </table>
+      ${cardsHtml}
 
       <footer class="report-footer">
         <span>Q Techx Hospital · Pharmacy Inventory Management</span>
@@ -443,21 +728,36 @@ export function exportMedicinesPdf(medicines, filters = {}) {
       cleanup();
       return;
     }
-    frameWindow.addEventListener("afterprint", cleanup, { once: true });
-    frameWindow.focus();
-    const logoImage = frameWindow.document.querySelector(".brand-logo");
+
+    let printed = false;
     const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
+      frameWindow.addEventListener("afterprint", cleanup, { once: true });
+      frameWindow.focus();
       window.setTimeout(() => {
         frameWindow.print();
       }, 120);
       window.setTimeout(cleanup, 60000);
     };
-    if (logoImage && !logoImage.complete) {
-      logoImage.addEventListener("load", triggerPrint, { once: true });
-      logoImage.addEventListener("error", triggerPrint, { once: true });
-    } else {
+
+    const images = Array.from(frameWindow.document.querySelectorAll("img"));
+    const pendingImages = images.filter((img) => !img.complete);
+    if (!pendingImages.length) {
       triggerPrint();
+      return;
     }
+
+    let remaining = pendingImages.length;
+    const onSettled = () => {
+      remaining -= 1;
+      if (remaining <= 0) triggerPrint();
+    };
+    pendingImages.forEach((img) => {
+      img.addEventListener("load", onSettled, { once: true });
+      img.addEventListener("error", onSettled, { once: true });
+    });
+    window.setTimeout(triggerPrint, 4000);
   };
 
   const doc = iframe.contentDocument || iframe.contentWindow?.document;

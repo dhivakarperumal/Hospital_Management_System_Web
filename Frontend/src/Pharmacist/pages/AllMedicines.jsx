@@ -485,17 +485,75 @@ export default function AllMedicines() {
   };
 
   const exportCsv = () => {
+    if (!filteredMedicines.length) {
+      setNotice("No medicines available to export.");
+      return;
+    }
+    const formatCsvDate = (value) => (value ? String(value).slice(0, 10) : "");
+    const formatCsvMoney = (value) => (value === null || value === undefined || value === "" ? "" : Number(value).toFixed(2));
     const rows = [
-      ["Medicine Code", "Medicine Name", "Generic Name", "Category", "Type", "Units per Pack", "Stock Units", "Price per Pack", "Status"],
-      ...filteredMedicines.map(({ code, name, generic, category: itemCategory, type: itemType, strength, stock, price, status: itemStatus }) => [
-        code, name, generic, itemCategory, itemType, strength, stock, price, itemStatus,
+      [
+        "Medicine Code",
+        "Medicine Name",
+        "Generic Name",
+        "Brand Name",
+        "Category",
+        "Medicine Type",
+        "Hospital ID",
+        "Hospital Name",
+        "Supplier Name",
+        "Units per Pack",
+        "Stock Units",
+        "Pack Price (₹)",
+        "MRP (₹)",
+        "Offer Percentage (%)",
+        "Selling Price (₹)",
+        "Manufacturing Date",
+        "Purchase Date",
+        "Expiry Date",
+        "Status",
+        "Record Status",
+        "Prescription Required",
+        "Description",
+        "Dosage Instruction",
+        "Side Effects",
+        "Image URLs",
+      ],
+      ...filteredMedicines.map((medicine) => [
+        medicine.code || "",
+        medicine.name || "",
+        medicine.genericName || "",
+        medicine.brandName || "",
+        medicine.category || "",
+        medicine.medicineType || "",
+        medicine.hospitalId || "",
+        medicine.hospitalName || "",
+        medicine.supplierName || "",
+        medicine.packSize ?? "",
+        medicine.stock ?? 0,
+        formatCsvMoney(medicine.packPrice),
+        formatCsvMoney(medicine.mrp),
+        medicine.offerPercentage ?? "",
+        formatCsvMoney(medicine.sellingPrice ?? medicine.price),
+        formatCsvDate(medicine.manufacturingDate),
+        formatCsvDate(medicine.purchaseDate),
+        formatCsvDate(medicine.expiryDate),
+        medicine.status || "",
+        medicine.rawStatus || "",
+        medicine.prescriptionRequired ? "Yes" : "No",
+        medicine.description || "",
+        medicine.dosageInstruction || "",
+        Array.isArray(medicine.sideEffects) ? medicine.sideEffects.filter(Boolean).join("; ") : "",
+        Array.isArray(medicine.images) ? medicine.images.map((img) => resolveMediaUrl(img)).filter(Boolean).join("; ") : "",
       ]),
     ];
-    const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const csv = rows
+      .map((row) => row.map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`).join(","))
+      .join("\r\n");
+    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "medicine-list.csv";
+    link.download = "medicine-details.csv";
     link.click();
     URL.revokeObjectURL(url);
   };
