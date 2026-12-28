@@ -499,6 +499,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS patients (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      patient_uuid CHAR(36) NOT NULL UNIQUE,
       patient_code VARCHAR(24) NULL UNIQUE,
       receipt_number VARCHAR(24) NULL UNIQUE,
       hospital_id BIGINT UNSIGNED NOT NULL,
@@ -517,6 +518,24 @@ async function initializeDatabase(pool) {
       KEY patients_hospital_mobile (hospital_id, mobile_number)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [patientUuidColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients' AND COLUMN_NAME = 'patient_uuid'`,
+  );
+  if (!patientUuidColumns.length) {
+    await pool.query("ALTER TABLE patients ADD COLUMN patient_uuid CHAR(36) NULL AFTER id");
+  }
+  await pool.query("UPDATE patients SET patient_uuid = UUID() WHERE patient_uuid IS NULL OR patient_uuid = ''");
+  await pool.query("ALTER TABLE patients MODIFY COLUMN patient_uuid CHAR(36) NOT NULL");
+  const [patientUuidIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients' AND COLUMN_NAME = 'patient_uuid' AND NON_UNIQUE = 0`,
+  );
+  if (!patientUuidIndexes.length) {
+    await pool.query("ALTER TABLE patients ADD UNIQUE KEY patients_uuid_unique (patient_uuid)");
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS doctor_schedules (
@@ -545,7 +564,7 @@ async function initializeDatabase(pool) {
       appointment_code VARCHAR(16) NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       branch_id BIGINT UNSIGNED NOT NULL,
-      patient_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
       doctor_id VARCHAR(255) NOT NULL,
       department_id VARCHAR(191) NOT NULL,
       appointment_type VARCHAR(40) NOT NULL,
@@ -575,9 +594,38 @@ async function initializeDatabase(pool) {
       KEY appointment_patient (patient_id, appointment_date),
       KEY appointment_doctor_date (doctor_id, appointment_date, appointment_time),
       CONSTRAINT appointment_branch_fk FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
-      CONSTRAINT appointment_patient_fk FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE RESTRICT
+      CONSTRAINT appointment_patient_fk FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [appointmentPatientColumn] = await pool.execute(
+    `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'appointments' AND COLUMN_NAME = 'patient_id' LIMIT 1`,
+  );
+  if (appointmentPatientColumn[0]?.COLUMN_TYPE.toLowerCase().startsWith("bigint")) {
+    const [missingPatients] = await pool.execute(
+      `SELECT COUNT(*) AS missing FROM appointments a
+       LEFT JOIN patients p ON p.id = a.patient_id
+       WHERE p.patient_uuid IS NULL`,
+    );
+    if (Number(missingPatients[0].missing) > 0) {
+      throw new Error("Cannot migrate appointment patient references: one or more linked patients are missing.");
+    }
+    await pool.query("ALTER TABLE appointments DROP FOREIGN KEY appointment_patient_fk");
+    await pool.query("ALTER TABLE appointments ADD COLUMN patient_uuid CHAR(36) NULL AFTER patient_id");
+    await pool.query(
+      `UPDATE appointments a
+       INNER JOIN patients p ON p.id = a.patient_id
+       SET a.patient_uuid = p.patient_uuid`,
+    );
+    await pool.query("ALTER TABLE appointments DROP INDEX appointment_patient");
+    await pool.query("ALTER TABLE appointments DROP COLUMN patient_id");
+    await pool.query("ALTER TABLE appointments CHANGE COLUMN patient_uuid patient_id CHAR(36) NOT NULL");
+    await pool.query("ALTER TABLE appointments ADD KEY appointment_patient (patient_id, appointment_date)");
+    await pool.query(
+      "ALTER TABLE appointments ADD CONSTRAINT appointment_patient_fk FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT",
+    );
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS appointment_slots (

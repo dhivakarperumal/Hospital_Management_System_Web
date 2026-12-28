@@ -17,13 +17,13 @@ function requireAdmin(request, response, next) {
   }
 }
 
-function createPatientRouter(controller) {
+function createPatientRouter(controller, appointmentAccess) {
   const router = express.Router();
-  router.get("/admin/patients", requireAdmin, controller.list);
+  router.get("/admin/patients", appointmentAccess, controller.list);
   router.get("/admin/patients/:id", requireAdmin, controller.get);
   router.put("/admin/patients/:id", requireAdmin, controller.update);
   router.delete("/admin/patients/:id", requireAdmin, controller.remove);
-  router.post("/admin/patients", requireAdmin, controller.create);
+  router.post("/admin/patients", appointmentAccess, controller.create);
   return router;
 }
 

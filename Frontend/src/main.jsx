@@ -10,6 +10,7 @@ import PrivateRoute from "./PrivateRouter/PrivateRouter.jsx";
 import { AdminProvider } from "./PrivateRouter/AdminContext.jsx";
 import { Toaster } from "react-hot-toast";
 import Loader from "./Components/CommenComponents/Loader.jsx";
+import { AdminDashboardGate, AdminPortalGate } from "./Admin/AppointmentBooking/AdminPortalGate.jsx";
 
 // Lazy Load Main Components
 const Home = React.lazy(() => import("./Components/Home/Home.jsx"));
@@ -49,6 +50,8 @@ const EmployeesDetails = React.lazy(() => import("./Admin/Employees/EmployeesDet
 const AllPatient = React.lazy(() => import("./Admin/Patients/AllPatient.jsx"));
 const AddPatient = React.lazy(() => import("./Admin/Patients/AddPatient.jsx"));
 const PatientDetails = React.lazy(() => import("./Admin/Patients/PatientDetails.jsx"));
+const AllAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AllAppointment.jsx"));
+const AddAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AddAppointment.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -91,15 +94,13 @@ const router = createHashRouter([
   {
     path: "/admin",
     element: (
-      <PrivateRoute allowedRoles={["admin"]}>
-        <AdminProvider>
-          <AdminPanel />
-        </AdminProvider>
+      <PrivateRoute allowedRoles={["admin", "employee", "receptionist"]}>
+        <AdminPortalGate><AdminProvider><AdminPanel /></AdminProvider></AdminPortalGate>
       </PrivateRoute>
     ),
     errorElement: <ErrorPage />,
     children: [
-      { index: true, element: <Dashboard /> },
+      { index: true, element: <AdminDashboardGate><Dashboard /></AdminDashboardGate> },
       { path: "employees", element: <AllEmployees /> },
       { path: "employees/add", element: <AddEmployees /> },
       { path: "employees/:id", element: <EmployeesDetails /> },
@@ -107,6 +108,9 @@ const router = createHashRouter([
       { path: "patients/add", element: <AddPatient /> },
       { path: "patients/:id/edit", element: <AddPatient /> },
       { path: "patients/:id", element: <PatientDetails /> },
+      { path: "appointments", element: <AllAppointment /> },
+      { path: "appointments/add", element: <AddAppointment /> },
+      { path: "appointments/:id/edit", element: <AddAppointment /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },
       { path: "settings/delivery", element: <AdminDeliverySettings /> },

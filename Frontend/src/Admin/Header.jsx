@@ -55,6 +55,8 @@ const pageTitles = {
   "/admin/employees/add": "Add Employee",
   "/admin/patients": "All Patients",
   "/admin/patients/add": "Register Patient",
+  "/admin/appointments": "Appointments",
+  "/admin/appointments/add": "Book Appointment",
   "/admin/products/all": "All Products",
   "/admin/products/add": "Add Product",
   "/admin/products/edit": "Edit Product",

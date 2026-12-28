@@ -32,7 +32,14 @@ const NAV_GROUPS = [
     heading: "Clinical Care",
     items: [
       { path: "/admin/patients", label: "Patients", icon: Users },
-      { label: "Appointments", icon: CalendarCheck, soon: true },
+      {
+        label: "Appointments",
+        icon: CalendarCheck,
+        children: [
+          { path: "/admin/appointments", label: "All appointments", exact: true },
+          { path: "/admin/appointments/add", label: "Book appointment", exact: true },
+        ],
+      },
       
       {
         label: "Employee Management",
@@ -64,7 +71,10 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const { user, profileName, role, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [openDropdowns, setOpenDropdowns] = useState({});
+  const [openDropdowns, setOpenDropdowns] = useState(() => ({
+    "Employee Management": location.pathname.startsWith("/admin/employees"),
+    Appointments: location.pathname.startsWith("/admin/appointments"),
+  }));
 
   // Close mobile drawer on Escape
   useEffect(() => {
@@ -85,6 +95,11 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const avatarUrl = resolveMediaUrl(user?.profile_image);
   const displayName = profileName || "Admin User";
   const displayInitial = displayName.charAt(0).toUpperCase();
+  const visibleNavGroups = role === "admin"
+    ? NAV_GROUPS
+    : NAV_GROUPS
+      .map((group) => ({ ...group, items: group.items.filter((item) => item.label === "Appointments") }))
+      .filter((group) => group.items.length > 0);
 
   const isActiveRoute = (item) => {
     if (!item.path) return false;
@@ -210,7 +225,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
 
         {/* Navigation Groups */}
         <nav className="relative z-10 flex-1 space-y-6 overflow-y-auto px-3 py-6 hide-scrollbar">
-          {NAV_GROUPS.map((group, groupIndex) => (
+          {visibleNavGroups.map((group, groupIndex) => (
             <div key={group.heading}>
               {collapsed ? (
                 groupIndex > 0 && <div className="mx-3 mb-5 h-px bg-white/10" />
