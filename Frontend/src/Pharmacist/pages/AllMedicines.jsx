@@ -362,7 +362,7 @@ function PageSizePicker({ value, onChange }) {
               />
               <button
                 aria-label="Apply custom items per page"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#082B59] text-white transition hover:bg-[#051F42]"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#082B59] text-white transition hover:bg-[#051F42]"
                 type="submit"
               >
                 <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
@@ -571,7 +571,7 @@ export default function AllMedicines() {
                 placeholder="Search by name, generic name..."
                 value={query}
               />
-              {query && <button aria-label="Clear search" className="text-slate-400 hover:text-[#082B59]" onClick={() => setQuery("")} type="button"><X className="h-3.5 w-3.5" /></button>}
+              {query && <button aria-label="Clear search" className="cursor-pointer text-slate-400 hover:text-[#082B59]" onClick={() => setQuery("")} type="button"><X className="h-3.5 w-3.5" /></button>}
             </label>
             <div className="flex shrink-0 flex-wrap items-center gap-2.5">
               <Link
@@ -619,7 +619,7 @@ export default function AllMedicines() {
                 aria-label="Card view"
                 aria-pressed={view === "cards"}
                 title="Card view"
-                className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "cards" ? "bg-[#082B59] text-white shadow-sm" : "text-[#082B59]/75 hover:bg-[#e5f6f3] hover:text-[#007a73]"}`}
+                className={`flex h-8 w-9 cursor-pointer items-center justify-center rounded-lg transition ${view === "cards" ? "bg-[#082B59] text-white shadow-sm" : "text-[#082B59]/75 hover:bg-[#e5f6f3] hover:text-[#007a73]"}`}
                 onClick={() => setView("cards")}
               >
                 <LayoutGrid className="h-4 w-4" strokeWidth={2} />
@@ -628,7 +628,7 @@ export default function AllMedicines() {
                 aria-label="Table view"
                 aria-pressed={view === "table"}
                 title="Table view"
-                className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${view === "table" ? "bg-[#082B59] text-white shadow-sm" : "text-[#082B59]/75 hover:bg-[#e5f6f3] hover:text-[#007a73]"}`}
+                className={`flex h-8 w-9 cursor-pointer items-center justify-center rounded-lg transition ${view === "table" ? "bg-[#082B59] text-white shadow-sm" : "text-[#082B59]/75 hover:bg-[#e5f6f3] hover:text-[#007a73]"}`}
                 onClick={() => setView("table")}
               >
                 <Table2 className="h-4 w-4" strokeWidth={2} />
@@ -664,10 +664,10 @@ export default function AllMedicines() {
               <Upload className="h-3.5 w-3.5 text-[#082B59]" strokeWidth={2} /> Import CSV
               <input accept=".csv,text/csv" className="sr-only" onChange={handleImport} type="file" />
             </label>
-            <button onClick={exportCsv} className="inline-flex items-center gap-1.5 rounded-full border border-[#00877F]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#007a73] shadow-[0_2px_6px_-4px_rgba(0,135,127,0.2)] transition hover:border-[#00877F]/55 hover:bg-[#e8f8f5]">
+            <button onClick={exportCsv} className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#007a73] shadow-[0_2px_6px_-4px_rgba(0,135,127,0.2)] transition hover:border-[#00877F]/55 hover:bg-[#e8f8f5]">
               <Download className="h-3.5 w-3.5 text-[#082B59]" strokeWidth={2} /> Export CSV
             </button>
-            <button onClick={exportPdf} className="inline-flex items-center gap-1.5 rounded-full border border-[#00877F]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#007a73] shadow-[0_2px_6px_-4px_rgba(0,135,127,0.2)] transition hover:border-[#00877F]/55 hover:bg-[#e8f8f5]">
+            <button onClick={exportPdf} className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#007a73] shadow-[0_2px_6px_-4px_rgba(0,135,127,0.2)] transition hover:border-[#00877F]/55 hover:bg-[#e8f8f5]">
               <FileDown className="h-3.5 w-3.5 text-[#082B59]" strokeWidth={2} /> Export PDF
             </button>
           </div>
@@ -675,7 +675,7 @@ export default function AllMedicines() {
 
         {notice && (
           <div className="flex items-center justify-between gap-3 border-y border-blue-100 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-800">
-            <span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")}><X className="h-3.5 w-3.5" /></button>
+            <span>{notice}</span><button aria-label="Dismiss message" className="cursor-pointer" onClick={() => setNotice("")}><X className="h-3.5 w-3.5" /></button>
           </div>
         )}
 
@@ -688,7 +688,7 @@ export default function AllMedicines() {
                 <table className="w-full min-w-[1040px] border-separate border-spacing-0 text-left">
                   <thead className="bg-[#082B59]">
                     <tr>
-                      <th className="w-12 border-b-[3px] border-[#00A99D] px-5 py-3.5 first:rounded-tl-2xl"><input aria-label="Select all medicines on page" checked={allVisibleSelected} className="h-4 w-4 rounded border-white/40 accent-[#00A99D]" onChange={toggleAllVisible} type="checkbox" /></th>
+                      <th className="w-12 border-b-[3px] border-[#00A99D] px-5 py-3.5 first:rounded-tl-2xl"><input aria-label="Select all medicines on page" checked={allVisibleSelected} className="h-4 w-4 cursor-pointer rounded border-white/40 accent-[#00A99D]" onChange={toggleAllVisible} type="checkbox" /></th>
                       {[
                         { label: "Image", sortable: false },
                         { label: "Medicine name", sortable: true },
@@ -713,7 +713,7 @@ export default function AllMedicines() {
                   <tbody>
                     {pageMedicines.map((medicine) => (
                       <tr key={medicine.id} className="group transition hover:bg-[#f2f6fb]">
-                        <td className="border-b border-slate-100 px-5 py-3.5 group-last:border-b-0"><input aria-label={`Select ${medicine.name}`} checked={selectedIds.includes(medicine.id)} className="h-4 w-4 rounded border-slate-300 accent-[#00877F]" onChange={() => setSelectedIds((current) => current.includes(medicine.id) ? current.filter((id) => id !== medicine.id) : [...current, medicine.id])} type="checkbox" /></td>
+                        <td className="border-b border-slate-100 px-5 py-3.5 group-last:border-b-0"><input aria-label={`Select ${medicine.name}`} checked={selectedIds.includes(medicine.id)} className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-[#00877F]" onChange={() => setSelectedIds((current) => current.includes(medicine.id) ? current.filter((id) => id !== medicine.id) : [...current, medicine.id])} type="checkbox" /></td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><MedicineThumbnail medicine={medicine} /></td>
                         <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-bold text-[#082B59] group-last:border-b-0">
                           <Link
@@ -731,9 +731,9 @@ export default function AllMedicines() {
                         <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-bold text-[#082B59] group-last:border-b-0">{medicine.price.toFixed(2)}</td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><StatusBadge status={medicine.status} /></td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><div className="flex items-center gap-1.5">
-                          <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#087EBD] text-white shadow-xs transition hover:bg-[#075B91]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
-                          <Link aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#082B59]/25 bg-white text-[#082B59] transition hover:border-[#082B59] hover:bg-[#082B59] hover:text-white" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></Link>
-                          <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#082B59] text-white shadow-xs transition hover:bg-[#051F42]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
+                          <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-[#082B59] text-white shadow-xs transition hover:bg-[#00877F]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
+                          <Link aria-label={`Edit ${medicine.name}`} title="Edit medicine" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#082B59]/25 bg-white text-[#082B59] transition hover:border-[#082B59] hover:bg-[#082B59] hover:text-white" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /></Link>
+                          <button aria-label={`Delete ${medicine.name}`} title="Delete medicine" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-[#082B59] text-white shadow-xs transition hover:bg-[#00877F]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /></button>
                         </div></td>
                       </tr>
                     ))}
@@ -758,9 +758,9 @@ export default function AllMedicines() {
                   <div className="col-span-2 flex items-center justify-between"><span className="text-[10px] font-medium text-slate-400">Price / pack</span><span className="text-sm font-bold text-[#082B59]">₹{medicine.price.toFixed(2)}</span></div>
                 </div>
                 <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
-                  <Link aria-label={`View ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#087EBD] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-[#075B91]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</Link>
-                  <Link aria-label={`Edit ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#082B59]/25 bg-white px-2.5 text-[11px] font-semibold text-[#082B59] transition hover:border-[#082B59] hover:bg-[#082B59] hover:text-white" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit</Link>
-                  <button aria-label={`Delete ${medicine.name}`} className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#082B59] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-[#051F42]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Delete</button>
+                  <Link aria-label={`View ${medicine.name}`} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl bg-[#082B59] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-[#00877F]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</Link>
+                  <Link aria-label={`Edit ${medicine.name}`} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#082B59]/25 bg-white px-2.5 text-[11px] font-semibold text-[#082B59] transition hover:border-[#082B59] hover:bg-[#082B59] hover:text-white" to={`/pharmacist/medicines/edit/${medicine.id}`}><Pencil className="h-3.5 w-3.5" strokeWidth={2} /> Edit</Link>
+                  <button aria-label={`Delete ${medicine.name}`} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl bg-[#082B59] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-[#00877F]" onClick={() => openDeleteModal(medicine)} type="button"><Trash2 className="h-3.5 w-3.5" strokeWidth={2} /> Delete</button>
                 </div>
               </article>
             ))}
@@ -771,10 +771,10 @@ export default function AllMedicines() {
         <div className="flex flex-col gap-3 rounded-b-[20px] border-t border-slate-100 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <span className="font-medium">Showing {firstRecord}–{lastRecord} of {filteredMedicines.length} records</span>
           <div className="flex flex-wrap items-center gap-2">
-            <button aria-label="Previous page" disabled={currentPage === 1} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}><ChevronLeft className="h-4 w-4" /></button>
+            <button aria-label="Previous page" disabled={currentPage === 1} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}><ChevronLeft className="h-4 w-4" /></button>
             <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-gradient-to-r from-[#00877F] to-[#00A99D] px-2.5 text-xs font-bold text-white shadow-sm">{currentPage}</span>
             <span className="px-0.5 text-xs font-medium text-slate-500">of {pageCount}</span>
-            <button aria-label="Next page" disabled={currentPage >= pageCount} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}><ChevronRight className="h-4 w-4" /></button>
+            <button aria-label="Next page" disabled={currentPage >= pageCount} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}><ChevronRight className="h-4 w-4" /></button>
             <PageSizePicker
               onChange={(nextSize) => {
                 setPageSize(nextSize);
