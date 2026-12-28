@@ -249,6 +249,132 @@ function FilterSelect({ label, value, options, onChange, icon: Icon }) {
   );
 }
 
+function PageSizePicker({ value, onChange }) {
+  const presets = [10, 20, 30];
+  const [isOpen, setIsOpen] = useState(false);
+  const [customValue, setCustomValue] = useState("");
+  const [customError, setCustomError] = useState("");
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleOutsideClick = (event) => {
+      if (!containerRef.current?.contains(event.target)) {
+        setIsOpen(false);
+        setCustomError("");
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        setCustomError("");
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isOpen]);
+
+  const applyCustom = (event) => {
+    event.preventDefault();
+    const parsed = Number(customValue.trim());
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      setCustomError("Enter a whole number ≥ 1");
+      return;
+    }
+    onChange(parsed);
+    setCustomValue("");
+    setCustomError("");
+    setIsOpen(false);
+  };
+
+  return (
+    <div className="relative ml-2 flex items-center gap-2 font-medium" ref={containerRef}>
+      <span>Items per page</span>
+      <button
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        aria-label="Items per page"
+        className={`inline-flex h-8 min-w-[64px] cursor-pointer items-center justify-between gap-2 rounded-lg border bg-white px-2.5 text-xs font-semibold text-slate-700 outline-none transition ${
+          isOpen
+            ? "border-[#007a73] ring-4 ring-teal-500/10"
+            : "border-slate-200/90 hover:border-teal-300"
+        }`}
+        onClick={() => {
+          setIsOpen((open) => !open);
+          setCustomError("");
+        }}
+        type="button"
+      >
+        <span>{value}</span>
+        <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-200 ${isOpen ? "rotate-180 text-[#007a73]" : ""}`} />
+      </button>
+
+      {isOpen && (
+        <div
+          aria-label="Items per page options"
+          className="absolute bottom-full right-0 z-40 mb-2 w-44 rounded-2xl border border-teal-100/90 bg-white/98 p-1.5 shadow-[0_18px_40px_-14px_rgba(15,23,42,0.2),0_4px_12px_-4px_rgba(0,122,115,0.14)] backdrop-blur-md"
+          role="listbox"
+        >
+          {presets.map((preset) => {
+            const isSelected = value === preset;
+            return (
+              <button
+                aria-selected={isSelected}
+                className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition ${
+                  isSelected
+                    ? "bg-[#e6f5f2] font-semibold text-[#007a73]"
+                    : "font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+                key={preset}
+                onClick={() => {
+                  onChange(preset);
+                  setCustomError("");
+                  setIsOpen(false);
+                }}
+                role="option"
+                type="button"
+              >
+                <span>{preset}</span>
+                {isSelected && <Check className="h-3.5 w-3.5 text-[#007a73]" strokeWidth={2.5} />}
+              </button>
+            );
+          })}
+          <form className="mt-1 border-t border-slate-100 px-1.5 pb-1 pt-2" onSubmit={applyCustom}>
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-400">Custom</p>
+            <div className="flex items-center gap-1.5">
+              <input
+                aria-label="Custom items per page"
+                className="h-8 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#007a73] focus:ring-2 focus:ring-teal-500/15"
+                min="1"
+                onChange={(event) => {
+                  setCustomValue(event.target.value);
+                  if (customError) setCustomError("");
+                }}
+                placeholder="Enter..."
+                step="1"
+                type="number"
+                value={customValue}
+              />
+              <button
+                aria-label="Apply custom items per page"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#007a73] text-white transition hover:bg-[#006660]"
+                type="submit"
+              >
+                <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+              </button>
+            </div>
+            {customError && <p className="mt-1 text-[10px] font-medium text-rose-600">{customError}</p>}
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AllMedicines() {
   const location = useLocation();
   const [medicines, setMedicines] = useState([]);
@@ -261,7 +387,7 @@ export default function AllMedicines() {
   const [sort, setSort] = useState("recent");
   const [view, setView] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
   const [selectedIds, setSelectedIds] = useState([]);
   const [notice, setNotice] = useState("");
   const [deletingMedicine, setDeletingMedicine] = useState(null);
@@ -504,12 +630,12 @@ export default function AllMedicines() {
       </section>
 
       <section
-        className="overflow-hidden rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-teal-100/60 backdrop-blur-md"
+        className="relative z-10 rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-teal-100/60 backdrop-blur-md"
         style={{
           boxShadow: "0 14px 32px -20px rgba(13, 148, 136, 0.18), 0 4px 14px -6px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
         }}
       >
-        <div className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+        <div className="flex flex-col justify-between gap-3 rounded-t-[20px] px-4 py-4 sm:flex-row sm:items-center sm:px-5">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/90 bg-gradient-to-br from-[#e2faf5] to-[#c4f0e8] text-[#007a73] shadow-[0_6px_12px_-6px_rgba(0,122,115,0.35)]">
               <PillBottle className="h-5 w-5" strokeWidth={2} />
@@ -629,22 +755,20 @@ export default function AllMedicines() {
           </div>
         )}
 
-        <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="flex flex-col gap-3 rounded-b-[20px] border-t border-slate-100 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <span className="font-medium">Showing {firstRecord}–{lastRecord} of {filteredMedicines.length} records</span>
           <div className="flex flex-wrap items-center gap-2">
             <button aria-label="Previous page" disabled={currentPage === 1} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}><ChevronLeft className="h-4 w-4" /></button>
             <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#007a73] px-2.5 text-xs font-bold text-white shadow-sm">{currentPage}</span>
             <span className="px-0.5 text-xs font-medium text-slate-500">of {pageCount}</span>
             <button aria-label="Next page" disabled={currentPage >= pageCount} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}><ChevronRight className="h-4 w-4" /></button>
-            <label className="ml-2 flex items-center gap-2 font-medium">
-              Items per page
-              <span className="relative inline-flex items-center">
-                <select className="h-8 cursor-pointer appearance-none rounded-lg border border-slate-200/90 bg-white pl-2.5 pr-7 text-xs font-semibold text-slate-700 outline-none transition hover:border-teal-300 focus:border-[#007a73]" onChange={(event) => { setPageSize(Number(event.target.value)); setCurrentPage(1); }} value={pageSize}>
-                  <option value={5}>5</option><option value={10}>10</option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500" />
-              </span>
-            </label>
+            <PageSizePicker
+              onChange={(nextSize) => {
+                setPageSize(nextSize);
+                setCurrentPage(1);
+              }}
+              value={pageSize}
+            />
           </div>
         </div>
       </section>
