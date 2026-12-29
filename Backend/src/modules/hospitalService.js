@@ -94,6 +94,31 @@ function createHospitalService(pool) {
       };
     },
 
+    async employees(branchId) {
+      const hospitalId = Number(branchId);
+      if (!Number.isSafeInteger(hospitalId) || hospitalId < 1) return null;
+      const [branches] = await pool.execute(
+        "SELECT id FROM hospital_branches WHERE id = ? LIMIT 1",
+        [hospitalId],
+      );
+      if (!branches[0]) return null;
+
+      const [employees] = await pool.execute(
+        `SELECT e.id, e.employee_code, e.first_name, e.last_name, e.department, e.designation,
+                e.mobile_number, e.personal_email, e.official_email, e.employment_status,
+                e.employment_type, e.joining_date, e.role, e.login_role,
+                account.status AS account_status
+         FROM hospital_employees e
+         LEFT JOIN users creator ON creator.user_id = e.created_by
+         LEFT JOIN users account ON account.id = e.user_id
+         WHERE e.deleted_at IS NULL
+           AND (creator.hospital_id = ? OR account.hospital_id = ?)
+         ORDER BY e.created_at DESC, e.id DESC`,
+        [hospitalId, hospitalId],
+      );
+      return employees;
+    },
+
     async summary() {
       const [[row]] = await pool.execute(
         `SELECT COUNT(*) AS total_shops,

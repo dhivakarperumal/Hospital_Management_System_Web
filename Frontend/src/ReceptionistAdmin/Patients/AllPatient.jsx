@@ -40,11 +40,10 @@ const PATIENT_STATUSES = [
   "Referred",
   "Follow-up Required",
   "Discharged",
-  "Cancelled",
 ];
 const getStatusesFromCurrent = (currentStatus) => {
   const currentIndex = PATIENT_STATUSES.indexOf(currentStatus);
-  return PATIENT_STATUSES.slice(currentIndex < 0 ? 0 : currentIndex);
+  return currentIndex < 0 ? [] : PATIENT_STATUSES.slice(currentIndex);
 };
 const PATIENT_LIST_CLINICAL_STATUSES = {
   pending: ["Registered", "Waiting"],
@@ -617,18 +616,24 @@ export default function AllPatient({ patientListMode = "all" }) {
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        <label className="sr-only" htmlFor={`clinical-status-${patient.id}`}>
-                          Clinical status for {name}
-                        </label>
-                        <select
-                          id={`clinical-status-${patient.id}`}
-                          value={clinicalStatus}
-                          disabled={savingStatusIds.has(String(patient.id))}
-                          onChange={(event) => updateClinicalStatus(patient, event.target.value)}
-                          className="superadmin-profile-input max-w-[190px] rounded-xl border px-2 py-1.5 text-xs font-bold"
-                        >
-                          {availableStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
-                        </select>
+                        {availableStatuses.length ? (
+                          <>
+                            <label className="sr-only" htmlFor={`clinical-status-${patient.id}`}>
+                              Clinical status for {name}
+                            </label>
+                            <select
+                              id={`clinical-status-${patient.id}`}
+                              value={clinicalStatus}
+                              disabled={savingStatusIds.has(String(patient.id))}
+                              onChange={(event) => updateClinicalStatus(patient, event.target.value)}
+                              className="superadmin-profile-input max-w-[190px] rounded-xl border px-2 py-1.5 text-xs font-bold"
+                            >
+                              {availableStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                            </select>
+                          </>
+                        ) : (
+                          <span className="superadmin-text-muted text-xs font-bold">{clinicalStatus}</span>
+                        )}
                         <p className="superadmin-text-muted mt-1 text-[10px] font-semibold">
                           Payment: {patient.paymentStatus || "Pending"}
                         </p>
@@ -793,18 +798,24 @@ export default function AllPatient({ patientListMode = "all" }) {
                       </td>
 
                       <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        <label className="sr-only" htmlFor={`clinical-status-${patient.id}`}>
-                          Clinical status for {name}
-                        </label>
-                        <select
-                          id={`clinical-status-${patient.id}`}
-                          value={clinicalStatus}
-                          disabled={savingStatusIds.has(String(patient.id))}
-                          onChange={(event) => updateClinicalStatus(patient, event.target.value)}
-                          className="superadmin-profile-input w-full min-w-[160px] max-w-[210px] rounded-xl border px-2 py-1.5 text-xs font-bold"
-                        >
-                          {availableStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
-                        </select>
+                        {availableStatuses.length ? (
+                          <>
+                            <label className="sr-only" htmlFor={`clinical-status-${patient.id}`}>
+                              Clinical status for {name}
+                            </label>
+                            <select
+                              id={`clinical-status-${patient.id}`}
+                              value={clinicalStatus}
+                              disabled={savingStatusIds.has(String(patient.id))}
+                              onChange={(event) => updateClinicalStatus(patient, event.target.value)}
+                              className="superadmin-profile-input w-full min-w-[160px] max-w-[210px] rounded-xl border px-2 py-1.5 text-xs font-bold"
+                            >
+                              {availableStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                            </select>
+                          </>
+                        ) : (
+                          <span className="superadmin-text-muted text-xs font-bold">{clinicalStatus}</span>
+                        )}
                         <p className="superadmin-text-muted mt-1 whitespace-nowrap text-[10px] font-semibold">
                           Payment: {patient.paymentStatus || "Pending"}
                         </p>

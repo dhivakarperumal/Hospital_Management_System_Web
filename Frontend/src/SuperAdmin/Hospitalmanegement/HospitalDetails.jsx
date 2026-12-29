@@ -10,6 +10,7 @@ import {
   MapPin,
   ShieldCheck,
   Store,
+  UsersRound,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-hot-toast";
@@ -17,6 +18,7 @@ import api from "../../api.js";
 
 const TABS = [
   { id: "overview", label: "Branch overview", icon: Store },
+  { id: "employees", label: "Employees", icon: UsersRound },
   { id: "documents", label: "Documents", icon: FileText },
   { id: "activity", label: "Activity history", icon: History }
 ];
@@ -84,12 +86,14 @@ function EmptyState({ children }) {
   );
 }
 
-export default function HospitalDetails() {
+export default function HospitalDetails({ backTo = "/superadmin/branches" }) {
   const { id } = useParams();
   const navigate = useNavigate();
   const [details, setDetails] = useState({ shopId: null, shop: null, loading: true, error: "" });
   const [activeTab, setActiveTab] = useState("overview");
   const [retryCount, setRetryCount] = useState(0);
+  const [employeeList, setEmployeeList] = useState({ branchId: null, employees: [], loading: false, error: "" });
+  const [employeeRetryCount, setEmployeeRetryCount] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -111,9 +115,34 @@ export default function HospitalDetails() {
     return () => controller.abort();
   }, [id, retryCount]);
 
+  useEffect(() => {
+    if (activeTab !== "employees") return undefined;
+    const controller = new AbortController();
+    api.get(`/super-admin/hospital-branches/${id}/employees`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!Array.isArray(data?.employees)) throw new TypeError("Hospital employees response is invalid");
+        setEmployeeList({ branchId: id, employees: data.employees, loading: false, error: "" });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Failed to load hospital employees:", error);
+        setEmployeeList({
+          branchId: id,
+          employees: [],
+          loading: false,
+          error: error.response?.data?.message || "Could not load hospital employees.",
+        });
+      });
+    return () => controller.abort();
+  }, [activeTab, employeeRetryCount, id]);
+
   const loading = details.shopId !== id || details.loading;
   const loadError = details.shopId === id ? details.error : "";
   const shop = details.shopId === id ? details.shop : null;
+  const employeeListIsCurrent = employeeList.branchId === id;
+  const employeesLoading = !employeeListIsCurrent || employeeList.loading;
+  const employees = employeeListIsCurrent ? employeeList.employees : [];
+  const employeesError = employeeListIsCurrent ? employeeList.error : "";
 
   const downloadDocument = async (document) => {
     try {
@@ -133,6 +162,10 @@ export default function HospitalDetails() {
   };
 
   const approvalStatus = shop?.approval_status || (shop?.approved_at ? "approved" : "pending");
+  const retryEmployees = () => {
+    setEmployeeList({ branchId: null, employees: [], loading: true, error: "" });
+    setEmployeeRetryCount((count) => count + 1);
+  };
 
   return (
     <main className="mx-auto w-full max-w-[1480px] space-y-5 pb-8">
@@ -188,10 +221,10 @@ export default function HospitalDetails() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate("/superadmin/branches")}
+                  onClick={() => navigate(backTo)}
                   className="superadmin-hero-secondary-button group inline-flex items-center gap-2 self-start rounded-xl border px-4 py-3 text-sm font-bold backdrop-blur-md transition"
                 >
-                  <ArrowLeft size={16} className="transition group-hover:-translate-x-0.5" /> Back to branches
+                  <ArrowLeft size={16} className="transition group-hover:-translate-x-0.5" /> {backTo === "/superadmin/users" ? "Back to hospitals" : "Back to branches"}
                 </button>
               </div>
             </div>
@@ -252,6 +285,61 @@ export default function HospitalDetails() {
                     <InfoCard label="Updated at" value={formatDate(shop.updated_at)} />
                     <InfoCard label="Admin notes" value={shop.notes} wide />
                   </dl>
+                </div>
+              )}
+
+              {activeTab === "employees" && (
+                <div className="space-y-6">
+                  <SectionHeading icon={UsersRound} title="Employees" description="Staff records associated with this hospital branch." tone="superadmin-metric-blue" />
+                  {employeesLoading ? (
+                    <div role="status" className="superadmin-text-muted flex min-h-40 items-center justify-center text-sm font-semibold">
+                      <LoaderCircle className="mr-2 h-5 w-5 animate-spin" /> Loading employees…
+                    </div>
+                  ) : employeesError ? (
+                    <div role="alert" className="superadmin-profile-error-card rounded-2xl border p-6 text-center">
+                      <p className="superadmin-profile-error-text font-semibold">{employeesError}</p>
+                      <button type="button" onClick={retryEmployees} className="superadmin-profile-primary-btn mt-4 rounded-xl px-4 py-2 text-sm font-bold">
+                        Retry
+                      </button>
+                    </div>
+                  ) : employees.length ? (
+                    <div className="overflow-x-auto rounded-2xl border">
+                      <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm">
+                        <thead className="superadmin-table-header text-[10px] font-extrabold uppercase tracking-[0.12em]">
+                          <tr>
+                            <th className="border-b border-[var(--color-border)] px-4 py-3">Employee</th>
+                            <th className="border-b border-[var(--color-border)] px-4 py-3">Department / role</th>
+                            <th className="border-b border-[var(--color-border)] px-4 py-3">Contact</th>
+                            <th className="border-b border-[var(--color-border)] px-4 py-3">Employment status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {employees.map((employee) => (
+                            <tr key={employee.id} className="superadmin-table-row">
+                              <td className="border-b border-[var(--color-border)] px-4 py-3">
+                                <p className="superadmin-heading font-bold">{[employee.first_name, employee.last_name].filter(Boolean).join(" ") || "Unnamed employee"}</p>
+                                <p className="superadmin-text-muted mt-0.5 text-xs">{employee.employee_code || "—"}</p>
+                              </td>
+                              <td className="border-b border-[var(--color-border)] px-4 py-3">
+                                <p className="superadmin-heading">{employee.department || "—"}</p>
+                                <p className="superadmin-text-muted mt-0.5 text-xs">{employee.designation || employee.role || "—"}</p>
+                              </td>
+                              <td className="border-b border-[var(--color-border)] px-4 py-3">
+                                <p className="superadmin-heading">{employee.official_email || employee.personal_email || "—"}</p>
+                                <p className="superadmin-text-muted mt-0.5 text-xs">{employee.mobile_number || "—"}</p>
+                              </td>
+                              <td className="border-b border-[var(--color-border)] px-4 py-3">
+                                <StatusBadge value={employee.employment_status || "Active"} />
+                                <p className="superadmin-text-muted mt-1 text-[10px]">Account {employee.account_status || "not linked"}</p>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <EmptyState>No employees are registered for this hospital branch.</EmptyState>
+                  )}
                 </div>
               )}
 

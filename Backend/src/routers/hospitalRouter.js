@@ -126,6 +126,7 @@ function createHospitalRouter(hospitalController) {
 
   router.get("/super-admin/hospital-branches", requireSuperAdmin, hospitalController.list);
   router.post("/super-admin/hospital-branches", requireSuperAdmin, parseBranch, hospitalController.create);
+  router.get("/super-admin/hospital-branches/:id/employees", requireSuperAdmin, hospitalController.employees);
   router.get("/super-admin/hospital-branches/:id", requireSuperAdmin, hospitalController.get);
   router.get("/super-admin/hospital-branches/:id/documents/:documentId", requireSuperAdmin, hospitalController.downloadDocument);
   router.put("/super-admin/hospital-branches/:id", requireSuperAdmin, parseBranch, hospitalController.update);

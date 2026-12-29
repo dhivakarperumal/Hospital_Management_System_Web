@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArcElement,
   CategoryScale,
@@ -12,27 +13,30 @@ import {
 } from "chart.js";
 import { Doughnut, Line } from "react-chartjs-2";
 import {
+  CalendarCheck,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronsUpDown,
   Clock3,
   History,
+  LayoutGrid,
+  List,
+  LoaderCircle,
+  MapPin,
+  Pencil,
   Plus,
+  RotateCcw,
   Search,
-  UserCheck,
-  UserX,
+  ShieldAlert,
+  SlidersHorizontal,
   Users,
   X,
 } from "lucide-react";
-import api from "../../api";
-import FormModal from "../../Pharmacist/FormModal";
-import {
-  CustomFilterSelect,
-  GlassMetric,
-  PageSizePicker,
-} from "../../Pharmacist/Medicine/CatalogueUI";
+import { toast } from "react-hot-toast";
+import CustomSelect from "../../Components/CustomSelect.jsx";
+import api from "../../api.js";
 
 ChartJS.register(
   CategoryScale,
@@ -48,14 +52,40 @@ ChartJS.register(
 const DATE_FILTERS = ["Today", "Yesterday", "This Week", "This Month", "Custom Date"];
 const HISTORY_FILTERS = ["Today", "This Week", "Last Week", "This Month", "Last Month", "Custom Date"];
 const ATTENDANCE_STATUSES = ["Present", "Absent", "Half Day", "On Leave", "Holiday"];
+const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
-const glassCardStyle = {
-  boxShadow:
-    "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 4px 14px -6px rgba(0, 135, 127, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
+const STATUS_BADGE_STYLES = {
+  Present: "superadmin-badge-success",
+  "Half Day": "superadmin-badge-warning",
+  "On Leave": "border-sky-200 bg-sky-50 text-sky-700",
+  Holiday: "border-indigo-200 bg-indigo-50 text-indigo-700",
+  Absent: "superadmin-badge-danger",
+  Pending: "superadmin-badge-muted",
+  Upcoming: "superadmin-badge-muted",
 };
 
 function formatDateLocal(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function formatDisplayDate(value) {
+  if (!value) return "—";
+  const raw = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? `${value}T00:00:00`
+    : value;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function getInitials(value) {
+  return String(value || "ST")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "ST";
 }
 
 function getCurrentTimeStr() {
@@ -119,6 +149,10 @@ function formatDuration(totalMinutes) {
   return `${Math.floor(safe / 60)}h ${safe % 60}m`;
 }
 
+function hasMetricValue(value) {
+  return Boolean(value && value !== "No" && value !== "--");
+}
+
 function generateDatesInRange(startDate, endDate) {
   const dates = [];
   if (!startDate || !endDate) return dates;
@@ -133,26 +167,165 @@ function generateDatesInRange(startDate, endDate) {
 
 function StatusBadge({ status }) {
   const normalized = String(status || "Pending");
-  const styles =
-    normalized === "Present"
-      ? "bg-[#e0f7ee] text-[#0f7a4f]"
-      : normalized === "Half Day" || normalized === "On Leave"
-        ? "bg-[#e3f5fc] text-[#087EBD]"
-        : normalized === "Holiday"
-          ? "bg-[#e6f0ff] text-[#082B59]"
-          : "bg-[#eaf1fa] text-[#082B59]";
-  const dot =
-    normalized === "Present"
-      ? "bg-[#00A99D]"
-      : normalized === "Half Day" || normalized === "On Leave"
-        ? "bg-[#087EBD]"
-        : "bg-[#082B59]";
-
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold ${styles}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold ${
+        STATUS_BADGE_STYLES[normalized] || "superadmin-badge-muted"
+      }`}
+    >
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
       {normalized}
     </span>
+  );
+}
+
+function StatCard({ label, value, note, icon: Icon, theme }) {
+  const themes = {
+    teal: {
+      card: "superadmin-stat-card-purple",
+      icon: "superadmin-metric-forest",
+      note: "superadmin-stat-note-purple",
+      dot: "superadmin-metric-dot-forest",
+      glow: "superadmin-metric-glow-forest",
+      bar: "superadmin-stat-bar-purple",
+    },
+    amber: {
+      card: "superadmin-stat-card-amber",
+      icon: "superadmin-metric-blue",
+      note: "superadmin-stat-note-amber",
+      dot: "superadmin-metric-dot-blue",
+      glow: "superadmin-metric-glow-blue",
+      bar: "superadmin-stat-bar-amber",
+    },
+    emerald: {
+      card: "superadmin-stat-card-emerald",
+      icon: "superadmin-metric-gold",
+      note: "superadmin-stat-note-emerald",
+      dot: "superadmin-metric-dot-gold",
+      glow: "superadmin-metric-glow-gold",
+      bar: "superadmin-stat-bar-emerald",
+    },
+    rose: {
+      card: "superadmin-stat-card-rose",
+      icon: "superadmin-metric-rust",
+      note: "superadmin-stat-note-rose",
+      dot: "superadmin-metric-dot-rust",
+      glow: "superadmin-metric-glow-rust",
+      bar: "superadmin-stat-bar-rose",
+    },
+  };
+  const colors = themes[theme];
+
+  return (
+    <article
+      className={`group relative isolate flex min-h-36 flex-col justify-between overflow-hidden rounded-2xl border p-5 shadow-[0_10px_28px_color-mix(in_srgb,var(--color-primary-dark)_6%,transparent)] transition duration-200 hover:-translate-y-1 hover:shadow-xl ${colors.card}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl transition duration-300 group-hover:scale-125 ${colors.glow}`}
+      />
+      <div className="relative flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="superadmin-text-subtle truncate text-[11px] font-extrabold uppercase tracking-[0.12em]">
+            {label}
+          </p>
+          <p className="superadmin-heading mt-2 text-3xl font-black leading-none tracking-tight tabular-nums">
+            {Number(value || 0).toLocaleString("en-IN")}
+          </p>
+        </div>
+        <span className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${colors.icon}`}>
+          <Icon size={22} strokeWidth={2} aria-hidden="true" />
+        </span>
+      </div>
+      <div className="relative mt-4 flex items-center justify-between gap-2">
+        <p className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-[11px] font-bold ${colors.note}`}>
+          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
+          <span className="truncate">{note}</span>
+        </p>
+        <span className="flex shrink-0 items-end gap-0.5 opacity-65" aria-hidden="true">
+          <span className={`h-2 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-3.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-2.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-4 w-1 rounded-full ${colors.bar}`} />
+        </span>
+      </div>
+    </article>
+  );
+}
+
+function Modal({
+  title,
+  subtitle,
+  kicker,
+  icon: Icon,
+  onClose,
+  children,
+  footer,
+  className = "max-w-2xl",
+  disabled = false,
+}) {
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape" && !disabled) onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [disabled, onClose]);
+
+  return createPortal(
+    <div
+      className="superadmin-modal-backdrop fixed inset-0 z-[115] flex h-screen items-center justify-center overflow-hidden p-0 backdrop-blur-sm sm:p-4 [height:100dvh]"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !disabled) onClose();
+      }}
+      role="presentation"
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`superadmin-modal-shell flex max-h-screen min-h-0 w-full ${className} flex-col overflow-hidden rounded-none sm:max-h-[90vh] sm:rounded-3xl`}
+      >
+        <header className="superadmin-modal-header flex shrink-0 items-center justify-between gap-4 px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {Icon && (
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/12 text-[#8FF3E7]">
+                <Icon size={20} strokeWidth={2} aria-hidden="true" />
+              </span>
+            )}
+            <div className="min-w-0">
+              {kicker && (
+                <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.18em]">
+                  {kicker}
+                </p>
+              )}
+              <h2 className="truncate text-lg font-extrabold text-white">{title}</h2>
+              {subtitle && (
+                <p className="truncate text-xs text-white/75">{subtitle}</p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={disabled}
+            aria-label="Close dialog"
+            className="superadmin-modal-close shrink-0 cursor-pointer rounded-full p-2 transition disabled:opacity-50"
+          >
+            <X size={19} />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          {children}
+        </div>
+        {footer && (
+          <footer className="superadmin-modal-footer flex shrink-0 justify-end gap-2 px-4 py-4 sm:px-6">
+            {footer}
+          </footer>
+        )}
+      </section>
+    </div>,
+    document.body,
   );
 }
 
@@ -163,6 +336,8 @@ export default function AttendancePage() {
   const [customDate, setCustomDate] = useState(todayStr);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [viewMode, setViewMode] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -173,7 +348,6 @@ export default function AttendancePage() {
   const [hospitalLocation, setHospitalLocation] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   // Mark / Edit Modal
   const [isMarkOpen, setIsMarkOpen] = useState(false);
@@ -283,7 +457,7 @@ export default function AttendancePage() {
   const roleOptions = useMemo(() => {
     const unique = new Set(summaryRows.map((row) => String(row.employee_role || "").toLowerCase()).filter(Boolean));
     return [
-      { value: "all", label: "All Roles" },
+      { value: "all", label: "All roles" },
       ...[...unique].sort().map((role) => ({ value: role, label: formatRoleLabel(role) })),
     ];
   }, [summaryRows]);
@@ -292,21 +466,22 @@ export default function AttendancePage() {
     const normalized = query.trim().toLowerCase();
     return summaryRows.filter((row) => {
       const matchesRole = roleFilter === "all" || String(row.employee_role || "").toLowerCase() === roleFilter;
+      const matchesStatus = statusFilter === "all" || String(row.today_status || "Pending") === statusFilter;
       const matchesQuery = !normalized || [
         row.employee_name,
         row.employee_code,
         row.employee_role,
         row.designation,
       ].some((value) => String(value || "").toLowerCase().includes(normalized));
-      return matchesRole && matchesQuery;
+      return matchesRole && matchesStatus && matchesQuery;
     });
-  }, [query, roleFilter, summaryRows]);
+  }, [query, roleFilter, statusFilter, summaryRows]);
 
   const kpis = useMemo(() => {
     const total = summaryRows.length;
     const present = summaryRows.filter((row) => ["Present", "Half Day"].includes(row.today_status) || row.present_days > 0).length;
     const absent = summaryRows.filter((row) => row.today_status === "Absent").length;
-    const late = summaryRows.filter((row) => row.late_days > 0 || (row.late_entry && row.late_entry !== "No")).length;
+    const late = summaryRows.filter((row) => row.late_days > 0 || hasMetricValue(row.late_entry)).length;
     return { total, present, absent, late };
   }, [summaryRows]);
 
@@ -322,7 +497,10 @@ export default function AttendancePage() {
           tension: 0.35,
           fill: true,
           pointBackgroundColor: "#082B59",
+          pointBorderColor: "#FFFFFF",
+          pointBorderWidth: 2,
           pointRadius: 4,
+          pointHoverRadius: 6,
         },
       ],
     }),
@@ -335,7 +513,7 @@ export default function AttendancePage() {
       datasets: [
         {
           data: departmentData.length ? departmentData.map((d) => d.value) : [1],
-          backgroundColor: departmentData.length ? departmentData.map((d) => d.color) : ["#cbd5e1"],
+          backgroundColor: departmentData.length ? departmentData.map((d) => d.color) : ["#DCE9EF"],
           borderWidth: 2,
           borderColor: "#ffffff",
         },
@@ -360,6 +538,11 @@ export default function AttendancePage() {
     setIsMarkOpen(true);
   };
 
+  const openHistoryModal = (employee) => {
+    setHistoryFilter("This Month");
+    setHistoryEmployee(employee);
+  };
+
   const handleSave = async (event) => {
     event.preventDefault();
     if (!form.employee_id) {
@@ -368,14 +551,15 @@ export default function AttendancePage() {
     }
     setIsSaving(true);
     setFormError("");
-    setNotice("");
     try {
       const { data } = await api.post("/attendance", form);
       setIsMarkOpen(false);
-      setNotice(data.message || "Attendance saved.");
+      toast.success(data.message || "Attendance saved.");
       await loadSummary();
     } catch (requestError) {
-      setFormError(requestError.response?.data?.message || "Could not save attendance.");
+      const message = requestError.response?.data?.message || "Could not save attendance.";
+      setFormError(message);
+      toast.error(message);
     } finally {
       setIsSaving(false);
     }
@@ -411,10 +595,24 @@ export default function AttendancePage() {
     const present = historyCalendarRows.filter((row) => row.status === "Present").length;
     const halfDay = historyCalendarRows.filter((row) => row.status === "Half Day").length;
     const absent = historyCalendarRows.filter((row) => row.status === "Absent").length;
-    const late = historyCalendarRows.filter((row) => row.record?.late_entry && row.record.late_entry !== "No").length;
+    const late = historyCalendarRows.filter((row) => hasMetricValue(row.record?.late_entry)).length;
     const totalMinutes = historyRecords.reduce((sum, item) => sum + parseHoursToMinutes(item.working_hours), 0);
     return { present, halfDay, absent, late, totalHours: formatDuration(totalMinutes) };
   }, [historyCalendarRows, historyRecords]);
+
+  const hasFilters = Boolean(query.trim()) || roleFilter !== "all" || statusFilter !== "all" || dateFilter !== "Today";
+  const clearFilters = () => {
+    setQuery("");
+    setRoleFilter("all");
+    setStatusFilter("all");
+    setDateFilter("Today");
+    setCustomDate(todayStr);
+    setCurrentPage(1);
+  };
+
+  const rangeLabel = activeRange.startDate === activeRange.endDate
+    ? formatDisplayDate(activeRange.startDate)
+    : `${formatDisplayDate(activeRange.startDate)} – ${formatDisplayDate(activeRange.endDate)}`;
 
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const safePage = Math.min(currentPage, pageCount);
@@ -423,395 +621,733 @@ export default function AttendancePage() {
   const lastRecord = Math.min(safePage * pageSize, filteredRows.length);
 
   return (
-    <div className="animate-in fade-in space-y-5">
-      {/* KPI Cards */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <GlassMetric icon={Users} label="Total Staff" tone="blue" trend="Under your hospital" value={kpis.total} />
-        <GlassMetric icon={UserCheck} label="Present" tone="teal" trend={`${activeRange.startDate}`} value={kpis.present} />
-        <GlassMetric direction={kpis.absent > 0 ? "down" : "up"} icon={UserX} label="Absent" tone="cyan" trend="Unmarked or absent" value={kpis.absent} />
-        <GlassMetric direction={kpis.late > 0 ? "down" : "up"} icon={Clock3} label="Late Entries" tone="navyTeal" trend="After 09:30 AM" value={kpis.late} />
-      </section>
-
-      {error && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
-          <span>{error}</span>
-          <button aria-label="Dismiss error" className="cursor-pointer" onClick={() => setError("")} type="button">
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {notice && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#00877F]/25 bg-[#e5f6f3] px-4 py-3 text-xs font-medium text-[#006660]" role="status">
-          <span>{notice}</span>
-          <button aria-label="Dismiss notice" className="cursor-pointer" onClick={() => setNotice("")} type="button">
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Date Filters & Action Bar */}
-      <section
-        className="relative z-20 rounded-[20px] border border-white/90 p-4 ring-1 ring-[#00877F]/15 backdrop-blur-md sm:p-5"
-        style={{
-          background: "linear-gradient(135deg, rgba(232,241,252,0.48) 0%, rgba(255,255,255,0.97) 50%, rgba(215,245,240,0.58) 100%)",
-          boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.18), 0 6px 18px -10px rgba(0, 135, 127, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
-        }}
-      >
-        <div className="space-y-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              {DATE_FILTERS.map((filter) => (
-                <button
-                  className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                    dateFilter === filter
-                      ? "bg-[#082B59] text-white shadow-sm"
-                      : "border border-slate-200/80 bg-white/90 text-slate-600 hover:border-[#00877F]/50 hover:text-[#082B59]"
-                  }`}
-                  key={filter}
-                  onClick={() => {
-                    setDateFilter(filter);
-                    setCurrentPage(1);
-                  }}
-                  type="button"
-                >
-                  {filter}
-                </button>
-              ))}
-              {dateFilter === "Custom Date" && (
-                <input
-                  aria-label="Custom date"
-                  className="h-9 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-[#082B59] outline-none focus:border-[#00877F]"
-                  onChange={(event) => setCustomDate(event.target.value)}
-                  type="date"
-                  value={customDate}
-                />
-              )}
+    <main className="space-y-5 pb-6">
+      {/* Hero Banner */}
+      <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="superadmin-profile-hero-ring absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]"
+        />
+        <div
+          aria-hidden="true"
+          className="superadmin-profile-hero-glow-gold absolute -right-2 -top-14 -z-10 h-44 w-44 rounded-full blur-2xl"
+        />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="superadmin-profile-code-icon mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
+              <CalendarCheck size={23} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">
+                Admin · Q Techx Hospital
+              </p>
+              <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
+                Attendance Management
+              </h2>
+              <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">
+                Track daily staff attendance, check-in trends, late entries, and employee history from one place.
+              </p>
             </div>
-
-            <button
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389]"
-              onClick={() => openMarkModal(null)}
-              type="button"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.2} />
-              Mark Attendance
-            </button>
           </div>
 
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-wrap items-end gap-3.5">
-              <label className="flex h-10 w-full min-w-[220px] items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/95 px-4 sm:w-72">
-                <Search className="h-4 w-4 shrink-0 text-[#00877F]" />
-                <input
-                  aria-label="Search staff attendance"
-                  className="w-full bg-transparent text-xs font-medium text-slate-700 outline-none placeholder:text-slate-400"
-                  onChange={(event) => {
-                    setQuery(event.target.value);
-                    setCurrentPage(1);
-                  }}
-                  placeholder="Search staff name, code, role..."
-                  value={query}
-                />
-                {query && (
-                  <button aria-label="Clear search" className="cursor-pointer text-slate-400" onClick={() => setQuery("")} type="button">
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </label>
+          <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+            <span
+              className="superadmin-hero-chip inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-bold backdrop-blur"
+              title={
+                hospitalLocation?.geofenceConfigured
+                  ? `GPS geofence enabled with ${hospitalLocation.allowedRadiusMeters}m radius`
+                  : "Set GPS in Settings → Location to enable geofence verification"
+              }
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  hospitalLocation?.geofenceConfigured
+                    ? "superadmin-dashboard-accent-bg animate-pulse"
+                    : "bg-amber-300"
+                }`}
+              />
+              {hospitalLocation?.geofenceConfigured
+                ? `Geofence ${hospitalLocation.allowedRadiusMeters}m`
+                : "Geofence not set"}
+            </span>
+            <button
+              type="button"
+              onClick={() => openMarkModal(null)}
+              className="superadmin-dashboard-accent-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
+            >
+              <Plus size={17} aria-hidden="true" /> Mark Attendance
+            </button>
+          </div>
+        </div>
+      </section>
 
-              <CustomFilterSelect
-                icon={Users}
-                label="Role"
-                onChange={(nextValue) => {
-                  setRoleFilter(nextValue);
+      {/* Summary Stat Cards */}
+      <section aria-label="Attendance summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total Staff"
+          value={kpis.total}
+          note="All hospital staff"
+          icon={Users}
+          theme="teal"
+        />
+        <StatCard
+          label="Late Entries"
+          value={kpis.late}
+          note="After 09:30 AM"
+          icon={Clock3}
+          theme="amber"
+        />
+        <StatCard
+          label="Present"
+          value={kpis.present}
+          note={rangeLabel}
+          icon={CheckCircle2}
+          theme="emerald"
+        />
+        <StatCard
+          label="Absent"
+          value={kpis.absent}
+          note="Unmarked or absent"
+          icon={ShieldAlert}
+          theme="rose"
+        />
+      </section>
+
+      {/* Search & Filters Bar */}
+      <section aria-label="Attendance search and filters" className="superadmin-dashboard-section rounded-2xl border p-3 sm:p-4">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Search staff attendance</span>
+            <Search className="superadmin-icon-muted absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setCurrentPage(1);
+              }}
+              className={`superadmin-profile-input min-h-11 w-full rounded-xl border pl-10 text-sm outline-none transition ${query ? "pr-9" : "pr-3.5"}`}
+              placeholder="Search by staff name, code, role, or designation..."
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setQuery("");
                   setCurrentPage(1);
                 }}
-                options={roleOptions}
-                value={roleFilter}
+                className="superadmin-icon-muted hover:text-[var(--color-heading)] absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+            <span className="superadmin-text-subtle inline-flex items-center gap-1.5 pr-1 text-[11px] font-bold uppercase tracking-wide">
+              <SlidersHorizontal size={14} aria-hidden="true" /> Filters
+            </span>
+
+            <div className="relative">
+              <CustomSelect
+                value={dateFilter}
+                onChange={(event) => {
+                  setDateFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Filter by date range"
+                className="superadmin-profile-input min-h-10 min-w-[140px] cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none transition"
+              >
+                {DATE_FILTERS.map((filter) => (
+                  <option key={filter} value={filter}>{filter}</option>
+                ))}
+              </CustomSelect>
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className="superadmin-icon-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
               />
             </div>
 
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#087EBD]/20 bg-[#e9f5fc] px-3.5 py-2 text-[11px] font-semibold text-[#082B59]">
-              <CalendarDays className="h-3.5 w-3.5 text-[#087EBD]" />
-              {hospitalLocation?.geofenceConfigured
-                ? `Geofence active (${hospitalLocation.allowedRadiusMeters}m)`
-                : "Set GPS in Settings → Location for geofence"}
-            </span>
+            {dateFilter === "Custom Date" && (
+              <input
+                aria-label="Custom date"
+                type="date"
+                value={customDate}
+                onChange={(event) => {
+                  setCustomDate(event.target.value);
+                  setCurrentPage(1);
+                }}
+                className="superadmin-profile-input min-h-10 rounded-xl border px-3 text-xs font-semibold outline-none transition"
+              />
+            )}
+
+            <div className="relative">
+              <CustomSelect
+                value={roleFilter}
+                onChange={(event) => {
+                  setRoleFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Filter by role"
+                className="superadmin-profile-input min-h-10 min-w-[135px] cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none transition"
+              >
+                {roleOptions.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </CustomSelect>
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className="superadmin-icon-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+              />
+            </div>
+
+            <div className="relative">
+              <CustomSelect
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Filter by attendance status"
+                className="superadmin-profile-input min-h-10 min-w-[135px] cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none transition"
+              >
+                <option value="all">All statuses</option>
+                {[...ATTENDANCE_STATUSES, "Pending"].map((status) => (
+                  <option key={status} value={status}>{status}</option>
+                ))}
+              </CustomSelect>
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className="superadmin-icon-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+              />
+            </div>
+
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="superadmin-shop-btn-reject inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition"
+              >
+                <RotateCcw size={14} aria-hidden="true" /> Reset
+              </button>
+            )}
+
+            <div className="superadmin-shop-view-shell ml-auto inline-flex rounded-xl border p-1">
+              <button
+                type="button"
+                title="Table view"
+                aria-label="Table view"
+                aria-pressed={viewMode === "table"}
+                onClick={() => setViewMode("table")}
+                className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition ${
+                  viewMode === "table"
+                    ? "superadmin-shop-view-active"
+                    : "superadmin-text-subtle hover:text-[var(--color-primary)]"
+                }`}
+              >
+                <List size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                title="Grid view"
+                aria-label="Grid view"
+                aria-pressed={viewMode === "grid"}
+                onClick={() => setViewMode("grid")}
+                className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition ${
+                  viewMode === "grid"
+                    ? "superadmin-shop-view-active"
+                    : "superadmin-text-subtle hover:text-[var(--color-primary)]"
+                }`}
+              >
+                <LayoutGrid size={16} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Charts & Recent Activity */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="rounded-[20px] border border-white/90 bg-white/95 p-5 ring-1 ring-[#00877F]/15" style={glassCardStyle}>
-          <h3 className="text-sm font-bold text-[#082B59]">Attendance Trend</h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">Present staff across selected dates</p>
-          <div className="mt-4 h-48">
+      {/* Staff Attendance Summary Table / Grid */}
+      <section className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.22)]">
+        {isLoading ? (
+          <div className="space-y-3 p-5" aria-label="Loading attendance" role="status">
+            {[1, 2, 3, 4].map((row) => (
+              <div key={row} className="superadmin-skeleton h-14 animate-pulse rounded-xl" />
+            ))}
+          </div>
+        ) : error ? (
+          <div role="alert" className="flex flex-col items-center gap-3 p-10 text-center">
+            <span className="superadmin-profile-error-icon flex h-12 w-12 items-center justify-center rounded-2xl">
+              <ShieldAlert size={22} aria-hidden="true" />
+            </span>
+            <p className="superadmin-profile-error-text max-w-md text-sm font-semibold">{error}</p>
+            <button
+              type="button"
+              onClick={loadSummary}
+              className="superadmin-profile-primary-btn cursor-pointer rounded-xl px-4 py-2 text-xs font-bold transition"
+            >
+              Try again
+            </button>
+          </div>
+        ) : !filteredRows.length ? (
+          <div className="flex min-h-64 flex-col items-center justify-center px-5 py-12 text-center">
+            <span className="superadmin-empty-icon flex h-14 w-14 items-center justify-center rounded-2xl">
+              <Users size={25} aria-hidden="true" />
+            </span>
+            <h3 className="superadmin-heading mt-4 text-sm font-extrabold">
+              {hasFilters ? "No attendance records match these filters" : "No employees found"}
+            </h3>
+            <p className="superadmin-text-muted mt-1 max-w-sm text-xs leading-5">
+              {hasFilters
+                ? "Try changing your search term, date range, role, or status filter."
+                : "No employees found under your hospital account yet."}
+            </p>
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="superadmin-action-pill mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-bold transition"
+              >
+                <RotateCcw size={14} aria-hidden="true" /> Clear filters
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openMarkModal(null)}
+                className="superadmin-dashboard-accent-button mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5"
+              >
+                <Plus size={15} aria-hidden="true" /> Mark Attendance
+              </button>
+            )}
+          </div>
+        ) : viewMode === "grid" ? (
+          <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {pageRows.map((row) => {
+              const isLate = hasMetricValue(row.late_entry);
+              const isOvertime = hasMetricValue(row.overtime);
+              return (
+                <article
+                  key={row.employee_id}
+                  className="superadmin-shop-grid-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 transition duration-200 hover:-translate-y-0.5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="superadmin-metric-forest flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs font-black tracking-wide">
+                          {getInitials(row.employee_name)}
+                        </span>
+                        <div className="min-w-0">
+                          <span className="superadmin-table-cell-accent inline-flex rounded-md border px-2 py-0.5 font-mono text-[10px] font-black tracking-wide">
+                            {row.employee_code || "—"}
+                          </span>
+                          <h3 className="superadmin-heading mt-1 truncate font-bold">{row.employee_name}</h3>
+                          <p className="superadmin-text-muted truncate text-xs">
+                            {row.designation || formatRoleLabel(row.employee_role)}
+                          </p>
+                        </div>
+                      </div>
+                      <StatusBadge status={row.today_status} />
+                    </div>
+
+                    <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Check In</dt>
+                        <dd className="mt-1 font-bold text-[#00877F]">{row.check_in_time || "—"}</dd>
+                      </div>
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Check Out</dt>
+                        <dd className="superadmin-heading mt-1 font-bold">{row.check_out_time || "—"}</dd>
+                      </div>
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Break</dt>
+                        <dd className="superadmin-text-body mt-1 truncate font-semibold">
+                          {row.break_start_time ? `${row.break_start_time} – ${row.break_end_time || "Active"}` : "—"}
+                        </dd>
+                      </div>
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Hours</dt>
+                        <dd className="superadmin-heading mt-1 font-extrabold tabular-nums">{row.working_hours || "0h 0m"}</dd>
+                      </div>
+                    </dl>
+
+                    {(isLate || isOvertime) && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {isLate && (
+                          <span className="superadmin-badge-warning inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold">
+                            Late {row.late_entry}
+                          </span>
+                        )}
+                        {isOvertime && (
+                          <span className="superadmin-badge-success inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold">
+                            OT {row.overtime}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="superadmin-divider mt-4 flex items-center justify-between gap-2 border-t pt-3">
+                    <button
+                      type="button"
+                      onClick={() => openHistoryModal(row)}
+                      className="superadmin-dashboard-link cursor-pointer text-[11px] font-bold hover:underline"
+                    >
+                      View full history
+                    </button>
+                    <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
+                      <button
+                        type="button"
+                        onClick={() => openHistoryModal(row)}
+                        title="View history"
+                        aria-label={`History for ${row.employee_name}`}
+                        className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+                      >
+                        <History size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openMarkModal(row)}
+                        title="Mark or update attendance"
+                        aria-label={`Mark attendance for ${row.employee_name}`}
+                        className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[960px] table-auto border-separate border-spacing-0 text-left text-sm">
+              <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
+                <tr>
+                  <th className="whitespace-nowrap px-4 py-4">Staff ID</th>
+                  <th className="px-4 py-4">Employee</th>
+                  <th className="whitespace-nowrap px-4 py-4">Role</th>
+                  <th className="whitespace-nowrap px-4 py-4">Check In</th>
+                  <th className="whitespace-nowrap px-4 py-4">Break</th>
+                  <th className="whitespace-nowrap px-4 py-4">Check Out</th>
+                  <th className="whitespace-nowrap px-4 py-4">Hours</th>
+                  <th className="whitespace-nowrap px-4 py-4">Late / OT</th>
+                  <th className="whitespace-nowrap px-4 py-4">Status</th>
+                  <th className="whitespace-nowrap px-4 py-4">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((row) => {
+                  const isLate = hasMetricValue(row.late_entry);
+                  const isOvertime = hasMetricValue(row.overtime);
+                  return (
+                    <tr key={row.employee_id} className="superadmin-table-row group/row transition-colors">
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <span className="superadmin-table-cell-accent inline-flex rounded-md border px-2 py-1 font-mono text-[11px] font-black">
+                          {row.employee_code || "—"}
+                        </span>
+                      </td>
+
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="superadmin-metric-forest flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-black tracking-wide">
+                            {getInitials(row.employee_name)}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="superadmin-heading truncate font-extrabold uppercase tracking-tight">
+                              {row.employee_name}
+                            </p>
+                            <p className="superadmin-text-muted mt-0.5 truncate text-xs">
+                              {row.designation || "Staff member"}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => openHistoryModal(row)}
+                              className="superadmin-dashboard-link mt-1 inline-flex cursor-pointer items-center gap-1 text-[10px] font-bold hover:underline"
+                            >
+                              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--color-primary)]" />
+                              View full history
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <span className="superadmin-table-pill inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold">
+                          {formatRoleLabel(row.employee_role)}
+                        </span>
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 text-xs font-bold text-[#00877F] tabular-nums group-last/row:border-b-0">
+                        {row.check_in_time || "—"}
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 text-xs font-medium superadmin-text-muted tabular-nums group-last/row:border-b-0">
+                        {row.break_start_time ? `${row.break_start_time} – ${row.break_end_time || "Active"}` : "—"}
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 text-xs font-bold superadmin-heading tabular-nums group-last/row:border-b-0">
+                        {row.check_out_time || "—"}
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 text-xs font-extrabold superadmin-heading tabular-nums group-last/row:border-b-0">
+                        {row.working_hours || "0h 0m"}
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        {isLate || isOvertime ? (
+                          <div className="flex flex-wrap gap-1">
+                            {isLate && (
+                              <span className="superadmin-badge-warning inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold">
+                                Late {row.late_entry}
+                              </span>
+                            )}
+                            {isOvertime && (
+                              <span className="superadmin-badge-success inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold">
+                                OT {row.overtime}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="superadmin-text-subtle text-xs">—</span>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <StatusBadge status={row.today_status} />
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
+                          <button
+                            type="button"
+                            title="View full history"
+                            aria-label={`History for ${row.employee_name}`}
+                            onClick={() => openHistoryModal(row)}
+                            className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+                          >
+                            <History size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            title="Mark or update attendance"
+                            aria-label={`Mark attendance for ${row.employee_name}`}
+                            onClick={() => openMarkModal(row)}
+                            className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+                          >
+                            <Pencil size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <footer className="superadmin-table-toolbar flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p className="superadmin-text-muted text-xs">
+            Showing <span className="superadmin-heading font-bold">{firstRecord}–{lastRecord}</span> of{" "}
+            <span className="superadmin-heading font-bold">{filteredRows.length.toLocaleString("en-IN")}</span>{" "}
+            {filteredRows.length === 1 ? "staff member" : "staff"}
+            {hasFilters && summaryRows.length !== filteredRows.length && (
+              <span> (filtered from {summaryRows.length.toLocaleString("en-IN")})</span>
+            )}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative mr-1">
+              <CustomSelect
+                aria-label="Rows per page"
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setCurrentPage(1);
+                }}
+                className="superadmin-profile-input h-9 cursor-pointer appearance-none rounded-lg border pl-2.5 pr-7 text-xs font-semibold outline-none transition"
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>{size} / page</option>
+                ))}
+              </CustomSelect>
+              <ChevronDown
+                size={13}
+                aria-hidden="true"
+                className="superadmin-icon-muted pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+              />
+            </div>
+            <span className="superadmin-text-muted mr-1 text-xs font-semibold">
+              Page {safePage} of {pageCount}
+            </span>
+            <button
+              type="button"
+              aria-label="Previous page"
+              disabled={safePage <= 1 || isLoading}
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <button
+              type="button"
+              aria-label="Next page"
+              disabled={safePage >= pageCount || isLoading}
+              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+              className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        </footer>
+      </section>
+
+      {/* Analytics & Recent Activity */}
+      <section aria-label="Attendance analytics" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <article className="superadmin-dashboard-section rounded-2xl border p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="superadmin-panel-bar h-7 w-1 rounded-full" />
+              <div>
+                <h3 className="superadmin-heading text-sm font-extrabold">Attendance Trend</h3>
+                <p className="superadmin-text-muted text-[11px]">Present staff across selected dates</p>
+              </div>
+            </div>
+            <span className="superadmin-dashboard-badge-primary inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold">
+              <CalendarDays size={11} aria-hidden="true" />
+              {dateFilter}
+            </span>
+          </div>
+          <div className="superadmin-chart-frame mt-4 h-52 rounded-xl border p-3">
             <Line
               data={lineChartData}
               options={{
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } },
+                scales: {
+                  x: { grid: { display: false }, ticks: { color: "#718096", font: { size: 10 } } },
+                  y: { beginAtZero: true, ticks: { stepSize: 1, color: "#718096", font: { size: 10 } } },
+                },
               }}
             />
           </div>
-        </div>
+        </article>
 
-        <div className="rounded-[20px] border border-white/90 bg-white/95 p-5 ring-1 ring-[#00877F]/15" style={glassCardStyle}>
-          <h3 className="text-sm font-bold text-[#082B59]">Role Breakdown</h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">Staff presence by role</p>
-          <div className="mt-4 h-48">
+        <article className="superadmin-dashboard-section rounded-2xl border p-5">
+          <div className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="superadmin-panel-bar h-7 w-1 rounded-full" />
+            <div>
+              <h3 className="superadmin-heading text-sm font-extrabold">Role Breakdown</h3>
+              <p className="superadmin-text-muted text-[11px]">Staff presence by department role</p>
+            </div>
+          </div>
+          <div className="superadmin-chart-frame mt-4 h-52 rounded-xl border p-3">
             <Doughnut
               data={doughnutData}
               options={{
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } },
+                cutout: "62%",
+                plugins: {
+                  legend: { position: "bottom", labels: { boxWidth: 10, color: "#26384A", font: { size: 11, weight: "600" } } },
+                },
               }}
             />
           </div>
-        </div>
+        </article>
 
-        <div className="rounded-[20px] border border-white/90 bg-white/95 p-5 ring-1 ring-[#00877F]/15" style={glassCardStyle}>
-          <h3 className="text-sm font-bold text-[#082B59]">Recent Activity</h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">Latest check-ins & updates</p>
-          <div className="mt-4 space-y-2.5">
+        <article className="superadmin-dashboard-section rounded-2xl border p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="superadmin-panel-bar h-7 w-1 rounded-full" />
+              <div>
+                <h3 className="superadmin-heading text-sm font-extrabold">Recent Activity</h3>
+                <p className="superadmin-text-muted text-[11px]">Latest check-ins & updates</p>
+              </div>
+            </div>
+            <span className="superadmin-dashboard-badge-soft rounded-full border px-2.5 py-0.5 text-[10px] font-bold">
+              {recentActivity.length}
+            </span>
+          </div>
+          <div className="mt-4 max-h-52 space-y-2.5 overflow-y-auto pr-0.5">
             {recentActivity.length ? recentActivity.map((item, index) => (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-[#f6fafd] px-3 py-2 text-xs" key={`${item.employee_name}-${index}`}>
-                <div className="min-w-0">
-                  <p className="truncate font-bold text-[#082B59]">{item.employee_name}</p>
-                  <p className="truncate text-[10px] text-slate-500">
-                    {formatRoleLabel(item.employee_role)}{item.check_in_time ? ` · In ${item.check_in_time}` : ""}
-                  </p>
+              <div
+                className="superadmin-shop-info-card flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5"
+                key={`${item.employee_name}-${index}`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="superadmin-table-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border text-[10px] font-black">
+                    {getInitials(item.employee_name)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="superadmin-heading truncate text-xs font-bold">{item.employee_name}</p>
+                    <p className="superadmin-text-muted truncate text-[10px]">
+                      {formatRoleLabel(item.employee_role)}{item.check_in_time ? ` · In ${item.check_in_time}` : ""}
+                    </p>
+                  </div>
                 </div>
                 <StatusBadge status={item.status} />
               </div>
             )) : (
-              <p className="py-10 text-center text-xs text-slate-400">No recent activity for this period.</p>
+              <div className="superadmin-shop-info-card flex h-52 flex-col items-center justify-center rounded-xl border px-4 text-center">
+                <Clock3 className="superadmin-icon-muted mb-2 h-6 w-6 opacity-60" aria-hidden="true" />
+                <p className="superadmin-text-muted text-xs font-medium">No recent activity for this period.</p>
+              </div>
             )}
           </div>
-        </div>
-      </section>
-
-      {/* Staff Attendance Summary Table */}
-      <section className="rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-[#00877F]/15" style={glassCardStyle}>
-        <div className="flex items-center justify-between gap-3 px-4 py-4 sm:px-5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#dcf6f2] to-[#bcece5] text-[#007a73]">
-              <Users className="h-5 w-5" />
-            </span>
-            <div>
-              <h3 className="text-[15px] font-bold text-[#082B59]">Staff Attendance Summary</h3>
-              <p className="text-xs text-slate-500">{filteredRows.length} employees · {activeRange.startDate} to {activeRange.endDate}</p>
-            </div>
-          </div>
-        </div>
-
-        {isLoading ? (
-          <p className="px-5 py-14 text-center text-sm text-slate-500">Loading attendance…</p>
-        ) : (
-          <div className="px-4 pb-4 sm:px-5">
-            <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left">
-                  <thead className="bg-[#082B59]">
-                    <tr>
-                      {[
-                        { label: "Employee", sortable: true },
-                        { label: "Role", sortable: false },
-                        { label: "Check In", sortable: false },
-                        { label: "Break", sortable: false },
-                        { label: "Check Out", sortable: false },
-                        { label: "Hours", sortable: false },
-                        { label: "Late / OT", sortable: false },
-                        { label: "Status", sortable: false },
-                        { label: "Actions", sortable: false },
-                      ].map(({ label, sortable }) => (
-                        <th
-                          className="whitespace-nowrap border-b-[3px] border-[#00A99D] px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white first:rounded-tl-2xl last:rounded-tr-2xl sm:px-5"
-                          key={label}
-                        >
-                          <span className="inline-flex items-center gap-1">
-                            {label}
-                            {sortable && <ChevronsUpDown className="h-3 w-3 text-[#5FE3D4]" />}
-                          </span>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pageRows.map((row) => (
-                      <tr className="group transition hover:bg-[#f2f6fb]" key={row.employee_id}>
-                        <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                          <p className="text-xs font-bold text-[#082B59]">{row.employee_name}</p>
-                          <p className="font-mono text-[10px] text-[#00877F]">{row.employee_code || "—"}</p>
-                          <button
-                            className="mt-1 cursor-pointer text-[11px] font-semibold text-[#087EBD] transition hover:text-[#00877F] hover:underline"
-                            onClick={() => {
-                              setHistoryFilter("This Month");
-                              setHistoryEmployee(row);
-                            }}
-                            type="button"
-                          >
-                            View full history
-                          </button>
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-semibold text-slate-700 group-last:border-b-0 sm:px-5">
-                          {formatRoleLabel(row.employee_role)}
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-semibold text-[#00877F] group-last:border-b-0 sm:px-5">
-                          {row.check_in_time || "—"}
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs text-slate-600 group-last:border-b-0 sm:px-5">
-                          {row.break_start_time ? `${row.break_start_time} – ${row.break_end_time || "Active"}` : "—"}
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-semibold text-[#082B59] group-last:border-b-0 sm:px-5">
-                          {row.check_out_time || "—"}
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-bold text-[#082B59] group-last:border-b-0 sm:px-5">
-                          {row.working_hours || "0h 0m"}
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-[11px] group-last:border-b-0 sm:px-5">
-                          <div className="flex flex-wrap gap-1">
-                            {row.late_entry && row.late_entry !== "No" && (
-                              <span className="rounded-full bg-[#e3f5fc] px-2 py-0.5 font-semibold text-[#087EBD]">Late {row.late_entry}</span>
-                            )}
-                            {row.overtime && row.overtime !== "No" && (
-                              <span className="rounded-full bg-[#e0f7ee] px-2 py-0.5 font-semibold text-[#0f7a4f]">OT {row.overtime}</span>
-                            )}
-                            {(!row.late_entry || row.late_entry === "No") && (!row.overtime || row.overtime === "No") && (
-                              <span className="text-slate-400">—</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                          <StatusBadge status={row.today_status} />
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              aria-label={`History for ${row.employee_name}`}
-                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
-                              onClick={() => {
-                                setHistoryEmployee(row);
-                                setHistoryFilter("This Month");
-                              }}
-                              title="View History"
-                              type="button"
-                            >
-                              <History className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              aria-label={`Mark attendance for ${row.employee_name}`}
-                              className="inline-flex h-8 cursor-pointer items-center rounded-full border border-[#00877F] bg-white px-3 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
-                              onClick={() => openMarkModal(row)}
-                              type="button"
-                            >
-                              Mark
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                    {!pageRows.length && (
-                      <tr>
-                        <td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={9}>
-                          No employees found under your hospital account.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-3 rounded-b-[20px] border-t border-slate-100 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <span className="font-medium">
-            Showing {firstRecord}–{lastRecord} of {filteredRows.length} staff
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              aria-label="Previous page"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:opacity-40"
-              disabled={safePage === 1}
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              type="button"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-gradient-to-r from-[#00877F] to-[#00A99D] px-2.5 text-xs font-bold text-white">
-              {safePage}
-            </span>
-            <span>of {pageCount}</span>
-            <button
-              aria-label="Next page"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:opacity-40"
-              disabled={safePage >= pageCount}
-              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
-              type="button"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-            <PageSizePicker
-              onChange={(nextSize) => {
-                setPageSize(nextSize);
-                setCurrentPage(1);
-              }}
-              value={pageSize}
-            />
-          </div>
-        </div>
+        </article>
       </section>
 
       {/* Mark / Edit Attendance Modal */}
       {isMarkOpen && (
-        <FormModal
-          className="max-w-lg"
+        <Modal
+          className="max-w-xl"
+          disabled={isSaving}
+          icon={Clock3}
+          kicker="Admin Attendance"
+          title="Mark / Update Attendance"
+          subtitle="Select an employee and date — existing records auto-prefill."
+          onClose={() => {
+            if (!isSaving) setIsMarkOpen(false);
+          }}
           footer={(
-            <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <>
               <button
-                className="h-10 cursor-pointer rounded-full border border-slate-200 bg-white px-5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                type="button"
                 disabled={isSaving}
                 onClick={() => setIsMarkOpen(false)}
-                type="button"
+                className="cursor-pointer rounded-xl border border-[var(--color-border)] bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
-                className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-md transition hover:from-[#00736C] hover:to-[#009389] disabled:opacity-60"
-                disabled={isSaving}
-                form="admin-mark-attendance-form"
                 type="submit"
+                form="admin-mark-attendance-form"
+                disabled={isSaving}
+                className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-extrabold transition disabled:cursor-wait disabled:opacity-60"
               >
+                {isSaving && <LoaderCircle size={15} className="animate-spin" />}
                 {isSaving ? "Saving…" : "Save Attendance"}
               </button>
-            </div>
+            </>
           )}
-          icon={Clock3}
-          kicker="Admin Attendance"
-          onClose={() => {
-            if (!isSaving) setIsMarkOpen(false);
-          }}
-          subtitle="Select an employee and date — existing records auto-prefill."
-          title="Mark / Update Attendance"
         >
-          <form className="space-y-4 p-5 sm:p-6" id="admin-mark-attendance-form" onSubmit={handleSave}>
+          <form className="space-y-4" id="admin-mark-attendance-form" onSubmit={handleSave}>
             {formError && (
-              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700" role="alert">
+              <p className="superadmin-badge-danger rounded-xl border px-3.5 py-2.5 text-xs font-semibold" role="alert">
                 {formError}
               </p>
             )}
 
-            <label className="block text-xs font-semibold text-[#082B59]">
-              Employee<span className="ml-1 text-[#00877F]">*</span>
+            <label className="superadmin-profile-label block text-xs font-bold">
+              Employee<span className="ml-1 text-[var(--color-primary-dark)]">*</span>
               <span className="relative mt-1.5 block">
-                <select
-                  className="h-10 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 text-sm outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                <CustomSelect
+                  className="superadmin-profile-input min-h-11 w-full cursor-pointer appearance-none rounded-xl border pl-3.5 pr-9 text-sm font-medium outline-none transition"
                   onChange={(event) => setForm((current) => ({ ...current, employee_id: event.target.value }))}
                   required
                   value={form.employee_id}
@@ -822,16 +1358,20 @@ export default function AttendancePage() {
                       {emp.employee_name} ({formatRoleLabel(emp.employee_role)})
                     </option>
                   ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#082B59]/70" />
+                </CustomSelect>
+                <ChevronDown
+                  size={15}
+                  aria-hidden="true"
+                  className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                />
               </span>
             </label>
 
             <div className="grid gap-3.5 sm:grid-cols-2">
-              <label className="block text-xs font-semibold text-[#082B59]">
-                Date<span className="ml-1 text-[#00877F]">*</span>
+              <label className="superadmin-profile-label block text-xs font-bold">
+                Date<span className="ml-1 text-[var(--color-primary-dark)]">*</span>
                 <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#00877F]"
+                  className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3 text-sm font-medium outline-none transition"
                   onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))}
                   required
                   type="date"
@@ -839,35 +1379,39 @@ export default function AttendancePage() {
                 />
               </label>
 
-              <label className="block text-xs font-semibold text-[#082B59]">
+              <label className="superadmin-profile-label block text-xs font-bold">
                 Status
                 <span className="relative mt-1.5 block">
-                  <select
-                    className="h-10 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 text-sm outline-none focus:border-[#00877F]"
+                  <CustomSelect
+                    className="superadmin-profile-input min-h-11 w-full cursor-pointer appearance-none rounded-xl border pl-3.5 pr-9 text-sm font-medium outline-none transition"
                     onChange={(event) => setForm((current) => ({ ...current, attendance_status: event.target.value }))}
                     value={form.attendance_status}
                   >
                     {ATTENDANCE_STATUSES.map((status) => (
                       <option key={status} value={status}>{status}</option>
                     ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#082B59]/70" />
+                  </CustomSelect>
+                  <ChevronDown
+                    size={15}
+                    aria-hidden="true"
+                    className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                  />
                 </span>
               </label>
             </div>
 
-            <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="superadmin-shop-info-card grid gap-3.5 rounded-2xl border p-4 sm:grid-cols-2">
               {[
                 ["check_in_time", "Check In Time"],
                 ["break_start_time", "Break Start"],
                 ["break_end_time", "Break End"],
                 ["check_out_time", "Check Out Time"],
               ].map(([field, label]) => (
-                <label className="block text-xs font-semibold text-[#082B59]" key={field}>
+                <label className="superadmin-profile-label block text-xs font-bold" key={field}>
                   <span className="flex items-center justify-between">
                     <span>{label}</span>
                     <button
-                      className="cursor-pointer text-[10px] font-bold text-[#00877F] hover:underline"
+                      className="superadmin-dashboard-link cursor-pointer text-[10px] font-extrabold uppercase tracking-wide hover:underline"
                       onClick={() => setForm((current) => ({ ...current, [field]: getCurrentTimeStr() }))}
                       type="button"
                     >
@@ -875,7 +1419,7 @@ export default function AttendancePage() {
                     </button>
                   </span>
                   <input
-                    className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#00877F]"
+                    className="superadmin-profile-input mt-1.5 min-h-10 w-full rounded-xl border px-3 text-sm font-medium outline-none transition"
                     onChange={(event) => setForm((current) => ({ ...current, [field]: event.target.value }))}
                     type="time"
                     value={form[field]}
@@ -884,138 +1428,146 @@ export default function AttendancePage() {
               ))}
             </div>
 
-            <label className="block text-xs font-semibold text-[#082B59]">
+            <label className="superadmin-profile-label block text-xs font-bold">
               Location
-              <input
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm outline-none focus:border-[#00877F]"
-                onChange={(event) => setForm((current) => ({ ...current, location: event.target.value }))}
-                placeholder="Optional location"
-                value={form.location}
-              />
+              <span className="relative mt-1.5 block">
+                <MapPin
+                  size={15}
+                  aria-hidden="true"
+                  className="superadmin-icon-muted pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                />
+                <input
+                  className="superadmin-profile-input min-h-11 w-full rounded-xl border pl-10 pr-3.5 text-sm font-medium outline-none transition"
+                  onChange={(event) => setForm((current) => ({ ...current, location: event.target.value }))}
+                  placeholder="Optional location"
+                  value={form.location}
+                />
+              </span>
             </label>
 
-            <label className="block text-xs font-semibold text-[#082B59]">
+            <label className="superadmin-profile-label block text-xs font-bold">
               Notes
               <textarea
-                className="mt-1.5 min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#00877F]"
+                className="superadmin-profile-input mt-1.5 min-h-20 w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition"
                 onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))}
                 placeholder="Optional remarks"
                 value={form.notes}
               />
             </label>
           </form>
-        </FormModal>
+        </Modal>
       )}
 
       {/* Employee Full History Modal */}
       {historyEmployee && (
-        <FormModal
+        <Modal
           className="h-[85vh] max-w-5xl"
-          footer={(
-            <div className="flex justify-end">
-              <button
-                className="h-10 cursor-pointer rounded-full border border-[#082B59]/25 bg-white px-5 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb]"
-                onClick={() => setHistoryEmployee(null)}
-                type="button"
-              >
-                Close
-              </button>
-            </div>
-          )}
           icon={History}
           kicker="Full Attendance History"
-          onClose={() => setHistoryEmployee(null)}
-          subtitle={`${formatRoleLabel(historyEmployee.employee_role)} · ${historyEmployee.employee_code || "Staff"} · ${historyDateRange.startDate} to ${historyDateRange.endDate}`}
           title={historyEmployee.employee_name}
+          subtitle={`${formatRoleLabel(historyEmployee.employee_role)} · ${historyEmployee.employee_code || "Staff"} · ${formatDisplayDate(historyDateRange.startDate)} to ${formatDisplayDate(historyDateRange.endDate)}`}
+          onClose={() => setHistoryEmployee(null)}
+          footer={(
+            <button
+              type="button"
+              onClick={() => setHistoryEmployee(null)}
+              className="superadmin-action-pill cursor-pointer rounded-xl border px-5 py-2.5 text-xs font-bold transition"
+            >
+              Close
+            </button>
+          )}
         >
-          <div className="flex min-h-full flex-col gap-4 p-5 sm:p-6">
+          <div className="flex min-h-full flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {HISTORY_FILTERS.map((filter) => (
                   <button
-                    className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      historyFilter === filter
-                        ? "bg-[#082B59] text-white"
-                        : "border border-slate-200 bg-white text-slate-600 hover:text-[#082B59]"
-                    }`}
                     key={filter}
-                    onClick={() => setHistoryFilter(filter)}
                     type="button"
+                    onClick={() => setHistoryFilter(filter)}
+                    className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      historyFilter === filter
+                        ? "superadmin-shop-view-active border-transparent"
+                        : "superadmin-action-pill"
+                    }`}
                   >
                     {filter}
                   </button>
                 ))}
                 {historyFilter === "Custom Date" && (
                   <input
-                    className="h-8 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-[#082B59]"
-                    onChange={(event) => setHistoryCustomDate(event.target.value)}
+                    aria-label="History custom date"
                     type="date"
                     value={historyCustomDate}
+                    onChange={(event) => setHistoryCustomDate(event.target.value)}
+                    className="superadmin-profile-input h-9 rounded-xl border px-3 text-xs font-semibold outline-none transition"
                   />
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
+              <div className="superadmin-text-muted flex flex-wrap items-center gap-3 text-[11px] font-semibold">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#00A99D]" />
+                  <span className="h-2 w-2 rounded-full bg-[var(--color-success)]" />
                   Present
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#087EBD]" />
-                  Half Day / Leave
+                  <span className="h-2 w-2 rounded-full bg-[var(--color-warning)]" />
+                  Half Day
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#082B59]" />
+                  <span className="h-2 w-2 rounded-full bg-[var(--color-danger)]" />
                   Absent
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                  <span className="h-2 w-2 rounded-full bg-slate-400" />
                   Upcoming
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-              <div className="rounded-xl border border-[#00877F]/15 bg-[#e5f6f3]/70 p-3 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Present</p>
-                <p className="mt-1 text-lg font-extrabold text-[#007a73]">{historySummary.present}</p>
+              <div className="superadmin-stat-card-emerald rounded-xl border p-3 text-center">
+                <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">Present</p>
+                <p className="mt-1 text-xl font-black text-[#0F7A4F] tabular-nums">{historySummary.present}</p>
               </div>
-              <div className="rounded-xl border border-[#087EBD]/15 bg-[#e3f5fc]/70 p-3 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Half Day</p>
-                <p className="mt-1 text-lg font-extrabold text-[#087EBD]">{historySummary.halfDay}</p>
+              <div className="superadmin-stat-card-amber rounded-xl border p-3 text-center">
+                <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">Half Day</p>
+                <p className="mt-1 text-xl font-black text-[#92400E] tabular-nums">{historySummary.halfDay}</p>
               </div>
-              <div className="rounded-xl border border-[#082B59]/12 bg-[#eaf1fa]/80 p-3 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Absent</p>
-                <p className="mt-1 text-lg font-extrabold text-[#082B59]">{historySummary.absent}</p>
+              <div className="superadmin-stat-card-rose rounded-xl border p-3 text-center">
+                <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">Absent</p>
+                <p className="mt-1 text-xl font-black text-[#BE123C] tabular-nums">{historySummary.absent}</p>
               </div>
-              <div className="rounded-xl border border-[#087EBD]/15 bg-white p-3 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Late</p>
-                <p className="mt-1 text-lg font-extrabold text-[#087EBD]">{historySummary.late}</p>
+              <div className="superadmin-shop-info-card rounded-xl border p-3 text-center">
+                <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">Late</p>
+                <p className="mt-1 text-xl font-black text-[var(--color-accent-dark)] tabular-nums">{historySummary.late}</p>
               </div>
-              <div className="col-span-2 rounded-xl border border-[#00877F]/15 bg-white p-3 text-center sm:col-span-1">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Hrs</p>
-                <p className="mt-1 text-lg font-extrabold text-[#082B59]">{historySummary.totalHours}</p>
+              <div className="superadmin-stat-card-purple col-span-2 rounded-xl border p-3 text-center sm:col-span-1">
+                <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">Total Hrs</p>
+                <p className="superadmin-heading mt-1 text-xl font-black tabular-nums">{historySummary.totalHours}</p>
               </div>
             </div>
 
             {historyError && (
-              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700" role="alert">
+              <p className="superadmin-badge-danger rounded-xl border px-3.5 py-2.5 text-xs font-semibold" role="alert">
                 {historyError}
               </p>
             )}
 
             {historyLoading ? (
-              <div className="flex flex-1 items-center justify-center py-10 text-sm text-slate-500">
-                Loading attendance history…
+              <div className="flex flex-1 flex-col justify-center gap-2.5 py-4" aria-label="Loading history" role="status">
+                {[1, 2, 3, 4].map((item) => (
+                  <div key={item} className="superadmin-skeleton h-12 animate-pulse rounded-xl" />
+                ))}
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
+              <div className="superadmin-table-wrapper overflow-hidden rounded-2xl border">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[920px] border-separate border-spacing-0 text-left">
-                    <thead className="bg-[#082B59]">
+                  <table className="w-full min-w-[920px] border-separate border-spacing-0 text-left text-sm">
+                    <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
                       <tr>
                         {["Date", "Check In", "Check Out", "Break", "Working Hours", "Late Entry", "Early Exit", "Overtime", "Status"].map((col) => (
-                          <th className="whitespace-nowrap border-b-[3px] border-[#00A99D] px-3.5 py-3 text-[10px] font-bold uppercase tracking-wider text-white" key={col}>
+                          <th className="whitespace-nowrap px-4 py-3.5" key={col}>
                             {col}
                           </th>
                         ))}
@@ -1023,46 +1575,39 @@ export default function AttendancePage() {
                     </thead>
                     <tbody>
                       {historyCalendarRows.map(({ dateStr, displayDate, record, status }) => (
-                        <tr className="transition hover:bg-[#f2f6fb]" key={dateStr}>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 font-mono text-xs font-bold text-[#082B59]">
+                        <tr className="superadmin-table-row transition-colors" key={dateStr}>
+                          <td className="superadmin-heading whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3 font-mono text-xs font-bold">
                             {displayDate}
                           </td>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs font-semibold text-[#00877F]">
+                          <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3 text-xs font-bold text-[#00877F] tabular-nums">
                             {record?.check_in_time || "—"}
                           </td>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs font-semibold text-[#082B59]">
+                          <td className="superadmin-heading whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3 text-xs font-bold tabular-nums">
                             {record?.check_out_time || "—"}
                           </td>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
+                          <td className="superadmin-text-muted whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3 text-xs tabular-nums">
                             {record?.break_start_time ? `${record.break_start_time} – ${record.break_end_time || "Active"}` : "—"}
                           </td>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs font-bold text-[#082B59]">
+                          <td className="superadmin-heading whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3 text-xs font-extrabold tabular-nums">
                             {record?.working_hours || "—"}
                           </td>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
+                          <td className="superadmin-text-body whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3 text-xs">
                             {record?.late_entry || "—"}
                           </td>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
+                          <td className="superadmin-text-body whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3 text-xs">
                             {record?.early_exit || "—"}
                           </td>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
+                          <td className="superadmin-text-body whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3 text-xs">
                             {record?.overtime || "—"}
                           </td>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5">
-                            {status === "Upcoming" ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-500">
-                                <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                                Upcoming
-                              </span>
-                            ) : (
-                              <StatusBadge status={status} />
-                            )}
+                          <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3">
+                            <StatusBadge status={status} />
                           </td>
                         </tr>
                       ))}
                       {!historyCalendarRows.length && (
                         <tr>
-                          <td className="px-4 py-10 text-center text-xs text-slate-500" colSpan={9}>
+                          <td className="superadmin-text-muted px-4 py-10 text-center text-xs" colSpan={9}>
                             {historyError ? "Attendance history is unavailable." : "No records found for this date range."}
                           </td>
                         </tr>
@@ -1073,8 +1618,8 @@ export default function AttendancePage() {
               </div>
             )}
           </div>
-        </FormModal>
+        </Modal>
       )}
-    </div>
+    </main>
   );
 }

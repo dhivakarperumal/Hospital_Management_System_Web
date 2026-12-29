@@ -479,7 +479,7 @@ export default function AllHospitals() {
   };
 
   const openDetails = (shop) => {
-    navigate(`/superadmin/branches/${shop.id}`);
+    navigate(`/superadmin/users/${shop.id}`);
   };
 
   const openPaymentConfirmation = () => {

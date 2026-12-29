@@ -1,40 +1,30 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
-  Activity,
   ArrowDownLeft,
   ArrowUpRight,
   Ban,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronsUpDown,
   Eye,
   Landmark,
+  LayoutGrid,
+  List,
+  LoaderCircle,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
+  ShieldAlert,
+  SlidersHorizontal,
   Wallet,
   X,
 } from "lucide-react";
-import api from "../../api";
-import FormModal from "../../Pharmacist/FormModal";
-import {
-  CustomFilterSelect,
-  GlassMetric,
-  PageSizePicker,
-  formatRecordDate,
-} from "../../Pharmacist/Medicine/CatalogueUI";
-import {
-  CancelConfirmModal,
-  DetailItem,
-  EntryTypeBadge,
-  StatusPill,
-  filterCardStyle,
-  formatPaymentMethod,
-  glassCardStyle,
-  money,
-  todayInputDate,
-} from "./FinanceUI";
+import { toast } from "react-hot-toast";
+import CustomSelect from "../../Components/CustomSelect.jsx";
+import api from "../../api.js";
+import { formatPaymentMethod, money, todayInputDate } from "./FinanceUI";
 
 const FUND_CATEGORIES = ["Capital", "Grant", "Donation", "Deposit", "Reserve", "Reimbursement", "Other"];
 const PAYMENT_METHODS = [
@@ -45,6 +35,7 @@ const PAYMENT_METHODS = [
   ["cheque", "Cheque"],
   ["other", "Other"],
 ];
+const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 function createEmptyForm() {
   return {
@@ -59,18 +50,301 @@ function createEmptyForm() {
   };
 }
 
+function formatDisplayDate(value) {
+  if (!value) return "—";
+  const raw = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? `${value}T00:00:00`
+    : value;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function formatRecordDate(value) {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(parsed);
+}
+
+function EntryBadge({ type }) {
+  const isCredit = type === "credit";
+  return (
+    <span
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold ${
+        isCredit ? "superadmin-badge-success" : "superadmin-badge-danger"
+      }`}
+    >
+      {isCredit ? (
+        <ArrowDownLeft size={12} strokeWidth={2.5} aria-hidden="true" />
+      ) : (
+        <ArrowUpRight size={12} strokeWidth={2.5} aria-hidden="true" />
+      )}
+      {isCredit ? "Credit" : "Debit"}
+    </span>
+  );
+}
+
+function StatusBadge({ status }) {
+  const normalized = String(status || "").toLowerCase();
+  const styleClass =
+    normalized === "active"
+      ? "superadmin-badge-success"
+      : normalized === "pending"
+        ? "superadmin-badge-warning"
+        : "superadmin-badge-muted";
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold capitalize ${styleClass}`}
+    >
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
+      {normalized || "—"}
+    </span>
+  );
+}
+
+function DetailCard({ label, value, mono = false, full = false }) {
+  return (
+    <div className={`superadmin-shop-info-card rounded-xl border p-3.5 ${full ? "sm:col-span-2" : ""}`}>
+      <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-wider">{label}</p>
+      <div className={`superadmin-heading mt-1 break-words text-xs font-bold ${mono ? "font-mono text-[11px]" : ""}`}>
+        {value || "—"}
+      </div>
+    </div>
+  );
+}
+
+function StatCard({ label, value, note, icon: Icon, theme }) {
+  const themes = {
+    teal: {
+      card: "superadmin-stat-card-purple",
+      icon: "superadmin-metric-forest",
+      note: "superadmin-stat-note-purple",
+      dot: "superadmin-metric-dot-forest",
+      glow: "superadmin-metric-glow-forest",
+      bar: "superadmin-stat-bar-purple",
+    },
+    amber: {
+      card: "superadmin-stat-card-amber",
+      icon: "superadmin-metric-blue",
+      note: "superadmin-stat-note-amber",
+      dot: "superadmin-metric-dot-blue",
+      glow: "superadmin-metric-glow-blue",
+      bar: "superadmin-stat-bar-amber",
+    },
+    emerald: {
+      card: "superadmin-stat-card-emerald",
+      icon: "superadmin-metric-gold",
+      note: "superadmin-stat-note-emerald",
+      dot: "superadmin-metric-dot-gold",
+      glow: "superadmin-metric-glow-gold",
+      bar: "superadmin-stat-bar-emerald",
+    },
+    rose: {
+      card: "superadmin-stat-card-rose",
+      icon: "superadmin-metric-rust",
+      note: "superadmin-stat-note-rose",
+      dot: "superadmin-metric-dot-rust",
+      glow: "superadmin-metric-glow-rust",
+      bar: "superadmin-stat-bar-rose",
+    },
+  };
+  const colors = themes[theme];
+
+  return (
+    <article
+      className={`group relative isolate flex min-h-36 flex-col justify-between overflow-hidden rounded-2xl border p-5 shadow-[0_10px_28px_color-mix(in_srgb,var(--color-primary-dark)_6%,transparent)] transition duration-200 hover:-translate-y-1 hover:shadow-xl ${colors.card}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl transition duration-300 group-hover:scale-125 ${colors.glow}`}
+      />
+      <div className="relative flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="superadmin-text-subtle truncate text-[11px] font-extrabold uppercase tracking-[0.12em]">
+            {label}
+          </p>
+          <p className="superadmin-heading mt-2 text-2xl font-black leading-none tracking-tight tabular-nums sm:text-[26px]">
+            {value}
+          </p>
+        </div>
+        <span className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${colors.icon}`}>
+          <Icon size={22} strokeWidth={2} aria-hidden="true" />
+        </span>
+      </div>
+      <div className="relative mt-4 flex items-center justify-between gap-2">
+        <p className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-[11px] font-bold ${colors.note}`}>
+          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
+          <span className="truncate">{note}</span>
+        </p>
+        <span className="flex shrink-0 items-end gap-0.5 opacity-65" aria-hidden="true">
+          <span className={`h-2 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-3.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-2.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-4 w-1 rounded-full ${colors.bar}`} />
+        </span>
+      </div>
+    </article>
+  );
+}
+
+function Modal({
+  title,
+  subtitle,
+  kicker,
+  icon: Icon,
+  onClose,
+  children,
+  footer,
+  className = "max-w-xl",
+  disabled = false,
+}) {
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape" && !disabled) onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [disabled, onClose]);
+
+  return createPortal(
+    <div
+      className="superadmin-modal-backdrop fixed inset-0 z-[115] flex h-screen items-center justify-center overflow-hidden p-0 backdrop-blur-sm sm:p-4 [height:100dvh]"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !disabled) onClose();
+      }}
+      role="presentation"
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`superadmin-modal-shell flex max-h-screen min-h-0 w-full ${className} flex-col overflow-hidden rounded-none sm:max-h-[90vh] sm:rounded-3xl`}
+      >
+        <header className="superadmin-modal-header flex shrink-0 items-center justify-between gap-4 px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {Icon && (
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/12 text-[#8FF3E7]">
+                <Icon size={20} strokeWidth={2} aria-hidden="true" />
+              </span>
+            )}
+            <div className="min-w-0">
+              {kicker && (
+                <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.18em]">
+                  {kicker}
+                </p>
+              )}
+              <h2 className="truncate text-lg font-extrabold text-white">{title}</h2>
+              {subtitle && (
+                <p className="truncate text-xs text-white/75">{subtitle}</p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={disabled}
+            aria-label="Close dialog"
+            className="superadmin-modal-close shrink-0 cursor-pointer rounded-full p-2 transition disabled:opacity-50"
+          >
+            <X size={19} />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          {children}
+        </div>
+        {footer && (
+          <footer className="superadmin-modal-footer flex shrink-0 justify-end gap-2 px-4 py-4 sm:px-6">
+            {footer}
+          </footer>
+        )}
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
+function CancelFundModal({ label, isSubmitting, error, onClose, onConfirm }) {
+  useEffect(() => {
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape" && !isSubmitting) onClose();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [isSubmitting, onClose]);
+
+  return createPortal(
+    <div
+      className="superadmin-modal-backdrop fixed inset-0 z-[120] flex h-screen w-screen items-center justify-center p-4 backdrop-blur-sm [height:100dvh]"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !isSubmitting) onClose();
+      }}
+      role="presentation"
+    >
+      <section
+        aria-labelledby="cancel-fund-title"
+        aria-modal="true"
+        className="superadmin-modal-shell w-full max-w-sm rounded-3xl border border-[var(--color-border)] p-6 text-center"
+        role="dialog"
+      >
+        <div className="superadmin-profile-error-icon mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl">
+          <Ban size={22} aria-hidden="true" />
+        </div>
+        <h2 className="superadmin-heading text-lg font-extrabold" id="cancel-fund-title">
+          Cancel Fund Entry
+        </h2>
+        <p className="superadmin-text-muted mt-2 text-xs leading-5 sm:text-sm">
+          Are you sure you want to cancel <span className="superadmin-heading font-bold">{label}</span>? The record will remain in the audit log as cancelled.
+        </p>
+        {error && (
+          <p className="superadmin-badge-danger mt-3 rounded-xl border px-3 py-2 text-xs font-semibold" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="mt-6 flex items-center justify-center gap-2.5">
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={onClose}
+            className="flex-1 cursor-pointer rounded-xl border border-[var(--color-border)] bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            Keep Active
+          </button>
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={onConfirm}
+            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--color-danger)] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-wait disabled:opacity-60"
+          >
+            {isSubmitting && <LoaderCircle size={14} className="animate-spin" />}
+            {isSubmitting ? "Cancelling…" : "Confirm Cancel"}
+          </button>
+        </div>
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
 export default function FundManagement() {
   const [funds, setFunds] = useState([]);
   const [hospitalInfo, setHospitalInfo] = useState({ id: null, name: "" });
   const [totals, setTotals] = useState({ credit: 0, debit: 0, balance: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const [query, setQuery] = useState("");
   const [entryTypeFilter, setEntryTypeFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [viewMode, setViewMode] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -126,6 +400,15 @@ export default function FundManagement() {
     return funds.filter((fund) => fund.status === "active" && String(fund.entryDate || "").startsWith(prefix)).length;
   }, [funds]);
 
+  const hasFilters = Boolean(query.trim()) || entryTypeFilter !== "all" || categoryFilter !== "all" || statusFilter !== "all";
+  const clearFilters = () => {
+    setQuery("");
+    setEntryTypeFilter("all");
+    setCategoryFilter("all");
+    setStatusFilter("all");
+    setCurrentPage(1);
+  };
+
   const pageCount = Math.max(1, Math.ceil(filteredFunds.length / pageSize));
   const safePage = Math.min(currentPage, pageCount);
   const pageFunds = filteredFunds.slice((safePage - 1) * pageSize, safePage * pageSize);
@@ -159,7 +442,6 @@ export default function FundManagement() {
     event.preventDefault();
     setIsSaving(true);
     setFormError("");
-    setNotice("");
     try {
       const payload = {
         ...form,
@@ -169,10 +451,12 @@ export default function FundManagement() {
         ? await api.put(`/admin/finance/funds/${encodeURIComponent(editingFund.id)}`, payload)
         : await api.post("/admin/finance/funds", payload);
       setIsFormOpen(false);
-      setNotice(data.message || (editingFund ? "Fund entry updated." : "Fund entry added."));
+      toast.success(data.message || (editingFund ? "Fund entry updated." : "Fund entry added."));
       await loadFunds();
     } catch (requestError) {
-      setFormError(requestError.response?.data?.message || "Could not save fund entry.");
+      const message = requestError.response?.data?.message || "Could not save fund entry.";
+      setFormError(message);
+      toast.error(message);
     } finally {
       setIsSaving(false);
     }
@@ -182,375 +466,605 @@ export default function FundManagement() {
     if (!cancellingFund) return;
     setIsCancelling(true);
     setCancelError("");
-    setNotice("");
     try {
       const { data } = await api.patch(`/admin/finance/funds/${encodeURIComponent(cancellingFund.id)}/cancel`);
       setCancellingFund(null);
-      setNotice(data.message || "Fund entry cancelled.");
+      toast.success(data.message || "Fund entry cancelled.");
       await loadFunds();
     } catch (requestError) {
-      setCancelError(requestError.response?.data?.message || "Could not cancel fund entry.");
+      const message = requestError.response?.data?.message || "Could not cancel fund entry.";
+      setCancelError(message);
+      toast.error(message);
     } finally {
       setIsCancelling(false);
     }
   };
 
   return (
-    <div className="animate-in fade-in space-y-5">
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <GlassMetric
-          icon={ArrowDownLeft}
-          label="Total Funds Added"
-          tone="teal"
-          trend="Credit entries"
-          value={money(totals.credit)}
+    <main className="space-y-5 pb-6">
+      {/* Hero Banner */}
+      <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="superadmin-profile-hero-ring absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]"
         />
-        <GlassMetric
-          direction={totals.debit > 0 ? "down" : "up"}
-          icon={ArrowUpRight}
-          label="Total Withdrawals"
-          tone="blue"
-          trend="Debit adjustments"
-          value={money(totals.debit)}
+        <div
+          aria-hidden="true"
+          className="superadmin-profile-hero-glow-gold absolute -right-2 -top-14 -z-10 h-44 w-44 rounded-full blur-2xl"
         />
-        <GlassMetric
-          icon={Wallet}
-          label="Fund Balance"
-          tone="cyan"
-          trend="Credit − Debit"
-          value={money(totals.balance)}
-        />
-        <GlassMetric
-          icon={Landmark}
-          label="Entries This Month"
-          tone="navyTeal"
-          trend={hospitalInfo.name || "Active hospital"}
-          value={thisMonthCount}
-        />
-      </section>
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="superadmin-profile-code-icon mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
+              <Landmark size={23} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">
+                Admin · Q Techx Hospital
+              </p>
+              <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
+                Fund Management
+              </h2>
+              <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">
+                Manage hospital capital, grants, deposits, withdrawals, and auto-synced ledger entries from one place.
+              </p>
+            </div>
+          </div>
 
-      {error && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
-          <span>{error}</span>
-          <button aria-label="Dismiss error" className="cursor-pointer" onClick={() => setError("")} type="button">
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {notice && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#00877F]/25 bg-[#e5f6f3] px-4 py-3 text-xs font-medium text-[#006660]" role="status">
-          <span>{notice}</span>
-          <button aria-label="Dismiss notice" className="cursor-pointer" onClick={() => setNotice("")} type="button">
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      <section
-        className="relative z-20 rounded-[20px] border border-white/90 p-4 ring-1 ring-[#00877F]/15 backdrop-blur-md sm:p-5"
-        style={filterCardStyle}
-      >
-        <div className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <label className="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/95 px-4 shadow-[0_2px_8px_-4px_rgba(8,43,89,0.09)] transition focus-within:border-[#00877F] focus-within:ring-4 focus-within:ring-[#00A99D]/15 sm:max-w-sm">
-              <Search className="h-4 w-4 shrink-0 text-[#00877F]" strokeWidth={2} />
-              <input
-                aria-label="Search funds"
-                className="w-full bg-transparent text-xs font-medium text-slate-700 outline-none placeholder:text-slate-400"
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setCurrentPage(1);
-                }}
-                placeholder="Search fund code, title, reference..."
-                value={query}
-              />
-              {query && (
-                <button
-                  aria-label="Clear search"
-                  className="cursor-pointer text-slate-400 hover:text-[#082B59]"
-                  onClick={() => {
-                    setQuery("");
-                    setCurrentPage(1);
-                  }}
-                  type="button"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </label>
+          <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+            <span className="superadmin-hero-chip inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-bold backdrop-blur">
+              <span aria-hidden="true" className="superadmin-dashboard-accent-bg h-2 w-2 animate-pulse rounded-full" />
+              {hospitalInfo.name ? `${hospitalInfo.name} (#${hospitalInfo.id})` : "Fund operations"}
+            </span>
             <button
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389]"
-              onClick={openAddModal}
               type="button"
+              onClick={openAddModal}
+              className="superadmin-dashboard-accent-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
             >
-              <Plus className="h-4 w-4" strokeWidth={2.2} />
-              Add Fund
+              <Plus size={17} aria-hidden="true" /> Add Fund
             </button>
           </div>
+        </div>
+      </section>
 
-          <div className="flex flex-wrap items-end gap-3.5">
-            <CustomFilterSelect
-              icon={Wallet}
-              label="Entry Type"
-              onChange={(nextValue) => {
-                setEntryTypeFilter(nextValue);
+      {/* Summary Stat Cards */}
+      <section aria-label="Fund summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total Funds Added"
+          value={money(totals.credit)}
+          note="Credit entries"
+          icon={ArrowDownLeft}
+          theme="teal"
+        />
+        <StatCard
+          label="Entries This Month"
+          value={Number(thisMonthCount || 0).toLocaleString("en-IN")}
+          note={hospitalInfo.name || "Active hospital"}
+          icon={Landmark}
+          theme="amber"
+        />
+        <StatCard
+          label="Fund Balance"
+          value={money(totals.balance)}
+          note="Credit − Debit"
+          icon={Wallet}
+          theme="emerald"
+        />
+        <StatCard
+          label="Total Withdrawals"
+          value={money(totals.debit)}
+          note="Debit adjustments"
+          icon={ArrowUpRight}
+          theme="rose"
+        />
+      </section>
+
+      {/* Search & Filters Bar */}
+      <section aria-label="Fund search and filters" className="superadmin-dashboard-section rounded-2xl border p-3 sm:p-4">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Search funds</span>
+            <Search className="superadmin-icon-muted absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
                 setCurrentPage(1);
               }}
-              options={[
-                { value: "all", label: "All Types" },
-                { value: "credit", label: "Credit (Added)" },
-                { value: "debit", label: "Debit (Withdrawal)" },
-              ]}
-              value={entryTypeFilter}
+              className={`superadmin-profile-input min-h-11 w-full rounded-xl border pl-10 text-sm outline-none transition ${query ? "pr-9" : "pr-3.5"}`}
+              placeholder="Search by fund code, title, hospital, or reference..."
             />
-            <CustomFilterSelect
-              icon={Landmark}
-              label="Category"
-              onChange={(nextValue) => {
-                setCategoryFilter(nextValue);
-                setCurrentPage(1);
-              }}
-              options={[
-                { value: "all", label: "All Categories" },
-                ...FUND_CATEGORIES.map((category) => ({ value: category, label: category })),
-              ]}
-              value={categoryFilter}
-            />
-            <CustomFilterSelect
-              icon={Activity}
-              label="Status"
-              onChange={(nextValue) => {
-                setStatusFilter(nextValue);
-                setCurrentPage(1);
-              }}
-              options={[
-                { value: "all", label: "All Status" },
-                { value: "active", label: "Active" },
-                { value: "cancelled", label: "Cancelled" },
-              ]}
-              value={statusFilter}
-            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setQuery("");
+                  setCurrentPage(1);
+                }}
+                className="superadmin-icon-muted hover:text-[var(--color-heading)] absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+            <span className="superadmin-text-subtle inline-flex items-center gap-1.5 pr-1 text-[11px] font-bold uppercase tracking-wide">
+              <SlidersHorizontal size={14} aria-hidden="true" /> Filters
+            </span>
+
+            <div className="relative">
+              <CustomSelect
+                value={entryTypeFilter}
+                onChange={(event) => {
+                  setEntryTypeFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Filter by entry type"
+                className="superadmin-profile-input min-h-10 min-w-[135px] cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none transition"
+              >
+                <option value="all">All types</option>
+                <option value="credit">Credit (Added)</option>
+                <option value="debit">Debit (Withdrawal)</option>
+              </CustomSelect>
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className="superadmin-icon-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+              />
+            </div>
+
+            <div className="relative">
+              <CustomSelect
+                value={categoryFilter}
+                onChange={(event) => {
+                  setCategoryFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Filter by category"
+                className="superadmin-profile-input min-h-10 min-w-[145px] cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none transition"
+              >
+                <option value="all">All categories</option>
+                {FUND_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>{category}</option>
+                ))}
+              </CustomSelect>
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className="superadmin-icon-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+              />
+            </div>
+
+            <div className="relative">
+              <CustomSelect
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Filter by status"
+                className="superadmin-profile-input min-h-10 min-w-[130px] cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none transition"
+              >
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="cancelled">Cancelled</option>
+              </CustomSelect>
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className="superadmin-icon-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+              />
+            </div>
+
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="superadmin-shop-btn-reject inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition"
+              >
+                <RotateCcw size={14} aria-hidden="true" /> Reset
+              </button>
+            )}
+
+            <div className="superadmin-shop-view-shell ml-auto inline-flex rounded-xl border p-1">
+              <button
+                type="button"
+                title="Table view"
+                aria-label="Table view"
+                aria-pressed={viewMode === "table"}
+                onClick={() => setViewMode("table")}
+                className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition ${
+                  viewMode === "table"
+                    ? "superadmin-shop-view-active"
+                    : "superadmin-text-subtle hover:text-[var(--color-primary)]"
+                }`}
+              >
+                <List size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                title="Grid view"
+                aria-label="Grid view"
+                aria-pressed={viewMode === "grid"}
+                onClick={() => setViewMode("grid")}
+                className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition ${
+                  viewMode === "grid"
+                    ? "superadmin-shop-view-active"
+                    : "superadmin-text-subtle hover:text-[var(--color-primary)]"
+                }`}
+              >
+                <LayoutGrid size={16} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      <section
-        className="relative z-10 rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-[#00877F]/15 backdrop-blur-md"
-        style={glassCardStyle}
-      >
-        <div className="flex flex-col justify-between gap-3 rounded-t-[20px] px-4 py-4 sm:flex-row sm:items-center sm:px-5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/90 bg-gradient-to-br from-[#dcf6f2] to-[#bcece5] text-[#007a73]">
-              <Landmark className="h-5 w-5" strokeWidth={2} />
-            </span>
-            <div className="flex flex-wrap items-baseline gap-2">
-              <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">Hospital Fund Ledger</h3>
-              <span className="text-xs font-medium text-slate-500">({filteredFunds.length} records)</span>
-            </div>
-          </div>
-          {hospitalInfo.name && (
-            <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#087EBD]/25 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#082B59]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#087EBD]" />
-              {hospitalInfo.name} (#{hospitalInfo.id})
-            </span>
-          )}
-        </div>
-
+      {/* Fund Ledger Table / Grid */}
+      <section className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.22)]">
         {isLoading ? (
-          <p className="px-5 py-14 text-center text-sm text-slate-500">Loading fund records…</p>
-        ) : (
-          <div className="px-4 pb-4 sm:px-5">
-            <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[960px] border-separate border-spacing-0 text-left">
-                  <thead className="bg-[#082B59]">
-                    <tr>
-                      {[
-                        { label: "Fund Code", sortable: true },
-                        { label: "Title / Category", sortable: true },
-                        { label: "Hospital", sortable: false },
-                        { label: "Type", sortable: false },
-                        { label: "Amount", sortable: true },
-                        { label: "Payment", sortable: false },
-                        { label: "Date", sortable: true },
-                        { label: "Status", sortable: false },
-                        { label: "Actions", sortable: false },
-                      ].map(({ label, sortable }) => (
-                        <th
-                          className="whitespace-nowrap border-b-[3px] border-[#00A99D] px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white first:rounded-tl-2xl last:rounded-tr-2xl sm:px-5"
-                          key={label}
-                        >
-                          <span className="inline-flex items-center gap-1">
-                            {label}
-                            {sortable && <ChevronsUpDown className="h-3 w-3 text-[#5FE3D4]" strokeWidth={2} />}
+          <div className="space-y-3 p-5" aria-label="Loading fund records" role="status">
+            {[1, 2, 3, 4].map((row) => (
+              <div key={row} className="superadmin-skeleton h-14 animate-pulse rounded-xl" />
+            ))}
+          </div>
+        ) : error ? (
+          <div role="alert" className="flex flex-col items-center gap-3 p-10 text-center">
+            <span className="superadmin-profile-error-icon flex h-12 w-12 items-center justify-center rounded-2xl">
+              <ShieldAlert size={22} aria-hidden="true" />
+            </span>
+            <p className="superadmin-profile-error-text max-w-md text-sm font-semibold">{error}</p>
+            <button
+              type="button"
+              onClick={loadFunds}
+              className="superadmin-profile-primary-btn cursor-pointer rounded-xl px-4 py-2 text-xs font-bold transition"
+            >
+              Try again
+            </button>
+          </div>
+        ) : !filteredFunds.length ? (
+          <div className="flex min-h-64 flex-col items-center justify-center px-5 py-12 text-center">
+            <span className="superadmin-empty-icon flex h-14 w-14 items-center justify-center rounded-2xl">
+              <Landmark size={25} aria-hidden="true" />
+            </span>
+            <h3 className="superadmin-heading mt-4 text-sm font-extrabold">
+              {hasFilters ? "No fund records match these filters" : "No funds added yet"}
+            </h3>
+            <p className="superadmin-text-muted mt-1 max-w-sm text-xs leading-5">
+              {hasFilters
+                ? "Try changing your search term, entry type, category, or status filter."
+                : "Click Add Fund to record the first hospital fund entry."}
+            </p>
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="superadmin-action-pill mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-bold transition"
+              >
+                <RotateCcw size={14} aria-hidden="true" /> Clear filters
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={openAddModal}
+                className="superadmin-dashboard-accent-button mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5"
+              >
+                <Plus size={15} aria-hidden="true" /> Add Fund
+              </button>
+            )}
+          </div>
+        ) : viewMode === "grid" ? (
+          <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {pageFunds.map((fund) => {
+              const isCredit = fund.entryType === "credit";
+              return (
+                <article
+                  key={fund.id}
+                  className="superadmin-shop-grid-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 transition duration-200 hover:-translate-y-0.5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="superadmin-metric-forest flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                          {isCredit ? <ArrowDownLeft size={19} /> : <ArrowUpRight size={19} />}
+                        </span>
+                        <div className="min-w-0">
+                          <span className="superadmin-table-cell-accent inline-flex rounded-md border px-2 py-0.5 font-mono text-[10px] font-black tracking-wide">
+                            {fund.fundCode}
                           </span>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pageFunds.map((fund) => (
-                      <tr className="group transition hover:bg-[#f2f6fb]" key={fund.id}>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 font-mono text-[11px] font-bold text-[#00877F] group-last:border-b-0 sm:px-5">
+                          <h3 className="superadmin-heading mt-1 truncate font-bold">{fund.title}</h3>
+                          <p className="superadmin-text-muted truncate text-xs">{fund.category}</p>
+                        </div>
+                      </div>
+                      <StatusBadge status={fund.status} />
+                    </div>
+
+                    <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Amount</dt>
+                        <dd className={`mt-1 font-black tabular-nums ${isCredit ? "text-[#0F7A4F]" : "text-[#BE123C]"}`}>
+                          {isCredit ? "+" : "−"} {money(fund.amount)}
+                        </dd>
+                      </div>
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Type</dt>
+                        <dd className="mt-1">
+                          <EntryBadge type={fund.entryType} />
+                        </dd>
+                      </div>
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Payment</dt>
+                        <dd className="superadmin-heading mt-1 truncate font-semibold">{formatPaymentMethod(fund.paymentMethod)}</dd>
+                      </div>
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Date</dt>
+                        <dd className="superadmin-heading mt-1 truncate font-semibold">{formatDisplayDate(fund.entryDate)}</dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <div className="superadmin-divider mt-4 flex items-center justify-between gap-2 border-t pt-3">
+                    <span className="superadmin-text-muted truncate text-[11px] font-semibold">
+                      {fund.hospitalName || "Hospital"} {fund.hospitalId ? `(#${fund.hospitalId})` : ""}
+                    </span>
+                    <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
+                      <button
+                        type="button"
+                        onClick={() => setViewingFund(fund)}
+                        title="View details"
+                        aria-label={`View ${fund.fundCode}`}
+                        className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+                      >
+                        <Eye size={15} />
+                      </button>
+                      {fund.status === "active" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(fund)}
+                            title="Edit fund entry"
+                            aria-label={`Edit ${fund.fundCode}`}
+                            className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCancellingFund(fund);
+                              setCancelError("");
+                            }}
+                            title="Cancel entry"
+                            aria-label={`Cancel ${fund.fundCode}`}
+                            className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition"
+                          >
+                            <Ban size={15} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[980px] table-auto border-separate border-spacing-0 text-left text-sm">
+              <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
+                <tr>
+                  <th className="whitespace-nowrap px-4 py-4">Fund Code</th>
+                  <th className="px-4 py-4">Title / Category</th>
+                  <th className="whitespace-nowrap px-4 py-4">Hospital</th>
+                  <th className="whitespace-nowrap px-4 py-4">Type</th>
+                  <th className="whitespace-nowrap px-4 py-4">Amount</th>
+                  <th className="whitespace-nowrap px-4 py-4">Payment</th>
+                  <th className="whitespace-nowrap px-4 py-4">Date</th>
+                  <th className="whitespace-nowrap px-4 py-4">Status</th>
+                  <th className="whitespace-nowrap px-4 py-4">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageFunds.map((fund) => {
+                  const isCredit = fund.entryType === "credit";
+                  return (
+                    <tr key={fund.id} className="superadmin-table-row group/row transition-colors">
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <span className="superadmin-table-cell-accent inline-flex rounded-md border px-2 py-1 font-mono text-[11px] font-black">
                           {fund.fundCode}
-                        </td>
-                        <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                          <p className="text-xs font-bold text-[#082B59]">{fund.title}</p>
-                          <p className="mt-0.5 text-[11px] text-slate-500">{fund.category}</p>
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs text-slate-600 group-last:border-b-0 sm:px-5">
-                          <p className="font-semibold text-[#082B59]">{fund.hospitalName}</p>
-                          <p className="font-mono text-[10px] text-slate-400">ID: {fund.hospitalId}</p>
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                          <EntryTypeBadge type={fund.entryType} />
-                        </td>
-                        <td className={`whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-extrabold group-last:border-b-0 sm:px-5 ${fund.entryType === "credit" ? "text-[#00877F]" : "text-[#082B59]"}`}>
-                          {fund.entryType === "credit" ? "+" : "−"} {money(fund.amount)}
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs text-slate-600 group-last:border-b-0 sm:px-5">
-                          {formatPaymentMethod(fund.paymentMethod)}
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs text-slate-600 group-last:border-b-0 sm:px-5">
-                          {fund.entryDate || "—"}
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                          <StatusPill status={fund.status} />
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              aria-label={`View ${fund.fundCode}`}
-                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
-                              onClick={() => setViewingFund(fund)}
-                              title="View"
-                              type="button"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                            </button>
-                            {fund.status === "active" && (
-                              <>
-                                <button
-                                  aria-label={`Edit ${fund.fundCode}`}
-                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
-                                  onClick={() => openEditModal(fund)}
-                                  title="Edit"
-                                  type="button"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  aria-label={`Cancel ${fund.fundCode}`}
-                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
-                                  onClick={() => {
-                                    setCancellingFund(fund);
-                                    setCancelError("");
-                                  }}
-                                  title="Cancel entry"
-                                  type="button"
-                                >
-                                  <Ban className="h-3.5 w-3.5" />
-                                </button>
-                              </>
-                            )}
+                        </span>
+                      </td>
+
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="superadmin-metric-forest flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+                            <Landmark size={17} aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="superadmin-heading truncate font-extrabold tracking-tight">{fund.title}</p>
+                            <p className="superadmin-text-muted mt-0.5 truncate text-xs">{fund.category}</p>
                           </div>
-                        </td>
-                      </tr>
-                    ))}
-                    {!pageFunds.length && (
-                      <tr>
-                        <td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={9}>
-                          {funds.length ? "No fund records match your filters." : "No funds added yet. Click Add Fund to record the first entry."}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                        </div>
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <p className="superadmin-heading text-xs font-bold">{fund.hospitalName || "—"}</p>
+                        <p className="superadmin-text-muted mt-0.5 font-mono text-[10px]">ID: {fund.hospitalId}</p>
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <EntryBadge type={fund.entryType} />
+                      </td>
+
+                      <td
+                        className={`whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 text-xs font-black tabular-nums group-last/row:border-b-0 ${
+                          isCredit ? "text-[#0F7A4F]" : "text-[#BE123C]"
+                        }`}
+                      >
+                        {isCredit ? "+" : "−"} {money(fund.amount)}
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <span className="superadmin-table-pill inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold">
+                          {formatPaymentMethod(fund.paymentMethod)}
+                        </span>
+                      </td>
+
+                      <td className="superadmin-text-body whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 text-xs font-semibold tabular-nums group-last/row:border-b-0">
+                        {formatDisplayDate(fund.entryDate)}
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <StatusBadge status={fund.status} />
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
+                          <button
+                            type="button"
+                            title="View details"
+                            aria-label={`View ${fund.fundCode}`}
+                            onClick={() => setViewingFund(fund)}
+                            className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+                          >
+                            <Eye size={16} />
+                          </button>
+                          {fund.status === "active" && (
+                            <>
+                              <button
+                                type="button"
+                                title="Edit fund entry"
+                                aria-label={`Edit ${fund.fundCode}`}
+                                onClick={() => openEditModal(fund)}
+                                className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+                              >
+                                <Pencil size={16} />
+                              </button>
+                              <button
+                                type="button"
+                                title="Cancel entry"
+                                aria-label={`Cancel ${fund.fundCode}`}
+                                onClick={() => {
+                                  setCancellingFund(fund);
+                                  setCancelError("");
+                                }}
+                                className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition"
+                              >
+                                <Ban size={16} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
 
-        <div className="flex flex-col gap-3 rounded-b-[20px] border-t border-slate-100 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <span className="font-medium">
-            Showing {firstRecord}–{lastRecord} of {filteredFunds.length} records
-          </span>
+        <footer className="superadmin-table-toolbar flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p className="superadmin-text-muted text-xs">
+            Showing <span className="superadmin-heading font-bold">{firstRecord}–{lastRecord}</span> of{" "}
+            <span className="superadmin-heading font-bold">{filteredFunds.length.toLocaleString("en-IN")}</span>{" "}
+            {filteredFunds.length === 1 ? "record" : "records"}
+            {hasFilters && funds.length !== filteredFunds.length && (
+              <span> (filtered from {funds.length.toLocaleString("en-IN")})</span>
+            )}
+          </p>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              aria-label="Previous page"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={safePage === 1}
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              type="button"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-gradient-to-r from-[#00877F] to-[#00A99D] px-2.5 text-xs font-bold text-white shadow-sm">
-              {safePage}
+            <div className="relative mr-1">
+              <CustomSelect
+                aria-label="Rows per page"
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setCurrentPage(1);
+                }}
+                className="superadmin-profile-input h-9 cursor-pointer appearance-none rounded-lg border pl-2.5 pr-7 text-xs font-semibold outline-none transition"
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>{size} / page</option>
+                ))}
+              </CustomSelect>
+              <ChevronDown
+                size={13}
+                aria-hidden="true"
+                className="superadmin-icon-muted pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+              />
+            </div>
+            <span className="superadmin-text-muted mr-1 text-xs font-semibold">
+              Page {safePage} of {pageCount}
             </span>
-            <span className="px-0.5 text-xs font-medium text-slate-500">of {pageCount}</span>
             <button
-              aria-label="Next page"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={safePage >= pageCount}
-              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
               type="button"
+              aria-label="Previous page"
+              disabled={safePage <= 1 || isLoading}
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronLeft size={17} />
             </button>
-            <PageSizePicker
-              onChange={(nextSize) => {
-                setPageSize(nextSize);
-                setCurrentPage(1);
-              }}
-              value={pageSize}
-            />
+            <button
+              type="button"
+              aria-label="Next page"
+              disabled={safePage >= pageCount || isLoading}
+              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+              className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight size={17} />
+            </button>
           </div>
-        </div>
+        </footer>
       </section>
 
+      {/* Add / Edit Fund Modal */}
       {isFormOpen && (
-        <FormModal
+        <Modal
           className="max-w-xl"
+          disabled={isSaving}
+          icon={Landmark}
+          kicker="Fund Management"
+          title={editingFund ? `Edit ${editingFund.fundCode}` : "Add Hospital Fund"}
+          subtitle={hospitalInfo.name ? `${hospitalInfo.name} · Auto-syncs to Expenses Ledger` : "Auto-syncs to Expenses Ledger"}
+          onClose={() => {
+            if (!isSaving) setIsFormOpen(false);
+          }}
           footer={(
-            <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <>
               <button
-                className="h-10 cursor-pointer rounded-full border border-slate-200/90 bg-white px-5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                type="button"
                 disabled={isSaving}
                 onClick={() => setIsFormOpen(false)}
-                type="button"
+                className="cursor-pointer rounded-xl border border-[var(--color-border)] bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
-                className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={isSaving}
-                form="fund-entry-form"
                 type="submit"
+                form="fund-entry-form"
+                disabled={isSaving}
+                className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-extrabold transition disabled:cursor-wait disabled:opacity-60"
               >
+                {isSaving && <LoaderCircle size={15} className="animate-spin" />}
                 {isSaving ? "Saving…" : editingFund ? "Update Fund" : "Save Fund"}
               </button>
-            </div>
+            </>
           )}
-          icon={Landmark}
-          kicker="Fund Management"
-          onClose={() => {
-            if (!isSaving) setIsFormOpen(false);
-          }}
-          subtitle={hospitalInfo.name ? `${hospitalInfo.name} · Auto-syncs to Expenses Ledger` : "Auto-syncs to Expenses Ledger"}
-          title={editingFund ? `Edit ${editingFund.fundCode}` : "Add Hospital Fund"}
         >
-          <form className="space-y-4 p-5 sm:p-6" id="fund-entry-form" onSubmit={handleSubmit}>
+          <form className="space-y-4" id="fund-entry-form" onSubmit={handleSubmit}>
             {formError && (
-              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700" role="alert">
+              <p className="superadmin-badge-danger rounded-xl border px-3.5 py-2.5 text-xs font-semibold" role="alert">
                 {formError}
               </p>
             )}
-            <label className="block text-xs font-semibold text-[#082B59]">
-              Title<span className="ml-1 text-[#00877F]">*</span>
+
+            <label className="superadmin-profile-label block text-xs font-bold">
+              Title<span className="ml-1 text-[var(--color-primary-dark)]">*</span>
               <input
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
                 onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
                 placeholder="e.g. Initial Working Capital"
                 required
@@ -558,42 +1072,50 @@ export default function FundManagement() {
               />
             </label>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-xs font-semibold text-[#082B59]">
-                Entry Type<span className="ml-1 text-[#00877F]">*</span>
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <label className="superadmin-profile-label block text-xs font-bold">
+                Entry Type<span className="ml-1 text-[var(--color-primary-dark)]">*</span>
                 <span className="relative mt-1.5 block">
-                  <select
-                    className="h-10 w-full cursor-pointer appearance-none rounded-xl border border-slate-200/90 bg-white/95 pl-3.5 pr-9 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  <CustomSelect
+                    className="superadmin-profile-input min-h-11 w-full cursor-pointer appearance-none rounded-xl border pl-3.5 pr-9 text-sm font-medium outline-none transition"
                     onChange={(event) => setForm((current) => ({ ...current, entryType: event.target.value }))}
                     value={form.entryType}
                   >
                     <option value="credit">Credit (Add Fund)</option>
                     <option value="debit">Debit (Withdrawal)</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#082B59]/70" />
+                  </CustomSelect>
+                  <ChevronDown
+                    size={15}
+                    aria-hidden="true"
+                    className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                  />
                 </span>
               </label>
 
-              <label className="block text-xs font-semibold text-[#082B59]">
-                Category<span className="ml-1 text-[#00877F]">*</span>
+              <label className="superadmin-profile-label block text-xs font-bold">
+                Category<span className="ml-1 text-[var(--color-primary-dark)]">*</span>
                 <span className="relative mt-1.5 block">
-                  <select
-                    className="h-10 w-full cursor-pointer appearance-none rounded-xl border border-slate-200/90 bg-white/95 pl-3.5 pr-9 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  <CustomSelect
+                    className="superadmin-profile-input min-h-11 w-full cursor-pointer appearance-none rounded-xl border pl-3.5 pr-9 text-sm font-medium outline-none transition"
                     onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
                     value={form.category}
                   >
                     {FUND_CATEGORIES.map((category) => (
                       <option key={category} value={category}>{category}</option>
                     ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#082B59]/70" />
+                  </CustomSelect>
+                  <ChevronDown
+                    size={15}
+                    aria-hidden="true"
+                    className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                  />
                 </span>
               </label>
 
-              <label className="block text-xs font-semibold text-[#082B59]">
-                Amount (₹)<span className="ml-1 text-[#00877F]">*</span>
+              <label className="superadmin-profile-label block text-xs font-bold">
+                Amount (₹)<span className="ml-1 text-[var(--color-primary-dark)]">*</span>
                 <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
                   min="0.01"
                   onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))}
                   placeholder="Enter amount"
@@ -604,10 +1126,10 @@ export default function FundManagement() {
                 />
               </label>
 
-              <label className="block text-xs font-semibold text-[#082B59]">
-                Date<span className="ml-1 text-[#00877F]">*</span>
+              <label className="superadmin-profile-label block text-xs font-bold">
+                Date<span className="ml-1 text-[var(--color-primary-dark)]">*</span>
                 <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
                   onChange={(event) => setForm((current) => ({ ...current, entryDate: event.target.value }))}
                   required
                   type="date"
@@ -615,26 +1137,30 @@ export default function FundManagement() {
                 />
               </label>
 
-              <label className="block text-xs font-semibold text-[#082B59]">
+              <label className="superadmin-profile-label block text-xs font-bold">
                 Payment Method
                 <span className="relative mt-1.5 block">
-                  <select
-                    className="h-10 w-full cursor-pointer appearance-none rounded-xl border border-slate-200/90 bg-white/95 pl-3.5 pr-9 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  <CustomSelect
+                    className="superadmin-profile-input min-h-11 w-full cursor-pointer appearance-none rounded-xl border pl-3.5 pr-9 text-sm font-medium outline-none transition"
                     onChange={(event) => setForm((current) => ({ ...current, paymentMethod: event.target.value }))}
                     value={form.paymentMethod}
                   >
                     {PAYMENT_METHODS.map(([value, label]) => (
                       <option key={value} value={value}>{label}</option>
                     ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#082B59]/70" />
+                  </CustomSelect>
+                  <ChevronDown
+                    size={15}
+                    aria-hidden="true"
+                    className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                  />
                 </span>
               </label>
 
-              <label className="block text-xs font-semibold text-[#082B59]">
+              <label className="superadmin-profile-label block text-xs font-bold">
                 Reference No.
                 <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
                   onChange={(event) => setForm((current) => ({ ...current, transactionReference: event.target.value }))}
                   placeholder="UTR / Cheque / Receipt No."
                   value={form.transactionReference}
@@ -642,68 +1168,67 @@ export default function FundManagement() {
               </label>
             </div>
 
-            <label className="block text-xs font-semibold text-[#082B59]">
+            <label className="superadmin-profile-label block text-xs font-bold">
               Description / Notes
               <textarea
-                className="mt-1.5 min-h-20 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                className="superadmin-profile-input mt-1.5 min-h-20 w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition"
                 onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
                 placeholder="Optional remarks about this fund entry"
                 value={form.description}
               />
             </label>
           </form>
-        </FormModal>
+        </Modal>
       )}
 
+      {/* View Fund Details Modal */}
       {viewingFund && (
-        <FormModal
+        <Modal
           className="max-w-xl"
-          footer={(
-            <div className="flex justify-end">
-              <button
-                className="h-10 cursor-pointer rounded-full border border-[#082B59]/25 bg-white px-5 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb]"
-                onClick={() => setViewingFund(null)}
-                type="button"
-              >
-                Close
-              </button>
-            </div>
-          )}
           icon={Landmark}
           kicker="Fund Details & Audit"
-          onClose={() => setViewingFund(null)}
-          subtitle={viewingFund.title}
           title={viewingFund.fundCode}
+          subtitle={viewingFund.title}
+          onClose={() => setViewingFund(null)}
+          footer={(
+            <button
+              type="button"
+              onClick={() => setViewingFund(null)}
+              className="superadmin-action-pill cursor-pointer rounded-xl border px-5 py-2.5 text-xs font-bold transition"
+            >
+              Close
+            </button>
+          )}
         >
-          <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6">
-            <DetailItem label="Hospital Name" value={viewingFund.hospitalName} />
-            <DetailItem label="Hospital ID" mono value={String(viewingFund.hospitalId)} />
-            <DetailItem label="Entry Type" value={<EntryTypeBadge type={viewingFund.entryType} />} />
-            <DetailItem label="Status" value={<StatusPill status={viewingFund.status} />} />
-            <DetailItem label="Category" value={viewingFund.category} />
-            <DetailItem label="Amount" value={money(viewingFund.amount)} />
-            <DetailItem label="Payment Method" value={formatPaymentMethod(viewingFund.paymentMethod)} />
-            <DetailItem label="Reference No." mono value={viewingFund.transactionReference} />
-            <DetailItem label="Entry Date" value={viewingFund.entryDate} />
-            <DetailItem label="Created By" mono value={viewingFund.createdBy} />
-            <DetailItem label="Updated By" mono value={viewingFund.updatedBy} />
-            <DetailItem label="Created At" value={formatRecordDate(viewingFund.createdAt)} />
-            <DetailItem full label="Updated At" value={formatRecordDate(viewingFund.updatedAt)} />
-            <DetailItem full label="Description" value={viewingFund.description} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <DetailCard label="Hospital Name" value={viewingFund.hospitalName} />
+            <DetailCard label="Hospital ID" mono value={String(viewingFund.hospitalId)} />
+            <DetailCard label="Entry Type" value={<EntryBadge type={viewingFund.entryType} />} />
+            <DetailCard label="Status" value={<StatusBadge status={viewingFund.status} />} />
+            <DetailCard label="Category" value={viewingFund.category} />
+            <DetailCard label="Amount" value={money(viewingFund.amount)} />
+            <DetailCard label="Payment Method" value={formatPaymentMethod(viewingFund.paymentMethod)} />
+            <DetailCard label="Reference No." mono value={viewingFund.transactionReference} />
+            <DetailCard label="Entry Date" value={formatDisplayDate(viewingFund.entryDate)} />
+            <DetailCard label="Created By" mono value={viewingFund.createdBy} />
+            <DetailCard label="Updated By" mono value={viewingFund.updatedBy} />
+            <DetailCard label="Created At" value={formatRecordDate(viewingFund.createdAt)} />
+            <DetailCard full label="Updated At" value={formatRecordDate(viewingFund.updatedAt)} />
+            <DetailCard full label="Description" value={viewingFund.description} />
           </div>
-        </FormModal>
+        </Modal>
       )}
 
+      {/* Cancel Fund Confirmation Modal */}
       {cancellingFund && (
-        <CancelConfirmModal
+        <CancelFundModal
           error={cancelError}
           isSubmitting={isCancelling}
           label={`${cancellingFund.fundCode} (${money(cancellingFund.amount)})`}
           onClose={() => setCancellingFund(null)}
           onConfirm={handleConfirmCancel}
-          title="Cancel Fund Entry"
         />
       )}
-    </div>
+    </main>
   );
 }

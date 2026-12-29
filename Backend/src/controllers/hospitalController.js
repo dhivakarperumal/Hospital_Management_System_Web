@@ -28,6 +28,15 @@ function createHospitalController(hospitalService) {
         next(error);
       }
     },
+    async employees(request, response, next) {
+      try {
+        const employees = await hospitalService.employees(request.params.id);
+        if (!employees) return response.status(404).json({ message: "Hospital branch was not found." });
+        response.json({ employees });
+      } catch (error) {
+        next(error);
+      }
+    },
     async create(request, response, next) {
       try {
         const result = await hospitalService.create(

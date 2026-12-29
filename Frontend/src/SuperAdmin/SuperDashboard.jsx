@@ -710,7 +710,7 @@ export default function SuperDashboard() {
         <nav aria-label="Dashboard shortcuts" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
             { label: "Hospital Management", detail: "Review and manage hospital branches", badge: "Hospitals", to: "/superadmin/branches", icon: Building2, color: "superadmin-metric-forest" },
-            { label: "User Management", detail: "Manage admin and staff accounts", badge: "Users", to: "/superadmin/users", icon: Users, color: "superadmin-metric-slate" },
+            { label: "Hospital Directory", detail: "Browse and manage all hospital branches", badge: "Hospitals", to: "/superadmin/users", icon: Building2, color: "superadmin-metric-slate" },
             { label: "Resource Management", detail: "Manage medical supplies and stock", badge: "Resources", to: "/superadmin/materials", icon: ShieldCheck, color: "superadmin-metric-indigo" },
             { label: "Hospital Revenue Report", detail: "Review branch financial performance", badge: "Reports", to: "/superadmin/revenue-reports", icon: CreditCard, color: "superadmin-metric-burgundy" }
           ].map(({ label, detail, badge, to, icon: Icon, color }) => (
