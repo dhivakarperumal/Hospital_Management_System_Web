@@ -7,6 +7,7 @@ export default function UrineTest() {
     <LabTestWorkspace
       addButtonLabel="Add Urine Test"
       codeLabel="Sample ID"
+      collectSampleButtonLabel="Collect Sample"
       icon={TestTube2}
       sampleType="Urine"
       sectionLabel="Laboratory"
