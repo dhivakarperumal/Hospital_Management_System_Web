@@ -419,7 +419,7 @@ function createRoomBedService(pool) {
                 b.created_by AS createdBy, b.created_at AS createdAt, b.updated_by AS updatedBy,
                 b.updated_at AS updatedAt, f.floor_name AS floorName, f.floor_number AS floorNumber,
                 r.room_number AS roomNumber, r.room_name AS roomName,
-                CONCAT(p.first_name, ' ', p.last_name) AS patientName, p.patient_code AS patientCode,
+                CONCAT_WS(' ', NULLIF(TRIM(p.first_name), ''), NULLIF(TRIM(p.last_name), '')) AS patientName, p.patient_code AS patientCode,
                 a.id AS allocationId, a.admission_id AS admissionId
          FROM hospital_beds b
          INNER JOIN hospital_floors f ON f.id = b.floor_id AND f.hospital_id = b.hospital_id
@@ -614,7 +614,7 @@ function createRoomBedService(pool) {
                 a.floor_id AS floorId, a.room_id AS roomId, a.bed_id AS bedId,
                 a.allocation_status AS status, a.allocated_at AS allocatedAt, a.discharged_at AS dischargedAt,
                 a.created_by AS createdBy, a.discharged_by AS dischargedBy,
-                CONCAT(p.first_name, ' ', p.last_name) AS patientName, p.patient_code AS patientCode,
+                CONCAT_WS(' ', NULLIF(TRIM(p.first_name), ''), NULLIF(TRIM(p.last_name), '')) AS patientName, p.patient_code AS patientCode,
                 f.floor_name AS floorName, f.floor_number AS floorNumber,
                 r.room_number AS roomNumber, r.room_name AS roomName, b.bed_number AS bedNumber,
                 b.bed_code AS bedCode

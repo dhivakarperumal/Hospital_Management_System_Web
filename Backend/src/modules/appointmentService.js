@@ -414,7 +414,7 @@ function createAppointmentService(pool) {
          WHERE u.hospital_id = ? AND u.status = 'active' AND e.account_status = 'active'
            AND (? = '' OR e.department = ?)
            AND (LOWER(e.designation) LIKE '%doctor%' OR LOWER(e.role) = 'doctor'
-             OR LOWER(e.login_role) = 'doctor' OR e.professional_registration_number IS NOT NULL)
+             OR LOWER(e.login_role) = 'doctor')
          ORDER BY e.first_name, e.last_name`,
         [actor.hospital_id, String(departmentId), String(departmentId)],
       );

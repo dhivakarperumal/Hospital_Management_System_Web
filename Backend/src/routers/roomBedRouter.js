@@ -2,7 +2,7 @@ const express = require("express");
 
 function createRoomBedRouter(controller, access) {
   const router = express.Router();
-  router.use(access);
+  router.use("/room-beds", access);
   router.get("/room-beds/hospitals", controller.hospitals);
   router.get("/room-beds/dashboard", controller.dashboard);
   router.get("/room-beds/floors", controller.floors);

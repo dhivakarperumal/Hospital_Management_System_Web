@@ -1,13 +1,34 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { jwtDecode } from "jwt-decode";
+import { AUTH_EXPIRED_EVENT } from "../api";
 
 export const AuthContext = createContext();
 
 export const useAuth = () => useContext(AuthContext);
 
+function isTokenExpired(token) {
+  try {
+    const payload = jwtDecode(token);
+    if (typeof payload?.exp !== "number") return false;
+    return payload.exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+}
+
+function clearStoredSession() {
+  localStorage.removeItem("user");
+  localStorage.removeItem("token");
+}
+
 function getStoredUser() {
   const token = localStorage.getItem("token");
   const storedUser = localStorage.getItem("user");
   if (!token || !storedUser) return null;
+  if (isTokenExpired(token)) {
+    clearStoredSession();
+    return null;
+  }
 
   try {
     const user = JSON.parse(storedUser);
@@ -28,9 +49,17 @@ export const AuthProvider = ({ children }) => {
       if (event.key !== null && event.key !== "user" && event.key !== "token") return;
       setUser(getStoredUser());
     };
+    const handleAuthExpired = () => {
+      setUser(null);
+      setLoginOpen(false);
+    };
 
     window.addEventListener("storage", syncStoredSession);
-    return () => window.removeEventListener("storage", syncStoredSession);
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+    return () => {
+      window.removeEventListener("storage", syncStoredSession);
+      window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+    };
   }, []);
 
   const login = useCallback((userData, token) => {
@@ -48,8 +77,7 @@ export const AuthProvider = ({ children }) => {
   const logout = useCallback(() => {
     setUser(null);
     setLoginOpen(false);
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
+    clearStoredSession();
   }, []);
 
   // Map user data for Header/Sidebar compatibility

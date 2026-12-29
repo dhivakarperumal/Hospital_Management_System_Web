@@ -28,8 +28,8 @@ export default function AddBed({
   const isEditing = Boolean(initialValue?.id);
   const visibleRooms = useMemo(
     () => rooms.filter((room) => room.floorId === form.floorId
-      && (room.status === "active" || room.id === form.roomId)),
-    [rooms, form.floorId, form.roomId],
+      && (room.status === "active" || (isEditing && room.id === form.roomId))),
+    [rooms, form.floorId, form.roomId, isEditing],
   );
   const change = (event) => {
     const { name, value } = event.target;
@@ -51,7 +51,7 @@ export default function AddBed({
             >
               <option value="">Select a floor</option>
               {floors
-                .filter((floor) => floor.status === "active" || floor.id === form.floorId)
+                .filter((floor) => floor.status === "active" || (isEditing && floor.id === form.floorId))
                 .map((floor) => (
                   <option key={floor.id} value={floor.id}>
                     {floor.floorName} · {floor.floorNumber}

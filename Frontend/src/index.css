@@ -681,8 +681,15 @@ body{
     box-shadow: 0 12px 24px -10px color-mix(in srgb, var(--color-primary) 75%, transparent);
   }
 
-  .superadmin-dashboard-accent-button:hover {
+  .superadmin-dashboard-accent-button:hover:not(:disabled) {
     background: linear-gradient(135deg, #4FE0D1 0%, var(--color-primary-dark) 100%);
+  }
+
+  .superadmin-dashboard-accent-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+    box-shadow: none;
+    filter: saturate(0.45);
   }
 
   .superadmin-hero-chip {
@@ -697,7 +704,7 @@ body{
     color: #FFFFFF;
   }
 
-  .superadmin-hero-secondary-button:hover {
+  .superadmin-hero-secondary-button:hover:not(:disabled) {
     border-color: rgba(95, 227, 212, 0.55);
     background: rgba(255, 255, 255, 0.18);
   }
@@ -1156,7 +1163,7 @@ body{
     color: var(--color-secondary);
   }
 
-  .superadmin-action-pill:hover {
+  .superadmin-action-pill:hover:not(:disabled) {
     border-color: var(--color-primary);
     background: var(--color-light-teal);
     color: var(--color-primary-dark);

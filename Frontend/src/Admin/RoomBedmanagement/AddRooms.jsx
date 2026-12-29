@@ -34,7 +34,7 @@ export default function AddRooms({ initialValue, floors = [], onSubmit, onCancel
           >
             <option value="">Select a floor</option>
             {floors
-              .filter((floor) => floor.status === "active" || floor.id === form.floorId)
+              .filter((floor) => floor.status === "active" || (isEditing && floor.id === form.floorId))
               .map((floor) => (
                 <option key={floor.id} value={floor.id}>
                   {floor.floorName} · {floor.floorNumber}

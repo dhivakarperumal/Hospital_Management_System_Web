@@ -303,6 +303,8 @@ function SelectField({
   onChange,
   options,
   required = false,
+  disabled = false,
+  placeholder,
   error,
   className = "",
 }) {
@@ -318,11 +320,12 @@ function SelectField({
           value={value}
           onChange={onChange}
           required={required}
+          disabled={disabled}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${name}-error` : undefined}
-          className={`${inputClass} cursor-pointer appearance-none pr-9 ${error ? errorInputClass : ""}`}
+          className={`${inputClass} appearance-none pr-9 ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${error ? errorInputClass : ""}`}
         >
-          <option value="">Select {label.toLowerCase()}</option>
+          <option value="">{placeholder || `Select ${label.toLowerCase()}`}</option>
           {options.map((option) => (
             <option key={option} value={option}>{option}</option>
           ))}
@@ -486,6 +489,9 @@ export default function AddPatient() {
   const [activeSection, setActiveSection] = useState("basic");
   const [completedSections, setCompletedSections] = useState(() => new Set());
   const [form, setForm] = useState(createInitialForm);
+  const [availableDoctors, setAvailableDoctors] = useState([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(true);
+  const [doctorLoadError, setDoctorLoadError] = useState("");
   const [patientPhoto, setPatientPhoto] = useState(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState("");
   const [insuranceCard, setInsuranceCard] = useState(null);
@@ -519,6 +525,9 @@ export default function AddPatient() {
         const patientForm = Object.fromEntries(
           Object.keys(initialForm).map((fieldName) => [fieldName, patient[fieldName] ?? initialForm[fieldName]]),
         );
+        setAvailableDoctors([]);
+        setDoctorsLoading(true);
+        setDoctorLoadError("");
         setForm({
           ...patientForm,
           dateOfBirth: dateInputValue(patient.dateOfBirth),
@@ -547,6 +556,30 @@ export default function AddPatient() {
       });
     return () => controller.abort();
   }, [id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get("/doctors/by-department", {
+      params: form.department ? { departmentId: form.department } : {},
+      signal: controller.signal,
+    })
+      .then(({ data }) => {
+        const doctors = Array.isArray(data?.doctors) ? data.doctors : [];
+        setAvailableDoctors(doctors
+          .filter((doctor) => String(doctor?.name || "").trim())
+          .map((doctor) => ({ ...doctor, name: String(doctor.name).trim() })));
+      })
+      .catch((requestError) => {
+        if (controller.signal.aborted) return;
+        console.error("Could not load available doctors:", requestError);
+        setAvailableDoctors([]);
+        setDoctorLoadError(requestError.response?.data?.message || "Unable to load available doctors.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDoctorsLoading(false);
+      });
+    return () => controller.abort();
+  }, [form.department]);
 
   const activeIndex = SECTIONS.findIndex((section) => section.id === activeSection);
   const currentSection = SECTIONS[activeIndex] || SECTIONS[0];
@@ -579,11 +612,21 @@ export default function AddPatient() {
     if (typeof nextValue === "string" && name === "aadhaarNumber") {
       nextValue = nextValue.replace(/\D/g, "").slice(0, 12);
     }
-    setForm((current) => ({ ...current, [name]: nextValue }));
-    if (errors[name]) {
+    if (name === "department") {
+      setAvailableDoctors([]);
+      setDoctorsLoading(true);
+      setDoctorLoadError("");
+    }
+    setForm((current) => ({
+      ...current,
+      [name]: nextValue,
+      ...(name === "department" ? { doctorName: "" } : {}),
+    }));
+    if (errors[name] || name === "department") {
       setErrors((current) => {
         const next = { ...current };
         delete next[name];
+        if (name === "department") delete next.doctorName;
         return next;
       });
     }
@@ -657,6 +700,13 @@ export default function AddPatient() {
         if (!String(form[field] || "").trim()) {
           nextErrors[field] = "This field is required.";
         }
+      }
+    }
+    if (checkSet.has("visit") && form.doctorName) {
+      if (doctorsLoading) {
+        nextErrors.doctorName = "Wait for the available doctor list to load.";
+      } else if (!availableDoctors.some((doctor) => doctor.name === form.doctorName)) {
+        nextErrors.doctorName = "Select an available doctor from the list.";
       }
     }
     if (checkSet.has("basic") && form.aadhaarNumber && digits(form.aadhaarNumber).length !== 12) {
@@ -1266,7 +1316,40 @@ export default function AddPatient() {
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {select("Visit Type", "visitType", ["OPD (Outpatient)", "IPD (Inpatient)", "Emergency", "Follow-up"], true)}
                 {select("Department", "department", DEPARTMENTS, true)}
-                {field("Doctor Name", "doctorName", { required: true })}
+                <SelectField
+                  label="Doctor Name"
+                  name="doctorName"
+                  value={form.doctorName}
+                  onChange={handleChange}
+                  options={availableDoctors.map((doctor) => doctor.name)}
+                  required
+                  disabled={doctorsLoading || Boolean(doctorLoadError) || availableDoctors.length === 0}
+                  placeholder={
+                    doctorsLoading
+                      ? "Loading available doctors..."
+                      : doctorLoadError
+                        ? "Doctors unavailable"
+                        : availableDoctors.length
+                          ? "Select doctor name"
+                          : "No active doctors available"
+                  }
+                  error={errors.doctorName}
+                />
+                {doctorLoadError && (
+                  <p role="alert" className="self-end text-[11px] font-medium text-rose-600">
+                    {doctorLoadError}
+                  </p>
+                )}
+                {!doctorsLoading && !doctorLoadError && form.department && availableDoctors.length === 0 && (
+                  <p className="superadmin-text-muted self-end text-[11px]">
+                    No active doctors are available in {form.department}.
+                  </p>
+                )}
+                {!doctorsLoading && !doctorLoadError && !form.department && availableDoctors.length === 0 && (
+                  <p className="superadmin-text-muted self-end text-[11px]">
+                    No active doctors are available in this hospital.
+                  </p>
+                )}
                 {field("Appointment Date", "appointmentDate", { type: "date" })}
                 {field("Appointment Time", "appointmentTime", { type: "time" })}
                 <Field

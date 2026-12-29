@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   BedDouble,
   Building2,
   CheckCircle2,
@@ -192,6 +193,7 @@ function StatCard({ label, value, suffix = "", note, icon: Icon, theme }) {
 export default function RoomBedManagement() {
   const [hospitals, setHospitals] = useState([]);
   const [hospitalId, setHospitalId] = useState("");
+  const [hospitalError, setHospitalError] = useState("");
   const [summary, setSummary] = useState({});
   const [floors, setFloors] = useState([]);
   const [rooms, setRooms] = useState([]);
@@ -208,9 +210,12 @@ export default function RoomBedManagement() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modal, setModal] = useState(null);
+  const loadRequestRef = useRef(0);
+  const hospitalRequestRef = useRef(0);
 
   const loadData = useCallback(async (selectedHospitalId, nextAllocationPage = 1) => {
     if (!selectedHospitalId) return;
+    const requestId = ++loadRequestRef.current;
     setLoading(true);
     try {
       const params = { hospitalId: selectedHospitalId };
@@ -221,44 +226,76 @@ export default function RoomBedManagement() {
         api.get("/room-beds/beds", { params: { ...params, includeInactive: true } }),
         api.get("/room-beds/allocations", { params: { ...params, page: nextAllocationPage, pageSize: ALLOCATION_PAGE_SIZE } }),
       ]);
+      if (requestId !== loadRequestRef.current) return;
+      const totalAllocations = historyResponse.data.data.pagination?.total || 0;
+      const maxAllocationPage = Math.max(1, Math.ceil(totalAllocations / ALLOCATION_PAGE_SIZE));
+      let nextAllocations = historyResponse.data.data.allocations || [];
+      let resolvedAllocationPage = nextAllocationPage;
+      if (nextAllocationPage > maxAllocationPage && totalAllocations > 0) {
+        const clampedHistory = await api.get("/room-beds/allocations", {
+          params: { ...params, page: maxAllocationPage, pageSize: ALLOCATION_PAGE_SIZE },
+        });
+        if (requestId !== loadRequestRef.current) return;
+        nextAllocations = clampedHistory.data.data.allocations || [];
+        resolvedAllocationPage = maxAllocationPage;
+      }
       setSummary(dashboardResponse.data.data || {});
       setFloors(floorsResponse.data.data || []);
       setRooms(roomsResponse.data.data || []);
       setBeds(bedsResponse.data.data || []);
-      setAllocations(historyResponse.data.data.allocations || []);
-      setAllocationTotal(historyResponse.data.data.pagination.total || 0);
-      setAllocationPage(nextAllocationPage);
+      setAllocations(nextAllocations);
+      setAllocationTotal(totalAllocations);
+      setAllocationPage(resolvedAllocationPage);
     } catch (error) {
+      if (requestId !== loadRequestRef.current) return;
       console.error("Could not load bed management data:", error);
-      toast.error(error.response?.data?.message || "Could not load the bed management dashboard.");
+      if (error.response?.status !== 401) {
+        toast.error(error.response?.data?.message || "Could not load the bed management dashboard.");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    api
-      .get("/room-beds/hospitals")
-      .then(({ data }) => {
-        if (!active) return;
-        const availableHospitals = data.data || [];
-        setHospitals(availableHospitals);
-        const savedHospitalId = availableHospitals[0]?.id || "";
-        setHospitalId(savedHospitalId);
-        if (savedHospitalId) void loadData(savedHospitalId, 1);
-        else setLoading(false);
-      })
-      .catch((error) => {
-        if (!active) return;
-        console.error("Could not load hospital choices for bed management:", error);
-        toast.error(error.response?.data?.message || "Could not identify your hospital.");
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const loadHospitals = useCallback(async () => {
+    const requestId = ++hospitalRequestRef.current;
+    setLoading(true);
+    setHospitalError("");
+    try {
+      const { data } = await api.get("/room-beds/hospitals");
+      if (requestId !== hospitalRequestRef.current) return;
+      const availableHospitals = data.data || [];
+      setHospitals(availableHospitals);
+      const savedHospitalId = availableHospitals[0]?.id || "";
+      setHospitalId(savedHospitalId);
+      if (savedHospitalId) await loadData(savedHospitalId, 1);
+      else setLoading(false);
+    } catch (error) {
+      if (requestId !== hospitalRequestRef.current) return;
+      console.error("Could not load hospital choices for bed management:", error);
+      const message = error.response?.data?.message || "Could not identify your hospital.";
+      setHospitalError(message);
+      setHospitals([]);
+      setHospitalId("");
+      setLoading(false);
+      if (error.response?.status !== 401) {
+        toast.error(message);
+      }
+    }
   }, [loadData]);
+
+  useEffect(() => {
+    const timerId = window.setTimeout(() => {
+      void loadHospitals();
+    }, 0);
+    return () => {
+      window.clearTimeout(timerId);
+      hospitalRequestRef.current += 1;
+      loadRequestRef.current += 1;
+    };
+  }, [loadHospitals]);
 
   useEffect(() => {
     if (!modal) return undefined;
@@ -272,6 +309,12 @@ export default function RoomBedManagement() {
   const changeHospital = (event) => {
     setSelectedFloorId("");
     setSelectedRoomId("");
+    setSummary({});
+    setFloors([]);
+    setRooms([]);
+    setBeds([]);
+    setAllocations([]);
+    setAllocationTotal(0);
     setBedPage(1);
     setAllocationPage(1);
     setHospitalId(event.target.value);
@@ -379,7 +422,7 @@ export default function RoomBedManagement() {
   const hasActiveFloor = floors.some((floor) => floor.status === "active");
 
   return (
-    <main className="space-y-5 pb-6">
+    <div className="space-y-5 pb-6">
       {/* Hero Banner */}
       <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 sm:p-6">
         <div
@@ -441,7 +484,7 @@ export default function RoomBedManagement() {
               type="button"
               disabled={!hospitalId}
               onClick={() => setModal({ type: "floor", record: null })}
-              className="superadmin-dashboard-accent-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+              className="superadmin-dashboard-accent-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
             >
               <Plus size={17} aria-hidden="true" /> Add Floor
             </button>
@@ -505,16 +548,41 @@ export default function RoomBedManagement() {
           />
           <StatCard
             label="Occupancy Rate"
-            value={totalBedsCount > 0 ? occupancyRate : 0}
+            value={hospitalId ? occupancyRate : null}
             suffix="%"
-            note={totalBedsCount > 0 ? `${occupiedBedsCount} of ${totalBedsCount} beds occupied` : "No beds registered yet"}
+            note={
+              !hospitalId
+                ? "Connect a hospital to view occupancy"
+                : totalBedsCount > 0
+                  ? `${occupiedBedsCount} of ${totalBedsCount} beds occupied`
+                  : "No beds registered yet"
+            }
             icon={Percent}
             theme="orange"
           />
         </div>
       </section>
 
-      {!hospitalId && !loading && (
+      {hospitalError && !loading && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-semibold text-rose-800 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span className="flex items-center gap-2.5">
+            <AlertTriangle size={18} className="shrink-0" aria-hidden="true" />
+            <span>{hospitalError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadHospitals()}
+            className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start rounded-xl border border-rose-300 bg-white px-3.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 sm:self-center"
+          >
+            <RefreshCw size={13} aria-hidden="true" /> Retry
+          </button>
+        </div>
+      )}
+
+      {!hospitalError && !hospitalId && !loading && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-semibold text-amber-800">
           No hospital is linked to your account. Ask an administrator to assign your hospital before managing beds.
         </div>
@@ -673,7 +741,7 @@ export default function RoomBedManagement() {
                 type="button"
                 disabled={!hospitalId}
                 onClick={() => setModal({ type: "floor", record: null })}
-                className="superadmin-dashboard-accent-button mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition"
+                className="superadmin-dashboard-accent-button mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus size={14} aria-hidden="true" /> Add Floor
               </button>
@@ -757,11 +825,17 @@ export default function RoomBedManagement() {
                         <div className="superadmin-divider mt-3 flex items-center justify-between gap-2 border-t pt-2.5">
                           <button
                             type="button"
+                            disabled={selectedFloor.status !== "active" || room.status !== "active"}
+                            title={
+                              selectedFloor.status !== "active" || room.status !== "active"
+                                ? "Activate the floor and room before adding beds"
+                                : `Add bed to Room ${room.roomNumber}`
+                            }
                             onClick={() => setModal({
                               type: "bed",
                               record: { floorId: selectedFloorId, roomId: room.id },
                             })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--color-light-teal)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--color-primary-dark)] transition hover:opacity-90"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--color-light-teal)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--color-primary-dark)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <Plus size={13} aria-hidden="true" /> Add Bed
                           </button>
@@ -941,7 +1015,12 @@ export default function RoomBedManagement() {
                 disabled={!hospitalId}
                 onClick={() => setModal({
                   type: "bed",
-                  record: selectedFloorId ? { floorId: selectedFloorId, roomId: selectedRoomId || "" } : null,
+                  record: selectedFloor?.status === "active"
+                    ? {
+                      floorId: selectedFloorId,
+                      roomId: selectedRoom?.status === "active" ? selectedRoomId : "",
+                    }
+                    : null,
                 })}
                 className="superadmin-dashboard-accent-button inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -983,7 +1062,7 @@ export default function RoomBedManagement() {
                 type="button"
                 disabled={!hospitalId}
                 onClick={() => setModal({ type: "bed", record: null })}
-                className="superadmin-dashboard-accent-button mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold transition"
+                className="superadmin-dashboard-accent-button mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus size={15} aria-hidden="true" /> Add Bed
               </button>
@@ -1367,7 +1446,11 @@ export default function RoomBedManagement() {
                   onCancel={() => setModal(null)}
                   onCreateRoom={() => setModal({
                     type: "room",
-                    record: { floorId: modal.record?.floorId || selectedFloorId },
+                    record: {
+                      floorId: floors.some((floor) => floor.id === (modal.record?.floorId || selectedFloorId) && floor.status === "active")
+                        ? (modal.record?.floorId || selectedFloorId)
+                        : "",
+                    },
                   })}
                   onSubmit={saveRecord}
                 />
@@ -1376,6 +1459,6 @@ export default function RoomBedManagement() {
           </section>
         </div>
       )}
-    </main>
+    </div>
   );
 }
