@@ -18,6 +18,7 @@ import api from "../api";
 import { useAuth } from "../PrivateRouter/AuthContext";
 import { GlassMetric } from "./Medicine/CatalogueUI";
 import { getPharmacistIdentity } from "./Utils/identity";
+import TodayAttendanceCard from "../Components/Attendance/TodayAttendanceCard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LOW_STOCK_THRESHOLD = 20;
@@ -286,6 +287,8 @@ export default function Dashboard() {
           </button>
         </div>
       )}
+
+      <TodayAttendanceCard summaryPath="/pharmacist/attendance/summary" />
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <GlassMetric

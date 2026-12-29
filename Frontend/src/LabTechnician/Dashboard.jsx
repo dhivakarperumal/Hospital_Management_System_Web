@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../PrivateRouter/AuthContext";
 import { GlassMetric } from "../Pharmacist/Medicine/CatalogueUI";
 import { getLabTechnicianIdentity } from "./Utils/identity";
+import TodayAttendanceCard from "../Components/Attendance/TodayAttendanceCard";
 
 const glassCardStyle = {
   background: "linear-gradient(135deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.9) 55%, rgba(220,244,240,0.48) 100%)",
@@ -112,6 +113,8 @@ export default function Dashboard() {
           </div>
         </div>
       </section>
+
+      <TodayAttendanceCard summaryPath="/lab-technician/attendance/summary" />
 
       {/* 4 Glass Metric Cards */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

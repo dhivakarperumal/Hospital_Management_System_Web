@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api";
+import TodayAttendanceCard from "../Components/Attendance/TodayAttendanceCard";
 
 const EMPTY_SUMMARY = {
   total: 0,
@@ -201,6 +202,8 @@ export default function ReceptionistDashboard() {
           </button>
         </div>
       )}
+
+      <TodayAttendanceCard summaryPath="/receptionist/attendance/summary" />
 
       {summary && (
         <>

@@ -44,6 +44,7 @@ import { toast } from "react-hot-toast";
 import { AuthContext } from "../PrivateRouter/AuthContext";
 import api from "../api";
 import { formatCurrency } from "../utils/currency";
+import TodayAttendanceCard from "../Components/Attendance/TodayAttendanceCard";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
@@ -356,6 +357,8 @@ function DoctorDashboardSummary({
           {error}
         </div>
       )}
+
+      <TodayAttendanceCard summaryPath="/doctor/attendance/summary" />
 
       <section aria-label="Doctor appointment statistics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {cards.map(({ label, value, icon: Icon }) => (

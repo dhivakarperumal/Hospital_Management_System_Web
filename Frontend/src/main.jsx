@@ -76,6 +76,7 @@ const ExpensesManagement = React.lazy(() => import("./Admin/Finance/ExpensesMana
 const EmployeeSalary = React.lazy(() => import("./Admin/Finance/EmployeeSalary.jsx"));
 const AttendancePage = React.lazy(() => import("./Admin/Attendance/AttendancePage.jsx"));
 const EmployeeAttendanceSummary = React.lazy(() => import("./Components/Attendance/EmployeeAttendanceSummary.jsx"));
+const AttendanceGate = React.lazy(() => import("./Components/Attendance/AttendanceGate.jsx"));
 const AllEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AllEquipment.jsx"));
 const AddEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AddEquipment.jsx"));
 const EquipmentDetails = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentDetails.jsx"));
@@ -124,7 +125,7 @@ const router = createHashRouter([
     path: "/doctor",
     element: (
       <PrivateRoute allowedRoles={["doctor"]}>
-        <DoctorPanel />
+        <AttendanceGate><DoctorPanel /></AttendanceGate>
       </PrivateRoute>
     ),
     errorElement: <ErrorPage />,
@@ -139,7 +140,7 @@ const router = createHashRouter([
     path: "/receptionist",
     element: (
       <PrivateRoute allowedRoles={["receptionist"]}>
-        <ReceptionistPanel />
+        <AttendanceGate><ReceptionistPanel /></AttendanceGate>
       </PrivateRoute>
     ),
     errorElement: <ErrorPage />,
@@ -159,7 +160,7 @@ const router = createHashRouter([
     path: "/admin",
     element: (
       <PrivateRoute allowedRoles={["admin", "employee"]}>
-        <AdminPortalGate><AdminProvider><AdminPanel /></AdminProvider></AdminPortalGate>
+        <AttendanceGate><AdminPortalGate><AdminProvider><AdminPanel /></AdminProvider></AdminPortalGate></AttendanceGate>
       </PrivateRoute>
     ),
     errorElement: <ErrorPage />,
@@ -235,7 +236,7 @@ const router = createHashRouter([
   },
   {
     path: "/pharmacist",
-    element: <PharmacistPanel />,
+    element: <AttendanceGate><PharmacistPanel /></AttendanceGate>,
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <PharmacistDashboard /> },
@@ -259,7 +260,7 @@ const router = createHashRouter([
   },
   {
     path: "/lab-technician",
-    element: <LabTechnicianPanel />,
+    element: <AttendanceGate><LabTechnicianPanel /></AttendanceGate>,
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <LabTechnicianDashboard /> },
