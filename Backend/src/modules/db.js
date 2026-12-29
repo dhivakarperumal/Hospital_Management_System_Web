@@ -673,6 +673,201 @@ async function migrateEquipmentRequestIdsToNumeric(pool) {
   }
 }
 
+async function migrateEquipmentRequestDataToJson(pool) {
+  const tables = [
+    {
+      table: "equipment_request_items",
+      field: "request_items",
+      orderBy: "request_id, created_at, id",
+      mapRecord: (row) => ({
+        id: row.id,
+        request_id: row.request_id,
+        equipment_id: row.equipment_id,
+        equipment_name: row.equipment_name,
+        equipment_category: row.equipment_category,
+        requested_quantity: row.requested_quantity,
+        approved_quantity: row.approved_quantity,
+        issued_quantity: row.issued_quantity,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      }),
+    },
+    {
+      table: "equipment_request_history",
+      field: "request_history",
+      orderBy: "request_id, created_at, id",
+      mapRecord: (row) => ({
+        id: row.id,
+        request_id: row.request_id,
+        hospital_id: row.hospital_id,
+        actor_user_id: row.actor_user_id,
+        actor_role: row.actor_role,
+        action: row.action,
+        old_status: row.old_status,
+        new_status: row.new_status,
+        remarks: row.remarks,
+        details: row.details === null || row.details === undefined
+          ? null
+          : typeof row.details === "string" ? JSON.parse(row.details) : row.details,
+        created_at: row.created_at,
+      }),
+    },
+    {
+      table: "equipment_issues",
+      field: "issue_records",
+      orderBy: "request_id, issued_at, id",
+      mapRecord: (row) => ({
+        id: row.id,
+        request_id: row.request_id,
+        request_item_id: row.request_item_id,
+        equipment_id: row.equipment_id,
+        hospital_id: row.hospital_id,
+        quantity: row.quantity,
+        issued_by_user_id: row.issued_by_user_id,
+        confirmed_by_user_id: row.confirmed_by_user_id,
+        issued_at: row.issued_at,
+        confirmed_at: row.confirmed_at,
+      }),
+    },
+    {
+      table: "equipment_request_notifications",
+      field: "request_notifications",
+      orderBy: "request_id, created_at, id",
+      mapRecord: (row) => ({
+        id: row.id,
+        request_id: row.request_id,
+        hospital_id: row.hospital_id,
+        recipient_user_id: row.recipient_user_id,
+        notification_type: row.notification_type,
+        message: row.message,
+        read_at: row.read_at,
+        created_at: row.created_at,
+      }),
+    },
+  ];
+  const [columns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_requests'`,
+  );
+  const existingColumns = new Set(columns.map((column) => column.COLUMN_NAME));
+  const fields = [
+    ["request_items", "JSON NULL"],
+    ["request_history", "JSON NULL"],
+    ["issue_records", "JSON NULL"],
+    ["request_notifications", "JSON NULL"],
+  ];
+  for (const [column, definition] of fields) {
+    if (!existingColumns.has(column)) {
+      await pool.query(`ALTER TABLE equipment_requests ADD COLUMN ${column} ${definition}`);
+    }
+  }
+
+  const existingTables = new Set();
+  for (const { table } of tables) {
+    if (await equipmentTableExists(pool, table)) existingTables.add(table);
+  }
+  if (existingTables.size) {
+    const allowedForeignKeyReferences = new Map([
+      ["equipment_requests", new Set(tables.map((entry) => entry.table))],
+      ["equipment_request_items", new Set(["equipment_issues"])],
+    ]);
+    const referencedTableNames = [...allowedForeignKeyReferences.keys()];
+    const [foreignKeys] = await pool.execute(
+      `SELECT TABLE_NAME, REFERENCED_TABLE_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+         AND REFERENCED_TABLE_NAME IN (${referencedTableNames.map(() => "?").join(", ")})`,
+      referencedTableNames,
+    );
+    const unexpectedForeignKeys = foreignKeys.filter((foreignKey) =>
+      !allowedForeignKeyReferences.get(foreignKey.REFERENCED_TABLE_NAME)
+        ?.has(foreignKey.TABLE_NAME),
+    );
+    if (unexpectedForeignKeys.length) {
+      throw new Error(
+        `Cannot consolidate equipment request tables while ${unexpectedForeignKeys.map((item) => item.TABLE_NAME).join(", ")} references request data.`,
+      );
+    }
+
+    for (const table of existingTables) {
+      const [[orphaned]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM ${table} child
+         LEFT JOIN equipment_requests request ON request.id = child.request_id
+         WHERE child.request_id IS NULL OR request.id IS NULL`,
+      );
+      if (Number(orphaned.total) > 0) {
+        throw new Error(
+          `Cannot consolidate equipment request tables: ${table} contains records without a matching request.`,
+        );
+      }
+    }
+    if (existingTables.has("equipment_issues") && existingTables.has("equipment_request_items")) {
+      const [[orphanedIssues]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM equipment_issues issue
+         LEFT JOIN equipment_request_items item
+           ON item.id = issue.request_item_id AND item.request_id = issue.request_id
+         WHERE item.id IS NULL`,
+      );
+      if (Number(orphanedIssues.total) > 0) {
+        throw new Error(
+          "Cannot consolidate equipment request tables: issue records reference missing request items.",
+        );
+      }
+    }
+
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const recordsByRequest = new Map();
+      for (const definition of tables) {
+        if (!existingTables.has(definition.table)) continue;
+        const [rows] = await connection.execute(
+          `SELECT * FROM ${definition.table} ORDER BY ${definition.orderBy}`,
+        );
+        for (const row of rows) {
+          const records = recordsByRequest.get(row.request_id) || {};
+          records[definition.field] = records[definition.field] || [];
+          records[definition.field].push(definition.mapRecord(row));
+          recordsByRequest.set(row.request_id, records);
+        }
+      }
+      for (const [requestId, record] of recordsByRequest) {
+        for (const [column, values] of Object.entries(record)) {
+          await connection.execute(
+            `UPDATE equipment_requests SET ${column} = ? WHERE id = ? AND ${column} IS NULL`,
+            [JSON.stringify(values), requestId],
+          );
+        }
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  await pool.query(
+    `UPDATE equipment_requests SET
+       request_items = COALESCE(request_items, JSON_ARRAY()),
+       request_history = COALESCE(request_history, JSON_ARRAY()),
+       issue_records = COALESCE(issue_records, JSON_ARRAY()),
+       request_notifications = COALESCE(request_notifications, JSON_ARRAY())
+     WHERE request_items IS NULL OR request_history IS NULL
+        OR issue_records IS NULL OR request_notifications IS NULL`,
+  );
+
+  for (const table of [
+    "equipment_request_notifications",
+    "equipment_request_history",
+    "equipment_issues",
+    "equipment_request_items",
+  ]) {
+    if (existingTables.has(table)) await pool.query(`DROP TABLE ${table}`);
+  }
+}
+
 async function ensureEquipmentCategoriesTable(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_categories (
@@ -2360,6 +2555,10 @@ async function initializeDatabase(pool) {
       status ENUM('pending','info_requested','approved','partially_approved','ready_to_issue','partially_issued','issued','confirmed','rejected','cancelled') NOT NULL DEFAULT 'pending',
       admin_remarks TEXT NULL,
       supporting_documents JSON NULL,
+      request_items JSON NULL,
+      request_history JSON NULL,
+      issue_records JSON NULL,
+      request_notifications JSON NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       KEY equipment_request_hospital_status (hospital_id, status, created_at),
@@ -2373,112 +2572,36 @@ async function initializeDatabase(pool) {
 
   await migrateEquipmentRequestIdsToNumeric(pool);
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_request_items (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      request_id BIGINT UNSIGNED NOT NULL,
-      equipment_id CHAR(36) NULL,
-      equipment_name VARCHAR(255) NOT NULL,
-      equipment_category VARCHAR(255) NULL,
-      requested_quantity INT UNSIGNED NOT NULL,
-      approved_quantity INT UNSIGNED NOT NULL DEFAULT 0,
-      issued_quantity INT UNSIGNED NOT NULL DEFAULT 0,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY equipment_request_item_equipment (request_id, equipment_id),
-      KEY equipment_request_item_equipment_idx (equipment_id),
-      CONSTRAINT equipment_request_item_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
-      CONSTRAINT equipment_request_item_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE RESTRICT
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
   const [equipmentRequestItemColumns] = await pool.execute(
     `SELECT COLUMN_NAME, IS_NULLABLE
      FROM INFORMATION_SCHEMA.COLUMNS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_request_items'`,
   );
-  const equipmentRequestItemColumnNames = new Set(
-    equipmentRequestItemColumns.map((column) => column.COLUMN_NAME),
-  );
-  if (!equipmentRequestItemColumnNames.has("equipment_name")) {
-    await pool.query("ALTER TABLE equipment_request_items ADD COLUMN equipment_name VARCHAR(255) NULL AFTER equipment_id");
-  }
-  if (!equipmentRequestItemColumnNames.has("equipment_category")) {
-    await pool.query("ALTER TABLE equipment_request_items ADD COLUMN equipment_category VARCHAR(255) NULL AFTER equipment_name");
-  }
-  await pool.query(
-    `UPDATE equipment_request_items i
-     INNER JOIN equipment e ON e.id = i.equipment_id
-     LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
-     SET i.equipment_name = COALESCE(i.equipment_name, e.name),
-         i.equipment_category = COALESCE(i.equipment_category, c.name, e.category_name)
-     WHERE i.equipment_name IS NULL OR i.equipment_category IS NULL`,
-  );
-  const equipmentIdColumn = equipmentRequestItemColumns.find((column) => column.COLUMN_NAME === "equipment_id");
-  if (equipmentIdColumn?.IS_NULLABLE === "NO") {
-    await pool.query("ALTER TABLE equipment_request_items MODIFY equipment_id CHAR(36) NULL");
+  if (equipmentRequestItemColumns.length) {
+    const equipmentRequestItemColumnNames = new Set(
+      equipmentRequestItemColumns.map((column) => column.COLUMN_NAME),
+    );
+    if (!equipmentRequestItemColumnNames.has("equipment_name")) {
+      await pool.query("ALTER TABLE equipment_request_items ADD COLUMN equipment_name VARCHAR(255) NULL AFTER equipment_id");
+    }
+    if (!equipmentRequestItemColumnNames.has("equipment_category")) {
+      await pool.query("ALTER TABLE equipment_request_items ADD COLUMN equipment_category VARCHAR(255) NULL AFTER equipment_name");
+    }
+    await pool.query(
+      `UPDATE equipment_request_items i
+       INNER JOIN equipment e ON e.id = i.equipment_id
+       LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
+       SET i.equipment_name = COALESCE(i.equipment_name, e.name),
+           i.equipment_category = COALESCE(i.equipment_category, c.name, e.category_name)
+       WHERE i.equipment_name IS NULL OR i.equipment_category IS NULL`,
+    );
+    const equipmentIdColumn = equipmentRequestItemColumns.find((column) => column.COLUMN_NAME === "equipment_id");
+    if (equipmentIdColumn?.IS_NULLABLE === "NO") {
+      await pool.query("ALTER TABLE equipment_request_items MODIFY equipment_id CHAR(36) NULL");
+    }
   }
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_request_history (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      request_id BIGINT UNSIGNED NOT NULL,
-      hospital_id CHAR(36) NOT NULL,
-      actor_user_id BIGINT UNSIGNED NULL,
-      actor_role VARCHAR(32) NOT NULL,
-      action VARCHAR(40) NOT NULL,
-      old_status VARCHAR(32) NULL,
-      new_status VARCHAR(32) NULL,
-      remarks TEXT NULL,
-      details JSON NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY equipment_request_history_request (request_id, created_at),
-      CONSTRAINT equipment_request_history_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
-      CONSTRAINT equipment_request_history_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_request_history_user_fk FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_issues (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      request_id BIGINT UNSIGNED NOT NULL,
-      request_item_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
-      hospital_id CHAR(36) NOT NULL,
-      quantity INT UNSIGNED NOT NULL,
-      issued_by_user_id BIGINT UNSIGNED NOT NULL,
-      confirmed_by_user_id BIGINT UNSIGNED NULL,
-      issued_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      confirmed_at TIMESTAMP NULL,
-      KEY equipment_issue_request (request_id, issued_at),
-      KEY equipment_issue_equipment (equipment_id, issued_at),
-      CONSTRAINT equipment_issue_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
-      CONSTRAINT equipment_issue_item_fk FOREIGN KEY (request_item_id) REFERENCES equipment_request_items(id) ON DELETE RESTRICT,
-      CONSTRAINT equipment_issue_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE RESTRICT,
-      CONSTRAINT equipment_issue_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_issue_issuer_fk FOREIGN KEY (issued_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
-      CONSTRAINT equipment_issue_confirmer_fk FOREIGN KEY (confirmed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS equipment_request_notifications (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      request_id BIGINT UNSIGNED NOT NULL,
-      hospital_id CHAR(36) NOT NULL,
-      recipient_user_id BIGINT UNSIGNED NOT NULL,
-      notification_type VARCHAR(32) NOT NULL,
-      message VARCHAR(500) NOT NULL,
-      read_at TIMESTAMP NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY equipment_request_notification_recipient (recipient_user_id, read_at, created_at),
-      KEY equipment_request_notification_request (request_id, created_at),
-      CONSTRAINT equipment_request_notification_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
-      CONSTRAINT equipment_request_notification_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
-      CONSTRAINT equipment_request_notification_user_fk FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  await migrateEquipmentRequestDataToJson(pool);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS patients (

@@ -55,6 +55,14 @@ function parseJson(value, fallback) {
   }
 }
 
+function requestJsonArray(value, field) {
+  const result = parseJson(value, []);
+  if (!Array.isArray(result)) {
+    throw requestError(`Equipment request ${field} must contain a JSON array.`, 500);
+  }
+  return result;
+}
+
 function departmentNames(value) {
   const parsed = parseJson(value, []);
   const list = Array.isArray(parsed) ? parsed : Object.values(parsed || {});
@@ -143,6 +151,54 @@ function normalizePayload(body = {}) {
 
 function createEquipmentRequestService(pool) {
   const isAdmin = (access) => ["admin", "superadmin"].includes(access?.role);
+  const requestJsonColumns = new Set(["request_items", "request_history", "issue_records", "request_notifications"]);
+
+  async function readRequestJsonArray(executor, requestId, column) {
+    if (!requestJsonColumns.has(column)) throw new Error("Unsupported equipment request JSON column.");
+    const [rows] = await executor.execute(
+      `SELECT ${column} FROM equipment_requests WHERE id = ? LIMIT 1 FOR UPDATE`,
+      [requestId],
+    );
+    if (!rows[0]) throw requestError("Equipment request was not found.", 404);
+    return requestJsonArray(rows[0][column], column);
+  }
+
+  async function writeRequestJsonArray(executor, requestId, column, records) {
+    if (!requestJsonColumns.has(column)) throw new Error("Unsupported equipment request JSON column.");
+    await executor.execute(
+      `UPDATE equipment_requests SET ${column} = ? WHERE id = ?`,
+      [JSON.stringify(records), requestId],
+    );
+  }
+
+  async function appendRequestRecord(executor, requestId, column, record) {
+    const records = await readRequestJsonArray(executor, requestId, column);
+    records.push(record);
+    await writeRequestJsonArray(executor, requestId, column, records);
+  }
+
+  async function reservedQuantities(executor, hospitalId, excludeRequestId = null) {
+    const params = [hospitalId, ...RESERVED_STATUSES];
+    const excludeClause = excludeRequestId ? " AND id <> ?" : "";
+    if (excludeRequestId) params.push(excludeRequestId);
+    const [requests] = await executor.execute(
+      `SELECT request_items FROM equipment_requests
+       WHERE hospital_id = ? AND status IN (?, ?, ?, ?)${excludeClause}`,
+      params,
+    );
+    const reserved = new Map();
+    for (const request of requests) {
+      for (const item of requestJsonArray(request.request_items, "request_items")) {
+        if (!item.equipment_id) continue;
+        const remaining = Math.max(0, Number(item.approved_quantity || 0) - Number(item.issued_quantity || 0));
+        if (remaining) {
+          const key = String(item.equipment_id);
+          reserved.set(key, (reserved.get(key) || 0) + remaining);
+        }
+      }
+    }
+    return reserved;
+  }
 
   async function getRequester(access, executor = pool) {
     if (!REQUESTER_ROLES.has(access?.role)) {
@@ -204,50 +260,38 @@ function createEquipmentRequestService(pool) {
       equipmentRows[0].is_deleted
       || ["Out of Service", "Under Maintenance", "Under Repair"].includes(equipmentRows[0].equipment_status)
     ) return 0;
-    const params = [equipmentId, hospitalId, ...RESERVED_STATUSES];
-    let excludeSql = "";
-    if (excludeRequestId) {
-      excludeSql = " AND r.id <> ?";
-      params.push(excludeRequestId);
-    }
-    const [reservationRows] = await executor.execute(
-      `SELECT COALESCE(SUM(GREATEST(i.approved_quantity - i.issued_quantity, 0)), 0) AS reserved
-       FROM equipment_request_items i
-       INNER JOIN equipment_requests r ON r.id = i.request_id
-       WHERE i.equipment_id = ? AND r.hospital_id = ? AND r.status IN (?, ?, ?, ?)${excludeSql}`,
-      params,
-    );
-    return Math.max(0, Number(equipmentRows[0].quantity) - Number(reservationRows[0]?.reserved || 0));
+    const reserved = await reservedQuantities(executor, hospitalId, excludeRequestId);
+    return Math.max(0, Number(equipmentRows[0].quantity) - Number(reserved.get(String(equipmentId)) || 0));
   }
 
   async function writeHistory(executor, access, request, action, oldStatus, newStatus, remarks = null, details = null) {
-    await executor.execute(
-      `INSERT INTO equipment_request_history
-        (id, request_id, hospital_id, actor_user_id, actor_role, action, old_status, new_status, remarks, details)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        randomUUID(),
-        request.id,
-        request.hospital_id,
-        access.userDbId || null,
-        access.role,
-        action,
-        oldStatus,
-        newStatus,
-        remarks || null,
-        details ? JSON.stringify(details) : null,
-      ],
-    );
+    await appendRequestRecord(executor, request.id, "request_history", {
+      id: randomUUID(),
+      request_id: request.id,
+      hospital_id: request.hospital_id,
+      actor_user_id: access.userDbId || null,
+      actor_role: access.role,
+      action,
+      old_status: oldStatus,
+      new_status: newStatus,
+      remarks: remarks || null,
+      details,
+      created_at: new Date(),
+    });
   }
 
   async function notifyUser(executor, requestId, hospitalId, recipientUserId, type, message) {
     if (!recipientUserId) return;
-    await executor.execute(
-      `INSERT INTO equipment_request_notifications
-        (id, request_id, hospital_id, recipient_user_id, notification_type, message)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [randomUUID(), requestId, hospitalId, recipientUserId, type, message],
-    );
+    await appendRequestRecord(executor, requestId, "request_notifications", {
+      id: randomUUID(),
+      request_id: requestId,
+      hospital_id: hospitalId,
+      recipient_user_id: recipientUserId,
+      notification_type: type,
+      message,
+      read_at: null,
+      created_at: new Date(),
+    });
   }
 
   async function notifyAdmins(executor, requestId, hospitalId, type, message) {
@@ -289,57 +333,96 @@ function createEquipmentRequestService(pool) {
     );
     if (!rows[0]) return null;
     const row = rows[0];
-    const [itemRows] = await executor.execute(
-      `SELECT i.id, i.equipment_id, i.equipment_name AS request_equipment_name,
-              i.equipment_category AS request_category_name, i.requested_quantity,
-              i.approved_quantity, i.issued_quantity, e.equipment_code,
-              COALESCE(e.name, i.equipment_name) AS equipment_name,
-              COALESCE(c.name, e.category_name, i.equipment_category) AS category_name,
-              e.quantity AS stock_quantity
-       FROM equipment_request_items i
-       LEFT JOIN equipment e ON e.id = i.equipment_id AND e.hospital_id = ?
-       LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
-       WHERE i.request_id = ? ORDER BY e.name`,
-      [row.hospital_id, requestId],
-    );
-    const items = await Promise.all(itemRows.map(async (item) => ({
-      id: item.id,
-      equipmentId: item.equipment_id,
-      equipmentCode: item.equipment_code,
-      equipmentName: item.equipment_name || item.request_equipment_name,
-      categoryName: item.category_name || (item.equipment_id ? "Uncategorized" : "Needs active master match"),
-      isMasterItem: Boolean(item.equipment_id),
-      requestedQuantity: Number(item.requested_quantity),
-      approvedQuantity: Number(item.approved_quantity),
-      issuedQuantity: Number(item.issued_quantity),
-      stockQuantity: item.equipment_id ? Number(item.stock_quantity) : null,
-      availableStock: item.equipment_id
-        ? await availableStock(executor, item.equipment_id, row.hospital_id, requestId)
-        : 0,
-    })));
-    const [historyRows] = await executor.execute(
-      `SELECT h.id, h.action, h.old_status, h.new_status, h.remarks, h.details, h.created_at,
-              h.actor_role, COALESCE(NULLIF(CONCAT_WS(' ', e.first_name, e.last_name), ''), u.username, 'System') AS actor_name
-       FROM equipment_request_history h
-       LEFT JOIN users u ON u.id = h.actor_user_id
-       LEFT JOIN hospital_employees e ON e.user_id = u.id AND e.deleted_at IS NULL
-       WHERE h.request_id = ? ORDER BY h.created_at DESC, h.id DESC`,
-      [requestId],
-    );
-    const [issueRows] = await executor.execute(
-      `SELECT i.id, i.request_item_id, i.equipment_id, e.name AS equipment_name,
-              i.quantity, i.issued_at, i.confirmed_at,
-              COALESCE(NULLIF(CONCAT_WS(' ', issuer.first_name, issuer.last_name), ''), issuer_user.username, 'Admin') AS issued_by_name,
-              COALESCE(NULLIF(CONCAT_WS(' ', confirmer.first_name, confirmer.last_name), ''), confirmer_user.username) AS confirmed_by_name
-       FROM equipment_issues i
-       INNER JOIN equipment e ON e.id = i.equipment_id
-       LEFT JOIN users issuer_user ON issuer_user.id = i.issued_by_user_id
-       LEFT JOIN hospital_employees issuer ON issuer.user_id = issuer_user.id AND issuer.deleted_at IS NULL
-       LEFT JOIN users confirmer_user ON confirmer_user.id = i.confirmed_by_user_id
-       LEFT JOIN hospital_employees confirmer ON confirmer.user_id = confirmer_user.id AND confirmer.deleted_at IS NULL
-       WHERE i.request_id = ? ORDER BY i.issued_at DESC, i.id DESC`,
-      [requestId],
-    );
+    const requestItems = requestJsonArray(row.request_items, "request_items");
+    const requestHistory = requestJsonArray(row.request_history, "request_history");
+    const issueRecords = requestJsonArray(row.issue_records, "issue_records");
+    const equipmentIds = [...new Set([
+      ...requestItems.map((item) => item.equipment_id),
+      ...issueRecords.map((issue) => issue.equipment_id),
+    ].filter(Boolean).map(String))];
+    let equipmentRows = [];
+    if (equipmentIds.length) {
+      [equipmentRows] = await executor.execute(
+        `SELECT e.id, e.equipment_code, e.name, COALESCE(c.name, e.category_name) AS category_name,
+                e.quantity
+         FROM equipment e
+         LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
+         WHERE e.hospital_id = ? AND e.id IN (${equipmentIds.map(() => "?").join(", ")})`,
+        [row.hospital_id, ...equipmentIds],
+      );
+    }
+    const equipmentById = new Map(equipmentRows.map((equipment) => [String(equipment.id), equipment]));
+    const actorIds = [...new Set([
+      ...requestHistory.map((entry) => entry.actor_user_id),
+      ...issueRecords.flatMap((issue) => [issue.issued_by_user_id, issue.confirmed_by_user_id]),
+    ].filter((id) => id !== null && id !== undefined).map(String))];
+    let actorRows = [];
+    if (actorIds.length) {
+      [actorRows] = await executor.execute(
+        `SELECT u.id, u.username,
+                NULLIF(CONCAT_WS(' ', e.first_name, e.last_name), '') AS employee_name
+         FROM users u
+         LEFT JOIN hospital_employees e ON e.user_id = u.id AND e.deleted_at IS NULL
+         WHERE u.id IN (${actorIds.map(() => "?").join(", ")})`,
+        actorIds,
+      );
+    }
+    const actorNames = new Map(actorRows.map((actor) => [
+      String(actor.id),
+      actor.employee_name || actor.username || null,
+    ]));
+    const items = await Promise.all(requestItems.map(async (item) => {
+      const equipment = item.equipment_id ? equipmentById.get(String(item.equipment_id)) : null;
+      return {
+        id: item.id,
+        equipmentId: item.equipment_id,
+        equipmentCode: equipment?.equipment_code || null,
+        equipmentName: equipment?.name || item.equipment_name,
+        categoryName: equipment?.category_name || item.equipment_category ||
+          (item.equipment_id ? "Uncategorized" : "Needs active master match"),
+        isMasterItem: Boolean(item.equipment_id),
+        requestedQuantity: Number(item.requested_quantity),
+        approvedQuantity: Number(item.approved_quantity),
+        issuedQuantity: Number(item.issued_quantity),
+        stockQuantity: item.equipment_id ? Number(equipment?.quantity || 0) : null,
+        availableStock: item.equipment_id
+          ? await availableStock(executor, item.equipment_id, row.hospital_id, requestId)
+          : 0,
+      };
+    }));
+    items.sort((left, right) => left.equipmentName.localeCompare(right.equipmentName));
+    const history = requestHistory
+      .sort((left, right) =>
+        String(right.created_at).localeCompare(String(left.created_at)) ||
+        String(right.id).localeCompare(String(left.id)))
+      .map((entry) => ({
+        id: entry.id,
+        action: entry.action,
+        oldStatus: entry.old_status,
+        newStatus: entry.new_status,
+        remarks: entry.remarks,
+        details: parseJson(entry.details, null),
+        actorRole: entry.actor_role,
+        actorName: actorNames.get(String(entry.actor_user_id)) || "System",
+        createdAt: entry.created_at,
+      }));
+    const issues = issueRecords
+      .sort((left, right) =>
+        String(right.issued_at).localeCompare(String(left.issued_at)) ||
+        String(right.id).localeCompare(String(left.id)))
+      .map((issue) => ({
+        id: issue.id,
+        requestItemId: issue.request_item_id,
+        equipmentId: issue.equipment_id,
+        equipmentName: equipmentById.get(String(issue.equipment_id))?.name || issue.equipment_name || "",
+        quantity: Number(issue.quantity),
+        issuedAt: issue.issued_at,
+        issuedByName: actorNames.get(String(issue.issued_by_user_id)) || "Admin",
+        confirmedAt: issue.confirmed_at,
+        confirmedByName: issue.confirmed_by_user_id
+          ? actorNames.get(String(issue.confirmed_by_user_id))
+          : null,
+      }));
     return {
       id: row.id,
       hospitalId: row.hospital_id,
@@ -359,28 +442,8 @@ function createEquipmentRequestService(pool) {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       items,
-      history: historyRows.map((entry) => ({
-        id: entry.id,
-        action: entry.action,
-        oldStatus: entry.old_status,
-        newStatus: entry.new_status,
-        remarks: entry.remarks,
-        details: parseJson(entry.details, null),
-        actorRole: entry.actor_role,
-        actorName: entry.actor_name,
-        createdAt: entry.created_at,
-      })),
-      issues: issueRows.map((issue) => ({
-        id: issue.id,
-        requestItemId: issue.request_item_id,
-        equipmentId: issue.equipment_id,
-        equipmentName: issue.equipment_name,
-        quantity: Number(issue.quantity),
-        issuedAt: issue.issued_at,
-        issuedByName: issue.issued_by_name,
-        confirmedAt: issue.confirmed_at,
-        confirmedByName: issue.confirmed_by_name,
-      })),
+      history,
+      issues,
     };
   }
 
@@ -434,21 +497,24 @@ function createEquipmentRequestService(pool) {
   }
 
   async function insertItems(connection, requestId, items) {
-    for (const item of items) {
-      await connection.execute(
-        `INSERT INTO equipment_request_items
-          (id, request_id, equipment_id, equipment_name, equipment_category, requested_quantity)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          randomUUID(),
-          requestId,
-          item.equipmentId,
-          item.equipmentName,
-          item.equipmentCategory,
-          item.requestedQuantity,
-        ],
-      );
-    }
+    const now = new Date();
+    await writeRequestJsonArray(
+      connection,
+      requestId,
+      "request_items",
+      items.map((item) => ({
+        id: randomUUID(),
+        request_id: requestId,
+        equipment_id: item.equipmentId,
+        equipment_name: item.equipmentName,
+        equipment_category: item.equipmentCategory,
+        requested_quantity: item.requestedQuantity,
+        approved_quantity: 0,
+        issued_quantity: 0,
+        created_at: now,
+        updated_at: now,
+      })),
+    );
   }
 
   async function insertAdminNotifications(connection, requestId, hospitalId, message) {
@@ -477,13 +543,7 @@ function createEquipmentRequestService(pool) {
       }
       const [equipmentRows] = await pool.execute(
         `SELECT e.id, e.equipment_code, e.name, COALESCE(c.name, e.category_name) AS category_name,
-                GREATEST(CAST(e.quantity AS SIGNED) - COALESCE((
-                  SELECT SUM(GREATEST(CAST(i.approved_quantity AS SIGNED) - CAST(i.issued_quantity AS SIGNED), 0))
-                  FROM equipment_request_items i
-                  INNER JOIN equipment_requests r ON r.id = i.request_id
-                  WHERE i.equipment_id = e.id AND r.hospital_id = e.hospital_id
-                    AND r.status IN ('approved','partially_approved','ready_to_issue','partially_issued')
-                ), 0), 0) AS available_stock
+                e.quantity
          FROM equipment e
          LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
          WHERE e.hospital_id = ? AND e.is_deleted = FALSE
@@ -491,6 +551,7 @@ function createEquipmentRequestService(pool) {
          ORDER BY e.name`,
         [access.hospitalId],
       );
+      const reserved = await reservedQuantities(pool, access.hospitalId);
       return {
         employee: {
           id: Number(employee.id),
@@ -504,7 +565,7 @@ function createEquipmentRequestService(pool) {
           equipmentCode: row.equipment_code,
           name: row.name,
           categoryName: row.category_name || "Uncategorized",
-          availableStock: Math.max(0, Number(row.available_stock)),
+          availableStock: Math.max(0, Number(row.quantity) - Number(reserved.get(String(row.id)) || 0)),
         })),
       };
     },
@@ -528,10 +589,7 @@ function createEquipmentRequestService(pool) {
         where.push(`(
           r.id LIKE ? OR r.reason LIKE ? OR r.department LIKE ?
           OR CONCAT_WS(' ', e.first_name, e.last_name) LIKE ?
-          OR EXISTS (
-            SELECT 1 FROM equipment_request_items si
-            WHERE si.request_id = r.id AND si.equipment_name LIKE ?
-          )
+          OR JSON_SEARCH(r.request_items, 'one', ?, NULL, '$[*].equipment_name') IS NOT NULL
         )`);
         values.push(pattern, pattern, pattern, pattern, pattern);
       }
@@ -580,10 +638,8 @@ function createEquipmentRequestService(pool) {
       const offset = (page - 1) * pageSize;
       const [rows] = await pool.execute(
         `SELECT r.id, r.hospital_id, h.shop_name AS hospital_name, r.department, r.priority,
-                r.reason, r.required_date, r.status, r.created_at,
-                e.employee_code, CONCAT_WS(' ', e.first_name, e.last_name) AS employee_name,
-                (SELECT COUNT(*) FROM equipment_request_items i WHERE i.request_id = r.id) AS item_count,
-                (SELECT COALESCE(SUM(i.requested_quantity), 0) FROM equipment_request_items i WHERE i.request_id = r.id) AS total_quantity
+                r.reason, r.required_date, r.status, r.created_at, r.request_items,
+                e.employee_code, CONCAT_WS(' ', e.first_name, e.last_name) AS employee_name
          FROM equipment_requests r
          INNER JOIN hospital_branches h ON h.hospital_uuid = r.hospital_id
          INNER JOIN hospital_employees e ON e.id = r.employee_id
@@ -611,21 +667,24 @@ function createEquipmentRequestService(pool) {
         values,
       );
       return {
-        requests: rows.map((row) => ({
-          id: row.id,
-          hospitalId: row.hospital_id,
-          hospitalName: row.hospital_name,
-          employeeCode: row.employee_code,
-          employeeName: row.employee_name,
-          department: row.department,
-          priority: row.priority,
-          reason: row.reason,
-          requiredDate: row.required_date,
-          status: row.status,
-          itemCount: Number(row.item_count),
-          totalQuantity: Number(row.total_quantity),
-          createdAt: row.created_at,
-        })),
+        requests: rows.map((row) => {
+          const requestItems = requestJsonArray(row.request_items, "request_items");
+          return {
+            id: row.id,
+            hospitalId: row.hospital_id,
+            hospitalName: row.hospital_name,
+            employeeCode: row.employee_code,
+            employeeName: row.employee_name,
+            department: row.department,
+            priority: row.priority,
+            reason: row.reason,
+            requiredDate: row.required_date,
+            status: row.status,
+            itemCount: requestItems.length,
+            totalQuantity: requestItems.reduce((total, item) => total + Number(item.requested_quantity || 0), 0),
+            createdAt: row.created_at,
+          };
+        }),
         summary: {
           total: Number(summary?.total || 0),
           pending: Number(summary?.pending || 0),
@@ -712,7 +771,6 @@ function createEquipmentRequestService(pool) {
         }
         const items = await resolveItems(connection, access.hospitalId, payload.items);
         await validateItemStock(connection, access.hospitalId, items, requestId);
-        await connection.execute("DELETE FROM equipment_request_items WHERE request_id = ?", [requestId]);
         await insertItems(connection, requestId, items);
         await connection.execute(
           `UPDATE equipment_requests
@@ -795,7 +853,7 @@ function createEquipmentRequestService(pool) {
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
-        const query = `SELECT id, hospital_id, status, requested_by_user_id
+        const query = `SELECT id, hospital_id, status, requested_by_user_id, request_items
           FROM equipment_requests WHERE id = ?${scope ? " AND hospital_id = ?" : ""} FOR UPDATE`;
         const params = scope ? [requestId, scope] : [requestId];
         const [rows] = await connection.execute(query, params);
@@ -809,17 +867,15 @@ function createEquipmentRequestService(pool) {
         if (action === "request_info") nextStatus = "info_requested";
         if (action === "reject") nextStatus = "rejected";
         if (action === "approve") {
-          const [items] = await connection.execute(
-            `SELECT id, equipment_id, equipment_name, requested_quantity
-             FROM equipment_request_items WHERE request_id = ? ORDER BY equipment_id FOR UPDATE`,
-            [requestId],
-          );
+          const items = requestJsonArray(request.request_items, "request_items");
           const approvals = new Map((Array.isArray(body.items) ? body.items : []).map((item) => [
             String(item.itemId || ""),
             Number(item.approvedQuantity),
           ]));
           const proposed = items.map((item) => {
-            const value = approvals.has(item.id) ? approvals.get(item.id) : Number(item.requested_quantity);
+            const value = approvals.has(String(item.id))
+              ? approvals.get(String(item.id))
+              : Number(item.requested_quantity);
             if (!Number.isSafeInteger(value) || value < 0 || value > Number(item.requested_quantity)) {
               throw requestError("Approved quantities must be whole numbers no greater than the requested amounts.");
             }
@@ -841,12 +897,16 @@ function createEquipmentRequestService(pool) {
               throw requestError(`Only ${available} unit(s) of ${equipment[0]?.name || "this equipment"} can be approved.`, 409);
             }
           }
-          for (const item of proposed) {
-            await connection.execute(
-              "UPDATE equipment_request_items SET approved_quantity = ? WHERE id = ? AND request_id = ?",
-              [item.approvedQuantity, item.id, requestId],
-            );
-          }
+          await writeRequestJsonArray(
+            connection,
+            requestId,
+            "request_items",
+            proposed.map(({ approvedQuantity, ...item }) => ({
+              ...item,
+              approved_quantity: approvedQuantity,
+              updated_at: new Date(),
+            })),
+          );
           nextStatus = proposed.some((item) => item.approvedQuantity !== Number(item.requested_quantity))
             ? "partially_approved"
             : "approved";
@@ -884,7 +944,7 @@ function createEquipmentRequestService(pool) {
       try {
         await connection.beginTransaction();
         const [requestRows] = await connection.execute(
-          `SELECT id, hospital_id, status, requested_by_user_id
+          `SELECT id, hospital_id, status, requested_by_user_id, request_items
            FROM equipment_requests WHERE id = ?${scope ? " AND hospital_id = ?" : ""} FOR UPDATE`,
           scope ? [requestId, scope] : [requestId],
         );
@@ -894,13 +954,10 @@ function createEquipmentRequestService(pool) {
           throw requestError("Equipment can only be matched before the request is ready to issue.", 409);
         }
 
-        const [itemRows] = await connection.execute(
-          `SELECT id, equipment_id, equipment_name, requested_quantity, approved_quantity, issued_quantity
-           FROM equipment_request_items WHERE id = ? AND request_id = ? FOR UPDATE`,
-          [itemId, requestId],
-        );
-        if (!itemRows[0]) throw requestError("The equipment request item was not found.", 404);
-        const item = itemRows[0];
+        const items = requestJsonArray(request.request_items, "request_items");
+        const itemIndex = items.findIndex((entry) => String(entry.id) === String(itemId));
+        if (itemIndex < 0) throw requestError("The equipment request item was not found.", 404);
+        const item = items[itemIndex];
         if (item.equipment_id) throw requestError("This request item is already linked to Equipment Master.", 409);
         if (Number(item.issued_quantity) > 0) {
           throw requestError("An issued item cannot be rematched.", 409);
@@ -923,12 +980,9 @@ function createEquipmentRequestService(pool) {
           throw requestError("More than one Equipment Master item has that name. Resolve the duplicate names first.", 409);
         }
         const equipment = equipmentRows[0];
-        const [duplicateRows] = await connection.execute(
-          `SELECT id FROM equipment_request_items
-           WHERE request_id = ? AND equipment_id = ? AND id <> ? LIMIT 1`,
-          [requestId, equipment.id, itemId],
-        );
-        if (duplicateRows.length) {
+        if (items.some((entry, index) =>
+          index !== itemIndex && String(entry.equipment_id || "") === String(equipment.id),
+        )) {
           throw requestError("This request already contains that Equipment Master item.", 409);
         }
 
@@ -948,12 +1002,14 @@ function createEquipmentRequestService(pool) {
             );
           }
         }
-        await connection.execute(
-          `UPDATE equipment_request_items
-           SET equipment_id = ?, equipment_name = ?, equipment_category = ?
-           WHERE id = ? AND request_id = ?`,
-          [equipment.id, equipment.name, equipment.category_name, itemId, requestId],
-        );
+        items[itemIndex] = {
+          ...item,
+          equipment_id: equipment.id,
+          equipment_name: equipment.name,
+          equipment_category: equipment.category_name,
+          updated_at: new Date(),
+        };
+        await writeRequestJsonArray(connection, requestId, "request_items", items);
         await writeHistory(
           connection,
           access,
@@ -989,7 +1045,7 @@ function createEquipmentRequestService(pool) {
       try {
         await connection.beginTransaction();
         const [rows] = await connection.execute(
-          `SELECT id, hospital_id, status, requested_by_user_id
+          `SELECT id, hospital_id, status, requested_by_user_id, request_items
            FROM equipment_requests WHERE id = ?${scope ? " AND hospital_id = ?" : ""} FOR UPDATE`,
           scope ? [requestId, scope] : [requestId],
         );
@@ -998,15 +1054,13 @@ function createEquipmentRequestService(pool) {
         if (!["approved", "partially_approved"].includes(request.status)) {
           throw requestError("Only approved requests can be marked ready to issue.", 409);
         }
-        const [unlinkedItems] = await connection.execute(
-          `SELECT equipment_name FROM equipment_request_items
-           WHERE request_id = ? AND approved_quantity > issued_quantity AND equipment_id IS NULL
-           LIMIT 1`,
-          [requestId],
-        );
-        if (unlinkedItems[0]) {
+        const unlinkedItem = requestJsonArray(request.request_items, "request_items")
+          .find((item) =>
+            Number(item.approved_quantity) > Number(item.issued_quantity) && !item.equipment_id,
+          );
+        if (unlinkedItem) {
           throw requestError(
-            `Match "${unlinkedItems[0].equipment_name}" to Equipment Master before marking the request ready to issue.`,
+            `Match "${unlinkedItem.equipment_name}" to Equipment Master before marking the request ready to issue.`,
             409,
           );
         }
@@ -1039,7 +1093,7 @@ function createEquipmentRequestService(pool) {
       try {
         await connection.beginTransaction();
         const [requests] = await connection.execute(
-          `SELECT id, hospital_id, status, requested_by_user_id
+          `SELECT id, hospital_id, status, requested_by_user_id, request_items, issue_records
            FROM equipment_requests WHERE id = ?${scope ? " AND hospital_id = ?" : ""} FOR UPDATE`,
           scope ? [requestId, scope] : [requestId],
         );
@@ -1048,12 +1102,9 @@ function createEquipmentRequestService(pool) {
         if (!["ready_to_issue", "partially_issued"].includes(request.status)) {
           throw requestError("Mark the approved request ready to issue before recording equipment issuance.", 409);
         }
-        const [items] = await connection.execute(
-          `SELECT id, equipment_id, approved_quantity, issued_quantity
-           FROM equipment_request_items WHERE request_id = ? ORDER BY equipment_id FOR UPDATE`,
-          [requestId],
-        );
-        const itemById = new Map(items.map((item) => [item.id, item]));
+        const items = requestJsonArray(request.request_items, "request_items");
+        const issueRecords = requestJsonArray(request.issue_records, "issue_records");
+        const itemById = new Map(items.map((item) => [String(item.id), item]));
         const issueItems = requestedLines.map((line) => {
           const item = itemById.get(String(line.itemId || ""));
           if (!item) throw requestError("An issued item does not belong to this request.");
@@ -1083,24 +1134,32 @@ function createEquipmentRequestService(pool) {
             "UPDATE equipment SET quantity = ?, updated_by = ? WHERE id = ? AND hospital_id = ?",
             [nextStock, access.userId, item.equipment_id, request.hospital_id],
           );
-          await connection.execute(
-            "UPDATE equipment_request_items SET issued_quantity = issued_quantity + ? WHERE id = ?",
-            [quantity, item.id],
-          );
-          await connection.execute(
-            `INSERT INTO equipment_issues
-              (id, request_id, request_item_id, equipment_id, hospital_id, quantity, issued_by_user_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [randomUUID(), requestId, item.id, item.equipment_id, request.hospital_id, quantity, access.userDbId],
-          );
+          item.issued_quantity = Number(item.issued_quantity) + quantity;
+          item.updated_at = new Date();
+          issueRecords.push({
+            id: randomUUID(),
+            request_id: requestId,
+            request_item_id: item.id,
+            equipment_id: item.equipment_id,
+            hospital_id: request.hospital_id,
+            quantity,
+            issued_by_user_id: access.userDbId,
+            confirmed_by_user_id: null,
+            issued_at: new Date(),
+            confirmed_at: null,
+          });
         }
-        const [remainingRows] = await connection.execute(
-          `SELECT COALESCE(SUM(approved_quantity - issued_quantity), 0) AS remaining
-           FROM equipment_request_items WHERE request_id = ?`,
-          [requestId],
+        const remaining = items.reduce(
+          (total, item) => total + Math.max(0, Number(item.approved_quantity) - Number(item.issued_quantity)),
+          0,
         );
-        const nextStatus = Number(remainingRows[0]?.remaining || 0) === 0 ? "issued" : "partially_issued";
-        await connection.execute("UPDATE equipment_requests SET status = ? WHERE id = ?", [nextStatus, requestId]);
+        const nextStatus = remaining === 0 ? "issued" : "partially_issued";
+        await connection.execute(
+          `UPDATE equipment_requests
+           SET request_items = ?, issue_records = ?, status = ?
+           WHERE id = ?`,
+          [JSON.stringify(items), JSON.stringify(issueRecords), nextStatus, requestId],
+        );
         await writeHistory(
           connection,
           access,
@@ -1137,7 +1196,7 @@ function createEquipmentRequestService(pool) {
       try {
         await connection.beginTransaction();
         const [rows] = await connection.execute(
-          `SELECT id, hospital_id, status, requested_by_user_id
+          `SELECT id, hospital_id, status, requested_by_user_id, issue_records
            FROM equipment_requests
            WHERE id = ? AND hospital_id = ? AND employee_id = ? FOR UPDATE`,
           [requestId, access.hospitalId, employee.id],
@@ -1147,12 +1206,15 @@ function createEquipmentRequestService(pool) {
         if (request.status !== "issued") {
           throw requestError("Receipt can be confirmed after all approved items have been issued.", 409);
         }
-        await connection.execute(
-          `UPDATE equipment_issues
-           SET confirmed_by_user_id = ?, confirmed_at = CURRENT_TIMESTAMP
-           WHERE request_id = ? AND confirmed_at IS NULL`,
-          [access.userDbId, requestId],
-        );
+        const issueRecords = requestJsonArray(request.issue_records, "issue_records");
+        const confirmedAt = new Date();
+        for (const issue of issueRecords) {
+          if (!issue.confirmed_at) {
+            issue.confirmed_by_user_id = access.userDbId;
+            issue.confirmed_at = confirmedAt;
+          }
+        }
+        await writeRequestJsonArray(connection, requestId, "issue_records", issueRecords);
         await connection.execute("UPDATE equipment_requests SET status = 'confirmed' WHERE id = ?", [requestId]);
         await writeHistory(connection, access, request, "receipt_confirmed", "issued", "confirmed");
         await notifyAdmins(connection, requestId, request.hospital_id, "receipt_confirmed", "Employee confirmed receipt of issued equipment.");
@@ -1168,42 +1230,67 @@ function createEquipmentRequestService(pool) {
 
     async notifications(access, filters = {}) {
       const limit = Math.min(50, Math.max(1, Math.floor(Number(filters.limit) || 10)));
-      const hospitalClause = !access.isSuperAdmin && access.hospitalId ? " AND n.hospital_id = ?" : "";
+      const hospitalClause = !access.isSuperAdmin && access.hospitalId ? " AND hospital_id = ?" : "";
       const params = !access.isSuperAdmin && access.hospitalId
-        ? [access.userDbId, access.hospitalId]
-        : [access.userDbId];
+        ? [access.hospitalId]
+        : [];
       const [rows] = await pool.execute(
-        `SELECT n.id, n.request_id, n.notification_type, n.message, n.read_at, n.created_at,
-                r.status AS request_status
-         FROM equipment_request_notifications n
-         INNER JOIN equipment_requests r ON r.id = n.request_id
-         WHERE n.recipient_user_id = ?${hospitalClause}
-         ORDER BY n.created_at DESC LIMIT ${limit}`,
+        `SELECT id, status, request_notifications FROM equipment_requests
+         WHERE 1 = 1${hospitalClause}`,
         params,
       );
-      return rows.map((row) => ({
-        id: row.id,
-        requestId: row.request_id,
-        type: row.notification_type,
-        message: row.message,
-        status: row.request_status,
-        readAt: row.read_at,
-        createdAt: row.created_at,
-      }));
+      return rows
+        .flatMap((row) => requestJsonArray(row.request_notifications, "request_notifications")
+          .filter((notification) => String(notification.recipient_user_id) === String(access.userDbId))
+          .map((notification) => ({
+            id: notification.id,
+            requestId: row.id,
+            type: notification.notification_type,
+            message: notification.message,
+            status: row.status,
+            readAt: notification.read_at,
+            createdAt: notification.created_at,
+          })))
+        .sort((left, right) =>
+          String(right.createdAt).localeCompare(String(left.createdAt)) ||
+          String(right.id).localeCompare(String(left.id)))
+        .slice(0, limit);
     },
 
     async markNotificationRead(access, notificationId) {
       const hospitalClause = !access.isSuperAdmin && access.hospitalId ? " AND hospital_id = ?" : "";
-      const params = !access.isSuperAdmin && access.hospitalId
-        ? [notificationId, access.userDbId, access.hospitalId]
-        : [notificationId, access.userDbId];
-      const [result] = await pool.execute(
-        `UPDATE equipment_request_notifications
-         SET read_at = CURRENT_TIMESTAMP
-         WHERE id = ? AND recipient_user_id = ?${hospitalClause} AND read_at IS NULL`,
-        params,
-      );
-      if (!result.affectedRows) throw requestError("Notification was not found or was already read.", 404);
+      const params = [notificationId];
+      if (!access.isSuperAdmin && access.hospitalId) params.push(access.hospitalId);
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [rows] = await connection.execute(
+          `SELECT id, request_notifications FROM equipment_requests
+           WHERE JSON_SEARCH(request_notifications, 'one', ?, NULL, '$[*].id') IS NOT NULL
+             ${hospitalClause}
+           LIMIT 1 FOR UPDATE`,
+          params,
+        );
+        const request = rows[0];
+        const notifications = request
+          ? requestJsonArray(request.request_notifications, "request_notifications")
+          : [];
+        const notification = notifications.find((item) =>
+          String(item.id) === String(notificationId) &&
+          String(item.recipient_user_id) === String(access.userDbId),
+        );
+        if (!request || !notification || notification.read_at) {
+          throw requestError("Notification was not found or was already read.", 404);
+        }
+        notification.read_at = new Date();
+        await writeRequestJsonArray(connection, request.id, "request_notifications", notifications);
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
       return true;
     },
   };
