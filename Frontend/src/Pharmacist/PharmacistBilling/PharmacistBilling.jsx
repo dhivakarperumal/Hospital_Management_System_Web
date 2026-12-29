@@ -9,13 +9,19 @@ import {
   CreditCard,
   FileText,
   IndianRupee,
+  Printer,
+  QrCode,
   ReceiptText,
   Search,
+  Settings,
   WalletCards,
   X,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "react-hot-toast";
 import api from "../../api";
+import { resolveMediaUrl } from "../../utils/media";
+import { printPharmacyReceipt } from "../Utils/printPharmacyReceipt";
 import FormModal from "../FormModal";
 import {
   CustomFilterSelect,
@@ -166,6 +172,7 @@ export default function PharmacistBilling() {
   const incomingPrescription = location.state?.prescription || null;
   const [prescription, setPrescription] = useState(incomingPrescription);
   const [orders, setOrders] = useState([]);
+  const [receiptSettings, setReceiptSettings] = useState(null);
   const [currentOrder, setCurrentOrder] = useState(null);
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
@@ -190,9 +197,19 @@ export default function PharmacistBilling() {
       setIsLoading(true);
       setError("");
       try {
-        const { data } = await api.get("/pharmacy-orders");
+        const [ordersResult, receiptResult] = await Promise.allSettled([
+          api.get("/pharmacy-orders"),
+          api.get("/pharmacist/receipt-settings"),
+        ]);
         if (cancelled) return;
-        setOrders(data.orders || []);
+        if (ordersResult.status === "fulfilled") {
+          setOrders(ordersResult.value.data.orders || []);
+        } else {
+          throw ordersResult.reason;
+        }
+        if (receiptResult.status === "fulfilled") {
+          setReceiptSettings(receiptResult.value.data || null);
+        }
 
         const sourcePrescription = incomingPrescription;
         if (sourcePrescription?.id) {
@@ -249,6 +266,13 @@ export default function PharmacistBilling() {
   const pageOrders = filteredOrders.slice((safePage - 1) * pageSize, safePage * pageSize);
   const firstRecord = filteredOrders.length ? (safePage - 1) * pageSize + 1 : 0;
   const lastRecord = Math.min(safePage * pageSize, filteredOrders.length);
+
+  const handlePrintReceipt = (order) => {
+    const opened = printPharmacyReceipt(order, receiptSettings);
+    if (!opened) {
+      toast.error("Please allow pop-ups in your browser to print the receipt.");
+    }
+  };
 
   const setOrder = (order) => {
     setCurrentOrder(order);
@@ -482,13 +506,22 @@ export default function PharmacistBilling() {
               value={paymentStatusFilter}
             />
           </div>
-          <Link
-            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#082B59]/30 bg-white/95 px-4 text-xs font-semibold text-[#082B59] shadow-[0_2px_8px_-4px_rgba(8,43,89,0.16)] transition hover:border-[#082B59]/50 hover:bg-[#eef4fb]"
-            to="/pharmacist/prescriptions"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Prescriptions
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#00877F]/35 bg-white/95 px-4 text-xs font-semibold text-[#00877F] shadow-[0_2px_8px_-4px_rgba(0,135,127,0.18)] transition hover:border-[#00877F] hover:bg-[#e8f8f5]"
+              to="/pharmacist/settings/receipts"
+            >
+              <Settings className="h-4 w-4" />
+              Receipt Settings
+            </Link>
+            <Link
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#082B59]/30 bg-white/95 px-4 text-xs font-semibold text-[#082B59] shadow-[0_2px_8px_-4px_rgba(8,43,89,0.16)] transition hover:border-[#082B59]/50 hover:bg-[#eef4fb]"
+              to="/pharmacist/prescriptions"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Prescriptions
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -570,13 +603,24 @@ export default function PharmacistBilling() {
                         </div>
                       </td>
                       <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                        <button
-                          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-[#00877F] px-3.5 text-[11px] font-semibold text-white transition hover:bg-white hover:text-[#00877F]"
-                          onClick={() => setOrder(order)}
-                          type="button"
-                        >
-                          Open
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-[#00877F] px-3.5 text-[11px] font-semibold text-white transition hover:bg-white hover:text-[#00877F]"
+                            onClick={() => setOrder(order)}
+                            type="button"
+                          >
+                            Open
+                          </button>
+                          <button
+                            aria-label={`Print receipt for ${order.invoiceNumber}`}
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#082B59] bg-white text-[#082B59] transition hover:bg-[#082B59] hover:text-white"
+                            onClick={() => handlePrintReceipt(order)}
+                            title={`Print receipt (${receiptSettings?.paperSize === "THERMAL_80" ? "80mm" : "A4"})`}
+                            type="button"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -640,14 +684,24 @@ export default function PharmacistBilling() {
                 <StatusPill value={currentOrder.orderStatus} variant="order" />
                 <StatusPill value={currentOrder.paymentStatus} variant="payment" />
               </div>
-              <button
-                className="cursor-pointer rounded-full border border-[#082B59]/25 bg-white px-5 py-2 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb] disabled:opacity-50"
-                disabled={isSubmitting}
-                onClick={closeOrderModal}
-                type="button"
-              >
-                Close
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-gradient-to-r from-[#082B59] to-[#00877F] px-4 text-xs font-bold text-white shadow-[0_8px_18px_-10px_rgba(8,43,89,0.5)] transition hover:opacity-95"
+                  onClick={() => handlePrintReceipt(currentOrder)}
+                  type="button"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print Receipt ({receiptSettings?.paperSize === "THERMAL_80" ? "80mm" : "A4"})
+                </button>
+                <button
+                  className="h-9 cursor-pointer rounded-full border border-[#082B59]/25 bg-white px-5 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb] disabled:opacity-50"
+                  disabled={isSubmitting}
+                  onClick={closeOrderModal}
+                  type="button"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           )}
           icon={ReceiptText}
@@ -675,6 +729,44 @@ export default function PharmacistBilling() {
                 <button aria-label="Dismiss message" className="cursor-pointer" onClick={() => setNotice("")} type="button">
                   <X className="h-3.5 w-3.5" />
                 </button>
+              </div>
+            )}
+
+            {receiptSettings && (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#082B59]/12 bg-gradient-to-r from-[#f4f8fc] via-white to-[#eefaf7] p-4 shadow-[0_6px_16px_-14px_rgba(8,43,89,0.22)]">
+                <div className="flex min-w-0 items-center gap-3">
+                  {receiptSettings.showLogo && receiptSettings.logoUrl && (
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1">
+                      <img alt="Pharmacy logo" className="h-full w-full object-contain" src={resolveMediaUrl(receiptSettings.logoUrl)} />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-extrabold text-[#082B59]">{receiptSettings.pharmacyName}</p>
+                    {receiptSettings.tagline && (
+                      <p className="truncate text-[11px] font-medium text-[#00877F]">{receiptSettings.tagline}</p>
+                    )}
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {[receiptSettings.address, receiptSettings.phone].filter(Boolean).join(" · ") || "Configure details in Receipt Settings"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col items-start gap-1 text-[10.5px] sm:items-end">
+                  {receiptSettings.showGstNumber && receiptSettings.gstin && (
+                    <span className="rounded-md border border-[#082B59]/15 bg-white px-2 py-0.5 font-mono font-bold text-[#082B59]">
+                      GSTIN: {receiptSettings.gstin}
+                    </span>
+                  )}
+                  {receiptSettings.showDlNumber && receiptSettings.dlNumber && (
+                    <span className="rounded-md border border-[#00877F]/20 bg-white px-2 py-0.5 font-mono font-bold text-[#00877F]">
+                      DL No: {receiptSettings.dlNumber}
+                    </span>
+                  )}
+                  {receiptSettings.showPharmacistName && (currentOrder.pharmacistName || receiptSettings.pharmacistName) && (
+                    <span className="text-[11px] text-slate-500">
+                      Pharmacist: <strong className="text-[#082B59]">{currentOrder.pharmacistName || receiptSettings.pharmacistName}</strong>
+                    </span>
+                  )}
+                </div>
               </div>
             )}
 
@@ -748,7 +840,26 @@ export default function PharmacistBilling() {
               </p>
             )}
 
-            {currentOrder.payments?.length > 0 && (
+            {receiptSettings && ((receiptSettings.showUpiQr && receiptSettings.upiId) || receiptSettings.terms || receiptSettings.footerNote) && (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-[#00877F]/35 bg-[#f7fbfb] px-4 py-3 text-xs">
+                <div className="min-w-0 flex-1 space-y-1 text-slate-600">
+                  {receiptSettings.terms && (
+                    <p className="text-[11px]"><strong className="text-[#082B59]">Terms:</strong> {receiptSettings.terms}</p>
+                  )}
+                  {receiptSettings.footerNote && (
+                    <p className="text-[11px] italic text-slate-500">{receiptSettings.footerNote}</p>
+                  )}
+                </div>
+                {receiptSettings.showUpiQr && receiptSettings.upiId && (
+                  <div className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#00877F]/30 bg-white px-3 py-2">
+                    <QrCode className="h-5 w-5 text-[#00877F]" />
+                    <span className="font-mono text-[11px] font-bold text-[#082B59]">{receiptSettings.upiId}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {currentOrder.payments?.length > 0 && (receiptSettings?.showPaymentHistory !== false) && (
               <div className="border-t border-slate-200/70 pt-4">
                 <h4 className="mb-2.5 text-xs font-bold uppercase tracking-wide text-[#082B59]">Payment History</h4>
                 <div className="space-y-2">

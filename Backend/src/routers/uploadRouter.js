@@ -155,6 +155,12 @@ function createUploadRouter(authService, appointmentAccess, equipmentAccess) {
     createUploadHandler({ field: "image", maxCount: 1, category: "prescriptions" }),
   );
   router.post(
+    "/pharmacist/receipt-settings/upload-logo",
+    requireAuthentication,
+    requirePharmacistAccess,
+    createUploadHandler({ field: "image", maxCount: 1, category: "pharmacy-receipts" }),
+  );
+  router.post(
     "/uploads/profile-image",
     requireAuthentication,
     createUploadHandler({

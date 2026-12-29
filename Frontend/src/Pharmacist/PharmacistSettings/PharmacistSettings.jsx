@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { ArrowRight, Bell, Building2, Clock3, Hash, Save, Settings, ShieldCheck } from "lucide-react";
+import { ArrowRight, Bell, Building2, Clock3, Hash, Printer, Save, Settings, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import PharmacistCodeSettings from "./PharmacistCodeSettings";
+import PharmacistReceiptSettings from "./PharmacistReceiptSettings";
 
 const initialSettings = {
   pharmacyName: "Q Techx Hospital Pharmacy",
@@ -39,14 +40,15 @@ export default function PharmacistSettings() {
             </p>
             <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">Settings</h1>
             <p className="mt-2 max-w-2xl text-sm text-white/80">
-              Manage code generation sequences, pharmacy details, and stock alert preferences.
+              Manage code generation sequences, pharmacy receipt print settings, and stock alert preferences.
             </p>
           </div>
           <Link
-            to="/pharmacist/settings/codes"
+            to={activeTab === "receipts" ? "/pharmacist/settings/receipts" : "/pharmacist/settings/codes"}
             className="inline-flex cursor-pointer items-center gap-2 self-start rounded-full border border-white/25 bg-white/12 px-4 py-2 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/22 sm:self-auto"
           >
-            <Hash className="h-3.5 w-3.5" /> Open Full Code Settings
+            {activeTab === "receipts" ? <Printer className="h-3.5 w-3.5" /> : <Hash className="h-3.5 w-3.5" />}
+            {activeTab === "receipts" ? "Open Full Receipt Settings" : "Open Full Code Settings"}
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -55,6 +57,7 @@ export default function PharmacistSettings() {
       <div className="inline-flex flex-wrap gap-2 rounded-2xl border border-white/90 bg-white/85 p-1.5 shadow-[0_10px_26px_-18px_rgba(8,43,89,0.28)] ring-1 ring-[#082B59]/10 backdrop-blur-md">
         {[
           { id: "codes", label: "Code Settings", icon: Hash },
+          { id: "receipts", label: "Receipt Settings", icon: Printer },
           { id: "general", label: "Pharmacy & Alerts", icon: Settings },
         ].map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
@@ -78,6 +81,8 @@ export default function PharmacistSettings() {
 
       {activeTab === "codes" ? (
         <PharmacistCodeSettings embedded />
+      ) : activeTab === "receipts" ? (
+        <PharmacistReceiptSettings embedded />
       ) : (
         <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
           <section className="rounded-[24px] border border-white/90 bg-white/90 p-5 shadow-[0_16px_38px_-22px_rgba(8,43,89,0.24)] ring-1 ring-[#082B59]/10 backdrop-blur-md sm:p-6">

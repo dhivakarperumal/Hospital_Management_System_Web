@@ -31,6 +31,7 @@ const pageNames = {
   "/pharmacist/reports": "Reports & Analytics",
   "/pharmacist/settings": "Settings",
   "/pharmacist/settings/codes": "Code Settings",
+  "/pharmacist/settings/receipts": "Receipt Settings",
 };
 
 export default function PharmacistHeader({ onMenuClick }) {
