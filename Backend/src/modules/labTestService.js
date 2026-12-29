@@ -58,6 +58,11 @@ function parsePatientData(value) {
   return value;
 }
 
+function maskAadhaar(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length >= 4 ? `•••• •••• ${digits.slice(-4)}` : "";
+}
+
 function createLabTestService(pool) {
   async function getDoctor(executor, actorUserId) {
     const [rows] = await executor.execute(
@@ -100,8 +105,10 @@ function createLabTestService(pool) {
 
   async function findAssignedPatient(executor, doctor, patientId, lockRow = false) {
     const [rows] = await executor.execute(
-      `SELECT p.patient_uuid, p.patient_code, p.first_name, p.last_name,
-              p.mobile_number, p.patient_data, p.hospital_id, p.clinical_status, p.created_at,
+      `SELECT p.patient_uuid, p.patient_code, p.receipt_number,
+              p.registered_by, p.created_by, p.updated_by,
+              p.first_name, p.last_name, p.mobile_number, p.email,
+              p.patient_data, p.hospital_id, p.clinical_status, p.created_at,
               h.shop_name AS hospital_name
        FROM patients p
        INNER JOIN hospital_branches h ON h.id = p.hospital_id
@@ -365,15 +372,25 @@ function createLabTestService(pool) {
       );
       return {
         patient: {
+          ...patientData,
           id: patient.patient_uuid,
           patientId: patient.patient_code,
+          receiptNumber: patient.receipt_number,
+          hospitalId: patient.hospital_id,
+          registeredBy: patient.registered_by,
+          createdBy: patient.created_by || patient.registered_by,
+          updatedBy: patient.updated_by || patient.registered_by,
+          registeredAt: patient.created_at,
           firstName: patient.first_name,
+          middleName: patientData.middleName || "",
           lastName: patient.last_name,
-          name: [patient.first_name, patient.last_name].filter(Boolean).join(" "),
+          name: [patient.first_name, patientData.middleName, patient.last_name].filter(Boolean).join(" "),
           age: patientData.age ?? null,
           dateOfBirth: patientData.dateOfBirth || null,
           gender: patientData.gender || null,
           mobileNumber: patient.mobile_number,
+          email: patient.email || patientData.email || null,
+          aadhaarNumber: maskAadhaar(patientData.aadhaarNumber),
           status: patient.clinical_status,
           department: patientData.department || null,
           assignedDoctor: doctor.doctor_name,

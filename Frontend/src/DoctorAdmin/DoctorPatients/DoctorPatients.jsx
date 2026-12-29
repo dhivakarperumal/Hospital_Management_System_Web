@@ -18,7 +18,6 @@ import {
 import { toast } from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 import api from "../../api";
-import DoctorPatientDetailsModal from "./DoctorPatientDetailsModal";
 import LabTestAssignmentModal from "./LabTestAssignmentModal";
 import LabRequestedPatientModal from "./LabRequestedPatientModal";
 import MedicationPrescriptionModal from "./MedicationPrescriptionModal";
@@ -124,7 +123,6 @@ export default function DoctorPatients() {
   const [statusHistory, setStatusHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
-  const [viewingPatient, setViewingPatient] = useState(null);
   const [selectingLabPatient, setSelectingLabPatient] = useState(false);
   const [assigningPatient, setAssigningPatient] = useState(null);
   const [creatingPrescription, setCreatingPrescription] = useState(false);
@@ -429,7 +427,7 @@ export default function DoctorPatients() {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setViewingPatient(patient)}
+                          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}`)}
                           className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold"
                         >
                           <Eye size={12} aria-hidden="true" /> View Patient
@@ -517,9 +515,6 @@ export default function DoctorPatients() {
         )}
       </section>
 
-      {viewingPatient && (
-        <DoctorPatientDetailsModal patient={viewingPatient} onClose={() => setViewingPatient(null)} />
-      )}
       {selectingLabPatient && (
         <LabRequestedPatientModal
           onClose={() => setSelectingLabPatient(false)}

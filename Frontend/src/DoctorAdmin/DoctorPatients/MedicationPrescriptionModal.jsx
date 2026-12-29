@@ -9,6 +9,27 @@ const FREQUENCIES = [
   ["evening", "Evening"],
   ["night", "Night"],
 ];
+const ROUTES = [
+  ["oral", "Oral"],
+  ["topical", "Topical"],
+  ["intravenous", "Intravenous (IV)"],
+  ["intramuscular", "Intramuscular (IM)"],
+  ["subcutaneous", "Subcutaneous (SC)"],
+  ["inhalation", "Inhalation"],
+  ["ophthalmic", "Ophthalmic"],
+  ["otic", "Otic"],
+  ["rectal", "Rectal"],
+  ["sublingual", "Sublingual"],
+  ["transdermal", "Transdermal"],
+  ["other", "Other"],
+];
+const FOOD_TIMINGS = [
+  ["not_specified", "Not specified"],
+  ["before_food", "Before food"],
+  ["after_food", "After food"],
+  ["with_food", "With food"],
+  ["empty_stomach", "Empty stomach"],
+];
 const PATIENT_PAGE_SIZE = 25;
 
 function localDateValue() {
@@ -16,15 +37,49 @@ function localDateValue() {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function addDays(dateValue, days) {
+  if (!dateValue || !Number.isInteger(days) || days < 1) return "";
+  const [year, month, day] = dateValue.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + days - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function calculateQuantity(row) {
+  const duration = Number(row.durationDays);
+  const doseMatch = row.dosage.match(/^\s*(\d+(?:\.\d+)?|\d+\s*\/\s*\d+)\s*(?:tablets?|tabs?|capsules?|caps?|pills?|drops?|puffs?|ml)\b/i);
+  let unitsPerDose = 1;
+  if (doseMatch) {
+    const fraction = doseMatch[1].match(/^(\d+)\s*\/\s*(\d+)$/);
+    unitsPerDose = fraction
+      ? Number(fraction[1]) / Number(fraction[2])
+      : Number(doseMatch[1]);
+  }
+  if (!Number.isFinite(duration) || duration < 1 ||
+      !Number.isFinite(unitsPerDose) || unitsPerDose <= 0 ||
+      row.frequency.length === 0) return "";
+  const quantity = Math.ceil(duration * row.frequency.length * unitsPerDose);
+  return quantity <= 100000 ? String(quantity) : "";
+}
+
 function createMedicineRow() {
   return {
     key: `${Date.now()}-${Math.random()}`,
     medicineId: "",
+    medicineName: "",
+    manualEntry: false,
+    strength: "",
     dosage: "",
     route: "",
+    customRoute: "",
+    foodTiming: "not_specified",
     frequency: [],
     durationDays: "",
+    startDate: localDateValue(),
+    endDate: "",
+    endDateManuallySet: false,
     quantity: "",
+    quantityManuallySet: false,
     instructions: "",
   };
 }
@@ -41,6 +96,8 @@ export default function MedicationPrescriptionModal({ initialPatient = null, onC
   const [notes, setNotes] = useState("");
   const [loadingPatients, setLoadingPatients] = useState(!initialPatient);
   const [loadingMedicines, setLoadingMedicines] = useState(true);
+  const [medicineLoadError, setMedicineLoadError] = useState("");
+  const [medicineLoadAttempt, setMedicineLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -83,47 +140,71 @@ export default function MedicationPrescriptionModal({ initialPatient = null, onC
       })
       .catch((requestError) => {
         if (controller.signal.aborted) return;
-        setError(requestError.response?.data?.message || "Could not load active medicines.");
+        setMedicineLoadError(requestError.response?.data?.message || "Could not load active medicines.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingMedicines(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [medicineLoadAttempt]);
 
   const inputClass = "superadmin-profile-input w-full rounded-xl border px-3 py-2.5 text-xs";
   const canSubmit = useMemo(() => (
     Boolean(selectedPatient) &&
     medicineRows.length > 0 &&
-    medicineRows.every((row) => row.medicineId && row.dosage.trim() &&
-      row.frequency.length > 0 && row.durationDays && row.quantity)
+    medicineRows.every((row) =>
+      (row.medicineId || row.medicineName.trim()) &&
+      row.dosage.trim() &&
+      row.route &&
+      (row.route !== "other" || row.customRoute.trim()) &&
+      row.frequency.length > 0 &&
+      row.durationDays &&
+      row.startDate &&
+      row.endDate &&
+      row.endDate >= row.startDate &&
+      row.quantity)
   ), [medicineRows, selectedPatient]);
 
   const updateMedicineRow = (key, updates) => {
-    setMedicineRows((rows) => rows.map((row) => row.key === key ? { ...row, ...updates } : row));
+    setMedicineRows((rows) => rows.map((row) => {
+      if (row.key !== key) return row;
+      const next = { ...row, ...updates };
+      if (("startDate" in updates || "durationDays" in updates) &&
+          !row.endDateManuallySet && !("endDateManuallySet" in updates)) {
+        next.endDate = addDays(next.startDate, Number(next.durationDays));
+      }
+      if (("dosage" in updates || "durationDays" in updates || "frequency" in updates) &&
+          !row.quantityManuallySet && !("quantityManuallySet" in updates)) {
+        next.quantity = calculateQuantity(next);
+      }
+      return next;
+    }));
     setError("");
   };
 
   const selectMedicine = (key, medicineId) => {
+    if (medicineId === "__manual__") {
+      updateMedicineRow(key, { medicineId: "", manualEntry: true });
+      return;
+    }
     const medicine = medicines.find((item) => item.id === medicineId);
     updateMedicineRow(key, {
       medicineId,
+      medicineName: medicine?.name || "",
+      manualEntry: false,
       dosage: medicine?.dosageInstruction || "",
     });
   };
 
   const toggleFrequency = (key, frequency) => {
-    setMedicineRows((rows) => rows.map((row) => {
-      if (row.key !== key) return row;
-      const selected = row.frequency.includes(frequency);
-      return {
-        ...row,
-        frequency: selected
-          ? row.frequency.filter((item) => item !== frequency)
-          : [...row.frequency, frequency],
-      };
-    }));
-    setError("");
+    const row = medicineRows.find((item) => item.key === key);
+    if (!row) return;
+    const selected = row.frequency.includes(frequency);
+    updateMedicineRow(key, {
+      frequency: selected
+        ? row.frequency.filter((item) => item !== frequency)
+        : [...row.frequency, frequency],
+    });
   };
 
   const selectPatient = (patient) => {
@@ -152,10 +233,15 @@ export default function MedicationPrescriptionModal({ initialPatient = null, onC
         notes,
         medicines: medicineRows.map((row) => ({
           medicineId: row.medicineId,
+          medicineName: row.medicineName,
+          strength: row.strength,
           dosage: row.dosage,
-          route: row.route,
+          route: row.route === "other" ? row.customRoute : row.route,
+          foodTiming: row.foodTiming,
           frequency: row.frequency,
           durationDays: Number(row.durationDays),
+          startDate: row.startDate,
+          endDate: row.endDate,
           quantity: Number(row.quantity),
           instructions: row.instructions,
         })),
@@ -328,10 +414,11 @@ export default function MedicationPrescriptionModal({ initialPatient = null, onC
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="superadmin-heading text-xs font-black uppercase tracking-wide">Medicines</h3>
-                    <p className="superadmin-text-muted mt-1 text-[10px]">Enter dose, route, schedule, duration, and quantity for each item.</p>
+                    <p className="superadmin-text-muted mt-1 text-[10px]">Add each medicine with its strength, route, schedule, and treatment dates.</p>
                   </div>
                   <button
                     type="button"
+                    disabled={medicineRows.length >= 50}
                     onClick={() => setMedicineRows((rows) => [...rows, createMedicineRow()])}
                     className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[10px] font-bold"
                   >
@@ -339,9 +426,28 @@ export default function MedicationPrescriptionModal({ initialPatient = null, onC
                   </button>
                 </div>
 
-                {loadingMedicines ? (
-                  <div role="status" aria-label="Loading medicine catalogue" className="superadmin-skeleton h-24 animate-pulse rounded-xl" />
-                ) : medicines.length ? medicineRows.map((row, index) => (
+                {medicineLoadError && (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+                    <span>{medicineLoadError} You can enter a medicine name manually or retry.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoadingMedicines(true);
+                        setMedicineLoadError("");
+                        setMedicineLoadAttempt((attempt) => attempt + 1);
+                      }}
+                      className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-[10px] font-bold"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                {!loadingMedicines && !medicineLoadError && !medicines.length && (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+                    No active medicines are in the medicine master. Enter the medicine name manually or add medicines to the master.
+                  </p>
+                )}
+                {medicineRows.map((row, index) => (
                   <article key={row.key} className="space-y-4 rounded-2xl border border-[var(--color-border)] p-4">
                     <div className="flex items-center justify-between gap-3">
                       <h4 className="superadmin-heading text-xs font-bold">Medicine {index + 1}</h4>
@@ -357,41 +463,58 @@ export default function MedicationPrescriptionModal({ initialPatient = null, onC
                       )}
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider sm:col-span-2 lg:col-span-3">
+                      <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider sm:col-span-2">
                         Medicine
-                        <select
-                          required
-                          value={row.medicineId}
-                          onChange={(event) => selectMedicine(row.key, event.target.value)}
-                          className={`${inputClass} mt-1.5`}
-                        >
-                          <option value="">Select a medicine</option>
-                          {medicines.map((medicine) => (
-                            <option key={medicine.id} value={medicine.id}>
-                              {medicine.name}{medicine.genericName ? ` · ${medicine.genericName}` : ""}
-                            </option>
-                          ))}
-                        </select>
+                        {medicines.length > 0 && (
+                          <select
+                            required={!row.manualEntry}
+                            value={row.manualEntry ? "__manual__" : row.medicineId}
+                            onChange={(event) => selectMedicine(row.key, event.target.value)}
+                            className={`${inputClass} mt-1.5`}
+                          >
+                            <option value="">Select a medicine</option>
+                            {medicines.map((medicine) => (
+                              <option key={medicine.id} value={medicine.id}>
+                                {medicine.name}{medicine.genericName ? ` · ${medicine.genericName}` : ""}
+                              </option>
+                            ))}
+                            <option value="__manual__">Other — enter medicine name</option>
+                          </select>
+                        )}
+                        {(row.manualEntry || !medicines.length || (!row.medicineId && row.medicineName)) && (
+                          <input
+                            required
+                            maxLength={191}
+                            value={row.medicineName}
+                            onChange={(event) => updateMedicineRow(row.key, { medicineName: event.target.value })}
+                            placeholder="Enter medicine name"
+                            className={`${inputClass} mt-1.5`}
+                          />
+                        )}
+                      </label>
+                      <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
+                        Strength
+                        <input maxLength={128} value={row.strength} onChange={(event) => updateMedicineRow(row.key, { strength: event.target.value })} placeholder="e.g. 500 mg" className={`${inputClass} mt-1.5`} />
                       </label>
                       <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
                         Dosage
-                        <input required maxLength={128} value={row.dosage} onChange={(event) => updateMedicineRow(row.key, { dosage: event.target.value })} placeholder="e.g. 500 mg" className={`${inputClass} mt-1.5`} />
+                        <input required maxLength={128} value={row.dosage} onChange={(event) => updateMedicineRow(row.key, { dosage: event.target.value })} placeholder="e.g. 1 tablet" className={`${inputClass} mt-1.5`} />
                       </label>
                       <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
                         Route
-                        <input maxLength={128} value={row.route} onChange={(event) => updateMedicineRow(row.key, { route: event.target.value })} placeholder="e.g. oral" className={`${inputClass} mt-1.5`} />
+                        <select required value={row.route} onChange={(event) => updateMedicineRow(row.key, { route: event.target.value, customRoute: "" })} className={`${inputClass} mt-1.5`}>
+                          <option value="">Select route</option>
+                          {ROUTES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
+                        {row.route === "other" && (
+                          <input required maxLength={128} value={row.customRoute} onChange={(event) => updateMedicineRow(row.key, { customRoute: event.target.value })} placeholder="Enter route" className={`${inputClass} mt-1.5`} />
+                        )}
                       </label>
                       <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
-                        Duration (days)
-                        <input required min="1" max="3650" type="number" value={row.durationDays} onChange={(event) => updateMedicineRow(row.key, { durationDays: event.target.value })} className={`${inputClass} mt-1.5`} />
-                      </label>
-                      <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
-                        Quantity
-                        <input required min="1" max="100000" type="number" value={row.quantity} onChange={(event) => updateMedicineRow(row.key, { quantity: event.target.value })} className={`${inputClass} mt-1.5`} />
-                      </label>
-                      <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider sm:col-span-2">
-                        Instructions
-                        <input maxLength={1000} value={row.instructions} onChange={(event) => updateMedicineRow(row.key, { instructions: event.target.value })} placeholder="Additional directions for this medicine" className={`${inputClass} mt-1.5`} />
+                        Food timing
+                        <select value={row.foodTiming} onChange={(event) => updateMedicineRow(row.key, { foodTiming: event.target.value })} className={`${inputClass} mt-1.5`}>
+                          {FOOD_TIMINGS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
                       </label>
                     </div>
                     <fieldset>
@@ -405,12 +528,33 @@ export default function MedicationPrescriptionModal({ initialPatient = null, onC
                         ))}
                       </div>
                     </fieldset>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
+                        Duration (days)
+                        <input required min="1" max="3650" type="number" value={row.durationDays} onChange={(event) => updateMedicineRow(row.key, { durationDays: event.target.value })} className={`${inputClass} mt-1.5`} />
+                      </label>
+                      <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
+                        Start date
+                        <input required type="date" value={row.startDate} onChange={(event) => updateMedicineRow(row.key, { startDate: event.target.value })} className={`${inputClass} mt-1.5`} />
+                      </label>
+                      <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
+                        End date
+                        <input required type="date" min={row.startDate || undefined} value={row.endDate} onChange={(event) => updateMedicineRow(row.key, { endDate: event.target.value, endDateManuallySet: true })} className={`${inputClass} mt-1.5`} />
+                      </label>
+                      <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
+                        Quantity
+                        <input required min="1" max="100000" type="number" value={row.quantity} onChange={(event) => updateMedicineRow(row.key, { quantity: event.target.value, quantityManuallySet: true })} className={`${inputClass} mt-1.5`} />
+                      </label>
+                    </div>
+                    <p className="superadmin-text-muted text-[10px]">
+                      End date and quantity are estimated from the duration and daily schedule. Adjust them if the prescribed dosage requires it.
+                    </p>
+                    <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
+                      Special instructions
+                      <input maxLength={1000} value={row.instructions} onChange={(event) => updateMedicineRow(row.key, { instructions: event.target.value })} placeholder="Optional medicine instructions" className={`${inputClass} mt-1.5`} />
+                    </label>
                   </article>
-                )) : (
-                  <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
-                    {error || "No active medicines are available for this hospital."}
-                  </p>
-                )}
+                ))}
               </section>
 
               <label className="superadmin-text-subtle block text-[10px] font-bold uppercase tracking-wider">
@@ -427,7 +571,7 @@ export default function MedicationPrescriptionModal({ initialPatient = null, onC
             {selectedPatient && (
               <button
                 type="submit"
-                disabled={saving || loadingMedicines || !medicines.length || !canSubmit}
+                disabled={saving || loadingMedicines || !canSubmit}
                 className="superadmin-profile-primary-btn inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Pill size={14} aria-hidden="true" />

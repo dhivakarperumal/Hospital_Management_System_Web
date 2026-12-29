@@ -68,15 +68,20 @@ function createDoctorPrescriptionService(pool) {
           return { error: "Select a patient assigned to your doctor account.", status: 404 };
         }
 
-        const medicineIds = [...new Set(prescription.medicines.map((item) => item.medicineId))];
-        const placeholders = medicineIds.map(() => "?").join(", ");
-        const [medicineRows] = await connection.execute(
-          `SELECT id, name, generic_name, brand_name
-           FROM medicines
-           WHERE status = 'active' AND (hospital_id IS NULL OR hospital_id = ?)
-             AND id IN (${placeholders})`,
-          [String(doctor.hospital_id), ...medicineIds],
-        );
+        const medicineIds = [...new Set(
+          prescription.medicines.map((item) => item.medicineId).filter(Boolean),
+        )];
+        let medicineRows = [];
+        if (medicineIds.length) {
+          const placeholders = medicineIds.map(() => "?").join(", ");
+          [medicineRows] = await connection.execute(
+            `SELECT id, name, generic_name, brand_name
+             FROM medicines
+             WHERE status = 'active' AND (hospital_id IS NULL OR hospital_id = ?)
+               AND id IN (${placeholders})`,
+            [String(doctor.hospital_id), ...medicineIds],
+          );
+        }
         const medicinesById = new Map(medicineRows.map((medicine) => [String(medicine.id), medicine]));
         if (medicinesById.size !== medicineIds.length) {
           await connection.rollback();
@@ -85,16 +90,20 @@ function createDoctorPrescriptionService(pool) {
         }
 
         const medicineItems = prescription.medicines.map((item) => {
-          const medicine = medicinesById.get(item.medicineId);
+          const medicine = item.medicineId ? medicinesById.get(item.medicineId) : null;
           return {
-            medicineId: medicine.id,
-            medicineName: medicine.name,
-            genericName: medicine.generic_name,
-            brandName: medicine.brand_name,
+            medicineId: medicine?.id || null,
+            medicineName: medicine?.name || item.medicineName,
+            genericName: medicine?.generic_name || null,
+            brandName: medicine?.brand_name || null,
+            strength: item.strength,
             dosage: item.dosage,
             route: item.route,
+            foodTiming: item.foodTiming,
             frequency: item.frequency,
             durationDays: item.durationDays,
+            startDate: item.startDate,
+            endDate: item.endDate,
             quantity: item.quantity,
             instructions: item.instructions,
           };

@@ -1,4 +1,11 @@
 const FREQUENCIES = new Set(["morning", "afternoon", "evening", "night"]);
+const FOOD_TIMINGS = new Set([
+  "not_specified",
+  "before_food",
+  "after_food",
+  "with_food",
+  "empty_stomach",
+]);
 
 function validationError(message) {
   const error = new Error(message);
@@ -26,13 +33,13 @@ function readPositiveInteger(value, label, max) {
   return number;
 }
 
-function readDate(value) {
+function readDate(value, label = "Prescription date") {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw validationError("Prescription date must be in YYYY-MM-DD format.");
+    throw validationError(`${label} must be in YYYY-MM-DD format.`);
   }
   const date = new Date(`${value}T00:00:00.000Z`);
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
-    throw validationError("Prescription date must be a valid calendar date.");
+    throw validationError(`${label} must be a valid calendar date.`);
   }
   return value;
 }
@@ -51,12 +58,30 @@ function readMedicines(value) {
         item.frequency.some((frequency) => !FREQUENCIES.has(frequency))) {
       throw validationError(`Select at least one valid daily time for ${label.toLowerCase()}.`);
     }
+    const medicineId = readText(item.medicineId, `${label} selection`, { max: 64 });
+    const startDate = item.startDate ? readDate(item.startDate, `${label} start date`) : null;
+    const endDate = item.endDate ? readDate(item.endDate, `${label} end date`) : null;
+    if (Boolean(startDate) !== Boolean(endDate)) {
+      throw validationError(`${label} start date and end date must both be provided.`);
+    }
+    if (startDate && endDate < startDate) {
+      throw validationError(`${label} end date cannot be before its start date.`);
+    }
+    const foodTiming = readText(item.foodTiming, `${label} food timing`, { max: 32 }) || "not_specified";
+    if (!FOOD_TIMINGS.has(foodTiming)) {
+      throw validationError(`${label} food timing is invalid.`);
+    }
     return {
-      medicineId: readText(item.medicineId, `${label} selection`, { required: true, max: 64 }),
+      medicineId,
+      medicineName: readText(item.medicineName, `${label} name`, { required: !medicineId, max: 191 }),
+      strength: readText(item.strength, `${label} strength`, { max: 128 }),
       dosage: readText(item.dosage, `${label} dosage`, { required: true, max: 128 }),
       route: readText(item.route, `${label} route`, { max: 128 }),
+      foodTiming,
       frequency: [...new Set(item.frequency)],
       durationDays: readPositiveInteger(item.durationDays, `${label} duration`, 3650),
+      startDate,
+      endDate,
       quantity: readPositiveInteger(item.quantity, `${label} quantity`, 100000),
       instructions: readText(item.instructions, `${label} instructions`, { max: 1000 }),
     };

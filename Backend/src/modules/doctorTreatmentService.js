@@ -48,7 +48,11 @@ function createDoctorTreatmentService(pool) {
   async function getDoctor(executor, actorUserId) {
     const [rows] = await executor.execute(
       `SELECT u.user_id, u.hospital_id, u.username,
-              COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''), u.username) AS doctor_name
+              COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''), u.username) AS doctor_name,
+              e.designation AS doctor_designation,
+              e.professional_specialization AS doctor_specialization,
+              e.education AS doctor_education,
+              e.professional_registration_number AS doctor_registration_number
        FROM users u
        LEFT JOIN hospital_employees e ON e.user_id = u.id AND e.deleted_at IS NULL
        WHERE u.user_id = ? AND u.status = 'active' AND LOWER(u.role) = 'doctor'
@@ -66,7 +70,16 @@ function createDoctorTreatmentService(pool) {
     const [rows] = await executor.execute(
       `SELECT p.patient_uuid, p.patient_code, p.hospital_id, p.first_name, p.last_name,
               p.mobile_number, p.patient_data, p.clinical_status, p.created_at,
-              h.shop_name AS hospital_name
+              h.shop_name AS hospital_name,
+              h.mobile AS hospital_mobile,
+              h.email AS hospital_email,
+              h.address AS hospital_address,
+              h.city AS hospital_city,
+              h.district AS hospital_district,
+              h.state AS hospital_state,
+              h.pincode AS hospital_pincode,
+              h.hospital_logo,
+              h.profile_image AS hospital_profile_image
        FROM patients p
        LEFT JOIN hospital_branches h ON h.id = p.hospital_id
        WHERE p.patient_uuid = ? AND p.hospital_id = ? AND ${ASSIGNED_TO_DOCTOR}
@@ -633,7 +646,27 @@ function createDoctorTreatmentService(pool) {
         status: patient.clinical_status,
         hospitalName: patient.hospital_name,
       },
-      doctor: { id: doctor.user_id, name: doctor.doctor_name },
+      doctor: {
+        id: doctor.user_id,
+        name: doctor.doctor_name,
+        designation: doctor.doctor_designation || "",
+        specialization: doctor.doctor_specialization || "",
+        education: parseJson(doctor.doctor_education, []),
+        registrationNumber: doctor.doctor_registration_number || "",
+      },
+      hospital: {
+        name: patient.hospital_name || "",
+        mobile: patient.hospital_mobile || "",
+        email: patient.hospital_email || "",
+        address: [
+          patient.hospital_address,
+          patient.hospital_city,
+          patient.hospital_district,
+          patient.hospital_state,
+          patient.hospital_pincode,
+        ].filter(Boolean).join(", "),
+        logo: patient.hospital_logo || patient.hospital_profile_image || "",
+      },
       appointment: appointments[0] || null,
       appointments,
       treatments: treatmentHistory,

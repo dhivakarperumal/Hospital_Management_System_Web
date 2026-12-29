@@ -2,19 +2,26 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
+  Barcode,
   CalendarDays,
   Check,
   ClipboardList,
   FileText,
   History,
+  HeartPulse,
+  Mail,
+  MapPin,
+  Phone,
   Plus,
   Printer,
   Save,
   Stethoscope,
   Trash2,
+  UserRound,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../../api";
+import { resolveMediaUrl } from "../../utils/media";
 
 const TREATMENT_STATUSES = [
   "Waiting",
@@ -114,6 +121,20 @@ function formatDateTime(value) {
 function ageLabel(patient) {
   if (patient?.age !== null && patient?.age !== undefined) return `${patient.age} years`;
   return patient?.dateOfBirth ? formatDate(patient.dateOfBirth) : "—";
+}
+
+function qualificationLabel(education) {
+  if (Array.isArray(education)) {
+    return education.map((item) => {
+      if (typeof item === "string") return item;
+      return item?.qualification || item?.degree || item?.name || "";
+    }).filter(Boolean).join(", ");
+  }
+  if (typeof education === "string") return education;
+  if (education && typeof education === "object") {
+    return Object.values(education).filter((item) => typeof item === "string").join(", ");
+  }
+  return "";
 }
 
 function normalizeHistoryMedicine(medicine, index) {
@@ -416,6 +437,18 @@ export default function DoctorTreatmentPage() {
   };
 
   const previewMedicineRows = form?.medicines || [];
+  const hospital = context?.hospital || {};
+  const doctorQualifications = qualificationLabel(context?.doctor?.education);
+  const doctorCredentials = [
+    context?.doctor?.designation,
+    context?.doctor?.specialization,
+    doctorQualifications,
+  ].filter(Boolean).join(" · ");
+  const prescriptionAdvice = [
+    form?.prescriptionNotes,
+    form?.instructions,
+    form?.followUpInstructions,
+  ].map((item) => String(item || "").trim()).filter(Boolean);
 
   if (loading) {
     return (
@@ -442,10 +475,14 @@ export default function DoctorTreatmentPage() {
   return (
     <div className="space-y-5 pb-10">
       <style>{`
+        @page { size: A4 portrait; margin: 0; }
         @media print {
+          html, body, #root { width: 210mm !important; min-width: 210mm !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
           body * { visibility: hidden !important; }
           #doctor-prescription-print, #doctor-prescription-print * { visibility: visible !important; }
-          #doctor-prescription-print { position: fixed; inset: 0; z-index: 99999; overflow: visible; width: 100%; background: white; padding: 32px; color: #111827; }
+          #doctor-prescription-print { position: absolute !important; left: 0 !important; top: 0 !important; z-index: 99999 !important; width: 210mm !important; min-height: 297mm !important; margin: 0 !important; padding: 9mm !important; overflow: visible !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: white !important; color: #111827 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          #doctor-prescription-print .prescription-footer { break-inside: avoid; }
+          #doctor-prescription-print .prescription-advice { break-inside: avoid; }
         }
       `}</style>
       <section className="superadmin-dashboard-hero flex flex-wrap items-center justify-between gap-4 rounded-3xl border px-5 py-6 sm:px-6">
@@ -869,8 +906,8 @@ export default function DoctorTreatmentPage() {
 
       {previewOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#031326]/70 p-3 backdrop-blur-sm sm:p-5">
-          <section className="w-full max-w-3xl rounded-3xl bg-white p-5 shadow-2xl sm:p-7">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <section className="w-full max-w-5xl rounded-3xl bg-slate-100 p-3 shadow-2xl sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
               <h2 className="text-lg font-black text-slate-900">Prescription preview</h2>
               <div className="flex gap-2">
                 <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-3 py-2 text-xs font-bold text-white">
@@ -879,47 +916,153 @@ export default function DoctorTreatmentPage() {
                 <button type="button" onClick={() => setPreviewOpen(false)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700">Close</button>
               </div>
             </div>
-            <div id="doctor-prescription-print" className="rounded-2xl border border-slate-200 p-5 text-slate-900 sm:p-7">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-teal-700">{context.patient.hospitalName || "Hospital"}</p>
-                  <h3 className="mt-1 text-xl font-black">Medication prescription</h3>
+            <div id="doctor-prescription-print" className="relative mx-auto flex min-h-[1120px] w-full max-w-[794px] flex-col overflow-hidden bg-white text-slate-900 shadow-xl">
+              <header className="relative overflow-hidden bg-gradient-to-r from-[#062c58] via-[#075b83] to-[#0795a0] px-5 pb-8 pt-6 text-white sm:px-8 sm:pt-7">
+                <div className="relative z-10 flex items-center gap-4">
+                  <div className="flex h-[68px] w-[68px] shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/30 bg-white/10 p-2">
+                    {hospital.logo ? (
+                      <img src={resolveMediaUrl(hospital.logo)} alt={`${hospital.name || "Hospital"} logo`} className="max-h-full max-w-full object-contain" />
+                    ) : (
+                      <HeartPulse size={44} strokeWidth={2.2} aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[9px] font-bold uppercase tracking-[0.24em] text-cyan-100">Hospital · Patient care</p>
+                    <h3 className="mt-1 text-xl font-black leading-tight sm:text-3xl">{hospital.name || context.patient.hospitalName || "Hospital"}</h3>
+                    <p className="mt-1 text-[10px] font-semibold italic tracking-wide text-cyan-50 sm:text-xs">Your health. Our priority.</p>
+                  </div>
+                  <div className="hidden h-14 w-14 items-center justify-center rounded-full border border-white/30 bg-white/10 sm:flex">
+                    <HeartPulse size={30} aria-hidden="true" />
+                  </div>
                 </div>
-                <div className="text-right text-xs">
-                  <p><strong>Date:</strong> {formatDate(form.prescriptionDate)}</p>
-                  <p className="mt-1"><strong>Prescription ID:</strong> {selectedPrescription?.prescriptionCode || "Pending save"}</p>
+                <div className="absolute -right-10 -top-20 h-56 w-56 rounded-full border-[18px] border-white/10" aria-hidden="true" />
+                <div className="absolute bottom-0 left-0 h-2 w-full bg-cyan-300" aria-hidden="true" />
+                <div className="absolute bottom-2 left-0 h-2 w-full bg-white/80" style={{ clipPath: "polygon(0 100%, 0 35%, 28% 100%, 58% 20%, 76% 75%, 100% 10%, 100% 100%)" }} aria-hidden="true" />
+              </header>
+
+              <main className="flex-1 px-5 pb-6 pt-5 sm:px-8 sm:pt-7">
+                <section className="grid grid-cols-2 overflow-hidden rounded-xl border border-sky-200 bg-sky-50 sm:grid-cols-4">
+                  {[
+                    { label: "Date", value: formatDate(form.prescriptionDate), Icon: CalendarDays },
+                    { label: "Patient name", value: [context.patient.firstName, context.patient.lastName].filter(Boolean).join(" "), Icon: UserRound },
+                    { label: "Age / Gender", value: `${ageLabel(context.patient)} / ${context.patient.gender || "—"}`, Icon: UserRound },
+                    { label: "UHID No.", value: context.patient.patientCode || context.patient.id, Icon: Barcode },
+                  ].map(({ label, value, Icon }, index) => (
+                    <div key={label} className={`flex min-h-[64px] items-center gap-2.5 px-3 py-2.5 ${index % 2 ? "border-l border-sky-200" : ""} ${index > 1 ? "border-t border-sky-200 sm:border-t-0" : ""} ${index === 2 ? "sm:border-l" : ""}`}>
+                      <Icon className="shrink-0 text-[#075b83]" size={20} aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">{label}</p>
+                        <p className="mt-0.5 break-words text-[11px] font-extrabold text-[#082c52]">{value || "—"}</p>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+
+                <div className="my-5 flex items-center justify-center gap-3">
+                  <span className="h-px flex-1 bg-teal-700" />
+                  <h2 className="rounded-full bg-[#07386a] px-7 py-2 text-lg font-black tracking-wider text-white sm:text-2xl">PRESCRIPTION</h2>
+                  <span className="h-px flex-1 bg-teal-700" />
                 </div>
-              </div>
-              <div className="grid gap-2 border-b border-slate-200 py-4 text-xs sm:grid-cols-2">
-                <p><strong>Patient:</strong> {[context.patient.firstName, context.patient.lastName].filter(Boolean).join(" ")}</p>
-                <p><strong>Patient ID:</strong> {context.patient.patientCode || context.patient.id}</p>
-                <p><strong>Age / Gender:</strong> {ageLabel(context.patient)} / {context.patient.gender || "—"}</p>
-                <p><strong>Doctor:</strong> {context.doctor.name}</p>
-              </div>
-              <div className="overflow-x-auto py-4">
-                <table className="w-full min-w-[600px] text-left text-xs">
-                  <thead><tr className="border-b border-slate-200 text-[10px] uppercase text-slate-500">
-                    <th className="py-2 pr-3">Medicine</th><th className="py-2 pr-3">Dose & schedule</th><th className="py-2 pr-3">Duration</th><th className="py-2 pr-3">Quantity</th><th className="py-2">Instructions</th>
-                  </tr></thead>
-                  <tbody>{previewMedicineRows.map((item) => {
-                    const catalog = medicinesCatalog.find((med) => med.id === item.medicineId);
-                    return <tr key={item.key} className="border-b border-slate-100 align-top">
-                      <td className="py-2 pr-3 font-semibold">{catalog?.name || item.medicineName || "Medicine"} {item.strength}</td>
-                      <td className="py-2 pr-3">{item.dosage} · {item.frequency.map((value) => value[0].toUpperCase() + value.slice(1)).join(", ")}{item.foodTiming ? ` · ${item.foodTiming}` : ""}</td>
-                      <td className="py-2 pr-3">{item.durationDays} days<br />{formatDate(item.startDate)} – {formatDate(item.endDate)}</td>
-                      <td className="py-2 pr-3">{item.quantity}</td>
-                      <td className="py-2">{item.instructions || "—"}</td>
-                    </tr>;
-                  })}</tbody>
-                </table>
-              </div>
-              {form.prescriptionNotes && <p className="border-t border-slate-200 pt-3 text-xs"><strong>Notes:</strong> {form.prescriptionNotes}</p>}
-              <div className="mt-10 flex justify-end">
-                <div className="min-w-48 border-t border-slate-400 pt-2 text-right text-xs">
-                  <p className="font-bold">{context.doctor.name}</p>
-                  <p className="mt-1 text-slate-500">Doctor signature</p>
+
+                <section className="mb-4 flex flex-wrap items-end gap-x-3 gap-y-1 border-b-2 border-slate-400 pb-2">
+                  <h3 className="text-sm font-black text-[#082f5c] sm:text-base">Diagnosis:</h3>
+                  <p className="flex-1 text-sm font-semibold text-slate-800 sm:text-base">
+                    {form.primaryDiagnosis.name || form.chiefComplaints || "Not recorded"}
+                    {form.secondaryDiagnoses.map((item) => item.name).filter(Boolean).length > 0 && (
+                      <span className="ml-2 text-xs font-medium text-slate-600">
+                        ({form.secondaryDiagnoses.map((item) => item.name).filter(Boolean).join(", ")})
+                      </span>
+                    )}
+                  </p>
+                </section>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] border-collapse text-left text-[11px] sm:text-xs">
+                    <thead>
+                      <tr className="bg-gradient-to-r from-[#087f8c] to-[#075b83] text-white">
+                        <th className="w-[8%] border border-[#075b83] px-2 py-2.5 text-center font-black">S.No</th>
+                        <th className="w-[34%] border border-[#075b83] px-2.5 py-2.5 font-black">Medicine name</th>
+                        <th className="w-[38%] border border-[#075b83] px-2.5 py-2.5 font-black">Dosage</th>
+                        <th className="w-[20%] border border-[#075b83] px-2.5 py-2.5 font-black">Duration / Qty</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {previewMedicineRows.map((item, index) => {
+                        const catalog = medicinesCatalog.find((med) => med.id === item.medicineId);
+                        const schedule = item.frequency.map((value) => value[0].toUpperCase() + value.slice(1)).join(" · ");
+                        return (
+                          <tr key={item.key} className={index % 2 ? "bg-sky-50/50" : "bg-white"}>
+                            <td className="border border-slate-400 px-2 py-2.5 text-center font-bold">{index + 1}</td>
+                            <td className="border border-slate-400 px-2.5 py-2.5">
+                              <p className="font-bold">{catalog?.name || item.medicineName || "Medicine"}{item.strength ? ` ${item.strength}` : ""}</p>
+                              {catalog?.genericName && <p className="mt-0.5 text-[9px] text-slate-500">{catalog.genericName}</p>}
+                            </td>
+                            <td className="border border-slate-400 px-2.5 py-2.5">
+                              <p>{item.dosage || "—"}{schedule ? ` · ${schedule}` : ""}</p>
+                              {item.foodTiming && <p className="mt-0.5 text-[9px] font-semibold text-teal-800">{item.foodTiming}</p>}
+                              {item.instructions && <p className="mt-0.5 text-[9px] text-slate-600">{item.instructions}</p>}
+                            </td>
+                            <td className="border border-slate-400 px-2.5 py-2.5">
+                              <p>{item.durationDays ? `${item.durationDays} ${Number(item.durationDays) === 1 ? "day" : "days"}` : "—"}</p>
+                              {item.quantity && <p className="mt-0.5 text-[9px] font-semibold text-slate-600">Qty: {item.quantity}</p>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
+
+                <div className="mt-7 grid gap-6 sm:grid-cols-[1.1fr_0.9fr]">
+                  <section className="prescription-advice relative rounded-2xl border border-cyan-200 bg-cyan-50 px-4 pb-4 pt-6">
+                    <h3 className="absolute -top-3 left-4 rounded-full bg-[#07386a] px-4 py-1 text-xs font-black text-white">Doctor's Advice</h3>
+                    {prescriptionAdvice.length ? (
+                      <ul className="space-y-2 pt-1">
+                        {prescriptionAdvice.map((advice, index) => (
+                          <li key={`${index}-${advice}`} className="flex items-start gap-2 text-[10px] leading-relaxed text-slate-800 sm:text-[11px]">
+                            <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-teal-700 text-[9px] font-black text-white">✓</span>
+                            <span className="whitespace-pre-wrap">{advice}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="pt-1 text-[10px] text-slate-600">No additional advice recorded.</p>
+                    )}
+                    {form.followUpDate && (
+                      <p className="mt-3 border-t border-cyan-200 pt-2 text-[10px] font-bold text-[#07386a]">
+                        Follow-up: {formatDate(form.followUpDate)}
+                      </p>
+                    )}
+                  </section>
+                  <section className="prescription-footer flex min-h-32 flex-col items-center justify-end text-center sm:items-end sm:text-right">
+                    <div className="mb-2 flex h-9 w-40 items-end justify-center border-b border-slate-500 text-[10px] italic text-slate-400 sm:justify-end">
+                      Sign here
+                    </div>
+                    <p className="text-sm font-black text-[#082f5c]">{context.doctor.name}</p>
+                    {doctorCredentials && <p className="mt-1 max-w-xs text-[9px] font-semibold text-slate-600">{doctorCredentials}</p>}
+                    {context.doctor.registrationNumber && <p className="mt-0.5 text-[9px] text-slate-500">Reg. No. {context.doctor.registrationNumber}</p>}
+                    <p className="mt-1 text-[9px] font-bold text-slate-500">Consulting physician</p>
+                  </section>
+                </div>
+              </main>
+
+              <footer className="prescription-footer relative mt-auto overflow-hidden bg-[#062c58] px-5 pb-5 pt-7 text-white sm:px-8">
+                <div className="absolute left-0 top-0 h-2 w-full bg-gradient-to-r from-teal-500 via-cyan-300 to-teal-500" aria-hidden="true" />
+                <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
+                  <div className="max-w-[65%] space-y-1.5">
+                    {hospital.address && <p className="flex items-start gap-1.5 text-[9px] leading-relaxed text-blue-100"><MapPin size={12} className="mt-0.5 shrink-0" />{hospital.address}</p>}
+                    <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                      {hospital.mobile && <p className="flex items-center gap-1.5 text-[9px] font-semibold text-blue-100"><Phone size={11} />{hospital.mobile}</p>}
+                      {hospital.email && <p className="flex items-center gap-1.5 text-[9px] font-semibold text-blue-100"><Mail size={11} />{hospital.email}</p>}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[9px] font-black uppercase tracking-[0.18em] text-cyan-200">Patient care · Better health</p>
+                    {selectedPrescription?.prescriptionCode && <p className="mt-1 text-[8px] text-blue-200">Prescription ID: {selectedPrescription.prescriptionCode}</p>}
+                  </div>
+                </div>
+                <div className="absolute -bottom-16 right-10 h-40 w-40 rounded-full border-[16px] border-white/5" aria-hidden="true" />
+              </footer>
             </div>
           </section>
         </div>
