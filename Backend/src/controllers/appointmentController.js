@@ -116,6 +116,44 @@ function createAppointmentController(service) {
         next(error);
       }
     },
+    async onlineHospitals(request, response, next) {
+      try {
+        response.json({ hospitals: await service.onlineHospitals() });
+      } catch (error) {
+        next(error);
+      }
+    },
+    async onlineDepartments(request, response, next) {
+      try {
+        response.json({ departments: await service.onlineDepartments(request.query.hospitalId) });
+      } catch (error) {
+        next(error);
+      }
+    },
+    async onlineDoctors(request, response, next) {
+      try {
+        response.json({
+          doctors: await service.onlineDoctors(request.query.hospitalId, request.query.departmentId),
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+    async onlineSlots(request, response, next) {
+      try {
+        response.json(await service.onlineSlots(request.query));
+      } catch (error) {
+        next(error);
+      }
+    },
+    async createOnline(request, response, next) {
+      try {
+        const appointment = await service.createOnline(request.body, actorId(request));
+        response.status(201).json({ message: "Appointment booked successfully.", appointment });
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 

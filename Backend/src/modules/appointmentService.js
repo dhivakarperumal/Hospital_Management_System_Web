@@ -136,6 +136,54 @@ function createAppointmentService(pool) {
     return rows[0];
   }
 
+  async function getBookableBranch(executor, hospitalId) {
+    const id = Number(hospitalId);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      const error = new Error("Select a valid hospital.");
+      error.status = 400;
+      throw error;
+    }
+    const [rows] = await executor.execute(
+      `SELECT id, shop_name, departments, working_days, opening_time, closing_time
+       FROM hospital_branches
+       WHERE id = ? AND status = 'active' AND approval_status = 'approved'
+       LIMIT 1`,
+      [id],
+    );
+    if (!rows[0]) {
+      const error = new Error("The selected hospital is not available for online booking.");
+      error.status = 404;
+      throw error;
+    }
+    return rows[0];
+  }
+
+  async function getCustomer(actorUserId) {
+    const [rows] = await pool.execute(
+      `SELECT user_id, username, email, phone, role, status
+       FROM users WHERE user_id = ? LIMIT 1`,
+      [actorUserId],
+    );
+    const customer = rows[0];
+    if (!customer || customer.status !== "active") {
+      const error = new Error("Your customer account is unavailable. Sign in again.");
+      error.status = 401;
+      throw error;
+    }
+    if (String(customer.role).toLowerCase() !== "customer") {
+      const error = new Error("Sign in with a patient account to book online.");
+      error.status = 403;
+      throw error;
+    }
+    if (!String(customer.username || "").trim() || !String(customer.phone || "").trim() ||
+        !String(customer.email || "").trim()) {
+      const error = new Error("Add your name, phone number, and email to your account before booking.");
+      error.status = 400;
+      throw error;
+    }
+    return customer;
+  }
+
   async function getDoctor(executor, hospitalId, doctorId, departmentId) {
     const [rows] = await executor.execute(
       `SELECT u.user_id AS doctor_id, e.first_name, e.last_name, e.department,
@@ -382,6 +430,247 @@ function createAppointmentService(pool) {
   }
 
   return {
+    async onlineHospitals() {
+      const [rows] = await pool.execute(
+        `SELECT id, shop_name AS name, city, state
+         FROM hospital_branches
+         WHERE status = 'active' AND approval_status = 'approved'
+         ORDER BY shop_name`,
+      );
+      return rows;
+    },
+
+    async onlineDepartments(hospitalId) {
+      const branch = await getBookableBranch(pool, hospitalId);
+      const departments = new Set(
+        parseJson(branch.departments, [])
+          .map((item) => String(item?.name || item).trim())
+          .filter(Boolean),
+      );
+      const [rows] = await pool.execute(
+        `SELECT DISTINCT e.department
+         FROM hospital_employees e
+         INNER JOIN users u ON u.id = e.user_id
+         WHERE u.hospital_id = ? AND u.status = 'active' AND e.account_status = 'active'
+           AND e.department IS NOT NULL AND e.department <> ''
+           AND (LOWER(e.designation) LIKE '%doctor%' OR LOWER(e.role) = 'doctor'
+             OR LOWER(e.login_role) = 'doctor' OR e.professional_registration_number IS NOT NULL)`,
+        [branch.id],
+      );
+      rows.forEach((row) => departments.add(String(row.department).trim()));
+      return [...departments]
+        .filter(Boolean)
+        .sort((left, right) => left.localeCompare(right))
+        .map((name) => ({ id: name, name }));
+    },
+
+    async onlineDoctors(hospitalId, departmentId) {
+      const branch = await getBookableBranch(pool, hospitalId);
+      const department = String(departmentId || "").trim();
+      if (!department) {
+        const error = new Error("Select a department.");
+        error.status = 400;
+        throw error;
+      }
+      const [rows] = await pool.execute(
+        `SELECT DISTINCT u.user_id AS id,
+                CONCAT(e.first_name, ' ', COALESCE(e.last_name, '')) AS name,
+                e.department, e.professional_specialization AS specialization, e.designation
+         FROM hospital_employees e
+         INNER JOIN users u ON u.id = e.user_id
+         WHERE u.hospital_id = ? AND u.status = 'active' AND e.account_status = 'active'
+           AND (LOWER(TRIM(e.department)) = LOWER(TRIM(?))
+             OR LOWER(TRIM(e.professional_specialization)) = LOWER(TRIM(?))
+             OR JSON_SEARCH(e.education, 'one', ?, NULL, '$[*].specialization') IS NOT NULL)
+           AND (LOWER(e.designation) LIKE '%doctor%' OR LOWER(e.role) = 'doctor'
+             OR LOWER(e.login_role) = 'doctor' OR e.professional_registration_number IS NOT NULL)
+         ORDER BY e.first_name, e.last_name`,
+        [branch.id, department, department, department],
+      );
+      return rows;
+    },
+
+    async onlineSlots({ hospitalId, doctorId, departmentId, date }) {
+      const branch = await getBookableBranch(pool, hospitalId);
+      const doctor = String(doctorId || "").trim();
+      const department = String(departmentId || "").trim();
+      if (!doctor || !department || !dateIsValid(date)) {
+        const error = new Error("Select a hospital, department, doctor, and valid appointment date.");
+        error.status = 400;
+        throw error;
+      }
+      await getDoctor(pool, branch.id, doctor, department);
+      const availability = await readAvailability(pool, branch, doctor, date);
+      return {
+        slotDuration: availability.slotDuration,
+        slots: availability.slots.filter((slot) => slot.status === "Available"),
+      };
+    },
+
+    async createOnline(body, actorUserId) {
+      const customer = await getCustomer(actorUserId);
+      const hospitalId = Number(body?.hospitalId);
+      const departmentId = String(body?.departmentId || "").trim();
+      const doctorId = String(body?.doctorId || "").trim();
+      const appointmentDate = String(body?.appointmentDate || "").trim();
+      const appointmentTime = String(body?.appointmentTime || "").trim();
+      const reasonForVisit = String(body?.reasonForVisit || "").trim();
+      if (!Number.isSafeInteger(hospitalId) || hospitalId < 1 || !departmentId || !doctorId ||
+          !dateIsValid(appointmentDate) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(appointmentTime) ||
+          !reasonForVisit || reasonForVisit.length > 500) {
+        const error = new Error("Complete the hospital, department, doctor, date, time, and visit reason.");
+        error.status = 400;
+        throw error;
+      }
+
+      const [firstName, ...lastNameParts] = String(customer.username).trim().split(/\s+/);
+      const lastName = lastNameParts.join(" ") || "";
+      const phone = String(customer.phone).trim();
+      const email = String(customer.email).trim().toLowerCase();
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        await connection.execute("SELECT id FROM hospital_branches WHERE id = ? FOR UPDATE", [hospitalId]);
+        const branch = await getBookableBranch(connection, hospitalId);
+        ensureFutureSlot(appointmentDate, `${appointmentTime}:00`);
+        await getDoctor(connection, hospitalId, doctorId, departmentId);
+        const availability = await readAvailability(connection, branch, doctorId, appointmentDate);
+        const slot = availability.slots.find((item) => item.time === appointmentTime);
+        if (!slot || slot.status !== "Available") {
+          const error = new Error("That appointment time is no longer available. Refresh the slots and choose another.");
+          error.status = 409;
+          throw error;
+        }
+
+        const [existingPatients] = await connection.execute(
+          `SELECT patient_uuid, patient_code, receipt_number, mobile_number, email
+           FROM patients
+           WHERE hospital_id = ?
+             AND JSON_UNQUOTE(JSON_EXTRACT(patient_data, '$.customerUserId')) = ?
+           LIMIT 1 FOR UPDATE`,
+          [hospitalId, customer.user_id],
+        );
+        let patient = existingPatients[0];
+        if (!patient) {
+          const patientUuid = randomUUID();
+          const patientData = {
+            patientUuid,
+            patientType: "New Patient",
+            firstName,
+            lastName,
+            mobileNumber: phone,
+            email,
+            customerUserId: customer.user_id,
+            registeredBy: customer.user_id,
+            registeredByName: customer.username,
+            hospitalId,
+          };
+          const [patientResult] = await connection.execute(
+            `INSERT INTO patients (
+              patient_uuid, hospital_id, registered_by, created_by, updated_by, patient_type,
+              first_name, last_name, mobile_number, email, patient_data
+            ) VALUES (?, ?, ?, ?, ?, 'New Patient', ?, ?, ?, ?, ?)`,
+            [
+              patientUuid,
+              hospitalId,
+              customer.user_id,
+              customer.user_id,
+              customer.user_id,
+              firstName,
+              lastName,
+              phone,
+              email,
+              JSON.stringify(patientData),
+            ],
+          );
+          const patientId = Number(patientResult.insertId);
+          const patientCode = `PAT${String(patientId).padStart(3, "0")}`;
+          const receiptNumber = `RCT${String(patientId).padStart(3, "0")}`;
+          const finalPatientData = { ...patientData, patientId: patientCode, receiptNumber };
+          await connection.execute(
+            "UPDATE patients SET patient_code = ?, receipt_number = ?, patient_data = ? WHERE id = ?",
+            [patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
+          );
+          patient = {
+            patient_uuid: patientUuid,
+            patient_code: patientCode,
+            receipt_number: receiptNumber,
+            mobile_number: phone,
+            email,
+          };
+        }
+
+        const [[sequence]] = await connection.execute(
+          "SELECT COALESCE(MAX(CAST(SUBSTRING(appointment_code, 4) AS UNSIGNED)), 0) + 1 AS next_code FROM appointments WHERE hospital_id = ?",
+          [hospitalId],
+        );
+        const appointmentCode = `APT${String(sequence.next_code).padStart(6, "0")}`;
+        const appointmentId = randomUUID();
+        const fields = {
+          id: appointmentId,
+          appointment_code: appointmentCode,
+          hospital_id: hospitalId,
+          branch_id: branch.id,
+          patient_id: patient.patient_uuid,
+          doctor_id: doctorId,
+          department_id: departmentId,
+          appointment_type: "In-Person",
+          booking_source: "Website",
+          consultation_type: "New Consultation",
+          appointment_date: appointmentDate,
+          appointment_time: `${appointmentTime}:00`,
+          slot_duration: availability.slotDuration,
+          consultation_fee: 0,
+          discount: 0,
+          tax: 0,
+          total_amount: 0,
+          payment_method: "Pay Later",
+          payment_status: "Pending",
+          transaction_reference: null,
+          reason_for_visit: reasonForVisit,
+          symptoms: null,
+          medical_history: null,
+          additional_notes: null,
+          status: "Booked",
+          created_by: customer.user_id,
+          updated_by: customer.user_id,
+        };
+        await connection.execute(
+          `INSERT INTO appointments (${Object.keys(fields).join(", ")})
+           VALUES (${Object.keys(fields).map(() => "?").join(", ")})`,
+          Object.values(fields),
+        );
+        await insertSlot(
+          connection,
+          branch.id,
+          hospitalId,
+          doctorId,
+          appointmentId,
+          appointmentDate,
+          fields.appointment_time,
+          customer.user_id,
+        );
+        await insertHistory(connection, appointmentId, "Booked", customer.user_id, "Booked online by patient");
+        await insertPayment(connection, appointmentId, fields, customer.user_id);
+        await createNotifications(connection, appointmentId, patient, fields, customer.user_id);
+        await connection.commit();
+        transactionStarted = false;
+        return getById(pool, appointmentId, hospitalId);
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        if (error.code === "ER_DUP_ENTRY") {
+          const conflict = new Error("That doctor and time slot has just been booked. Choose another slot.");
+          conflict.status = 409;
+          throw conflict;
+        }
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
     async context(actorUserId) {
       const actor = await getActor(actorUserId);
       const branch = await getBranch(pool, actor.hospital_id);

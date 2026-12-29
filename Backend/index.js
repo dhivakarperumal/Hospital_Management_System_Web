@@ -34,6 +34,7 @@ const { createAppointmentService } = require("./src/modules/appointmentService")
 const { createAppointmentController } = require("./src/controllers/appointmentController");
 const createAppointmentRouter = require("./src/routers/appointmentRouter");
 const { createAppointmentAccess } = require("./src/routers/appointmentAccess");
+const createOnlineAppointmentRouter = require("./src/routers/onlineAppointmentRouter");
 const createPatientRouter = require("./src/routers/patientRouter");
 const createAdminDashboardRouter = require("./src/routers/adminDashboardRouter");
 const createSuperDashboardRouter = require("./src/routers/superDashboardRouter");
@@ -158,6 +159,7 @@ app.use("/api", createPatientRouter(patientController, appointmentAccess));
 app.use("/api", createPatientStatusRouter(patientStatusController));
 app.use("/api", createLabTestRouter(labTestController, pool));
 app.use("/api", createAppointmentRouter(appointmentController, appointmentAccess));
+app.use("/api", createOnlineAppointmentRouter(appointmentController));
 app.use("/api", createAdminDashboardRouter(pool));
 app.use("/api", createSuperDashboardRouter(pool));
 app.use("/api", createAdminSettingsRouter(pool));
