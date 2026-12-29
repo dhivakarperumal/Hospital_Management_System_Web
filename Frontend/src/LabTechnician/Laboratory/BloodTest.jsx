@@ -1,5 +1,6 @@
 import { Droplets } from "lucide-react";
 import LabTestWorkspace from "../LabTestWorkspace";
+import { BLOOD_TESTS } from "../Utils/testCatalog";
 
 export default function BloodTest() {
   return (
@@ -7,18 +8,11 @@ export default function BloodTest() {
       addButtonLabel="Add Blood Test"
       codeLabel="Sample ID"
       icon={Droplets}
-      parameterOptions={[
-        "Complete Blood Count (CBC)",
-        "Fasting Blood Sugar (FBS)",
-        "HbA1c",
-        "Lipid Profile",
-        "Liver Function Test (LFT)",
-        "Kidney Function Test (KFT)",
-        "Thyroid Profile (TSH/T3/T4)",
-      ]}
+      sampleType="Blood"
       sectionLabel="Laboratory"
-      specimenLabel="Test Panel"
-      subtitle="Track blood sample collection, lab panels, and report readiness."
+      specimenLabel="Test Name"
+      subtitle="Track blood sample collection, lab panels, and doctor-assigned blood test requests."
+      testCatalog={BLOOD_TESTS}
       title="Blood Test"
     />
   );

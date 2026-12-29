@@ -1,18 +1,28 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
-  Clock3,
   ClipboardList,
+  Clock3,
+  Droplets,
   Eye,
+  FileCheck2,
+  FileUp,
   Plus,
+  RefreshCw,
   Search,
   X,
 } from "lucide-react";
+import { toast } from "react-hot-toast";
+import api from "../api";
 import FormModal from "../Pharmacist/FormModal";
+import {
+  CollectSampleModal,
+  HandoverReportModal,
+} from "./LabWorkflowModals";
 import {
   CustomFilterSelect,
   GlassMetric,
@@ -21,18 +31,44 @@ import {
 
 const STATUS_BADGE_MAP = {
   completed: { label: "Completed", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#00A99D]" },
+  "report uploaded": { label: "Report Uploaded", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#00877F]" },
+  "reviewed by doctor": { label: "Reviewed", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#16a36a]" },
   in_progress: { label: "In Progress", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },
+  processing: { label: "Processing", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },
+  "sample collected": { label: "Sample Collected", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },
+  accepted: { label: "Accepted", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },
   pending: { label: "Pending", className: "bg-[#eaf1fa] text-[#082B59]", dot: "bg-[#082B59]" },
+  assigned: { label: "Assigned", className: "bg-[#eaf1fa] text-[#082B59]", dot: "bg-[#082B59]" },
+  rejected: { label: "Rejected", className: "bg-rose-50 text-rose-700", dot: "bg-rose-500" },
+  cancelled: { label: "Cancelled", className: "bg-slate-100 text-slate-600", dot: "bg-slate-400" },
 };
 
 function StatusBadge({ status }) {
-  const style = STATUS_BADGE_MAP[status] || STATUS_BADGE_MAP.pending;
+  const key = String(status || "pending").toLowerCase();
+  const style = STATUS_BADGE_MAP[key] || {
+    label: status || "Pending",
+    className: "bg-[#eaf1fa] text-[#082B59]",
+    dot: "bg-[#082B59]",
+  };
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold ${style.className}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
       {style.label}
     </span>
   );
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function nowLocalInput() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 export default function LabTestWorkspace({
@@ -42,23 +78,135 @@ export default function LabTestWorkspace({
   icon: Icon,
   addButtonLabel,
   codeLabel = "Test ID",
-  specimenLabel = "Specimen / Type",
+  specimenLabel = "Test Name",
+  sampleType = "",
+  testCatalog = [],
   parameterOptions = [],
 }) {
-  const [records, setRecords] = useState([]);
+  const resolvedOptions = useMemo(() => {
+    if (testCatalog.length > 0) {
+      return testCatalog.map((item) =>
+        item.name === item.shortName ? item.name : `${item.name} (${item.shortName})`,
+      );
+    }
+    return parameterOptions;
+  }, [parameterOptions, testCatalog]);
+
+  const [doctorRequests, setDoctorRequests] = useState([]);
+  const [localRecords, setLocalRecords] = useState([]);
+  const [loadingRequests, setLoadingRequests] = useState(Boolean(sampleType));
+  const [catalogQuery, setCatalogQuery] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [viewingRecord, setViewingRecord] = useState(null);
+  const [collectingRecord, setCollectingRecord] = useState(null);
+  const [handoverRecord, setHandoverRecord] = useState(null);
+  const [uploadingRecord, setUploadingRecord] = useState(null);
+  const [reportFile, setReportFile] = useState(null);
+  const [reportSummary, setReportSummary] = useState("");
+  const [resultDate, setResultDate] = useState(nowLocalInput());
+  const [savingReport, setSavingReport] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [form, setForm] = useState({
-    patientName: "",
     patientId: "",
+    patientName: "",
+    doctorId: "",
     doctorName: "",
-    parameter: parameterOptions[0] || "",
+    parameter: resolvedOptions[0] || "",
     notes: "",
   });
+
+  useEffect(() => {
+    if (!sampleType) return undefined;
+    let active = true;
+    api.get("/lab-tests/employee/assigned", {
+      params: { sampleType, page: 1, pageSize: 100 },
+    })
+      .then(({ data }) => {
+        if (!active) return;
+        const rows = Array.isArray(data?.assignments) ? data.assignments : [];
+        const mapped = rows.map((item) => ({
+          ...item,
+          id: `req-${item.id}`,
+          itemId: item.id,
+          code: `REQ-${String(item.id).padStart(4, "0")}`,
+          patientId: item.patientId || "—",
+          patientName: [item.patientFirstName, item.patientLastName].filter(Boolean).join(" ") || "Patient",
+          doctorId: item.doctorId || "—",
+          doctorName: item.doctorName || "—",
+          parameter: item.testName || title,
+          notes: item.additionalNotes || item.instructions || "",
+          status: item.status || "Assigned",
+          priority: item.priority || "Normal",
+          requestedAt: formatDate(item.assignedAt || item.dueDate),
+          source: "doctor",
+        }));
+        setDoctorRequests(mapped);
+      })
+      .catch(() => {
+        if (active) setDoctorRequests([]);
+      })
+      .finally(() => {
+        if (active) setLoadingRequests(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [sampleType, title, refreshTick]);
+
+  const groupedDoctorRequests = useMemo(() => {
+    if (String(sampleType).toLowerCase() !== "blood") return doctorRequests;
+
+    const statusRank = {
+      Assigned: 0,
+      Accepted: 1,
+      "Sample Collected": 2,
+      Processing: 3,
+      Completed: 4,
+      "Report Uploaded": 5,
+      "Reviewed by Doctor": 6,
+      Rejected: 7,
+      Cancelled: 8,
+    };
+    const groups = new Map();
+
+    doctorRequests.forEach((item) => {
+      const patientKey = String(item.patientId || "").trim().toLowerCase();
+      if (!patientKey || patientKey === "—") return groups.set(item.id, [item]);
+      if (!groups.has(patientKey)) groups.set(patientKey, []);
+      groups.get(patientKey).push(item);
+    });
+
+    return Array.from(groups.values()).flatMap((items) => {
+      if (items.length === 1) return [{ ...items[0], itemIds: [items[0].itemId] }];
+      const first = items[0];
+      const earliestStatus = items
+        .map((item) => item.status)
+        .reduce((earliest, status) =>
+          (statusRank[status] ?? 99) < (statusRank[earliest] ?? 99) ? status : earliest,
+        );
+      return [{
+        ...first,
+        id: `blood-patient-${first.patientId}`,
+        code: `BLD-${String(first.itemId).padStart(4, "0")}`,
+        itemId: first.itemId,
+        itemIds: items.map((item) => item.itemId),
+        parameter: items.map((item) => item.parameter).filter(Boolean).join(", "),
+        status: earliestStatus,
+        requestedAt: items
+          .map((item) => item.requestedAt)
+          .find(Boolean) || first.requestedAt,
+      }];
+    });
+  }, [doctorRequests, sampleType]);
+
+  const records = useMemo(
+    () => [...groupedDoctorRequests, ...localRecords],
+    [groupedDoctorRequests, localRecords],
+  );
 
   const filteredRecords = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -67,17 +215,37 @@ export default function LabTestWorkspace({
         item.code,
         item.patientName,
         item.patientId,
+        item.doctorId,
         item.doctorName,
         item.parameter,
       ].some((value) => String(value || "").toLowerCase().includes(normalized));
-      const matchesStatus = statusFilter === "all" || item.status === statusFilter;
+      const key = String(item.status || "").toLowerCase();
+      const matchesStatus = statusFilter === "all"
+        || (statusFilter === "pending" && ["pending", "assigned"].includes(key))
+        || (statusFilter === "in_progress" && ["in_progress", "accepted", "sample collected", "processing"].includes(key))
+        || (statusFilter === "completed" && ["completed", "report uploaded", "reviewed by doctor"].includes(key));
       return matchesQuery && matchesStatus;
     });
   }, [query, records, statusFilter]);
 
-  const completedCount = records.filter((item) => item.status === "completed").length;
-  const inProgressCount = records.filter((item) => item.status === "in_progress").length;
-  const pendingCount = records.filter((item) => item.status === "pending").length;
+  const filteredCatalog = useMemo(() => {
+    const normalized = catalogQuery.trim().toLowerCase();
+    if (!normalized) return testCatalog;
+    return testCatalog.filter((item) =>
+      String(item.name).toLowerCase().includes(normalized)
+      || String(item.shortName).toLowerCase().includes(normalized),
+    );
+  }, [catalogQuery, testCatalog]);
+
+  const completedCount = records.filter((item) =>
+    ["completed", "report uploaded", "reviewed by doctor"].includes(String(item.status || "").toLowerCase()),
+  ).length;
+  const inProgressCount = records.filter((item) =>
+    ["in_progress", "accepted", "sample collected", "processing"].includes(String(item.status || "").toLowerCase()),
+  ).length;
+  const pendingCount = records.filter((item) =>
+    ["pending", "assigned"].includes(String(item.status || "").toLowerCase()),
+  ).length;
 
   const pageCount = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const safePage = Math.min(currentPage, pageCount);
@@ -87,10 +255,11 @@ export default function LabTestWorkspace({
 
   const openAddModal = () => {
     setForm({
-      patientName: "",
       patientId: "",
+      patientName: "",
+      doctorId: "",
       doctorName: "",
-      parameter: parameterOptions[0] || "",
+      parameter: resolvedOptions[0] || "",
       notes: "",
     });
     setIsAddOpen(true);
@@ -98,22 +267,58 @@ export default function LabTestWorkspace({
 
   const handleCreateDraft = (event) => {
     event.preventDefault();
-    const nextNumber = String(records.length + 1).padStart(4, "0");
+    const nextNumber = String(localRecords.length + 1).padStart(4, "0");
     const prefix = title.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "LAB";
     const nextRecord = {
-      id: `${Date.now()}`,
+      id: `local-${Date.now()}`,
       code: `${prefix}-${nextNumber}`,
       patientName: form.patientName.trim(),
       patientId: form.patientId.trim() || "—",
+      doctorId: form.doctorId.trim() || "—",
       doctorName: form.doctorName.trim() || "—",
       parameter: form.parameter || title,
       notes: form.notes.trim(),
       status: "pending",
       requestedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
+      source: "manual",
     };
-    setRecords((current) => [nextRecord, ...current]);
+    setLocalRecords((current) => [nextRecord, ...current]);
     setIsAddOpen(false);
     setCurrentPage(1);
+  };
+
+  const openReportUpload = (record) => {
+    setUploadingRecord(record);
+    setReportFile(null);
+    setReportSummary("");
+    setResultDate(nowLocalInput());
+  };
+
+  const uploadPdfReport = async (event) => {
+    event.preventDefault();
+    if (!uploadingRecord || !reportFile) {
+      toast.error("Choose a PDF report to upload.");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("report", reportFile);
+    formData.append("resultSummary", reportSummary);
+    formData.append("resultDate", resultDate);
+    formData.append("itemIds", JSON.stringify(uploadingRecord.itemIds?.length
+      ? uploadingRecord.itemIds
+      : [uploadingRecord.itemId]));
+    setSavingReport(true);
+    try {
+      await api.post("/lab-tests/report-group", formData);
+      toast.success("PDF report uploaded securely.");
+      setUploadingRecord(null);
+      setLoadingRequests(true);
+      setRefreshTick((tick) => tick + 1);
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not upload the PDF report.");
+    } finally {
+      setSavingReport(false);
+    }
   };
 
   return (
@@ -123,7 +328,7 @@ export default function LabTestWorkspace({
           icon={ClipboardList}
           label={`Total ${title}`}
           tone="teal"
-          trend="+ workspace records"
+          trend={`${testCatalog.length || resolvedOptions.length} standard tests`}
           value={records.length}
         />
         <GlassMetric
@@ -167,7 +372,7 @@ export default function LabTestWorkspace({
                   setQuery(event.target.value);
                   setCurrentPage(1);
                 }}
-                placeholder="Search ID, patient, doctor..."
+                placeholder="Search ID, patient, doctor, test..."
                 value={query}
               />
               {query && (
@@ -194,7 +399,7 @@ export default function LabTestWorkspace({
               }}
               options={[
                 { value: "all", label: "All Status" },
-                { value: "pending", label: "Pending" },
+                { value: "pending", label: "Pending / Assigned" },
                 { value: "in_progress", label: "In Progress" },
                 { value: "completed", label: "Completed" },
               ]}
@@ -202,14 +407,29 @@ export default function LabTestWorkspace({
             />
           </div>
 
-          <button
-            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389]"
-            onClick={openAddModal}
-            type="button"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.2} />
-            {addButtonLabel}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {sampleType && (
+              <button
+                className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#082B59]/25 bg-white px-4 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb]"
+                onClick={() => {
+                  setLoadingRequests(true);
+                  setRefreshTick((t) => t + 1);
+                }}
+                type="button"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingRequests ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+            )}
+            <button
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389]"
+              onClick={openAddModal}
+              type="button"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.2} />
+              {addButtonLabel}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -241,20 +461,22 @@ export default function LabTestWorkspace({
         <div className="px-4 pb-4 sm:px-5">
           <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] border-separate border-spacing-0 text-left">
+              <table className="w-full min-w-[920px] border-separate border-spacing-0 text-left">
                 <thead className="bg-[#082B59]">
                   <tr>
                     {[
                       { label: codeLabel, sortable: true },
-                      { label: "Patient", sortable: true },
+                      { label: "Patient ID", sortable: true },
+                      { label: "Patient Name", sortable: true },
+                      { label: "Doctor ID", sortable: false },
+                      { label: "Doctor Name", sortable: false },
                       { label: specimenLabel, sortable: false },
-                      { label: "Requested By", sortable: false },
                       { label: "Date", sortable: true },
                       { label: "Status", sortable: false },
                       { label: "Action", sortable: false },
                     ].map(({ label, sortable }) => (
                       <th
-                        className="whitespace-nowrap border-b-[3px] border-[#00A99D] px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white first:rounded-tl-2xl last:rounded-tr-2xl sm:px-5"
+                        className="whitespace-nowrap border-b-[3px] border-[#00A99D] px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white first:rounded-tl-2xl last:rounded-tr-2xl sm:px-4"
                         key={label}
                       >
                         <span className="inline-flex items-center gap-1">
@@ -268,43 +490,90 @@ export default function LabTestWorkspace({
                 <tbody>
                   {pageRecords.map((record) => (
                     <tr className="group transition hover:bg-[#f2f6fb]" key={record.id}>
-                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 font-mono text-[11px] font-bold text-[#00877F] group-last:border-b-0 sm:px-5">
+                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 font-mono text-[11px] font-bold text-[#00877F] group-last:border-b-0">
                         {record.code}
                       </td>
-                      <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                        <p className="text-xs font-bold text-[#082B59]">{record.patientName}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">ID: {record.patientId}</p>
+                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 font-mono text-[11px] font-semibold text-[#082B59] group-last:border-b-0">
+                        {record.patientId}
                       </td>
-                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-medium text-slate-700 group-last:border-b-0 sm:px-5">
-                        {record.parameter}
+                      <td className="border-b border-slate-100 px-4 py-3.5 text-xs font-bold text-[#082B59] group-last:border-b-0">
+                        {record.patientName}
                       </td>
-                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs text-slate-600 group-last:border-b-0 sm:px-5">
+                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 font-mono text-[11px] text-slate-600 group-last:border-b-0">
+                        {record.doctorId}
+                      </td>
+                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-medium text-slate-700 group-last:border-b-0">
                         {record.doctorName}
                       </td>
-                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs text-slate-600 group-last:border-b-0 sm:px-5">
+                      <td className="border-b border-slate-100 px-4 py-3.5 text-xs font-semibold text-[#00877F] group-last:border-b-0">
+                        {record.parameter}
+                      </td>
+                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs text-slate-600 group-last:border-b-0">
                         {record.requestedAt}
                       </td>
-                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
+                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0">
                         <StatusBadge status={record.status} />
                       </td>
-                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                        <button
-                          aria-label={`View ${record.code}`}
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
-                          onClick={() => setViewingRecord(record)}
-                          type="button"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                        </button>
+                      <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            aria-label={`View ${record.code}`}
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
+                            onClick={() => setViewingRecord(record)}
+                            title="View details"
+                            type="button"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                          {record.source === "doctor" && (
+                            <>
+                              <button
+                                aria-label={`Collect sample for ${record.code}`}
+                                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white"
+                                onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
+                                title="Collect sample (mL / Container ID)"
+                                type="button"
+                              >
+                                <Droplets className="h-3.5 w-3.5" />
+                              </button>
+                              {String(record.status).toLowerCase() === "completed" && (
+                                <button
+                                  aria-label={`Upload PDF report for ${record.code}`}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-violet-600 bg-violet-600 text-white transition hover:bg-white hover:text-violet-700"
+                                  onClick={() => openReportUpload(record)}
+                                  title="Upload PDF report"
+                                  type="button"
+                                >
+                                  <FileUp className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {["report uploaded", "reviewed by doctor"].includes(String(record.status).toLowerCase()) && (
+                                <>
+                                  <button
+                                    aria-label={`Handover report for ${record.code}`}
+                                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
+                                    onClick={() => setHandoverRecord({ ...record, id: record.itemId })}
+                                    title="Hand over to patient"
+                                    type="button"
+                                  >
+                                    <FileCheck2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
                   {!pageRecords.length && (
                     <tr>
-                      <td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={7}>
-                        {records.length
-                          ? `No ${title.toLowerCase()} records match your search or filter.`
-                          : `No ${title.toLowerCase()} records yet. Backend integration is ready to be connected.`}
+                      <td className="px-5 py-12 text-center text-sm text-slate-500" colSpan={9}>
+                        {loadingRequests
+                          ? `Loading ${title.toLowerCase()} requests…`
+                          : records.length
+                            ? `No ${title.toLowerCase()} records match your search or filter.`
+                            : `No ${title.toLowerCase()} requests yet. Doctor-assigned ${title.toLowerCase()} orders appear here automatically.`}
                       </td>
                     </tr>
                   )}
@@ -352,6 +621,86 @@ export default function LabTestWorkspace({
         </div>
       </section>
 
+      {testCatalog.length > 0 && (
+        <section
+          className="rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-[#082B59]/12 backdrop-blur-md"
+          style={{
+            boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.16), 0 4px 14px -6px rgba(0, 135, 127, 0.1)",
+          }}
+        >
+          <div className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#e6f0ff] to-[#c4dcff] text-[#082B59]">
+                <ClipboardList className="h-5 w-5" strokeWidth={2} />
+              </span>
+              <div>
+                <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">
+                  {title} Directory ({filteredCatalog.length} tests)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Standard {title.toLowerCase()} panels available for doctor test orders and lab entry
+                </p>
+              </div>
+            </div>
+            <label className="flex h-9 w-full items-center gap-2 rounded-full border border-slate-200/80 bg-white px-3.5 sm:w-64">
+              <Search className="h-3.5 w-3.5 shrink-0 text-[#00877F]" />
+              <input
+                aria-label={`Search ${title} catalog`}
+                className="w-full bg-transparent text-xs font-medium text-slate-700 outline-none placeholder:text-slate-400"
+                onChange={(event) => setCatalogQuery(event.target.value)}
+                placeholder="Filter test name or short name..."
+                value={catalogQuery}
+              />
+            </label>
+          </div>
+          <div className="px-4 pb-4 sm:px-5">
+            <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] border-separate border-spacing-0 text-left">
+                  <thead className="bg-[#082B59]">
+                    <tr>
+                      <th className="w-20 border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.07em] text-white first:rounded-tl-2xl">
+                        No.
+                      </th>
+                      <th className="border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.07em] text-white">
+                        Test Name
+                      </th>
+                      <th className="border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.07em] text-white last:rounded-tr-2xl">
+                        Short Name
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCatalog.map((item) => (
+                      <tr className="transition hover:bg-[#f2f6fb]" key={item.no}>
+                        <td className="border-b border-slate-100 px-4 py-2.5 text-xs font-bold text-[#082B59]">
+                          {item.no}
+                        </td>
+                        <td className="border-b border-slate-100 px-4 py-2.5 text-xs font-semibold text-[#082B59]">
+                          {item.name}
+                        </td>
+                        <td className="border-b border-slate-100 px-4 py-2.5">
+                          <span className="inline-flex rounded-full bg-[#e2faf5] px-3 py-0.5 text-[11px] font-bold text-[#007a73]">
+                            {item.shortName}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {!filteredCatalog.length && (
+                      <tr>
+                        <td className="px-4 py-8 text-center text-xs text-slate-500" colSpan={3}>
+                          No tests match your filter.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       {isAddOpen && (
         <FormModal
           className="max-w-lg"
@@ -376,32 +725,41 @@ export default function LabTestWorkspace({
           icon={Icon}
           kicker={sectionLabel}
           onClose={() => setIsAddOpen(false)}
-          subtitle="Saved locally in this UI preview until backend APIs are added."
+          subtitle="Create a manual test entry for this laboratory workspace."
           title={addButtonLabel}
         >
           <form className="space-y-4 p-5 sm:p-6" id="lab-record-create-form" onSubmit={handleCreateDraft}>
-            <label className="block text-xs font-semibold text-[#082B59]">
-              Patient Name<span className="ml-1 text-[#00877F]">*</span>
-              <input
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                onChange={(event) => setForm((current) => ({ ...current, patientName: event.target.value }))}
-                placeholder="Enter patient name"
-                required
-                value={form.patientName}
-              />
-            </label>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block text-xs font-semibold text-[#082B59]">
                 Patient ID
                 <input
                   className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
                   onChange={(event) => setForm((current) => ({ ...current, patientId: event.target.value }))}
-                  placeholder="Optional patient ID"
+                  placeholder="Enter patient ID"
                   value={form.patientId}
                 />
               </label>
               <label className="block text-xs font-semibold text-[#082B59]">
-                Requested By
+                Patient Name<span className="ml-1 text-[#00877F]">*</span>
+                <input
+                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  onChange={(event) => setForm((current) => ({ ...current, patientName: event.target.value }))}
+                  placeholder="Enter patient name"
+                  required
+                  value={form.patientName}
+                />
+              </label>
+              <label className="block text-xs font-semibold text-[#082B59]">
+                Referred by Doctor ID
+                <input
+                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  onChange={(event) => setForm((current) => ({ ...current, doctorId: event.target.value }))}
+                  placeholder="Doctor ID"
+                  value={form.doctorId}
+                />
+              </label>
+              <label className="block text-xs font-semibold text-[#082B59]">
+                Doctor Name
                 <input
                   className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
                   onChange={(event) => setForm((current) => ({ ...current, doctorName: event.target.value }))}
@@ -410,7 +768,7 @@ export default function LabTestWorkspace({
                 />
               </label>
             </div>
-            {parameterOptions.length > 0 && (
+            {resolvedOptions.length > 0 && (
               <label className="block text-xs font-semibold text-[#082B59]">
                 {specimenLabel}
                 <select
@@ -418,7 +776,7 @@ export default function LabTestWorkspace({
                   onChange={(event) => setForm((current) => ({ ...current, parameter: event.target.value }))}
                   value={form.parameter}
                 >
-                  {parameterOptions.map((option) => (
+                  {resolvedOptions.map((option) => (
                     <option key={option} value={option}>{option}</option>
                   ))}
                 </select>
@@ -460,14 +818,22 @@ export default function LabTestWorkspace({
           <div className="space-y-3 p-5 text-sm sm:p-6">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient ID</p>
+                <p className="mt-1 font-mono font-semibold text-[#082B59]">{viewingRecord.patientId}</p>
+              </div>
+              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient Name</p>
                 <p className="mt-1 font-bold text-[#082B59]">{viewingRecord.patientName}</p>
               </div>
               <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient ID</p>
-                <p className="mt-1 font-semibold text-[#082B59]">{viewingRecord.patientId}</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Referred by Doctor ID</p>
+                <p className="mt-1 font-mono font-semibold text-[#082B59]">{viewingRecord.doctorId}</p>
               </div>
               <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor Name</p>
+                <p className="mt-1 font-semibold text-[#082B59]">{viewingRecord.doctorName}</p>
+              </div>
+              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5 sm:col-span-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{specimenLabel}</p>
                 <p className="mt-1 font-semibold text-[#00877F]">{viewingRecord.parameter}</p>
               </div>
@@ -475,10 +841,10 @@ export default function LabTestWorkspace({
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</p>
                 <div className="mt-1.5"><StatusBadge status={viewingRecord.status} /></div>
               </div>
-            </div>
-            <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Requested By</p>
-              <p className="mt-1 font-semibold text-[#082B59]">{viewingRecord.doctorName}</p>
+              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Date</p>
+                <p className="mt-1 font-semibold text-[#082B59]">{viewingRecord.requestedAt}</p>
+              </div>
             </div>
             <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Clinical Notes</p>
@@ -486,6 +852,91 @@ export default function LabTestWorkspace({
             </div>
           </div>
         </FormModal>
+      )}
+
+      {collectingRecord && (
+        <CollectSampleModal
+          item={collectingRecord}
+          onClose={() => setCollectingRecord(null)}
+          onSaved={() => {
+            setLoadingRequests(true);
+            setRefreshTick((t) => t + 1);
+          }}
+        />
+      )}
+      {uploadingRecord && (
+        <FormModal
+          className="max-w-xl"
+          footer={(
+            <div className="flex justify-end gap-2.5">
+              <button
+                className="h-10 cursor-pointer rounded-full border border-slate-200 bg-white px-5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                disabled={savingReport}
+                onClick={() => setUploadingRecord(null)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-violet-700 px-5 text-xs font-bold text-white hover:bg-violet-800 disabled:opacity-50"
+                disabled={savingReport || !reportFile}
+                form="lab-pdf-report-form"
+                type="submit"
+              >
+                <FileUp className="h-4 w-4" />
+                {savingReport ? "Uploading…" : "Upload PDF"}
+              </button>
+            </div>
+          )}
+          icon={FileUp}
+          kicker="Secure Report Upload"
+          onClose={() => setUploadingRecord(null)}
+          subtitle={`${uploadingRecord.patientName} · ${uploadingRecord.patientId}`}
+          title={uploadingRecord.parameter}
+        >
+          <form className="space-y-4 p-5 sm:p-6" id="lab-pdf-report-form" onSubmit={uploadPdfReport}>
+            <label className="block text-xs font-semibold text-[#082B59]">
+              Result Date &amp; Time <span className="text-rose-500">*</span>
+              <input
+                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm text-[#082B59] outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                onChange={(event) => setResultDate(event.target.value)}
+                required
+                type="datetime-local"
+                value={resultDate}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-[#082B59]">
+              Lab Report PDF <span className="text-rose-500">*</span>
+              <input
+                accept="application/pdf,.pdf"
+                className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-violet-700 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"
+                onChange={(event) => setReportFile(event.target.files?.[0] || null)}
+                required
+                type="file"
+              />
+              <span className="mt-1 block text-[10px] font-normal text-slate-400">PDF only · maximum 10 MB</span>
+            </label>
+            <label className="block text-xs font-semibold text-[#082B59]">
+              Result Summary
+              <textarea
+                className="mt-1.5 min-h-24 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                onChange={(event) => setReportSummary(event.target.value)}
+                placeholder="Summary visible to the doctor and patient..."
+                value={reportSummary}
+              />
+            </label>
+          </form>
+        </FormModal>
+      )}
+      {handoverRecord && (
+        <HandoverReportModal
+          item={handoverRecord}
+          onClose={() => setHandoverRecord(null)}
+          onSaved={() => {
+            setLoadingRequests(true);
+            setRefreshTick((t) => t + 1);
+          }}
+        />
       )}
     </div>
   );

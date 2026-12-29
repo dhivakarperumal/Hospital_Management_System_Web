@@ -23,7 +23,13 @@ function requirePharmacistAccess(request, response, next) {
 function createPrescriptionRouter(controller) {
   const router = express.Router();
   router.get("/prescriptions", requirePharmacistAccess, controller.list);
+  router.get("/prescriptions/:id", requirePharmacistAccess, controller.getById);
   router.post("/prescriptions", requirePharmacistAccess, controller.create);
+  router.post(
+    "/prescriptions/from-doctor/:doctorPrescriptionId",
+    requirePharmacistAccess,
+    controller.createFromDoctor,
+  );
   return router;
 }
 

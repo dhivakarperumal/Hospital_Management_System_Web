@@ -1,5 +1,6 @@
 import { Scan as ScanIcon } from "lucide-react";
 import LabTestWorkspace from "../LabTestWorkspace";
+import { SCAN_TESTS } from "../Utils/testCatalog";
 
 export default function Scan() {
   return (
@@ -7,17 +8,11 @@ export default function Scan() {
       addButtonLabel="Add Scan Record"
       codeLabel="Scan ID"
       icon={ScanIcon}
-      parameterOptions={[
-        "Ultrasound (Abdomen)",
-        "Ultrasound (Pelvis)",
-        "CT Scan (Brain)",
-        "CT Scan (Chest)",
-        "MRI (Spine)",
-        "MRI (Brain)",
-      ]}
+      sampleType="Scan"
       sectionLabel="Diagnostics"
-      specimenLabel="Scan Modality"
-      subtitle="Schedule and review ultrasound, CT, and MRI diagnostic scans."
+      specimenLabel="Scan Test Name"
+      subtitle="Schedule and review ultrasound, CT, and MRI diagnostic scan requests."
+      testCatalog={SCAN_TESTS}
       title="Scan"
     />
   );

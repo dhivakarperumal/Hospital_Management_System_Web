@@ -103,6 +103,12 @@ function parseRow(row) {
     medicines: items,
     pharmacistId: row.pharmacist_id,
     pharmacistName: row.pharmacist_name,
+    doctorName: row.doctor_name || null,
+    doctorPrescriptionId: row.doctor_prescription_id || null,
+    source: row.source || (row.doctor_prescription_id ? "doctor" : "pharmacist"),
+    isDoctorPrescription: Boolean(row.is_doctor_prescription),
+    hasManualItems: Boolean(row.has_manual_items),
+    notes: row.notes || null,
     totalAmount: row.total_amount,
     createdBy: row.created_by,
     createdAt: row.created_at,
@@ -122,9 +128,47 @@ function createPrescriptionController(service) {
   return {
     async list(request, response, next) {
       try {
-        const prescriptions = await service.list();
+        const prescriptions = await service.list(request.auth);
         return response.json({ prescriptions: prescriptions.map(parseRow) });
       } catch (error) {
+        return next(error);
+      }
+    },
+
+    async getById(request, response, next) {
+      try {
+        const row = await service.getById(request.params.id, request.auth);
+        return response.json({ prescription: parseRow(row) });
+      } catch (error) {
+        if ([400, 404].includes(error.status)) {
+          return response.status(error.status).json({ message: error.message });
+        }
+        return next(error);
+      }
+    },
+
+    async createFromDoctor(request, response, next) {
+      try {
+        const doctorPrescriptionId = readText(
+          request.params.doctorPrescriptionId,
+          "Doctor prescription ID",
+          { required: true, max: 36 },
+        );
+        const result = await service.createFromDoctor(
+          doctorPrescriptionId,
+          request.auth.user_id,
+          request.auth.id,
+        );
+        return response.status(result.created ? 201 : 200).json({
+          message: result.created
+            ? "Doctor prescription ready for billing."
+            : "This doctor prescription is already linked for billing.",
+          prescription: parseRow(result.row),
+        });
+      } catch (error) {
+        if ([400, 404, 409].includes(error.status)) {
+          return response.status(error.status).json({ message: error.message });
+        }
         return next(error);
       }
     },

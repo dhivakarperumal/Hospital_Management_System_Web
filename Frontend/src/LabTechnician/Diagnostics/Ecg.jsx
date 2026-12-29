@@ -1,5 +1,6 @@
 import { HeartPulse } from "lucide-react";
 import LabTestWorkspace from "../LabTestWorkspace";
+import { ECG_TESTS } from "../Utils/testCatalog";
 
 export default function Ecg() {
   return (
@@ -7,15 +8,11 @@ export default function Ecg() {
       addButtonLabel="Add ECG Record"
       codeLabel="ECG ID"
       icon={HeartPulse}
-      parameterOptions={[
-        "12-Lead Resting ECG",
-        "Stress ECG (TMT)",
-        "Rhythm Strip",
-        "Holter Monitoring",
-      ]}
+      sampleType="ECG"
       sectionLabel="Diagnostics"
-      specimenLabel="ECG Type"
-      subtitle="Record electrocardiogram studies, rhythms, and reporting status."
+      specimenLabel="ECG Test Name"
+      subtitle="Record electrocardiogram studies, rhythms, and doctor-assigned ECG requests."
+      testCatalog={ECG_TESTS}
       title="ECG"
     />
   );

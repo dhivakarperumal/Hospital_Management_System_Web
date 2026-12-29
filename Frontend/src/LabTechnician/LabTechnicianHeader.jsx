@@ -28,6 +28,8 @@ const pageNames = {
   "/lab-technician/attendance/summary": "Attendance Summary",
   "/lab-technician/profile": "Profile",
   "/lab-technician/settings": "Settings",
+  "/lab-technician/settings/codes": "Lab Code Settings",
+  "/lab-technician/patient-portal": "Patient Report Portal",
 };
 
 export default function LabTechnicianHeader({ onMenuClick }) {

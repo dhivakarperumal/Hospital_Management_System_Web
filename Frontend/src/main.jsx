@@ -48,6 +48,7 @@ const AddMedicine = React.lazy(() => import("./Pharmacist/Medicine/AddMedicine.j
 const AllMedicines = React.lazy(() => import("./Pharmacist/Medicine/AllMedicines.jsx"));
 const MedicineDetails = React.lazy(() => import("./Pharmacist/Medicine/MedicineDetails.jsx"));
 const Prescriptions = React.lazy(() => import("./Pharmacist/Prescription/Prescriptions.jsx"));
+const PrescriptionDetails = React.lazy(() => import("./Pharmacist/Prescription/PrescriptionDetails.jsx"));
 const InventoryManagement = React.lazy(() => import("./Pharmacist/Medicine/InventoryManagement.jsx"));
 const ExpiryManagement = React.lazy(() => import("./Pharmacist/Medicine/ExpiryManagement.jsx"));
 const PharmacistBilling = React.lazy(() => import("./Pharmacist/PharmacistBilling/PharmacistBilling.jsx"));
@@ -67,6 +68,8 @@ const DiagnosticsEcg = React.lazy(() => import("./LabTechnician/Diagnostics/Ecg.
 const DiagnosticsXray = React.lazy(() => import("./LabTechnician/Diagnostics/Xray.jsx"));
 const LabTechnicianProfile = React.lazy(() => import("./LabTechnician/LabTechnicianProfile/LabTechnicianProfile.jsx"));
 const LabTechnicianSettings = React.lazy(() => import("./LabTechnician/LabTechnicianSettings/LabTechnicianSettings.jsx"));
+const LabCodeSettings = React.lazy(() => import("./LabTechnician/LabTechnicianSettings/LabCodeSettings.jsx"));
+const LabPatientDeliveryPortal = React.lazy(() => import("./LabTechnician/PatientDeliveryPortal.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
@@ -291,6 +294,7 @@ const router = createHashRouter([
       { path: "medicines/all", element: <AllMedicines /> },
       { path: "medicines/:id", element: <MedicineDetails /> },
       { path: "prescriptions", element: <Prescriptions /> },
+      { path: "prescriptions/:id", element: <PrescriptionDetails /> },
       { path: "inventory", element: <InventoryManagement /> },
       { path: "stock-update", element: <Navigate to="/pharmacist/inventory" replace /> },
       { path: "expiry", element: <ExpiryManagement /> },
@@ -309,6 +313,7 @@ const router = createHashRouter([
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <LabTechnicianDashboard /> },
+      { path: "test-requests", element: <Navigate to="/lab-technician/assigned-tests" replace /> },
       { path: "assigned-tests", element: <LabAssignedTests /> },
       { path: "laboratory", element: <Navigate to="/lab-technician/laboratory/blood-test" replace /> },
       { path: "laboratory/blood-test", element: <LabBloodTest /> },
@@ -320,7 +325,14 @@ const router = createHashRouter([
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
       { path: "profile", element: <LabTechnicianProfile /> },
       { path: "settings", element: <LabTechnicianSettings /> },
+      { path: "settings/codes", element: <LabCodeSettings /> },
+      { path: "patient-portal", element: <LabPatientDeliveryPortal /> },
     ],
+  },
+  {
+    path: "/lab-reports",
+    element: <LabPatientDeliveryPortal />,
+    errorElement: <ErrorPage />,
   },
 ]);
 

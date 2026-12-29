@@ -13,6 +13,7 @@ import {
   Plus,
   ReceiptText,
   Search,
+  Stethoscope,
   Table2,
   Trash2,
   Upload,
@@ -20,7 +21,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import api from "../../api";
 import {
   effectiveUnitPrice,
@@ -161,6 +162,7 @@ function SelectField({ label, value, onChange, required = false, children }) {
 export default function Prescriptions() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const pharmacist = getPharmacistIdentity(user);
   const [prescriptions, setPrescriptions] = useState([]);
   const [medicines, setMedicines] = useState([]);
@@ -177,9 +179,11 @@ export default function Prescriptions() {
   const [notice, setNotice] = useState("");
   const [todayDate] = useState(localDate);
   const [query, setQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [billingFilter, setBillingFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all");
   const [sortBy, setSortBy] = useState("date-desc");
+  const [preparingBillId, setPreparingBillId] = useState("");
   const [view, setView] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -201,12 +205,16 @@ export default function Prescriptions() {
     return prescriptions
       .filter((prescription) => {
         const matchesQuery = !normalizedQuery || [
+          prescription.prescriptionId,
           prescription.patientName,
           prescription.patientId,
           prescription.patientMobile,
           prescription.pharmacistName,
+          prescription.doctorName,
           ...(prescription.medicines || []).map((medicine) => medicine.medicineName),
         ].some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
+        const source = prescription.source || "pharmacist";
+        const matchesSource = sourceFilter === "all" || source === sourceFilter;
         const orderStatus = prescription.billingOrder?.orderStatus;
         const matchesBilling = billingFilter === "all"
           || (billingFilter === "awaiting" && (!orderStatus || orderStatus === "draft"))
@@ -216,7 +224,7 @@ export default function Prescriptions() {
         const matchesDate = dateFilter === "all"
           || (dateFilter === "today" && prescriptionDate === todayDate)
           || (dateFilter === "week" && prescriptionDate >= firstDateInRange && prescriptionDate <= todayDate);
-        return matchesQuery && matchesBilling && matchesDate;
+        return matchesQuery && matchesSource && matchesBilling && matchesDate;
       })
       .sort((first, second) => {
         if (sortBy === "date-asc") return String(first.date || "").localeCompare(String(second.date || ""));
@@ -225,7 +233,7 @@ export default function Prescriptions() {
         if (sortBy === "amount-asc") return Number(first.totalAmount || 0) - Number(second.totalAmount || 0);
         return String(second.date || "").localeCompare(String(first.date || ""));
       });
-  }, [billingFilter, dateFilter, prescriptions, query, sortBy, todayDate]);
+  }, [billingFilter, dateFilter, prescriptions, query, sortBy, sourceFilter, todayDate]);
 
   const pageCount = Math.max(1, Math.ceil(filteredPrescriptions.length / pageSize));
   const safePage = Math.min(currentPage, pageCount);
@@ -299,6 +307,78 @@ export default function Prescriptions() {
     setPatient(createPatientDetails());
     setMedicineRows([createMedicineRow()]);
     setError("");
+  };
+
+  const prefillFromDoctorPrescription = (prescription) => {
+    setDate(String(prescription.date || localDate()).slice(0, 10));
+    setImage(null);
+    setPatient({
+      name: prescription.patientName || "",
+      id: prescription.patientId || "",
+      age: prescription.patientAge !== null && prescription.patientAge !== undefined ? String(prescription.patientAge) : "",
+      gender: prescription.patientGender || "prefer_not_to_say",
+      mobile: prescription.patientMobile || "",
+      bloodGroup: prescription.patientBloodGroup && prescription.patientBloodGroup !== "UNKNOWN"
+        ? prescription.patientBloodGroup
+        : "Unknown",
+    });
+    const rows = (prescription.medicines || []).map((item) => {
+      const matched = medicines.find((med) => String(med.id) === String(item.medicineId));
+      return {
+        key: `${Date.now()}-${Math.random()}`,
+        medicineId: matched ? matched.id : "",
+        dosage: String(item.dosage || ""),
+        frequency: Array.isArray(item.frequency) ? item.frequency : [],
+        route: item.route || "",
+        duration: item.duration ? String(item.duration) : "",
+        quantity: item.quantity ? String(item.quantity) : "",
+        timing: item.timing || "",
+        instructions: Array.isArray(item.instructions) && item.instructions.length ? item.instructions : [""],
+        tabletsPerDose: String(item.tabletsPerDose || 1),
+        pricePerTablet: matched ? pricePerUnit(matched) : (Number(item.pricePerTablet) > 0 ? String(item.pricePerTablet) : ""),
+      };
+    });
+    setMedicineRows(rows.length ? rows : [createMedicineRow()]);
+    setError("");
+    setNotice("Some doctor-prescribed medicines need to be matched with your catalogue or price before billing.");
+    setIsCreating(true);
+  };
+
+  useEffect(() => {
+    const reviewId = location.state?.reviewDoctorPrescriptionId;
+    if (!reviewId || !prescriptions.length || !medicines.length) return;
+    const target = prescriptions.find((item) => item.id === reviewId);
+    if (target) {
+      prefillFromDoctorPrescription(target);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state, prescriptions, medicines]);
+
+  const handleCreateBill = async (prescription) => {
+    if (!prescription.isDoctorPrescription) {
+      navigate("/pharmacist/sales", { state: { prescription } });
+      return;
+    }
+    if (prescription.hasManualItems) {
+      prefillFromDoctorPrescription(prescription);
+      return;
+    }
+    setPreparingBillId(prescription.id);
+    setError("");
+    try {
+      const { data } = await api.post(
+        `/prescriptions/from-doctor/${encodeURIComponent(prescription.doctorPrescriptionId)}`,
+      );
+      const linked = data.prescription;
+      setPrescriptions((current) => current.map((item) => (item.id === prescription.id ? linked : item)));
+      navigate("/pharmacist/sales", { state: { prescription: linked } });
+    } catch (requestError) {
+      const message = requestError.response?.data?.message || "Could not prepare doctor prescription for billing.";
+      setError(message);
+    } finally {
+      setPreparingBillId("");
+    }
   };
 
   const submitPrescription = async (event) => {
@@ -449,6 +529,20 @@ export default function Prescriptions() {
 
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap items-end gap-3.5">
+              <CustomFilterSelect
+                icon={Stethoscope}
+                label="Source"
+                onChange={(nextValue) => {
+                  setSourceFilter(nextValue);
+                  setCurrentPage(1);
+                }}
+                options={[
+                  { value: "all", label: "All Sources" },
+                  { value: "doctor", label: "Doctor Sent" },
+                  { value: "pharmacist", label: "Pharmacy Created" },
+                ]}
+                value={sourceFilter}
+              />
               <CustomFilterSelect
                 icon={ReceiptText}
                 label="Billing"
@@ -857,7 +951,7 @@ export default function Prescriptions() {
                           { label: "Patient", sortable: true },
                           { label: "Image", sortable: false },
                           { label: "Medicines", sortable: false },
-                          { label: "Pharmacist", sortable: false },
+                          { label: "Doctor / Pharmacist", sortable: false },
                           { label: "Total", sortable: true },
                           { label: "Billing", sortable: false },
                         ].map(({ label, sortable }) => (
@@ -877,7 +971,13 @@ export default function Prescriptions() {
                       {pagePrescriptions.map((prescription) => (
                         <tr className="group align-top transition hover:bg-[#f2f6fb]" key={prescription.id}>
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 font-mono text-[11px] font-medium text-[#00877F] group-last:border-b-0 sm:px-5">
-                            {String(prescription.date || "").slice(0, 10) || "—"}
+                            <span className="block">{String(prescription.date || "").slice(0, 10) || "—"}</span>
+                            {prescription.source === "doctor" && (
+                              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#e6f0ff] px-2 py-0.5 font-sans text-[10px] font-bold text-[#082B59]">
+                                <Stethoscope className="h-3 w-3 text-[#087EBD]" />
+                                Doctor Rx
+                              </span>
+                            )}
                           </td>
                           <td className="border-b border-slate-100 px-4 py-3.5 text-[11px] text-slate-600 group-last:border-b-0 sm:px-5">
                             <span className="block text-xs font-bold text-[#082B59]">{prescription.patientName || "—"}</span>
@@ -902,23 +1002,48 @@ export default function Prescriptions() {
                             )}
                           </td>
                           <td className="max-w-xs border-b border-slate-100 px-4 py-3.5 text-xs leading-5 text-slate-700 group-last:border-b-0 sm:px-5">
-                            {(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity} units)`).join(", ") || "—"}
+                            {(prescription.medicines || []).map((medicine) => `${medicine.medicineName} (${medicine.quantity} ${pluralizeUnit(medicine.unitLabel || "unit", medicine.quantity)})`).join(", ") || "—"}
+                            {prescription.notes && (
+                              <p className="mt-1 text-[11px] italic text-slate-500">Note: {prescription.notes}</p>
+                            )}
+                            {prescription.hasManualItems && (
+                              <p className="mt-1 text-[10px] font-semibold text-amber-700">Needs catalogue match / price</p>
+                            )}
                           </td>
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-medium text-slate-700 group-last:border-b-0 sm:px-5">
-                            {prescription.pharmacistName || "—"}
+                            {prescription.source === "doctor" && prescription.doctorName ? (
+                              <span className="block font-semibold text-[#082B59]">Dr. {prescription.doctorName}</span>
+                            ) : null}
+                            <span className="block text-[11px] text-slate-500">
+                              {prescription.isDoctorPrescription ? "Sent by doctor" : (prescription.pharmacistName || "—")}
+                            </span>
                           </td>
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-bold text-[#082B59] group-last:border-b-0 sm:px-5">
                             {money(prescription.totalAmount)}
                           </td>
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                            <button
-                              className="inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#00877F] bg-white px-3.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
-                              onClick={() => navigate("/pharmacist/sales", { state: { prescription } })}
-                              type="button"
-                            >
-                              <ReceiptText className="h-3.5 w-3.5" />
-                              {prescription.billingOrder?.invoiceNumber || "Create bill"}
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <Link
+                                aria-label={`View details for ${prescription.patientName || "prescription"}`}
+                                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
+                                title="View prescription details"
+                                to={`/pharmacist/prescriptions/${encodeURIComponent(prescription.id)}`}
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </Link>
+                              <button
+                                className="inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#00877F] bg-white px-3.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                                disabled={preparingBillId === prescription.id}
+                                onClick={() => handleCreateBill(prescription)}
+                                type="button"
+                              >
+                                <ReceiptText className="h-3.5 w-3.5" />
+                                {preparingBillId === prescription.id
+                                  ? "Preparing…"
+                                  : prescription.billingOrder?.invoiceNumber
+                                    || (prescription.hasManualItems ? "Review & bill" : "Create bill")}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -942,9 +1067,17 @@ export default function Prescriptions() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#00877F]">
-                          {String(prescription.date || "").slice(0, 10) || "Date unavailable"}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#00877F]">
+                            {String(prescription.date || "").slice(0, 10) || "Date unavailable"}
+                          </p>
+                          {prescription.source === "doctor" && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#e6f0ff] px-2 py-0.5 text-[9.5px] font-bold text-[#082B59]">
+                              <Stethoscope className="h-2.5 w-2.5 text-[#087EBD]" />
+                              Doctor Rx
+                            </span>
+                          )}
+                        </div>
                         <h4 className="mt-1 truncate text-sm font-bold text-[#082B59]">
                           {prescription.patientName || "Patient details unavailable"}
                         </h4>
@@ -975,26 +1108,24 @@ export default function Prescriptions() {
                       <p className="shrink-0 text-sm font-extrabold text-[#082B59]">{money(prescription.totalAmount)}</p>
                     </div>
                     <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      {prescription.image ? (
-                        <a
-                          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-[#00877F] px-3 text-[11px] font-semibold text-white transition hover:bg-white hover:text-[#00877F]"
-                          href={resolveMediaUrl(prescription.image)}
-                          rel="noreferrer"
-                          target="_blank"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          View image
-                        </a>
-                      ) : (
-                        <span className="text-xs text-slate-400">No image</span>
-                      )}
+                      <Link
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-[#00877F] px-3 text-[11px] font-semibold text-white transition hover:bg-white hover:text-[#00877F]"
+                        to={`/pharmacist/prescriptions/${encodeURIComponent(prescription.id)}`}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        View details
+                      </Link>
                       <button
-                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-white px-3.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
-                        onClick={() => navigate("/pharmacist/sales", { state: { prescription } })}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-white px-3.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={preparingBillId === prescription.id}
+                        onClick={() => handleCreateBill(prescription)}
                         type="button"
                       >
                         <ReceiptText className="h-3.5 w-3.5" />
-                        {prescription.billingOrder?.invoiceNumber || "Create bill"}
+                        {preparingBillId === prescription.id
+                          ? "Preparing…"
+                          : prescription.billingOrder?.invoiceNumber
+                            || (prescription.hasManualItems ? "Review & bill" : "Create bill")}
                       </button>
                     </div>
                   </article>

@@ -86,6 +86,7 @@ function createLabTestController(service) {
         const result = await service.employeeAssignments(request.auth.user_id, {
           q: request.query.q,
           status: request.query.status,
+          sampleType: request.query.sampleType,
           page: request.query.page,
           pageSize: request.query.pageSize,
         });
@@ -133,9 +134,32 @@ function createLabTestController(service) {
           request.params.id,
           request.file,
           request.body?.resultSummary,
+          request.body?.resultDate,
         );
         if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
         return response.status(201).json({ message: "Lab report uploaded.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async uploadGroupReport(request, response, next) {
+      try {
+        let itemIds = [];
+        try {
+          itemIds = JSON.parse(request.body?.itemIds || "[]");
+        } catch {
+          itemIds = [];
+        }
+        const result = await service.uploadGroupReport(
+          request.auth.user_id,
+          itemIds,
+          request.file,
+          request.body?.resultSummary,
+          request.body?.resultDate,
+        );
+        if (sendServiceResult(response, result, "Assigned lab tests not found.")) return;
+        return response.status(201).json({ message: "PDF report uploaded.", ...result });
       } catch (error) {
         return next(error);
       }
@@ -161,6 +185,65 @@ function createLabTestController(service) {
         const result = await service.review(request.auth.user_id, request.params.id, request.body || {});
         if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
         return response.json({ message: "Lab report marked as reviewed.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async collectSample(request, response, next) {
+      try {
+        const result = await service.collectSample(request.auth.user_id, request.params.id, request.body || {});
+        if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
+        return response.status(201).json({ message: "Sample collection recorded.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async saveResult(request, response, next) {
+      try {
+        const result = await service.saveResult(request.auth.user_id, request.params.id, request.body || {});
+        if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
+        return response.json({ message: "Test results saved.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async handover(request, response, next) {
+      try {
+        const result = await service.handoverReport(request.auth.user_id, request.params.id, request.body || {});
+        if (sendServiceResult(response, result, "Sample record not found.")) return;
+        return response.json({ message: "Report handover recorded.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async sampleRecord(request, response, next) {
+      try {
+        const result = await service.getSampleRecord(request.auth.user_id, request.params.id);
+        if (sendServiceResult(response, result, "Sample record not found.")) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async recordPayment(request, response, next) {
+      try {
+        const result = await service.recordPayment(request.auth.user_id, request.params.id, request.body || {});
+        if (sendServiceResult(response, result, "Sample record not found.")) return;
+        return response.json({ message: "Payment status updated.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async patientPortalReports(request, response, next) {
+      try {
+        const result = await service.patientPortalReports(request.query.q || "");
+        return response.json(result);
       } catch (error) {
         return next(error);
       }
