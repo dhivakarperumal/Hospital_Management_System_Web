@@ -14,6 +14,14 @@ import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
 import { CollectSampleModal } from "./LabWorkflowModals";
 
 const PAGE_SIZE = 25;
+const SAMPLE_TYPE_TABS = [
+  ["", "All"],
+  ["Blood", "Blood"],
+  ["Urine", "Urine"],
+  ["Scan", "Scan"],
+  ["ECG", "ECG"],
+  ["X-Ray", "X-ray"],
+];
 const STATUS_OPTIONS = [
   ["", "All statuses"],
   ["Assigned", "Assigned"],
@@ -60,6 +68,7 @@ export default function LabAssignedTests() {
   const [assignments, setAssignments] = useState([]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [sampleType, setSampleType] = useState("");
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -104,6 +113,7 @@ export default function LabAssignedTests() {
     const params = { page, pageSize: PAGE_SIZE };
     if (query.trim()) params.q = query.trim();
     if (status) params.status = status;
+    if (sampleType) params.sampleType = sampleType;
     api.get("/lab-tests/employee/assigned", { params, signal: controller.signal })
       .then(({ data }) => {
         if (!Array.isArray(data?.assignments) || !data?.pagination) {
@@ -122,7 +132,7 @@ export default function LabAssignedTests() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [page, query, refreshKey, status]);
+  }, [page, query, refreshKey, sampleType, status]);
 
   const refresh = () => {
     setLoading(true);
@@ -305,6 +315,28 @@ export default function LabAssignedTests() {
             <p className="mt-1 text-xs text-slate-500">{pagination.total} assigned test{pagination.total === 1 ? "" : "s"}</p>
           </div>
           <span className="text-[11px] text-slate-500">Page {pagination.page} of {pagination.totalPages}</span>
+        </div>
+        <div role="group" aria-label="Filter assigned tests by category" className="flex gap-2 overflow-x-auto border-b border-slate-200 px-5 pt-4">
+          {SAMPLE_TYPE_TABS.map(([value, label]) => (
+            <button
+              key={value || "all"}
+              type="button"
+              aria-pressed={sampleType === value}
+              onClick={() => {
+                if (sampleType === value) return;
+                setLoading(true);
+                setSampleType(value);
+                setPage(1);
+              }}
+              className={`whitespace-nowrap rounded-t-xl border border-b-0 px-4 py-2.5 text-xs font-bold transition ${
+                sampleType === value
+                  ? "border-teal-200 bg-teal-50 text-teal-800"
+                  : "border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <div className="grid gap-3 border-b border-slate-200 p-5 sm:grid-cols-2">
           <label className="relative block">
