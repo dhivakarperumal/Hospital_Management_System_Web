@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Droplets, FileCheck2, FlaskConical, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CreditCard, Droplets, FileCheck2, FlaskConical, Plus, Trash2 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api";
 import FormModal from "../Pharmacist/FormModal";
@@ -63,13 +63,18 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
 
   const [form, setForm] = useState({
     sampleVolumeMl: item?.sampleVolumeMl ? String(item.sampleVolumeMl) : (typeLower.includes("urine") ? "30" : "5"),
-    containerId: item?.containerId || suggestContainerId(item?.sampleType, item?.id),
+    containerId: item?.containerId || "AUTO",
     containerType: item?.containerType || containerOptions[0],
     collectedAt: item?.collectedAt ? toLocalDateTimeInput(item.collectedAt) : nowLocalInput(),
     fastingStatus: item?.fastingStatus || (typeLower.includes("blood") ? "Random" : "N/A"),
     sampleQuality: item?.sampleQuality || "Adequate",
     storageLocation: item?.storageLocation || "",
     collectionSite: item?.collectionSite || (typeLower.includes("urine") ? "Mid-stream clean catch" : "Antecubital vein"),
+    reportAmount: item?.reportAmount !== null && item?.reportAmount !== undefined ? String(item.reportAmount) : "",
+    paymentStatus: item?.paymentStatus || "Unpaid",
+    amountPaid: item?.amountPaid ? String(item.amountPaid) : "",
+    paymentMethod: item?.paymentMethod || "Cash",
+    paymentReference: item?.paymentReference || "",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -81,7 +86,10 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
     try {
       const { data } = await api.post(`/lab-tests/${item.id}/collect-sample`, {
         ...form,
+        containerId: form.containerId.trim() || "AUTO",
         sampleVolumeMl: Number(form.sampleVolumeMl),
+        reportAmount: form.reportAmount === "" ? null : Number(form.reportAmount),
+        amountPaid: form.amountPaid === "" ? 0 : Number(form.amountPaid),
       });
       toast.success("Sample collection details saved.");
       onSaved?.(data.sampleRecord);
@@ -144,15 +152,27 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
           </label>
 
           <label className={labelClass}>
-            Stored Container / Tube ID <span className="text-rose-500">*</span>
-            <input
-              type="text"
-              required
-              value={form.containerId}
-              onChange={(e) => setForm((f) => ({ ...f, containerId: e.target.value.toUpperCase() }))}
-              placeholder="e.g. BLD-2026-0001"
-              className={`${fieldClass} font-mono uppercase`}
-            />
+            Stored Container / Tube ID <span className="font-normal text-slate-400">(AUTO uses Lab Code Settings)</span>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                type="text"
+                value={form.containerId}
+                onChange={(e) => setForm((f) => ({ ...f, containerId: e.target.value.toUpperCase() }))}
+                placeholder="AUTO or custom ID"
+                className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200/90 bg-white/95 px-3.5 font-mono text-sm uppercase text-[#082B59] outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+              />
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, containerId: "AUTO" }))}
+                title="Auto-generate using Lab Code Settings (BLD / URN / SCN / XRY / ECG)"
+                className="h-10 cursor-pointer rounded-xl border border-[#00877F]/35 bg-[#e6f9f5] px-3 text-[11px] font-bold text-[#007a73] hover:bg-[#00877F] hover:text-white"
+              >
+                Auto
+              </button>
+            </div>
+            <span className="mt-1 block text-[10px] font-normal text-slate-400">
+              Preview fallback: {suggestContainerId(item?.sampleType, item?.id)}
+            </span>
           </label>
 
           <label className={labelClass}>
@@ -227,6 +247,197 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
             />
           </label>
         </div>
+
+        <div className="rounded-2xl border border-[#00877F]/20 bg-[#f4fbfa] p-4">
+          <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.12em] text-[#007a73]">
+            Test Fee &amp; Payment Status
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className={labelClass}>
+              Test Fee (₹)
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.reportAmount}
+                onChange={(e) => setForm((f) => ({ ...f, reportAmount: e.target.value }))}
+                placeholder="e.g. 350"
+                className={fieldClass}
+              />
+            </label>
+            <label className={labelClass}>
+              Payment Status
+              <select
+                value={form.paymentStatus}
+                onChange={(e) => setForm((f) => ({
+                  ...f,
+                  paymentStatus: e.target.value,
+                  amountPaid: e.target.value === "Paid" && f.reportAmount ? f.reportAmount : f.amountPaid,
+                }))}
+                className={fieldClass}
+              >
+                {["Unpaid", "Partial", "Paid"].map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+            </label>
+            <label className={labelClass}>
+              Amount Paid (₹)
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.amountPaid}
+                onChange={(e) => setForm((f) => ({ ...f, amountPaid: e.target.value }))}
+                placeholder="0.00"
+                className={fieldClass}
+              />
+            </label>
+            <label className={labelClass}>
+              Payment Mode
+              <select
+                value={form.paymentMethod}
+                onChange={(e) => setForm((f) => ({ ...f, paymentMethod: e.target.value }))}
+                className={fieldClass}
+              >
+                {["Cash", "UPI", "Card", "Bank Transfer"].map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+      </form>
+    </FormModal>
+  );
+}
+
+export function LabPaymentModal({ item, onClose, onSaved }) {
+  const [form, setForm] = useState({
+    reportAmount: item?.reportAmount !== null && item?.reportAmount !== undefined ? String(item.reportAmount) : "",
+    paymentStatus: item?.paymentStatus || "Unpaid",
+    amountPaid: item?.amountPaid ? String(item.amountPaid) : "",
+    paymentMethod: item?.paymentMethod || "Cash",
+    paymentReference: item?.paymentReference || "",
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const { data } = await api.post(`/lab-tests/${item.id}/payment`, {
+        ...form,
+        reportAmount: form.reportAmount === "" ? null : Number(form.reportAmount),
+        amountPaid: form.amountPaid === "" ? 0 : Number(form.amountPaid),
+      });
+      toast.success("Lab test payment updated.");
+      onSaved?.(data.sampleRecord);
+      onClose();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Could not update payment status.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormModal
+      className="max-w-lg"
+      footer={(
+        <div className="flex justify-end gap-2.5">
+          <button
+            className="h-10 cursor-pointer rounded-full border border-slate-200 bg-white px-5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            disabled={saving}
+            onClick={onClose}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-gradient-to-r from-[#082B59] to-[#00877F] px-6 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-55"
+            disabled={saving}
+            form="lab-payment-form"
+            type="submit"
+          >
+            <CreditCard className="h-4 w-4" />
+            {saving ? "Saving…" : "Update Payment"}
+          </button>
+        </div>
+      )}
+      icon={CreditCard}
+      kicker={`Container: ${item.containerId || "—"}`}
+      onClose={onClose}
+      subtitle={`${item.testName} · Auto-posts Credit to Admin Ledger when paid`}
+      title="Test Fee & Payment Status"
+    >
+      <form className="space-y-4 p-5 sm:p-6" id="lab-payment-form" onSubmit={submit}>
+        {error && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">{error}</p>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className={labelClass}>
+            Test Fee (₹) <span className="text-rose-500">*</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              required
+              value={form.reportAmount}
+              onChange={(e) => setForm((f) => ({ ...f, reportAmount: e.target.value }))}
+              className={fieldClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Payment Status
+            <select
+              value={form.paymentStatus}
+              onChange={(e) => setForm((f) => ({
+                ...f,
+                paymentStatus: e.target.value,
+                amountPaid: e.target.value === "Paid" && f.reportAmount ? f.reportAmount : f.amountPaid,
+              }))}
+              className={fieldClass}
+            >
+              {["Unpaid", "Partial", "Paid"].map((opt) => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+          </label>
+          <label className={labelClass}>
+            Amount Paid (₹)
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.amountPaid}
+              onChange={(e) => setForm((f) => ({ ...f, amountPaid: e.target.value }))}
+              className={fieldClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Payment Mode
+            <select
+              value={form.paymentMethod}
+              onChange={(e) => setForm((f) => ({ ...f, paymentMethod: e.target.value }))}
+              className={fieldClass}
+            >
+              {["Cash", "UPI", "Card", "Bank Transfer"].map((opt) => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label className={labelClass}>
+          Transaction Reference
+          <input
+            type="text"
+            value={form.paymentReference}
+            onChange={(e) => setForm((f) => ({ ...f, paymentReference: e.target.value }))}
+            placeholder="Optional UPI / receipt reference"
+            className={fieldClass}
+          />
+        </label>
       </form>
     </FormModal>
   );

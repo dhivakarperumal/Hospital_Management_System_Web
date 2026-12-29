@@ -2136,6 +2136,11 @@ async function initializeDatabase(pool) {
       result_summary TEXT NULL,
       is_critical_value BOOLEAN NOT NULL DEFAULT FALSE,
       report_amount DECIMAL(12,2) NULL,
+      payment_status ENUM('Unpaid','Partial','Paid') NOT NULL DEFAULT 'Unpaid',
+      amount_paid DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_method VARCHAR(32) NULL,
+      payment_reference VARCHAR(191) NULL,
+      payment_date DATETIME NULL,
       finance_posted BOOLEAN NOT NULL DEFAULT FALSE,
       handover_status ENUM('Pending','Ready','Handed Over') NOT NULL DEFAULT 'Pending',
       handed_over_at DATETIME NULL,
@@ -2157,6 +2162,49 @@ async function initializeDatabase(pool) {
       CONSTRAINT lab_sample_item_fk
         FOREIGN KEY (assignment_item_id, hospital_id)
         REFERENCES lab_test_assignment_items(id, hospital_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  const [sampleCols] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_sample_records'`,
+  );
+  const existingSampleCols = new Set(sampleCols.map((c) => c.COLUMN_NAME));
+  const samplePaymentMigrations = [
+    ["payment_status", "ENUM('Unpaid','Partial','Paid') NOT NULL DEFAULT 'Unpaid' AFTER report_amount"],
+    ["amount_paid", "DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER payment_status"],
+    ["payment_method", "VARCHAR(32) NULL AFTER amount_paid"],
+    ["payment_reference", "VARCHAR(191) NULL AFTER payment_method"],
+    ["payment_date", "DATETIME NULL AFTER payment_reference"],
+  ];
+  for (const [col, def] of samplePaymentMigrations) {
+    if (!existingSampleCols.has(col)) {
+      await pool.query(`ALTER TABLE lab_sample_records ADD COLUMN ${col} ${def}`);
+    }
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_code_settings (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      setting_uuid CHAR(36) NOT NULL UNIQUE,
+      hospital_uuid CHAR(36) NULL,
+      hospital_name VARCHAR(191) NULL,
+      admin_uuid CHAR(36) NULL,
+      admin_name VARCHAR(191) NULL,
+      lab_technician_id VARCHAR(255) NOT NULL UNIQUE,
+      lab_technician_user_id BIGINT UNSIGNED NULL,
+      lab_technician_name VARCHAR(191) NULL,
+      shop_prefix VARCHAR(10) NOT NULL DEFAULT 'LB',
+      separator_value VARCHAR(2) NOT NULL DEFAULT '-',
+      codes JSON NOT NULL,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY lab_code_settings_hospital_idx (hospital_uuid),
+      KEY lab_code_settings_admin_idx (admin_uuid),
+      KEY lab_code_settings_user_idx (lab_technician_user_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 

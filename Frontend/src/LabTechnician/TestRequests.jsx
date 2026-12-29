@@ -7,6 +7,7 @@ import {
   ChevronsUpDown,
   ClipboardList,
   Clock3,
+  CreditCard,
   Droplets,
   Eye,
   FileCheck2,
@@ -28,6 +29,7 @@ import {
   CollectSampleModal,
   EnterResultModal,
   HandoverReportModal,
+  LabPaymentModal,
 } from "./LabWorkflowModals";
 import { printLabReport } from "./Utils/printLabReport";
 import {
@@ -86,6 +88,7 @@ export default function TestRequests() {
   const [collectingItem, setCollectingItem] = useState(null);
   const [resultItem, setResultItem] = useState(null);
   const [handoverItem, setHandoverItem] = useState(null);
+  const [paymentItem, setPaymentItem] = useState(null);
 
   const reloadRequests = () => {
     setLoading(true);
@@ -386,6 +389,16 @@ export default function TestRequests() {
                                 {item.sampleVolumeMl ? `${item.sampleVolumeMl} mL` : ""}
                                 {item.collectedAt ? ` · ${formatDate(item.collectedAt)}` : ""}
                               </span>
+                              <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[9.5px] font-bold ${
+                                item.paymentStatus === "Paid"
+                                  ? "bg-[#e0f7ee] text-[#0f7a4f]"
+                                  : item.paymentStatus === "Partial"
+                                    ? "bg-amber-50 text-amber-700"
+                                    : "bg-rose-50 text-rose-700"
+                              }`}>
+                                {item.reportAmount ? `₹${Number(item.reportAmount).toFixed(0)} · ` : ""}
+                                {item.paymentStatus || "Unpaid"}
+                              </span>
                             </div>
                           ) : (
                             <span className="text-slate-400">Not collected</span>
@@ -425,15 +438,26 @@ export default function TestRequests() {
                               <Droplets className="h-3.5 w-3.5" />
                             </button>
                             {item.containerId && (
-                              <button
-                                aria-label={`Enter result for ${item.testName}`}
-                                title="Enter test results"
-                                type="button"
-                                onClick={() => setResultItem(item)}
-                                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#082B59] bg-white text-[#082B59] transition hover:bg-[#082B59] hover:text-white"
-                              >
-                                <FlaskConical className="h-3.5 w-3.5" />
-                              </button>
+                              <>
+                                <button
+                                  aria-label={`Payment for ${item.testName}`}
+                                  title="Test Fee & Payment Status"
+                                  type="button"
+                                  onClick={() => setPaymentItem(item)}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
+                                >
+                                  <CreditCard className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  aria-label={`Enter result for ${item.testName}`}
+                                  title="Enter test results"
+                                  type="button"
+                                  onClick={() => setResultItem(item)}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#082B59] bg-white text-[#082B59] transition hover:bg-[#082B59] hover:text-white"
+                                >
+                                  <FlaskConical className="h-3.5 w-3.5" />
+                                </button>
+                              </>
                             )}
                             {(item.resultDate || item.sampleResultSummary) && (
                               <>
@@ -620,6 +644,13 @@ export default function TestRequests() {
         <HandoverReportModal
           item={handoverItem}
           onClose={() => setHandoverItem(null)}
+          onSaved={reloadRequests}
+        />
+      )}
+      {paymentItem && (
+        <LabPaymentModal
+          item={paymentItem}
+          onClose={() => setPaymentItem(null)}
           onSaved={reloadRequests}
         />
       )}

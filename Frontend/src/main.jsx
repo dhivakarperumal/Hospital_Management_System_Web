@@ -67,6 +67,8 @@ const DiagnosticsEcg = React.lazy(() => import("./LabTechnician/Diagnostics/Ecg.
 const DiagnosticsXray = React.lazy(() => import("./LabTechnician/Diagnostics/Xray.jsx"));
 const LabTechnicianProfile = React.lazy(() => import("./LabTechnician/LabTechnicianProfile/LabTechnicianProfile.jsx"));
 const LabTechnicianSettings = React.lazy(() => import("./LabTechnician/LabTechnicianSettings/LabTechnicianSettings.jsx"));
+const LabCodeSettings = React.lazy(() => import("./LabTechnician/LabTechnicianSettings/LabCodeSettings.jsx"));
+const LabPatientDeliveryPortal = React.lazy(() => import("./LabTechnician/PatientDeliveryPortal.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
 const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
@@ -319,7 +321,14 @@ const router = createHashRouter([
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
       { path: "profile", element: <LabTechnicianProfile /> },
       { path: "settings", element: <LabTechnicianSettings /> },
+      { path: "settings/codes", element: <LabCodeSettings /> },
+      { path: "patient-portal", element: <LabPatientDeliveryPortal /> },
     ],
+  },
+  {
+    path: "/lab-reports",
+    element: <LabPatientDeliveryPortal />,
+    errorElement: <ErrorPage />,
   },
 ]);
 

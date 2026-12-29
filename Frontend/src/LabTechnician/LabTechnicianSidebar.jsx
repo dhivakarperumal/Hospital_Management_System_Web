@@ -43,6 +43,7 @@ const navigation = [
       { label: "X-ray", path: "/lab-technician/diagnostics/xray", icon: ScanLine },
     ],
   },
+  { label: "Patient Report Portal", path: "/lab-technician/patient-portal", icon: ClipboardList },
   { label: "Attendance", path: "/lab-technician/attendance/summary", icon: Clock3 },
 ];
 

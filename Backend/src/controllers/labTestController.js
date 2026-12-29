@@ -206,6 +206,25 @@ function createLabTestController(service) {
         return next(error);
       }
     },
+
+    async recordPayment(request, response, next) {
+      try {
+        const result = await service.recordPayment(request.auth.user_id, request.params.id, request.body || {});
+        if (sendServiceResult(response, result, "Sample record not found.")) return;
+        return response.json({ message: "Payment status updated.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async patientPortalReports(request, response, next) {
+      try {
+        const result = await service.patientPortalReports(request.query.q || "");
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
   };
 }
 
