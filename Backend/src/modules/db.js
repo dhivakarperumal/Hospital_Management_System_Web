@@ -2266,6 +2266,10 @@ async function initializeDatabase(pool) {
       medical_history TEXT NULL,
       additional_notes TEXT NULL,
       status VARCHAR(32) NOT NULL DEFAULT 'Booked',
+      slot_data JSON NULL,
+      status_history JSON NULL,
+      payment_history JSON NULL,
+      notifications JSON NULL,
       created_by VARCHAR(255) NOT NULL,
       updated_by VARCHAR(255) NOT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2308,72 +2312,171 @@ async function initializeDatabase(pool) {
     );
   }
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS appointment_slots (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      branch_id BIGINT UNSIGNED NOT NULL,
-      doctor_id VARCHAR(255) NOT NULL,
-      appointment_id CHAR(36) NULL,
-      booking_date DATE NOT NULL,
-      start_time TIME NOT NULL,
-      status ENUM('booked','blocked') NOT NULL,
-      created_by VARCHAR(255) NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE KEY appointment_slot_unique (doctor_id, booking_date, start_time),
-      KEY appointment_slot_scope (hospital_id, branch_id, booking_date, status),
-      CONSTRAINT appointment_slot_branch_fk FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
-      CONSTRAINT appointment_slot_appointment_fk FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  const [appointmentJsonColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'appointments'`,
+  );
+  const existingAppointmentColumns = new Set(appointmentJsonColumns.map((column) => column.COLUMN_NAME));
+  const appointmentJsonFields = [
+    ["slot_data", "JSON NULL"],
+    ["status_history", "JSON NULL"],
+    ["payment_history", "JSON NULL"],
+    ["notifications", "JSON NULL"],
+  ];
+  for (const [column, definition] of appointmentJsonFields) {
+    if (!existingAppointmentColumns.has(column)) {
+      await pool.query(`ALTER TABLE appointments ADD COLUMN ${column} ${definition}`);
+    }
+  }
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS appointment_status_history (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      appointment_id CHAR(36) NOT NULL,
-      status VARCHAR(32) NOT NULL,
-      notes VARCHAR(500) NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY appointment_history_timeline (appointment_id, updated_at),
-      CONSTRAINT appointment_history_appointment_fk FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  const appointmentChildTables = [
+    "appointment_slots",
+    "appointment_status_history",
+    "appointment_payments",
+    "appointment_notifications",
+  ];
+  const [existingAppointmentChildTables] = await pool.execute(
+    `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?, ?, ?, ?)`,
+    appointmentChildTables,
+  );
+  const existingAppointmentChildTableNames = new Set(
+    existingAppointmentChildTables.map((table) => table.TABLE_NAME),
+  );
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS appointment_payments (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      appointment_id CHAR(36) NOT NULL,
-      amount DECIMAL(12,2) NOT NULL,
-      payment_method VARCHAR(40) NOT NULL,
-      payment_status VARCHAR(24) NOT NULL,
-      transaction_reference VARCHAR(191) NULL,
-      created_by VARCHAR(255) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY appointment_payment_history (appointment_id, created_at),
-      CONSTRAINT appointment_payment_appointment_fk FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  if (existingAppointmentChildTableNames.has("appointment_slots")) {
+    const [[unmigratableSlots]] = await pool.execute(
+      `SELECT COUNT(*) AS total FROM appointment_slots
+       WHERE appointment_id IS NULL OR status <> 'booked'`,
+    );
+    if (Number(unmigratableSlots.total) > 0) {
+      throw new Error(
+        "Cannot consolidate appointment tables while unassigned or blocked slots exist; migrate those slots before restarting.",
+      );
+    }
+  }
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS appointment_notifications (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      appointment_id CHAR(36) NOT NULL,
-      channel VARCHAR(24) NOT NULL,
-      notification_type VARCHAR(32) NOT NULL,
-      recipient VARCHAR(191) NULL,
-      message TEXT NOT NULL,
-      delivery_status VARCHAR(24) NOT NULL DEFAULT 'pending',
-      scheduled_for DATETIME NULL,
-      sent_at DATETIME NULL,
-      created_by VARCHAR(255) NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY appointment_notification_queue (delivery_status, scheduled_for),
-      CONSTRAINT appointment_notification_appointment_fk FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  for (const tableName of appointmentChildTables) {
+    if (!existingAppointmentChildTableNames.has(tableName)) continue;
+    const [[orphanedRecords]] = await pool.execute(
+      `SELECT COUNT(*) AS total FROM ${tableName} child
+       LEFT JOIN appointments appointment ON appointment.id = child.appointment_id
+       WHERE child.appointment_id IS NULL OR appointment.id IS NULL`,
+    );
+    if (Number(orphanedRecords.total) > 0) {
+      throw new Error(
+        `Cannot consolidate appointment tables: ${tableName} contains records without a matching appointment.`,
+      );
+    }
+  }
+
+  if (existingAppointmentChildTableNames.size > 0) {
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const recordsByAppointment = new Map();
+      const collect = (rows, field, mapRecord) => {
+        for (const row of rows) {
+          const record = recordsByAppointment.get(row.appointment_id) || {};
+          record[field] = record[field] || [];
+          record[field].push(mapRecord(row));
+          recordsByAppointment.set(row.appointment_id, record);
+        }
+      };
+
+      if (existingAppointmentChildTableNames.has("appointment_slots")) {
+        const [rows] = await connection.execute(
+          "SELECT * FROM appointment_slots ORDER BY appointment_id, created_at, id",
+        );
+        collect(rows, "slot_data", (row) => ({
+          id: row.id,
+          hospital_id: row.hospital_id,
+          branch_id: row.branch_id,
+          doctor_id: row.doctor_id,
+          appointment_id: row.appointment_id,
+          booking_date: row.booking_date,
+          start_time: row.start_time,
+          status: row.status,
+          created_by: row.created_by,
+          created_at: row.created_at,
+        }));
+      }
+      if (existingAppointmentChildTableNames.has("appointment_status_history")) {
+        const [rows] = await connection.execute(
+          "SELECT * FROM appointment_status_history ORDER BY appointment_id, updated_at, id",
+        );
+        collect(rows, "status_history", (row) => ({
+          id: row.id,
+          status: row.status,
+          notes: row.notes,
+          updated_by: row.updated_by,
+          updated_at: row.updated_at,
+        }));
+      }
+      if (existingAppointmentChildTableNames.has("appointment_payments")) {
+        const [rows] = await connection.execute(
+          "SELECT * FROM appointment_payments ORDER BY appointment_id, created_at, id",
+        );
+        collect(rows, "payment_history", (row) => ({
+          id: row.id,
+          amount: row.amount,
+          payment_method: row.payment_method,
+          payment_status: row.payment_status,
+          transaction_reference: row.transaction_reference,
+          created_by: row.created_by,
+          updated_by: row.updated_by,
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+        }));
+      }
+      if (existingAppointmentChildTableNames.has("appointment_notifications")) {
+        const [rows] = await connection.execute(
+          "SELECT * FROM appointment_notifications ORDER BY appointment_id, created_at, id",
+        );
+        collect(rows, "notifications", (row) => ({
+          id: row.id,
+          channel: row.channel,
+          notification_type: row.notification_type,
+          recipient: row.recipient,
+          message: row.message,
+          delivery_status: row.delivery_status,
+          scheduled_for: row.scheduled_for,
+          sent_at: row.sent_at,
+          created_by: row.created_by,
+          created_at: row.created_at,
+        }));
+      }
+
+      for (const [appointmentId, record] of recordsByAppointment) {
+        for (const [column, values] of Object.entries(record)) {
+          await connection.execute(
+            `UPDATE appointments SET ${column} = ? WHERE id = ? AND ${column} IS NULL`,
+            [JSON.stringify(values), appointmentId],
+          );
+        }
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  await pool.query(
+    `UPDATE appointments SET
+       slot_data = COALESCE(slot_data, JSON_ARRAY()),
+       status_history = COALESCE(status_history, JSON_ARRAY()),
+       payment_history = COALESCE(payment_history, JSON_ARRAY()),
+       notifications = COALESCE(notifications, JSON_ARRAY())
+     WHERE slot_data IS NULL OR status_history IS NULL OR payment_history IS NULL OR notifications IS NULL`,
+  );
+  for (const tableName of appointmentChildTables) {
+    if (existingAppointmentChildTableNames.has(tableName)) {
+      await pool.query(`DROP TABLE ${tableName}`);
+    }
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_funds (

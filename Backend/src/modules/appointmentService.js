@@ -23,6 +23,14 @@ function parseJson(value, fallback = []) {
   }
 }
 
+function appointmentJsonArray(value, field) {
+  const records = parseJson(value, []);
+  if (!Array.isArray(records)) {
+    throw new Error(`Appointment ${field} data must be a JSON array.`);
+  }
+  return records;
+}
+
 function dateIsValid(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) &&
     !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
@@ -246,7 +254,9 @@ function createAppointmentService(pool) {
     if (startMinutes >= endMinutes) return { slots: [], slotDuration: duration };
 
     const [reserved] = await executor.execute(
-      "SELECT start_time, status FROM appointment_slots WHERE doctor_id = ? AND booking_date = ?",
+      `SELECT appointment_time AS start_time, 'booked' AS status
+       FROM appointments
+       WHERE doctor_id = ? AND appointment_date = ? AND status <> 'Cancelled'`,
       [doctorId, date],
     );
     const reservedByTime = new Map(reserved.map((slot) => [String(slot.start_time).slice(0, 5), slot.status]));
@@ -277,11 +287,43 @@ function createAppointmentService(pool) {
     }
   }
 
-  async function insertHistory(executor, appointmentId, status, actorId, notes = null) {
-    await executor.execute(
-      "INSERT INTO appointment_status_history (id, appointment_id, status, notes, updated_by) VALUES (?, ?, ?, ?, ?)",
-      [randomUUID(), appointmentId, status, notes, actorId],
+  async function appendAppointmentJson(executor, appointmentId, column, value) {
+    const columns = new Set(["status_history", "payment_history", "notifications"]);
+    if (!columns.has(column)) throw new Error("Unsupported appointment JSON column.");
+    const [rows] = await executor.execute(
+      `SELECT ${column} FROM appointments WHERE id = ? LIMIT 1 FOR UPDATE`,
+      [appointmentId],
     );
+    if (!rows[0]) {
+      const error = new Error("Appointment was not found.");
+      error.status = 404;
+      throw error;
+    }
+    const records = appointmentJsonArray(rows[0][column], column);
+    records.push(value);
+    await executor.execute(
+      `UPDATE appointments SET ${column} = ? WHERE id = ?`,
+      [JSON.stringify(records), appointmentId],
+    );
+  }
+
+  function stripAppointmentJson(appointment) {
+    const result = { ...appointment };
+    delete result.slot_data;
+    delete result.status_history;
+    delete result.payment_history;
+    delete result.notifications;
+    return result;
+  }
+
+  async function insertHistory(executor, appointmentId, status, actorId, notes = null) {
+    await appendAppointmentJson(executor, appointmentId, "status_history", {
+      id: randomUUID(),
+      status,
+      notes,
+      updated_by: actorId,
+      updated_at: new Date(),
+    });
   }
 
   async function createNotifications(executor, appointmentId, patient, appointment, actorId) {
@@ -294,28 +336,41 @@ function createAppointmentService(pool) {
       ["sms", "reminder", patient.mobile_number, `Reminder: appointment ${appointment.appointment_code} on ${appointment.appointment_date} at ${String(appointment.appointment_time).slice(0, 5)}.`, "not_configured", "reminder"],
       ["whatsapp", "reminder", patient.mobile_number, `Reminder: appointment ${appointment.appointment_code} on ${appointment.appointment_date} at ${String(appointment.appointment_time).slice(0, 5)}.`, "not_configured", "reminder"],
     ];
+    const day = dateValue(appointment.appointment_date);
+    const reminderDate = new Date(`${day}T00:00:00.000Z`);
+    reminderDate.setUTCDate(reminderDate.getUTCDate() - 1);
+    const previousDay = reminderDate.toISOString().slice(0, 10);
+    const appointmentTime = String(appointment.appointment_time).slice(0, 8);
     for (const [channel, type, recipient, content, status, scheduleType] of notifications) {
-      await executor.execute(
-        `INSERT INTO appointment_notifications
-         (id, appointment_id, channel, notification_type, recipient, message, delivery_status, scheduled_for, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, IF(? = 'reminder',
-           DATE_SUB(STR_TO_DATE(CONCAT(?, ' ', ?), '%Y-%m-%d %H:%i:%s'), INTERVAL 1 DAY), NULL), ?)`,
-        [
-          randomUUID(), appointmentId, channel, type, recipient || null, content, status, scheduleType,
-          appointment.appointment_date, appointment.appointment_time, actorId,
-        ],
-      );
+      await appendAppointmentJson(executor, appointmentId, "notifications", {
+        id: randomUUID(),
+        channel,
+        notification_type: type,
+        recipient: recipient || null,
+        message: content,
+        delivery_status: status,
+        scheduled_for: scheduleType === "reminder" ? `${previousDay} ${appointmentTime}` : null,
+        sent_at: null,
+        created_by: actorId,
+        created_at: new Date(),
+      });
     }
   }
 
   async function insertPayment(executor, appointmentId, appointment, actorId) {
     const paymentId = randomUUID();
-    await executor.execute(
-      `INSERT INTO appointment_payments
-       (id, appointment_id, amount, payment_method, payment_status, transaction_reference, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [paymentId, appointmentId, appointment.total_amount, appointment.payment_method, appointment.payment_status, appointment.transaction_reference, actorId, actorId],
-    );
+    const now = new Date();
+    await appendAppointmentJson(executor, appointmentId, "payment_history", {
+      id: paymentId,
+      amount: appointment.total_amount,
+      payment_method: appointment.payment_method,
+      payment_status: appointment.payment_status,
+      transaction_reference: appointment.transaction_reference,
+      created_by: actorId,
+      updated_by: actorId,
+      created_at: now,
+      updated_at: now,
+    });
 
     const statusLower = String(appointment.payment_status || "").toLowerCase();
     const amount = Number(appointment.total_amount || 0);
@@ -373,31 +428,52 @@ function createAppointmentService(pool) {
       [appointmentId, hospitalId],
     );
     if (!rows[0]) return null;
-    const [history] = await executor.execute(
-      "SELECT status, notes, updated_by, updated_at FROM appointment_status_history WHERE appointment_id = ? ORDER BY updated_at ASC, id ASC",
-      [appointmentId],
-    );
-    const [payments] = await executor.execute(
-      "SELECT id, amount, payment_method, payment_status, transaction_reference, created_at FROM appointment_payments WHERE appointment_id = ? ORDER BY created_at DESC",
-      [appointmentId],
-    );
-    const [notifications] = await executor.execute(
-      "SELECT id, channel, notification_type, delivery_status, scheduled_for, sent_at, created_at FROM appointment_notifications WHERE appointment_id = ? ORDER BY created_at DESC",
-      [appointmentId],
-    );
-    const [slots] = await executor.execute(
-      "SELECT booking_date, start_time, status FROM appointment_slots WHERE appointment_id = ? AND hospital_id = ? LIMIT 1",
-      [appointmentId, hospitalId],
-    );
-    return { ...rows[0], history, payments, notifications, slot: slots[0] || null };
+    const history = appointmentJsonArray(rows[0].status_history, "status_history")
+      .sort((left, right) => String(left.updated_at).localeCompare(String(right.updated_at)))
+      .map(({ status, notes, updated_by, updated_at }) => ({ status, notes, updated_by, updated_at }));
+    const payments = appointmentJsonArray(rows[0].payment_history, "payment_history")
+      .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))
+      .map(({ id, amount, payment_method, payment_status, transaction_reference, created_at }) => ({
+        id, amount, payment_method, payment_status, transaction_reference, created_at,
+      }));
+    const notifications = appointmentJsonArray(rows[0].notifications, "notifications")
+      .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))
+      .map(({ id, channel, notification_type, delivery_status, scheduled_for, sent_at, created_at }) => ({
+        id, channel, notification_type, delivery_status, scheduled_for, sent_at, created_at,
+      }));
+    const slot = appointmentJsonArray(rows[0].slot_data, "slot_data")[0];
+    return {
+      ...stripAppointmentJson(rows[0]),
+      history,
+      payments,
+      notifications,
+      slot: slot
+        ? { booking_date: slot.booking_date, start_time: slot.start_time, status: slot.status }
+        : null,
+    };
   }
 
   async function insertSlot(executor, branchId, hospitalId, doctorId, appointmentId, date, time, actorId) {
     await executor.execute(
-      `INSERT INTO appointment_slots
-       (id, hospital_id, branch_id, doctor_id, appointment_id, booking_date, start_time, status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'booked', ?)`,
-      [randomUUID(), hospitalId, branchId, doctorId, appointmentId, date, time, actorId],
+      `UPDATE appointments SET slot_data = ?
+       WHERE id = ? AND hospital_id = ? AND branch_id = ?`,
+      [
+        JSON.stringify([{
+          id: randomUUID(),
+          hospital_id: hospitalId,
+          branch_id: branchId,
+          doctor_id: doctorId,
+          appointment_id: appointmentId,
+          booking_date: date,
+          start_time: time,
+          status: "booked",
+          created_by: actorId,
+          created_at: new Date(),
+        }]),
+        appointmentId,
+        hospitalId,
+        branchId,
+      ],
     );
   }
 
@@ -862,7 +938,7 @@ function createAppointmentService(pool) {
       const count = await getListQuery(actor, queryFilters, true);
       const [[totalRow]] = await pool.execute(count.query, count.values);
       return {
-        appointments,
+        appointments: appointments.map(stripAppointmentJson),
         pagination: { page, pageSize, total: Number(totalRow.total), totalPages: Math.max(1, Math.ceil(Number(totalRow.total) / pageSize)) },
       };
     },
@@ -993,7 +1069,10 @@ function createAppointmentService(pool) {
             throw error;
           }
           duration = availability.slotDuration;
-          await connection.execute("DELETE FROM appointment_slots WHERE appointment_id = ?", [appointmentId]);
+          await connection.execute(
+            "UPDATE appointments SET slot_data = JSON_ARRAY() WHERE id = ? AND hospital_id = ?",
+            [appointmentId, actor.hospital_id],
+          );
           await insertSlot(connection, current.branch_id, actor.hospital_id, appointment.doctorId, appointmentId, appointment.appointmentDate, appointment.appointmentTime, actor.user_id);
         }
         const total = Math.max(0, appointment.consultationFee - appointment.discount + appointment.tax);
@@ -1067,12 +1146,11 @@ function createAppointmentService(pool) {
           throw error;
         }
         await connection.execute(
-          "UPDATE appointments SET status = ?, updated_by = ? WHERE id = ? AND hospital_id = ?",
-          [status, actor.user_id, appointmentId, actor.hospital_id],
+          `UPDATE appointments
+           SET status = ?, slot_data = IF(? = 'Cancelled', JSON_ARRAY(), slot_data), updated_by = ?
+           WHERE id = ? AND hospital_id = ?`,
+          [status, status, actor.user_id, appointmentId, actor.hospital_id],
         );
-        if (status === "Cancelled") {
-          await connection.execute("DELETE FROM appointment_slots WHERE appointment_id = ?", [appointmentId]);
-        }
         await insertHistory(connection, appointmentId, status, actor.user_id, String(notes || "").trim().slice(0, 500) || null);
         await connection.commit();
         return getById(pool, appointmentId, actor.hospital_id);
@@ -1108,7 +1186,7 @@ function createAppointmentService(pool) {
          ORDER BY a.appointment_time ASC`,
         [actor.hospital_id, actor.hospital_id],
       );
-      return appointments;
+      return appointments.map(stripAppointmentJson);
     },
 
     async remove(appointmentId, actorUserId) {
