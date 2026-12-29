@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Download, Eye, FileText, RefreshCw, Search, X } from "lucide-react";
+import { Download, ExternalLink, Eye, FileText, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 
@@ -130,6 +130,31 @@ export default function DoctorLabReports() {
     }
   };
 
+  const viewReportPdf = async (item) => {
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) {
+      toast.error("Allow pop-ups to view the lab report.");
+      return;
+    }
+
+    reportWindow.document.title = "Loading lab report";
+    reportWindow.document.body.textContent = "Loading lab report…";
+    try {
+      const { data } = await api.get(`/lab-tests/${item.id}/report`, { params: { view: 1 }, responseType: "blob" });
+      const url = window.URL.createObjectURL(data);
+      reportWindow.location.href = url;
+      const cleanup = window.setInterval(() => {
+        if (reportWindow.closed) {
+          window.URL.revokeObjectURL(url);
+          window.clearInterval(cleanup);
+        }
+      }, 2000);
+    } catch (requestError) {
+      reportWindow.close();
+      toast.error(requestError.response?.data?.message || "Could not open the lab report.");
+    }
+  };
+
   const markReviewed = async (event) => {
     event.preventDefault();
     if (!reviewing) return;
@@ -155,7 +180,7 @@ export default function DoctorLabReports() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/75">Doctor portal</p>
           <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">Lab Reports</h1>
-          <p className="mt-2 text-sm text-white/75">Review results and download reports for your assigned patients.</p>
+          <p className="mt-2 text-sm text-white/75">View, review, and download reports for your assigned patients.</p>
         </div>
         <button
           type="button"
@@ -263,6 +288,14 @@ export default function DoctorLabReports() {
                         <button
                           type="button"
                           disabled={!item.reportId}
+                          onClick={() => void viewReportPdf(item)}
+                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ExternalLink size={12} aria-hidden="true" /> View PDF
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!item.reportId}
                           onClick={() => void openReport(item)}
                           className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -332,6 +365,7 @@ export default function DoctorLabReports() {
                   <textarea rows={4} maxLength={5000} value={doctorComments} onChange={(event) => setDoctorComments(event.target.value)} className="superadmin-profile-input w-full resize-y rounded-xl border px-3 py-2.5 text-sm" placeholder="Add your review notes" />
                 </label>
                 <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--color-border)] pt-4">
+                  <button type="button" onClick={() => void viewReportPdf(reviewing)} className="superadmin-action-pill inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold"><ExternalLink size={14} /> View PDF</button>
                   <button type="button" onClick={() => void downloadReport(reviewing)} className="superadmin-action-pill inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold"><Download size={14} /> Download report</button>
                   <button type="submit" disabled={savingReview || report.doctorReviewStatus === "Reviewed"} className="superadmin-profile-primary-btn rounded-xl px-4 py-2.5 text-xs font-bold disabled:opacity-50">
                     {savingReview ? "Saving review..." : report.doctorReviewStatus === "Reviewed" ? "Already reviewed" : "Mark as reviewed"}
