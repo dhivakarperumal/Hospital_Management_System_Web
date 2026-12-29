@@ -1,0 +1,265 @@
+const { randomUUID } = require("node:crypto");
+
+const PATIENT_STATUSES = [
+  "Registered",
+  "Waiting",
+  "In Consultation",
+  "Diagnosis Completed",
+  "Lab Test Requested",
+  "Lab Results Received",
+  "Treatment Started",
+  "Under Observation",
+  "Referred",
+  "Follow-up Required",
+  "Discharged",
+  "Cancelled",
+];
+
+const ASSIGNED_TO_DOCTOR = `(
+  JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')) = ?
+  OR (
+    NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')), '') IS NULL
+    AND LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorName')))) = LOWER(?)
+  )
+  OR EXISTS (
+    SELECT 1 FROM appointments a
+    WHERE a.hospital_id = p.hospital_id
+      AND a.patient_id = p.patient_uuid
+      AND a.doctor_id = ?
+  )
+)`;
+
+const LATEST_STATUS_HISTORY = `LEFT JOIN patient_status_history h ON h.id = (
+  SELECT h2.id FROM patient_status_history h2
+  WHERE h2.hospital_id = p.hospital_id AND h2.patient_id = p.patient_uuid
+  ORDER BY h2.created_at DESC, h2.id DESC LIMIT 1
+)`;
+
+function isValidDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function createPatientStatusService(pool) {
+  async function getDoctor(executor, actorUserId) {
+    const [users] = await executor.execute(
+      `SELECT u.user_id, u.hospital_id, u.username,
+              COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''), u.username) AS doctor_name
+       FROM users u
+       LEFT JOIN hospital_employees e ON e.user_id = u.id
+       WHERE u.user_id = ? AND u.status = 'active' AND LOWER(u.role) = 'doctor' LIMIT 1`,
+      [actorUserId],
+    );
+    if (!users[0]) return { error: "The doctor account was not found.", status: 401 };
+    if (!users[0].hospital_id) {
+      return { error: "Your doctor account is not associated with a hospital branch.", status: 403 };
+    }
+    return users[0];
+  }
+
+  function doctorAssignmentValues(doctor) {
+    return [doctor.user_id, doctor.doctor_name, doctor.user_id];
+  }
+
+  async function findAssignedPatient(executor, doctor, patientId, lockRow = false) {
+    const [rows] = await executor.execute(
+      `SELECT p.patient_uuid, p.hospital_id, p.clinical_status
+       FROM patients p
+       WHERE p.patient_uuid = ? AND p.hospital_id = ? AND ${ASSIGNED_TO_DOCTOR}
+       LIMIT 1${lockRow ? " FOR UPDATE" : ""}`,
+      [patientId, doctor.hospital_id, ...doctorAssignmentValues(doctor)],
+    );
+    return rows[0] || null;
+  }
+
+  return {
+    statuses: PATIENT_STATUSES,
+
+    async list(actorUserId, filters = {}) {
+      const doctor = await getDoctor(pool, actorUserId);
+      if (doctor.error) return doctor;
+
+      const search = String(filters.search || "").trim();
+      if (search.length > 100) return { error: "Search text must be 100 characters or fewer.", status: 400 };
+
+      const status = String(filters.status || "").trim();
+      if (status && !PATIENT_STATUSES.includes(status)) {
+        return { error: "Select a valid patient status filter.", status: 400 };
+      }
+
+      const fromDate = String(filters.fromDate || "").trim();
+      const toDate = String(filters.toDate || "").trim();
+      if ((fromDate && !isValidDate(fromDate)) || (toDate && !isValidDate(toDate))) {
+        return { error: "Enter valid filter dates in YYYY-MM-DD format.", status: 400 };
+      }
+      if (fromDate && toDate && fromDate > toDate) {
+        return { error: "The start date must be on or before the end date.", status: 400 };
+      }
+
+      const page = filters.page === undefined ? 1 : Number(filters.page);
+      const pageSize = filters.pageSize === undefined ? 25 : Number(filters.pageSize);
+      if (!Number.isSafeInteger(page) || page < 1 ||
+          !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+        return { error: "Page must be positive and page size must be between 1 and 100.", status: 400 };
+      }
+
+      const clauses = [`p.hospital_id = ?`, ASSIGNED_TO_DOCTOR];
+      const values = [doctor.hospital_id, ...doctorAssignmentValues(doctor)];
+      if (status) {
+        clauses.push("p.clinical_status = ?");
+        values.push(status);
+      }
+      if (search) {
+        const pattern = `%${search}%`;
+        clauses.push(`(
+          p.patient_code LIKE ? OR p.first_name LIKE ? OR p.last_name LIKE ?
+          OR CONCAT(p.first_name, ' ', p.last_name) LIKE ? OR p.mobile_number LIKE ?
+        )`);
+        values.push(pattern, pattern, pattern, pattern, pattern);
+      }
+      if (fromDate) {
+        clauses.push("DATE(COALESCE(h.created_at, p.created_at)) >= ?");
+        values.push(fromDate);
+      }
+      if (toDate) {
+        clauses.push("DATE(COALESCE(h.created_at, p.created_at)) <= ?");
+        values.push(toDate);
+      }
+
+      const where = clauses.join(" AND ");
+      const [[countRow]] = await pool.execute(
+        `SELECT COUNT(*) AS total
+         FROM patients p
+         ${LATEST_STATUS_HISTORY}
+         WHERE ${where}`,
+        values,
+      );
+      const total = Number(countRow?.total || 0);
+      const [patients] = await pool.execute(
+        `SELECT p.patient_uuid AS id, p.patient_code AS patientCode,
+                p.first_name AS firstName, p.last_name AS lastName,
+                p.mobile_number AS mobileNumber,
+                JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.department')) AS department,
+                p.clinical_status AS status,
+                h.doctor_notes AS doctorNotes,
+                DATE_FORMAT(h.follow_up_date, '%Y-%m-%d') AS followUpDate,
+                DATE_FORMAT(COALESCE(h.created_at, p.created_at), '%Y-%m-%d') AS statusUpdatedAt
+         FROM patients p
+         ${LATEST_STATUS_HISTORY}
+         WHERE ${where}
+         ORDER BY COALESCE(h.created_at, p.created_at) DESC, p.patient_uuid
+         LIMIT ? OFFSET ?`,
+        [...values, pageSize, (page - 1) * pageSize],
+      );
+      return {
+        patients,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        },
+      };
+    },
+
+    async history(actorUserId, patientId) {
+      const doctor = await getDoctor(pool, actorUserId);
+      if (doctor.error) return doctor;
+      const patient = await findAssignedPatient(pool, doctor, patientId);
+      if (!patient) return null;
+
+      const [history] = await pool.execute(
+        `SELECT h.old_status AS oldStatus, h.new_status AS newStatus,
+                h.doctor_notes AS doctorNotes,
+                DATE_FORMAT(h.follow_up_date, '%Y-%m-%d') AS followUpDate,
+                h.updated_by AS updatedBy,
+                h.updated_by_role AS updatedByRole,
+                h.created_at AS createdAt
+         FROM patient_status_history h
+         WHERE h.patient_id = ? AND h.hospital_id = ?
+         ORDER BY h.created_at DESC, h.id DESC`,
+        [patient.patient_uuid, doctor.hospital_id],
+      );
+      return { history };
+    },
+
+    async update(actorUserId, patientId, body = {}) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(patientId)) {
+        return { error: "Invalid patient ID.", status: 400 };
+      }
+      const newStatus = String(body.newStatus || "").trim();
+      if (!PATIENT_STATUSES.includes(newStatus)) {
+        return { error: "Select a valid patient status.", status: 400 };
+      }
+      const doctorNotes = String(body.doctorNotes || "").trim();
+      if (doctorNotes.length > 5000) {
+        return { error: "Doctor notes must be 5,000 characters or fewer.", status: 400 };
+      }
+      const rawFollowUpDate = String(body.followUpDate || "").trim();
+      if (rawFollowUpDate && !isValidDate(rawFollowUpDate)) {
+        return { error: "Enter a valid follow-up date in YYYY-MM-DD format.", status: 400 };
+      }
+      const followUpDate = rawFollowUpDate || null;
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const doctor = await getDoctor(connection, actorUserId);
+        if (doctor.error) {
+          await connection.rollback();
+          transactionStarted = false;
+          return doctor;
+        }
+        const patient = await findAssignedPatient(connection, doctor, patientId, true);
+        if (!patient) {
+          await connection.rollback();
+          transactionStarted = false;
+          return null;
+        }
+
+        const oldStatus = patient.clinical_status || "Registered";
+        await connection.execute(
+          `UPDATE patients SET clinical_status = ?, updated_by = ?
+           WHERE patient_uuid = ? AND hospital_id = ?`,
+          [newStatus, actorUserId, patient.patient_uuid, doctor.hospital_id],
+        );
+        await connection.execute(
+          `INSERT INTO patient_status_history (
+            id, patient_id, hospital_id, old_status, new_status, doctor_notes, follow_up_date,
+            updated_by, updated_by_role
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'doctor')`,
+          [
+            randomUUID(),
+            patient.patient_uuid,
+            doctor.hospital_id,
+            oldStatus,
+            newStatus,
+            doctorNotes || null,
+            followUpDate,
+            actorUserId,
+          ],
+        );
+        await connection.commit();
+        transactionStarted = false;
+        return {
+          patient: {
+            id: patient.patient_uuid,
+            status: newStatus,
+            doctorNotes: doctorNotes || null,
+            followUpDate,
+          },
+        };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+  };
+}
+
+module.exports = { createPatientStatusService, PATIENT_STATUSES };

@@ -145,6 +145,7 @@ const createInitialForm = () => ({
   emergencyContactAddress: "",
   visitType: "OPD (Outpatient)",
   department: "",
+  doctorId: "",
   doctorName: "",
   appointmentDate: "",
   appointmentTime: "",
@@ -326,9 +327,11 @@ function SelectField({
           className={`${inputClass} appearance-none pr-9 ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${error ? errorInputClass : ""}`}
         >
           <option value="">{placeholder || `Select ${label.toLowerCase()}`}</option>
-          {options.map((option) => (
-            <option key={option} value={option}>{option}</option>
-          ))}
+          {options.map((option) => {
+            const optionValue = typeof option === "string" ? option : option.value;
+            const optionLabel = typeof option === "string" ? option : option.label;
+            return <option key={optionValue} value={optionValue}>{optionLabel}</option>;
+          })}
         </select>
         <ChevronDown
           size={15}
@@ -566,8 +569,13 @@ export default function AddPatient() {
       .then(({ data }) => {
         const doctors = Array.isArray(data?.doctors) ? data.doctors : [];
         setAvailableDoctors(doctors
-          .filter((doctor) => String(doctor?.name || "").trim())
-          .map((doctor) => ({ ...doctor, name: String(doctor.name).trim() })));
+          .filter((doctor) => String(doctor?.id || "").trim() && String(doctor?.name || "").trim())
+          .map((doctor) => ({ ...doctor, id: String(doctor.id), name: String(doctor.name).trim() })));
+        setForm((current) => {
+          if (current.doctorId || !current.doctorName) return current;
+          const matchingDoctor = doctors.find((doctor) => String(doctor.name || "").trim() === current.doctorName);
+          return matchingDoctor ? { ...current, doctorId: String(matchingDoctor.id) } : current;
+        });
       })
       .catch((requestError) => {
         if (controller.signal.aborted) return;
@@ -617,16 +625,20 @@ export default function AddPatient() {
       setDoctorsLoading(true);
       setDoctorLoadError("");
     }
+    const selectedDoctor = name === "doctorId"
+      ? availableDoctors.find((doctor) => String(doctor.id) === String(nextValue))
+      : null;
     setForm((current) => ({
       ...current,
       [name]: nextValue,
-      ...(name === "department" ? { doctorName: "" } : {}),
+      ...(name === "department" ? { doctorId: "", doctorName: "" } : {}),
+      ...(name === "doctorId" ? { doctorName: selectedDoctor?.name || "" } : {}),
     }));
-    if (errors[name] || name === "department") {
+    if (errors[name] || errors.doctorName || name === "department" || name === "doctorId") {
       setErrors((current) => {
         const next = { ...current };
         delete next[name];
-        if (name === "department") delete next.doctorName;
+        if (name === "department" || name === "doctorId") delete next.doctorName;
         return next;
       });
     }
@@ -705,7 +717,9 @@ export default function AddPatient() {
     if (checkSet.has("visit") && form.doctorName) {
       if (doctorsLoading) {
         nextErrors.doctorName = "Wait for the available doctor list to load.";
-      } else if (!availableDoctors.some((doctor) => doctor.name === form.doctorName)) {
+      } else if (!availableDoctors.some((doctor) =>
+        String(doctor.id) === String(form.doctorId) && doctor.name === form.doctorName
+      )) {
         nextErrors.doctorName = "Select an available doctor from the list.";
       }
     }
@@ -1318,10 +1332,10 @@ export default function AddPatient() {
                 {select("Department", "department", DEPARTMENTS, true)}
                 <SelectField
                   label="Doctor Name"
-                  name="doctorName"
-                  value={form.doctorName}
+                  name="doctorId"
+                  value={form.doctorId}
                   onChange={handleChange}
-                  options={availableDoctors.map((doctor) => doctor.name)}
+                  options={availableDoctors.map((doctor) => ({ value: doctor.id, label: doctor.name }))}
                   required
                   disabled={doctorsLoading || Boolean(doctorLoadError) || availableDoctors.length === 0}
                   placeholder={

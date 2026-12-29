@@ -1661,10 +1661,12 @@ async function initializeDatabase(pool) {
       mobile_number VARCHAR(32) NOT NULL,
       email VARCHAR(191) NULL,
       patient_data JSON NOT NULL,
+      clinical_status VARCHAR(64) NOT NULL DEFAULT 'Registered',
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       KEY patients_hospital_created (hospital_id, created_at),
-      KEY patients_hospital_mobile (hospital_id, mobile_number)
+      KEY patients_hospital_mobile (hospital_id, mobile_number),
+      KEY patients_hospital_clinical_status (hospital_id, clinical_status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
@@ -1685,6 +1687,42 @@ async function initializeDatabase(pool) {
   if (!patientUuidIndexes.length) {
     await pool.query("ALTER TABLE patients ADD UNIQUE KEY patients_uuid_unique (patient_uuid)");
   }
+  const [patientClinicalStatusColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients' AND COLUMN_NAME = 'clinical_status'`,
+  );
+  if (!patientClinicalStatusColumns.length) {
+    await pool.query(
+      "ALTER TABLE patients ADD COLUMN clinical_status VARCHAR(64) NOT NULL DEFAULT 'Registered' AFTER patient_data",
+    );
+  }
+  const [patientClinicalStatusIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients'
+       AND INDEX_NAME = 'patients_hospital_clinical_status'`,
+  );
+  if (!patientClinicalStatusIndexes.length) {
+    await pool.query("ALTER TABLE patients ADD KEY patients_hospital_clinical_status (hospital_id, clinical_status)");
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS patient_status_history (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      patient_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      old_status VARCHAR(64) NULL,
+      new_status VARCHAR(64) NOT NULL,
+      doctor_notes TEXT NULL,
+      follow_up_date DATE NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_by_role VARCHAR(32) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY patient_status_history_scope (hospital_id, patient_id, created_at),
+      CONSTRAINT patient_status_history_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS doctor_schedules (

@@ -48,6 +48,31 @@ function validatePatient(body) {
   return null;
 }
 
+async function resolveDoctorAssignment(executor, hospitalId, body) {
+  const doctorId = String(body.doctorId || "").trim();
+  if (!doctorId) return null;
+  const department = String(body.department || "").trim();
+  const [doctors] = await executor.execute(
+    `SELECT u.user_id AS id,
+            COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''), u.username) AS name
+     FROM users u
+     INNER JOIN hospital_employees e ON e.user_id = u.id
+     WHERE u.user_id = ? AND u.hospital_id = ?
+       AND u.status = 'active' AND e.account_status = 'active'
+       AND (? = '' OR LOWER(TRIM(e.department)) = LOWER(TRIM(?))
+         OR LOWER(TRIM(e.professional_specialization)) = LOWER(TRIM(?))
+         OR JSON_SEARCH(e.education, 'one', ?, NULL, '$[*].specialization') IS NOT NULL)
+       AND (LOWER(e.designation) LIKE '%doctor%' OR LOWER(e.role) = 'doctor'
+         OR LOWER(e.login_role) = 'doctor' OR e.professional_registration_number IS NOT NULL)
+     LIMIT 1`,
+    [doctorId, hospitalId, department, department, department, department],
+  );
+  if (!doctors[0]) {
+    return { error: "Select an active doctor from your hospital for the chosen department.", status: 400 };
+  }
+  return { doctorId: String(doctors[0].id), doctorName: String(doctors[0].name).trim() };
+}
+
 function createPatientService(pool) {
   return {
     async create(body, actorUserId) {
@@ -65,7 +90,7 @@ function createPatientService(pool) {
         await connection.beginTransaction();
         transactionStarted = true;
         const [users] = await connection.execute(
-          `SELECT u.hospital_id, u.username, h.hospital_uuid
+          `SELECT u.hospital_id, u.username, u.role, h.hospital_uuid
            FROM users u LEFT JOIN hospital_branches h ON h.id = u.hospital_id
            WHERE u.user_id = ? LIMIT 1`,
           [actorUserId],
@@ -86,8 +111,19 @@ function createPatientService(pool) {
           return { error: "Your account is not associated with a valid hospital branch.", status: 403 };
         }
 
+        const doctorAssignment = await resolveDoctorAssignment(
+          connection,
+          users[0].hospital_id,
+          body,
+        );
+        if (doctorAssignment?.error) {
+          await connection.rollback();
+          transactionStarted = false;
+          return doctorAssignment;
+        }
         const patientData = {
           ...body,
+          ...doctorAssignment,
           patientUuid: randomUUID(),
           registeredBy: actorUserId,
           registeredByName: users[0].username,
@@ -122,6 +158,19 @@ function createPatientService(pool) {
         await connection.execute(
           "UPDATE patients SET patient_code = ?, receipt_number = ?, patient_data = ? WHERE id = ?",
           [patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
+        );
+        await connection.execute(
+          `INSERT INTO patient_status_history (
+            id, patient_id, hospital_id, old_status, new_status, doctor_notes, follow_up_date,
+            updated_by, updated_by_role
+          ) VALUES (?, ?, ?, NULL, 'Registered', NULL, NULL, ?, ?)`,
+          [
+            randomUUID(),
+            patientData.patientUuid,
+            users[0].hospital_id,
+            actorUserId,
+            String(users[0].role || "receptionist").trim().toLowerCase(),
+          ],
         );
         if (needsBed) {
           const allocation = await allocateBedOnConnection(connection, {
@@ -270,6 +319,8 @@ function createPatientService(pool) {
       if (!rows[0]) return null;
 
       const current = parsePatientRow(rows[0]);
+      const doctorAssignment = await resolveDoctorAssignment(pool, users[0].hospital_id, body);
+      if (doctorAssignment?.error) return doctorAssignment;
       const currentVisitType = String(current.visitType || "").trim();
       const nextVisitType = String(body.visitType || "").trim();
       const [activeAllocations] = await pool.execute(
@@ -285,6 +336,7 @@ function createPatientService(pool) {
       const patientData = {
         ...current,
         ...body,
+        ...doctorAssignment,
         id: current.id,
         patientUuid: current.patientUuid,
         patientId: current.patientId,

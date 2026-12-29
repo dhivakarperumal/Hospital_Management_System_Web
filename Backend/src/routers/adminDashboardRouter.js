@@ -1,5 +1,6 @@
 const express = require("express");
 const jwt = require("jsonwebtoken");
+const { requireDoctor } = require("./doctorAccess");
 
 function requireAdmin(request, response, next) {
   const [scheme, token] = (request.get("authorization") || "").split(" ");
@@ -10,22 +11,6 @@ function requireAdmin(request, response, next) {
     request.auth = jwt.verify(token, process.env.JWT_SECRET);
     if (!["admin", "superadmin"].includes(String(request.auth.role || "").toLowerCase())) {
       return response.status(403).json({ message: "Admin access is required." });
-    }
-    return next();
-  } catch {
-    return response.status(401).json({ message: "The access token is invalid or expired." });
-  }
-}
-
-function requireDoctor(request, response, next) {
-  const [scheme, token] = (request.get("authorization") || "").split(" ");
-  if (scheme !== "Bearer" || !token) {
-    return response.status(401).json({ message: "Sign in to access the Doctor dashboard." });
-  }
-  try {
-    request.auth = jwt.verify(token, process.env.JWT_SECRET);
-    if (String(request.auth.role || "").toLowerCase() !== "doctor" || !request.auth.user_id) {
-      return response.status(403).json({ message: "Doctor access is required." });
     }
     return next();
   } catch {
@@ -158,11 +143,12 @@ function createAdminDashboardRouter(pool) {
          ) a ON a.patient_id = p.patient_uuid
          WHERE p.hospital_id = ?
            AND (a.patient_id IS NOT NULL
-             OR LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorName')))) = LOWER(?)
-             OR JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')) = ?)
+             OR JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')) = ?
+             OR (NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')), '') IS NULL
+               AND LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorName')))) = LOWER(?)))
          ORDER BY COALESCE(a.last_appointment_date, p.created_at) DESC
          LIMIT 100`,
-        [doctor.hospital_id, doctor.user_id, doctor.hospital_id, doctor.doctor_name, doctor.user_id],
+        [doctor.hospital_id, doctor.user_id, doctor.hospital_id, doctor.user_id, doctor.doctor_name],
       );
 
       return response.json({
