@@ -16,7 +16,7 @@ function parsePatientRow(row) {
     createdBy: row.created_by || row.registered_by,
     updatedBy: row.updated_by || row.registered_by,
     registeredAt: row.created_at,
-    clinicalStatus: row.clinical_status || "Registered",
+    ...(row.clinical_status ? { clinicalStatus: row.clinical_status } : {}),
   };
 }
 
@@ -342,6 +342,55 @@ function createPatientService(pool) {
           totalPages: Math.max(1, Math.ceil(total / normalizedPageSize)),
         },
       };
+    },
+
+    async assignDoctor(id, body, actorUserId) {
+      const patientId = Number(id);
+      const doctorId = String(body?.doctorId || "").trim();
+      if (!Number.isSafeInteger(patientId) || patientId < 1 || !doctorId) {
+        return { error: "Select a patient and an active doctor.", status: 400 };
+      }
+
+      const [users] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+
+      const [rows] = await pool.execute(
+        `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by,
+                patient_type, first_name, last_name, mobile_number, email, patient_data, created_at, clinical_status
+         FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
+        [patientId, users[0].hospital_id],
+      );
+      if (!rows[0]) return null;
+
+      const patient = parsePatientRow(rows[0]);
+      const assignment = await resolveDoctorAssignment(pool, users[0].hospital_id, {
+        doctorId,
+        department: patient.department || "",
+      });
+      if (assignment?.error) return assignment;
+
+      const updatedPatient = {
+        ...patient,
+        ...assignment,
+        updatedBy: actorUserId,
+      };
+      await pool.execute(
+        `UPDATE patients SET patient_data = ?, updated_by = ?
+         WHERE id = ? AND hospital_id = ?`,
+        [
+          JSON.stringify(updatedPatient),
+          actorUserId,
+          patientId,
+          users[0].hospital_id,
+        ],
+      );
+      return { patient: updatedPatient };
     },
 
     async update(id, body, actorUserId) {

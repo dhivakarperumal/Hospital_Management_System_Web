@@ -17,18 +17,21 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   UserPlus,
+  UserCheck,
   Users,
 } from "lucide-react";
 import CustomSelect from "../../Components/CustomSelect.jsx";
 import api from "../../api.js";
 import { formatCurrency } from "../../utils/currency.js";
 import { resolveMediaUrl } from "../../utils/media.js";
+import AssignDoctorModal from "./AssignDoctorModal.jsx";
 
 const PAGE_SIZE = 10;
 const PATIENT_LIST_CLINICAL_STATUSES = {
   pending: ["Registered", "Waiting"],
   discharged: ["Discharged"],
 };
+const NO_CLINICAL_STATUSES = [];
 
 const STATUS_STYLES = {
   active: "superadmin-badge-success",
@@ -183,7 +186,7 @@ function StatCard({ label, value, note, icon: Icon, theme }) {
 
 export default function AllPatient({ patientListMode = "all" }) {
   const navigate = useNavigate();
-  const clinicalStatuses = PATIENT_LIST_CLINICAL_STATUSES[patientListMode] || [];
+  const clinicalStatuses = PATIENT_LIST_CLINICAL_STATUSES[patientListMode] || NO_CLINICAL_STATUSES;
   const pageTitle = patientListMode === "pending"
     ? "Pending Patients"
     : patientListMode === "discharged"
@@ -200,6 +203,7 @@ export default function AllPatient({ patientListMode = "all" }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [assignDoctorOpen, setAssignDoctorOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -339,6 +343,15 @@ export default function AllPatient({ patientListMode = "all" }) {
                   ? "Discharged patient list"
                   : "Patient directory"}
             </span>
+            {patientListMode === "all" && (
+              <button
+                type="button"
+                onClick={() => setAssignDoctorOpen(true)}
+                className="superadmin-action-pill inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
+              >
+                <UserCheck size={16} aria-hidden="true" /> Assign Doctor
+              </button>
+            )}
             <button
               type="button"
               onClick={() => navigate("/receptionist/patients/add")}
@@ -830,6 +843,12 @@ export default function AllPatient({ patientListMode = "all" }) {
           </div>
         </footer>
       </section>
+      {assignDoctorOpen && (
+        <AssignDoctorModal
+          onClose={() => setAssignDoctorOpen(false)}
+          onAssigned={triggerReload}
+        />
+      )}
     </main>
   );
 }
