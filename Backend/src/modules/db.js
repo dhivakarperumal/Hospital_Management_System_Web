@@ -44,6 +44,188 @@ function equipmentJsonArray(value) {
   return parsed;
 }
 
+async function migrateAppointmentIdsToNumeric(pool) {
+  const [appointmentColumns] = await pool.execute(
+    `SELECT COLUMN_NAME, COLUMN_TYPE, EXTRA FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'appointments'
+       AND COLUMN_NAME IN ('id', 'appointment_id_numeric')`,
+  );
+  const appointmentIdColumn = appointmentColumns.find((column) => column.COLUMN_NAME === "id");
+  if (!appointmentIdColumn) throw new Error("Cannot migrate appointment IDs: appointments.id is missing.");
+
+  const [treatmentTables] = await pool.execute(
+    `SELECT 1 FROM INFORMATION_SCHEMA.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatments' LIMIT 1`,
+  );
+  const hasTreatments = Boolean(treatmentTables[0]);
+  const [treatmentColumns] = hasTreatments
+    ? await pool.execute(
+      `SELECT COLUMN_NAME, COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatments'
+         AND COLUMN_NAME IN ('appointment_id', 'appointment_id_numeric')`,
+    )
+    : [[]];
+  const treatmentAppointmentColumn = treatmentColumns.find((column) => column.COLUMN_NAME === "appointment_id");
+  const temporaryTreatmentColumn = treatmentColumns.find((column) => column.COLUMN_NAME === "appointment_id_numeric");
+  const [references] = await pool.execute(
+    `SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'appointments'
+       AND REFERENCED_COLUMN_NAME = 'id'`,
+  );
+  const unsupportedReferences = references.filter((reference) => reference.TABLE_NAME !== "treatments");
+  if (unsupportedReferences.length) {
+    throw new Error(
+      `Cannot migrate appointment IDs while ${unsupportedReferences.map((item) => item.TABLE_NAME).join(", ")} still references appointments.id.`,
+    );
+  }
+
+  const quoteIdentifier = (value) => `\`${String(value).replace(/`/g, "``")}\``;
+  const dropTreatmentAppointmentForeignKeys = async () => {
+    const [foreignKeys] = await pool.execute(
+      `SELECT DISTINCT CONSTRAINT_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatments'
+         AND REFERENCED_TABLE_NAME = 'appointments' AND REFERENCED_COLUMN_NAME = 'id'`,
+    );
+    for (const { CONSTRAINT_NAME: constraintName } of foreignKeys) {
+      await pool.query(
+        `ALTER TABLE treatments DROP FOREIGN KEY ${quoteIdentifier(constraintName)}`,
+      );
+    }
+  };
+  const ensureTreatmentAppointmentForeignKey = async () => {
+    if (!hasTreatments || !treatmentAppointmentColumn) return;
+    const [foreignKeys] = await pool.execute(
+      `SELECT 1 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatments'
+         AND COLUMN_NAME = 'appointment_id' AND REFERENCED_TABLE_NAME = 'appointments'
+         AND REFERENCED_COLUMN_NAME = 'id' LIMIT 1`,
+    );
+    if (!foreignKeys.length) {
+      await pool.query(
+        `ALTER TABLE treatments
+         ADD CONSTRAINT treatment_appointment_fk
+         FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE SET NULL`,
+      );
+    }
+  };
+
+  const isNumericAutoIncrementId =
+    appointmentIdColumn.COLUMN_TYPE.toLowerCase().startsWith("bigint") &&
+    appointmentIdColumn.EXTRA.toLowerCase().includes("auto_increment");
+
+  if (!isNumericAutoIncrementId) {
+    if (!/^char\s*\(/i.test(appointmentIdColumn.COLUMN_TYPE)) {
+      throw new Error(
+        `Cannot migrate appointments.id from unsupported type ${appointmentIdColumn.COLUMN_TYPE}.`,
+      );
+    }
+    if (!treatmentAppointmentColumn && hasTreatments) {
+      throw new Error("Cannot migrate appointment references: treatments.appointment_id is missing.");
+    }
+
+    if (hasTreatments && treatmentAppointmentColumn) {
+      const [indexes] = await pool.execute(
+        `SELECT INDEX_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') AS index_columns
+         FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatments' AND INDEX_NAME <> 'PRIMARY'
+         GROUP BY INDEX_NAME`,
+      );
+      const appointmentIndexes = indexes.filter((index) =>
+        String(index.index_columns).split(",").includes("appointment_id"),
+      );
+      if (appointmentIndexes.some((index) => index.index_columns !== "appointment_id")) {
+        throw new Error("Cannot migrate appointment IDs while treatments has a composite appointment_id index.");
+      }
+    }
+
+    if (!appointmentColumns.some((column) => column.COLUMN_NAME === "appointment_id_numeric")) {
+      await pool.query(
+        `ALTER TABLE appointments
+         ADD COLUMN appointment_id_numeric BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+         ADD UNIQUE KEY appointment_id_numeric_unique (appointment_id_numeric)`,
+      );
+    }
+
+    if (hasTreatments && treatmentAppointmentColumn) {
+      if (!temporaryTreatmentColumn) {
+        await pool.query(
+          "ALTER TABLE treatments ADD COLUMN appointment_id_numeric BIGINT UNSIGNED NULL AFTER appointment_id",
+        );
+      }
+      await pool.query(
+        `UPDATE treatments t
+         INNER JOIN appointments a ON a.id = t.appointment_id
+         SET t.appointment_id_numeric = a.appointment_id_numeric`,
+      );
+      const [[unmappedTreatments]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM treatments
+         WHERE appointment_id IS NOT NULL AND appointment_id_numeric IS NULL`,
+      );
+      if (Number(unmappedTreatments.total) > 0) {
+        throw new Error("Cannot migrate appointment IDs: some treatments reference missing appointments.");
+      }
+    }
+
+    const [appointments] = await pool.execute(
+      "SELECT id, appointment_id_numeric, slot_data FROM appointments WHERE slot_data IS NOT NULL",
+    );
+    for (const appointment of appointments) {
+      const slots = equipmentJsonArray(appointment.slot_data);
+      let changed = false;
+      for (const slot of slots) {
+        if (slot && typeof slot === "object" && !Array.isArray(slot) && "appointment_id" in slot) {
+          slot.appointment_id = Number(appointment.appointment_id_numeric);
+          changed = true;
+        }
+      }
+      if (changed) {
+        await pool.execute(
+          "UPDATE appointments SET slot_data = ? WHERE id = ?",
+          [JSON.stringify(slots), appointment.id],
+        );
+      }
+    }
+
+    await dropTreatmentAppointmentForeignKeys();
+    await pool.query(
+      `ALTER TABLE appointments
+       DROP PRIMARY KEY,
+       DROP INDEX appointment_id_numeric_unique,
+       DROP COLUMN id,
+       CHANGE COLUMN appointment_id_numeric id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+       ADD PRIMARY KEY (id)`,
+    );
+  }
+
+  if (hasTreatments && treatmentAppointmentColumn?.COLUMN_TYPE.toLowerCase().startsWith("char")) {
+    if (!temporaryTreatmentColumn) {
+      throw new Error(
+        "Cannot finish appointment ID migration: treatments appointment ID mapping is missing.",
+      );
+    }
+    await dropTreatmentAppointmentForeignKeys();
+    const [indexes] = await pool.execute(
+      `SELECT INDEX_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') AS index_columns
+       FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatments' AND INDEX_NAME <> 'PRIMARY'
+       GROUP BY INDEX_NAME`,
+    );
+    for (const index of indexes.filter((item) => item.index_columns === "appointment_id")) {
+      await pool.query(`ALTER TABLE treatments DROP INDEX ${quoteIdentifier(index.INDEX_NAME)}`);
+    }
+    await pool.query(
+      `ALTER TABLE treatments
+       DROP COLUMN appointment_id,
+       CHANGE COLUMN appointment_id_numeric appointment_id BIGINT UNSIGNED NULL,
+       ADD KEY treatment_appointment (appointment_id)`,
+    );
+  }
+
+  await ensureTreatmentAppointmentForeignKey();
+}
+
 async function ensureEquipmentCategoriesTable(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_categories (
@@ -2241,7 +2423,7 @@ async function initializeDatabase(pool) {
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS appointments (
-      id CHAR(36) NOT NULL PRIMARY KEY,
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       appointment_code VARCHAR(16) NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       branch_id BIGINT UNSIGNED NOT NULL,
@@ -2477,6 +2659,8 @@ async function initializeDatabase(pool) {
       await pool.query(`DROP TABLE ${tableName}`);
     }
   }
+
+  await migrateAppointmentIdsToNumeric(pool);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_funds (
@@ -2973,7 +3157,7 @@ async function initializeDatabase(pool) {
       id CHAR(36) NOT NULL PRIMARY KEY,
       hospital_id BIGINT UNSIGNED NOT NULL,
       patient_id CHAR(36) NOT NULL,
-      appointment_id CHAR(36) NULL,
+      appointment_id BIGINT UNSIGNED NULL,
       doctor_id VARCHAR(255) NOT NULL,
       chief_complaints TEXT NULL,
       symptoms TEXT NULL,
@@ -2991,6 +3175,7 @@ async function initializeDatabase(pool) {
       UNIQUE KEY treatment_id_hospital (id, hospital_id),
       KEY treatment_patient_history (hospital_id, patient_id, created_at),
       KEY treatment_doctor_history (hospital_id, doctor_id, created_at),
+      KEY treatment_appointment (appointment_id),
       CONSTRAINT treatment_hospital_fk
         FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
       CONSTRAINT treatment_patient_fk

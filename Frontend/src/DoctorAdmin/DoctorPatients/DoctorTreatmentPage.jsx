@@ -92,7 +92,7 @@ function newMedicine() {
 
 function emptyForm(patient, appointment) {
   return {
-    appointmentId: appointment?.id || "",
+    appointmentId: appointment?.id ? String(appointment.id) : "",
     chiefComplaints: appointment?.reasonForVisit || "",
     symptoms: appointment?.symptoms || "",
     medicalHistory: patient?.medicalHistory || appointment?.medicalHistory || "",
@@ -326,7 +326,7 @@ export default function DoctorTreatmentPage() {
     }
     const appointments = contextResponse.data.appointments || [];
     const appointment = appointmentId
-      ? appointments.find((item) => item.id === appointmentId)
+      ? appointments.find((item) => String(item.id) === appointmentId)
       : isNewConsultation
         ? null
         : contextResponse.data.appointment;
@@ -421,7 +421,7 @@ export default function DoctorTreatmentPage() {
     setTreatmentId(treatment.id);
     setForm({
       ...emptyForm(sourceContext.patient, sourceContext.appointment),
-      appointmentId: treatment.appointmentId || "",
+      appointmentId: treatment.appointmentId ? String(treatment.appointmentId) : "",
       chiefComplaints: treatment.chiefComplaints || "",
       symptoms: treatment.symptoms || "",
       medicalHistory: treatment.medicalHistory || "",

@@ -683,9 +683,7 @@ function createAppointmentService(pool) {
           [hospitalId],
         );
         const appointmentCode = `APT${String(sequence.next_code).padStart(6, "0")}`;
-        const appointmentId = randomUUID();
         const fields = {
-          id: appointmentId,
           appointment_code: appointmentCode,
           hospital_id: hospitalId,
           branch_id: branch.id,
@@ -713,11 +711,12 @@ function createAppointmentService(pool) {
           created_by: customer.user_id,
           updated_by: customer.user_id,
         };
-        await connection.execute(
+        const [appointmentResult] = await connection.execute(
           `INSERT INTO appointments (${Object.keys(fields).join(", ")})
            VALUES (${Object.keys(fields).map(() => "?").join(", ")})`,
           Object.values(fields),
         );
+        const appointmentId = appointmentResult.insertId;
         await insertSlot(
           connection,
           branch.id,
@@ -979,12 +978,11 @@ function createAppointmentService(pool) {
           [actor.hospital_id],
         );
         const code = `APT${String(sequence.next_code).padStart(6, "0")}`;
-        const id = randomUUID();
         const status = "Booked";
         const total = Math.max(0, appointment.consultationFee - appointment.discount + appointment.tax);
         const paymentStatus = appointment.paymentStatus;
         const fields = {
-          id, appointment_code: code, hospital_id: actor.hospital_id, branch_id: branch.id,
+          appointment_code: code, hospital_id: actor.hospital_id, branch_id: branch.id,
           patient_id: appointment.patientId, doctor_id: appointment.doctorId,
           department_id: appointment.departmentId, appointment_type: appointment.appointmentType,
           booking_source: appointment.bookingSource, consultation_type: appointment.consultationType,
@@ -1000,10 +998,11 @@ function createAppointmentService(pool) {
           status, created_by: actor.user_id, updated_by: actor.user_id,
         };
         const columns = Object.keys(fields);
-        await connection.execute(
+        const [appointmentResult] = await connection.execute(
           `INSERT INTO appointments (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
           Object.values(fields),
         );
+        const id = appointmentResult.insertId;
         await insertSlot(connection, branch.id, actor.hospital_id, appointment.doctorId, id, appointment.appointmentDate, appointment.appointmentTime, actor.user_id);
         await insertHistory(connection, id, status, actor.user_id, "Appointment booked");
         await insertPayment(connection, id, {

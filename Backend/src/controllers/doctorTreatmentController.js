@@ -176,8 +176,10 @@ function normalizeTreatment(body) {
   }
   const patientId = text(body.patientId, "Patient", { required: true, max: 36 });
   if (!UUID_PATTERN.test(patientId)) throw validationError("Select a valid patient.");
-  const appointmentId = text(body.appointmentId, "Appointment", { max: 36 });
-  if (appointmentId && !UUID_PATTERN.test(appointmentId)) throw validationError("Select a valid appointment.");
+  const appointmentId = text(body.appointmentId, "Appointment", { max: 20 });
+  if (appointmentId && (!/^[1-9]\d*$/.test(appointmentId) || !Number.isSafeInteger(Number(appointmentId)))) {
+    throw validationError("Select a valid appointment.");
+  }
   if (body.isDraft !== undefined && typeof body.isDraft !== "boolean") {
     throw validationError("Treatment draft status is invalid.");
   }
