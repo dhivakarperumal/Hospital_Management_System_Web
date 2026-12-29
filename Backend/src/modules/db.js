@@ -30,6 +30,129 @@ async function equipmentTableExists(pool, tableName) {
   return Boolean(rows[0]);
 }
 
+async function migrateHospitalUuidsToRandom(pool) {
+  const connection = await pool.getConnection();
+  let foreignKeyChecksDisabled = false;
+  let transactionStarted = false;
+  const quoteIdentifier = (value) => `\`${String(value).replace(/`/g, "``")}\``;
+  try {
+    await connection.execute("SET FOREIGN_KEY_CHECKS = 0");
+    foreignKeyChecksDisabled = true;
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [branches] = await connection.execute(
+      "SELECT id, hospital_uuid FROM hospital_branches WHERE hospital_uuid IS NOT NULL FOR UPDATE",
+    );
+    const seenUuids = new Set();
+    for (const branch of branches) {
+      const normalizedUuid = String(branch.hospital_uuid).toLowerCase();
+      if (seenUuids.has(normalizedUuid)) {
+        throw new Error(`Cannot migrate hospital UUIDs: duplicate value ${branch.hospital_uuid} exists.`);
+      }
+      seenUuids.add(normalizedUuid);
+    }
+    const legacyBranches = branches.filter((branch) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-1[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+        .test(String(branch.hospital_uuid)),
+    );
+    if (!legacyBranches.length) {
+      await connection.commit();
+      transactionStarted = false;
+      return;
+    }
+
+    const uuidMap = new Map();
+    for (const branch of legacyBranches) {
+      let replacement = randomUUID();
+      while (seenUuids.has(replacement.toLowerCase())) replacement = randomUUID();
+      seenUuids.add(replacement.toLowerCase());
+      uuidMap.set(String(branch.hospital_uuid), replacement);
+    }
+
+    const [columns] = await connection.execute(
+      `SELECT DISTINCT column_info.TABLE_NAME, column_info.COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS column_info
+       WHERE column_info.TABLE_SCHEMA = DATABASE()
+         AND column_info.TABLE_NAME <> 'hospital_branches'
+         AND column_info.DATA_TYPE IN ('char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext')
+         AND COALESCE(column_info.GENERATION_EXPRESSION, '') = ''
+         AND (
+           LOWER(column_info.COLUMN_NAME) IN ('hospital_id', 'hospital_uuid', 'branch_id', 'branch_uuid')
+           OR EXISTS (
+             SELECT 1 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE key_usage
+             WHERE key_usage.TABLE_SCHEMA = column_info.TABLE_SCHEMA
+               AND key_usage.TABLE_NAME = column_info.TABLE_NAME
+               AND key_usage.COLUMN_NAME = column_info.COLUMN_NAME
+               AND key_usage.REFERENCED_TABLE_NAME = 'hospital_branches'
+               AND key_usage.REFERENCED_COLUMN_NAME = 'hospital_uuid'
+           )
+         )`,
+    );
+
+    const uuidMappings = [...uuidMap].map(([oldUuid, newUuid]) => [oldUuid.toLowerCase(), newUuid]);
+    const oldUuids = uuidMappings.map(([oldUuid]) => oldUuid);
+    const caseSql = oldUuids.map(() => "WHEN ? THEN ?").join(" ");
+    const updateValues = uuidMappings.flatMap((entry) => entry);
+    for (const column of columns) {
+      await connection.execute(
+        `UPDATE ${quoteIdentifier(column.TABLE_NAME)}
+         SET ${quoteIdentifier(column.COLUMN_NAME)} =
+           CASE LOWER(${quoteIdentifier(column.COLUMN_NAME)}) ${caseSql}
+             ELSE ${quoteIdentifier(column.COLUMN_NAME)} END
+         WHERE LOWER(${quoteIdentifier(column.COLUMN_NAME)}) IN (${oldUuids.map(() => "?").join(", ")})`,
+        [...updateValues, ...oldUuids],
+      );
+    }
+
+    await connection.execute(
+      `UPDATE hospital_branches
+       SET hospital_uuid = CASE id ${legacyBranches.map(() => "WHEN ? THEN ?").join(" ")}
+         ELSE hospital_uuid END
+       WHERE id IN (${legacyBranches.map(() => "?").join(", ")})`,
+      [
+        ...legacyBranches.flatMap((branch) => [branch.id, uuidMap.get(String(branch.hospital_uuid))]),
+        ...legacyBranches.map((branch) => branch.id),
+      ],
+    );
+
+    const [foreignKeyColumns] = await connection.execute(
+      `SELECT DISTINCT TABLE_NAME, COLUMN_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND REFERENCED_TABLE_NAME = 'hospital_branches'
+         AND REFERENCED_COLUMN_NAME = 'hospital_uuid'`,
+    );
+    for (const foreignKeyColumn of foreignKeyColumns) {
+      const [[orphaned]] = await connection.execute(
+        `SELECT COUNT(*) AS total
+         FROM ${quoteIdentifier(foreignKeyColumn.TABLE_NAME)} child
+         LEFT JOIN hospital_branches branch
+           ON child.${quoteIdentifier(foreignKeyColumn.COLUMN_NAME)} = branch.hospital_uuid
+         WHERE child.${quoteIdentifier(foreignKeyColumn.COLUMN_NAME)} IS NOT NULL
+           AND branch.hospital_uuid IS NULL`,
+      );
+      if (Number(orphaned.total) > 0) {
+        throw new Error(
+          `Cannot migrate hospital UUIDs: ${foreignKeyColumn.TABLE_NAME}.${foreignKeyColumn.COLUMN_NAME} contains unmatched references.`,
+        );
+      }
+    }
+
+    await connection.commit();
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) await connection.rollback();
+    throw error;
+  } finally {
+    try {
+      if (foreignKeyChecksDisabled) await connection.execute("SET FOREIGN_KEY_CHECKS = 1");
+    } finally {
+      connection.release();
+    }
+  }
+}
+
 function equipmentDate(value) {
   return value ? String(value).slice(0, 10) : null;
 }
@@ -3158,10 +3281,17 @@ async function initializeDatabase(pool) {
   if (!hospitalUuidColumns.length) {
     await pool.query("ALTER TABLE hospital_branches ADD COLUMN hospital_uuid CHAR(36) NULL AFTER id");
   }
-  await pool.query(
-    "UPDATE hospital_branches SET hospital_uuid = UUID() WHERE hospital_uuid IS NULL OR hospital_uuid = ''",
+  const [missingHospitalUuids] = await pool.execute(
+    "SELECT id FROM hospital_branches WHERE hospital_uuid IS NULL OR hospital_uuid = ''",
   );
+  for (const branch of missingHospitalUuids) {
+    await pool.execute(
+      "UPDATE hospital_branches SET hospital_uuid = ? WHERE id = ? AND (hospital_uuid IS NULL OR hospital_uuid = '')",
+      [randomUUID(), branch.id],
+    );
+  }
   await pool.query("ALTER TABLE hospital_branches MODIFY COLUMN hospital_uuid CHAR(36) NOT NULL");
+  await migrateHospitalUuidsToRandom(pool);
   const [hospitalUuidIndexes] = await pool.execute(
     `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_branches'
