@@ -24,7 +24,17 @@ function normalizeTimeValue(value) {
   return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
 }
 
-const DEFAULT_ALLOWED_RADIUS_METERS = 500;
+const DEFAULT_ALLOWED_RADIUS_METERS = 300;
+const MIN_ALLOWED_RADIUS_METERS = 50;
+const MAX_ALLOWED_RADIUS_METERS = 1000;
+
+function parseAllowedRadius(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < MIN_ALLOWED_RADIUS_METERS || num > MAX_ALLOWED_RADIUS_METERS) {
+    return DEFAULT_ALLOWED_RADIUS_METERS;
+  }
+  return Math.round(num);
+}
 const VALID_STATUSES = new Set(["Present", "Absent", "Half Day", "On Leave", "Holiday"]);
 const ADMIN_ROLES = new Set(["admin", "superadmin"]);
 const ROLE_COLORS = ["#082B59", "#00877F", "#087EBD", "#00A99D", "#38BDF8", "#14B8A6"];
@@ -84,40 +94,84 @@ function serializeAttendanceRow(row) {
 }
 
 function createAttendanceService(pool) {
-  async function getBranchLocation(hospitalId) {
-    if (!hospitalId) {
+  async function getBranchLocation(hospitalId, adminId = null) {
+    const parseCoordsFromSettings = (settingsRaw) => {
+      const stored = settingsRaw ? safeJson(settingsRaw, {}) : {};
+      const shopLocation = stored.shopLocation || {};
+      const lat =
+        shopLocation.latitude !== "" && shopLocation.latitude !== undefined && shopLocation.latitude !== null
+          ? Number(shopLocation.latitude)
+          : NaN;
+      const lng =
+        shopLocation.longitude !== "" && shopLocation.longitude !== undefined && shopLocation.longitude !== null
+          ? Number(shopLocation.longitude)
+          : NaN;
+      const hasCoords =
+        Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
       return {
-        geofenceConfigured: false,
-        latitude: null,
-        longitude: null,
-        allowedRadiusMeters: DEFAULT_ALLOWED_RADIUS_METERS,
-        hospitalName: "",
-        address: "",
+        hasCoords,
+        lat: hasCoords ? lat : null,
+        lng: hasCoords ? lng : null,
+        allowedRadiusMeters: parseAllowedRadius(shopLocation.attendanceRadiusMeters),
+        stored,
       };
+    };
+
+    let branch = null;
+    if (hospitalId) {
+      const [branchRows] = await pool.execute(
+        "SELECT id, shop_name, address, city, state FROM hospital_branches WHERE id = ? LIMIT 1",
+        [hospitalId],
+      );
+      branch = branchRows[0] || null;
     }
 
-    const [branchRows] = await pool.execute(
-      "SELECT id, shop_name, address, city, state FROM hospital_branches WHERE id = ? LIMIT 1",
-      [hospitalId],
-    );
-    const branch = branchRows[0] || null;
-    const [settingsRows] = await pool.execute(
-      "SELECT settings FROM receipt_settings WHERE branch_key = ? LIMIT 1",
-      [`branch:${hospitalId}`],
-    );
-    const stored = settingsRows[0] ? safeJson(settingsRows[0].settings, {}) : {};
-    const shopLocation = stored.shopLocation || {};
-    const lat = shopLocation.latitude !== "" && shopLocation.latitude !== undefined ? Number(shopLocation.latitude) : NaN;
-    const lng = shopLocation.longitude !== "" && shopLocation.longitude !== undefined ? Number(shopLocation.longitude) : NaN;
-    const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+    // Build ordered candidate branch_keys matching adminSettingsRouter (branch:<id> then global)
+    const candidateKeys = [];
+    if (hospitalId) candidateKeys.push(`branch:${hospitalId}`);
+    if (adminId) {
+      const [ownedBranches] = await pool.execute(
+        `SELECT b.id, b.shop_name, b.address, b.city, b.state
+         FROM hospital_branches b
+         INNER JOIN users u ON u.id = b.owner_user_id
+         WHERE u.user_id = ?
+         ORDER BY b.id DESC`,
+        [adminId],
+      );
+      for (const owned of ownedBranches) {
+        if (!branch) branch = owned;
+        const key = `branch:${owned.id}`;
+        if (!candidateKeys.includes(key)) candidateKeys.push(key);
+      }
+    }
+    candidateKeys.push("global");
+
+    let resolved = { hasCoords: false, lat: null, lng: null, allowedRadiusMeters: DEFAULT_ALLOWED_RADIUS_METERS, stored: {} };
+    for (const key of candidateKeys) {
+      const [settingsRows] = await pool.execute(
+        "SELECT settings FROM receipt_settings WHERE branch_key = ? LIMIT 1",
+        [key],
+      );
+      if (!settingsRows[0]) continue;
+      const candidate = parseCoordsFromSettings(settingsRows[0].settings);
+      if (candidate.hasCoords) {
+        resolved = candidate;
+        break;
+      }
+      if (!resolved.stored?.businessName) {
+        resolved = candidate;
+      }
+    }
 
     return {
-      geofenceConfigured: hasCoords,
-      latitude: hasCoords ? lat : null,
-      longitude: hasCoords ? lng : null,
-      allowedRadiusMeters: DEFAULT_ALLOWED_RADIUS_METERS,
-      hospitalName: branch?.shop_name || "",
-      address: [branch?.address, branch?.city, branch?.state].filter(Boolean).join(", "),
+      geofenceConfigured: resolved.hasCoords,
+      latitude: resolved.lat,
+      longitude: resolved.lng,
+      allowedRadiusMeters: resolved.allowedRadiusMeters,
+      hospitalName: branch?.shop_name || resolved.stored?.businessName || "",
+      address:
+        resolved.stored?.address ||
+        [branch?.address, branch?.city, branch?.state].filter(Boolean).join(", "),
     };
   }
 
@@ -280,7 +334,14 @@ function createAttendanceService(pool) {
 
   async function assertGeofence(context, payload, existing = null) {
     if (context.isAdmin) return;
-    const location = await getBranchLocation(context.hospitalId);
+    const location = await getBranchLocation(context.hospitalId, context.adminId);
+    if (!location.geofenceConfigured) {
+      throw createHttpError(
+        400,
+        "Hospital GPS location is not saved yet. Please ask the admin to save the hospital location in Settings → Location.",
+      );
+    }
+
     const hasLatLng =
       payload?.latitude !== null &&
       payload?.latitude !== undefined &&
@@ -292,24 +353,19 @@ function createAttendanceService(pool) {
     const lng = hasLatLng ? Number(payload.longitude) : NaN;
 
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      // Allow subsequent same-day updates if GPS was already verified on today's record
-      if (!location.geofenceConfigured && existing?.location) return;
-      if (location.geofenceConfigured && existing?.check_in_time && existing?.location) return;
+      // Allow subsequent same-day updates if GPS was already verified on today's check-in
+      if (existing?.check_in_time && existing?.location) return;
       throw createHttpError(
         400,
-        location.geofenceConfigured
-          ? "Please fetch your GPS location to verify you are within the hospital premises."
-          : "Please fetch your GPS location before marking attendance.",
+        `Please fetch your GPS location to verify you are within ${location.allowedRadiusMeters}m of ${location.hospitalName || "the hospital"}.`,
       );
     }
-
-    if (!location.geofenceConfigured) return;
 
     const distance = getDistanceInMeters(lat, lng, location.latitude, location.longitude);
     if (distance > location.allowedRadiusMeters) {
       throw createHttpError(
         403,
-        `You are ${Math.round(distance)}m away from the hospital. Please stay within ${location.allowedRadiusMeters}m to mark attendance.`,
+        `You are ${Math.round(distance)}m away from ${location.hospitalName || "the hospital"}. You must be within ${location.allowedRadiusMeters}m to mark attendance.`,
       );
     }
   }
@@ -429,7 +485,7 @@ function createAttendanceService(pool) {
   return {
     async getLocation(auth) {
       const context = await resolveContext(auth);
-      return getBranchLocation(context.hospitalId);
+      return getBranchLocation(context.hospitalId, context.adminId);
     },
 
     async clockIn(auth, payload = {}) {
@@ -670,7 +726,7 @@ function createAttendanceService(pool) {
     async getMyAttendance(auth, query = {}) {
       const context = await resolveContext(auth);
       if (context.isAdmin) {
-        return { data: [], location: await getBranchLocation(context.hospitalId), startDate: "", endDate: "" };
+        return { data: [], location: await getBranchLocation(context.hospitalId, context.adminId), startDate: "", endDate: "" };
       }
       const todayIST = getLocalDateString();
       const [yStr, mStr] = todayIST.split("-");
@@ -690,7 +746,7 @@ function createAttendanceService(pool) {
       );
 
       const todayRecord = await findByEmployeeDate(context.adminId, context.selfEmployee.employee_id, todayIST);
-      const location = await getBranchLocation(context.hospitalId);
+      const location = await getBranchLocation(context.hospitalId, context.adminId);
 
       return {
         employee: context.selfEmployee,
@@ -856,7 +912,7 @@ function createAttendanceService(pool) {
         updated_at: row.updated_at || row.created_at,
       }));
 
-      const location = await getBranchLocation(context.hospitalId);
+      const location = await getBranchLocation(context.hospitalId, context.adminId);
 
       return {
         admin_id: context.adminId,

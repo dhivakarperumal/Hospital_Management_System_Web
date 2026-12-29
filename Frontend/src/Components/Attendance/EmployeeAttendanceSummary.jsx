@@ -220,6 +220,36 @@ export default function EmployeeAttendanceSummary() {
     loadAttendance();
   }, [loadAttendance]);
 
+  const allowedRadius = Number(hospitalLocation?.allowedRadiusMeters || 300);
+  const geofenceConfigured = Boolean(hospitalLocation?.geofenceConfigured);
+
+  const computedDistance = useMemo(() => {
+    if (geoState.latitude === null || geoState.longitude === null) return null;
+    if (!geofenceConfigured) return null;
+    return getDistanceInMeters(
+      geoState.latitude,
+      geoState.longitude,
+      Number(hospitalLocation.latitude),
+      Number(hospitalLocation.longitude),
+    );
+  }, [geoState.latitude, geoState.longitude, geofenceConfigured, hospitalLocation]);
+
+  const hasLiveGps = geoState.latitude !== null && geoState.longitude !== null;
+  const isWithinAllowedRadius = Boolean(
+    geofenceConfigured && computedDistance !== null && computedDistance <= allowedRadius,
+  );
+  const isGeoVerified = hasLiveGps && isWithinAllowedRadius;
+  const liveGeoError =
+    geoState.error && geoState.latitude === null
+      ? geoState.error
+      : !geofenceConfigured
+        ? "Hospital GPS location is not saved yet. Please ask the admin to save it in Settings → Location."
+        : hasLiveGps && !isWithinAllowedRadius
+          ? `You are ${Math.round(computedDistance)}m away from ${hospitalLocation?.hospitalName || "the hospital"}. You must be within ${allowedRadius}m to mark attendance.`
+          : "";
+  const hasSavedTodayLocation = Boolean(todayRecord?.check_in_time && todayRecord?.location);
+  const canSubmitWithLocation = isGeoVerified || hasSavedTodayLocation;
+
   const fetchLocation = () => {
     if (!navigator.geolocation) {
       setGeoState((current) => ({ ...current, error: "Geolocation is not supported in this browser." }));
@@ -230,7 +260,7 @@ export default function EmployeeAttendanceSummary() {
       async (position) => {
         const { latitude, longitude } = position.coords;
         let distance = null;
-        let withinRadius = true;
+        let withinRadius = false;
 
         if (hospitalLocation?.geofenceConfigured) {
           distance = getDistanceInMeters(
@@ -239,7 +269,7 @@ export default function EmployeeAttendanceSummary() {
             Number(hospitalLocation.latitude),
             Number(hospitalLocation.longitude),
           );
-          withinRadius = distance <= Number(hospitalLocation.allowedRadiusMeters || 500);
+          withinRadius = distance <= Number(hospitalLocation.allowedRadiusMeters || 300);
         }
 
         let addressText = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
@@ -262,10 +292,7 @@ export default function EmployeeAttendanceSummary() {
           distance,
           withinRadius,
           address: addressText,
-          error:
-            !withinRadius && hospitalLocation?.geofenceConfigured
-              ? `You are ${Math.round(distance)}m away. Stay within ${hospitalLocation.allowedRadiusMeters || 500}m of ${hospitalLocation.hospitalName || "the hospital"} to clock in.`
-              : "",
+          error: "",
         });
         setSelfForm((current) => ({ ...current, location: addressText }));
       },
@@ -280,20 +307,19 @@ export default function EmployeeAttendanceSummary() {
     );
   };
 
-  const hasLiveGps = geoState.latitude !== null && geoState.longitude !== null;
-  const isGeoVerified = hasLiveGps && (!hospitalLocation?.geofenceConfigured || geoState.withinRadius);
-  const hasSavedTodayLocation = Boolean(todayRecord?.check_in_time && todayRecord?.location);
-  const canSubmitWithLocation = isGeoVerified || hasSavedTodayLocation;
-
   const runLiveAction = async (endpoint, method = "put") => {
     const liveToday = getLocalDateStr();
     if (endpoint === "/attendance/clock-in") {
+      if (!geofenceConfigured) {
+        setError("Hospital GPS location is not saved yet. Please ask the admin to save it in Settings → Location.");
+        return;
+      }
       if (!hasLiveGps) {
         setError("Please click Verify GPS Location before clocking in.");
         return;
       }
-      if (hospitalLocation?.geofenceConfigured && !geoState.withinRadius) {
-        setError(geoState.error || "You are outside the hospital geofence radius.");
+      if (!isWithinAllowedRadius) {
+        setError(liveGeoError || `You must be within ${allowedRadius}m of the hospital to clock in.`);
         return;
       }
     }
@@ -357,8 +383,8 @@ export default function EmployeeAttendanceSummary() {
     }
     if (!canSubmitWithLocation) {
       setSelfError(
-        geoState.error ||
-          "Please fetch your GPS location first before marking attendance.",
+        liveGeoError ||
+          `Please fetch your GPS location (within ${allowedRadius}m of the hospital) before marking attendance.`,
       );
       return;
     }
@@ -531,22 +557,20 @@ export default function EmployeeAttendanceSummary() {
             <div className="flex min-w-0 items-center gap-2">
               <MapPin className="h-4 w-4 shrink-0 text-[#8FF3E7]" />
               <span className="truncate text-white/90">
-                {geoState.error
-                  ? geoState.error
-                  : geoState.address
-                    ? `GPS verified: ${geoState.address}`
-                    : hospitalLocation?.geofenceConfigured
-                      ? `Geofence active (${hospitalLocation.allowedRadiusMeters}m radius around ${hospitalLocation.hospitalName || "hospital"}). Verify GPS to clock in.`
-                      : "GPS location verification is required before clocking in. Click Verify GPS Location."}
+                {liveGeoError
+                  ? liveGeoError
+                  : geoState.address && isGeoVerified
+                    ? `GPS matched (${Math.round(computedDistance)}m away · within ${allowedRadius}m): ${geoState.address}`
+                    : `Geofence active (${allowedRadius}m radius around ${hospitalLocation?.hospitalName || "hospital"}). Fetch GPS to mark attendance.`}
               </span>
             </div>
-            {geoState.distance !== null && (
+            {computedDistance !== null && (
               <span
                 className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-bold ${
-                  geoState.withinRadius ? "bg-[#00A99D]/30 text-[#8FF3E7]" : "bg-rose-500/30 text-rose-100"
+                  isWithinAllowedRadius ? "bg-[#00A99D]/30 text-[#8FF3E7]" : "bg-rose-500/30 text-rose-100"
                 }`}
               >
-                {Math.round(geoState.distance)}m away
+                {Math.round(computedDistance)}m / {allowedRadius}m
               </span>
             )}
           </div>
@@ -1019,15 +1043,15 @@ export default function EmployeeAttendanceSummary() {
                   {geoState.loading ? "Fetching…" : "Fetch Location"}
                 </button>
               </div>
-              {geoState.error ? (
-                <p className="mt-1.5 text-[11px] font-medium text-rose-600">{geoState.error}</p>
+              {liveGeoError ? (
+                <p className="mt-1.5 text-[11px] font-medium text-rose-600">{liveGeoError}</p>
               ) : isGeoVerified ? (
                 <p className="mt-1.5 text-[11px] font-medium text-[#00877F]">
-                  GPS location verified{geoState.distance !== null ? ` (${Math.round(geoState.distance)}m from hospital)` : ""}. You can now mark attendance.
+                  GPS location matched ({Math.round(computedDistance)}m from {hospitalLocation?.hospitalName || "hospital"} · allowed within {allowedRadius}m). You can now mark attendance.
                 </p>
               ) : !canSubmitWithLocation ? (
                 <p className="mt-1.5 text-[11px] font-medium text-amber-700">
-                  Fetch your GPS location first to enable Save Attendance.
+                  Fetch your GPS location (must be within {allowedRadius}m of the hospital) to enable Save Attendance.
                 </p>
               ) : null}
             </div>

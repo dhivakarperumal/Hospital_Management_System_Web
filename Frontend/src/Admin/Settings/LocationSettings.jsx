@@ -20,6 +20,7 @@ const EMPTY_LOCATION = {
   pincode: "",
   latitude: "",
   longitude: "",
+  attendanceRadiusMeters: 300,
 };
 
 const inputClass =
@@ -86,7 +87,7 @@ const LocationSettings = () => {
       const addressDetails = details.address === coordinateLabel ? "" : details.address || "";
 
       setAddress(addressDetails);
-      setShopLocation({
+      setShopLocation((current) => ({
         city: details.city || "",
         district: details.district || "",
         state: details.state || "",
@@ -94,7 +95,8 @@ const LocationSettings = () => {
         pincode: details.pinCode || "",
         latitude,
         longitude,
-      });
+        attendanceRadiusMeters: current.attendanceRadiusMeters || 300,
+      }));
 
       if (!addressDetails && !details.city && !details.state && !details.pinCode) {
         toast.error("Coordinates found, but address lookup failed. Enter the address manually.");
@@ -177,6 +179,9 @@ const LocationSettings = () => {
                 </p>
                 <p className="superadmin-profile-hero-name mt-0.5 font-mono text-sm font-black">
                   {Number(shopLocation.latitude).toFixed(4)}, {Number(shopLocation.longitude).toFixed(4)}
+                </p>
+                <p className="superadmin-profile-hero-meta mt-0.5 text-[10px] font-bold">
+                  Attendance radius: {shopLocation.attendanceRadiusMeters || 300}m
                 </p>
               </div>
             </div>
@@ -355,6 +360,56 @@ const LocationSettings = () => {
                     className={inputClass}
                   />
                 </label>
+              </div>
+
+              <div className="block sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className={labelClass}>
+                    Attendance Geofence Radius (Meters)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {[200, 250, 300].map((preset) => {
+                      const active = Number(shopLocation.attendanceRadiusMeters || 300) === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() =>
+                            setShopLocation((current) => ({
+                              ...current,
+                              attendanceRadiusMeters: preset,
+                            }))
+                          }
+                          className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                            active
+                              ? "bg-[#00877F] text-white shadow-sm"
+                              : "border border-slate-200 bg-white text-[#082B59] hover:border-[#00877F]/50"
+                          }`}
+                        >
+                          {preset}m
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <input
+                  type="number"
+                  min="50"
+                  max="1000"
+                  step="10"
+                  value={shopLocation.attendanceRadiusMeters ?? 300}
+                  onChange={(event) =>
+                    setShopLocation((current) => ({
+                      ...current,
+                      attendanceRadiusMeters: event.target.value,
+                    }))
+                  }
+                  placeholder="300"
+                  className={inputClass}
+                />
+                <p className="superadmin-text-muted mt-1.5 text-[11px]">
+                  Employees can mark attendance only when their live GPS location is within this distance (recommended: 200m–300m) of the saved hospital coordinates.
+                </p>
               </div>
             </div>
 
