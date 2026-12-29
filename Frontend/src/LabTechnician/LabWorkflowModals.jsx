@@ -84,15 +84,25 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      const { data } = await api.post(`/lab-tests/${item.id}/collect-sample`, {
+      const payload = {
         ...form,
         containerId: form.containerId.trim() || "AUTO",
         sampleVolumeMl: Number(form.sampleVolumeMl),
         reportAmount: form.reportAmount === "" ? null : Number(form.reportAmount),
         amountPaid: form.amountPaid === "" ? 0 : Number(form.amountPaid),
-      });
-      toast.success("Sample collection details saved.");
-      onSaved?.(data.sampleRecord);
+      };
+      const itemIds = Array.isArray(item.itemIds) && item.itemIds.length
+        ? item.itemIds
+        : [item.id];
+      let lastSampleRecord = null;
+      for (const itemId of itemIds) {
+        const { data } = await api.post(`/lab-tests/${itemId}/collect-sample`, payload);
+        lastSampleRecord = data.sampleRecord;
+      }
+      toast.success(itemIds.length > 1
+        ? "Blood sample collection saved for all grouped tests."
+        : "Sample collection details saved.");
+      onSaved?.(lastSampleRecord);
       onClose();
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Could not save sample details.");

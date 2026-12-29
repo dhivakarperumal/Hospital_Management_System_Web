@@ -142,6 +142,27 @@ function createLabTestController(service) {
       }
     },
 
+    async uploadGroupReport(request, response, next) {
+      try {
+        let itemIds = [];
+        try {
+          itemIds = JSON.parse(request.body?.itemIds || "[]");
+        } catch {
+          itemIds = [];
+        }
+        const result = await service.uploadGroupReport(
+          request.auth.user_id,
+          itemIds,
+          request.file,
+          request.body?.resultSummary,
+        );
+        if (sendServiceResult(response, result, "Assigned lab tests not found.")) return;
+        return response.status(201).json({ message: "PDF report uploaded.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
     async report(request, response, next) {
       try {
         const result = await service.report(request.auth.user_id, request.params.id);

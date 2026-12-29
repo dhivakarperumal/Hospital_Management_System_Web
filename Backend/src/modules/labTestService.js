@@ -1084,6 +1084,127 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       }
     },
 
+    async uploadGroupReport(actorUserId, itemIdValues, file, resultSummary = "") {
+      const itemIds = Array.isArray(itemIdValues)
+        ? [...new Set(itemIdValues.map(numericId).filter(Boolean))]
+        : [];
+      if (!itemIds.length) return { error: "Select at least one lab test record.", status: 400 };
+      if (!file?.buffer?.length || file.buffer.length > LAB_REPORT_MAX_BYTES) {
+        return { error: "Choose a PDF report smaller than 10 MB.", status: 400 };
+      }
+      if (file.buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
+        return { error: "The selected report is not a valid PDF document.", status: 400 };
+      }
+      const summary = String(resultSummary || "").trim();
+      if (summary.length > 5000) return { error: "Result summary must be 5,000 characters or fewer.", status: 400 };
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      let reportPath = "";
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const employee = await getLabEmployee(connection, actorUserId);
+        if (employee.error) {
+          await connection.rollback();
+          transactionStarted = false;
+          return employee;
+        }
+        const placeholders = itemIds.map(() => "?").join(", ");
+        const [items] = await connection.execute(
+          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
+                  i.sample_type, a.patient_id
+           FROM lab_test_assignment_items i
+           INNER JOIN lab_test_assignments a
+             ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
+           WHERE i.id IN (${placeholders})
+             AND i.hospital_id = ? AND i.lab_employee_id = ?
+           FOR UPDATE`,
+          [...itemIds, employee.hospital_id, employee.employee_id],
+        );
+        if (items.length !== itemIds.length) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "One or more assigned lab tests could not be found.", status: 404 };
+        }
+        const patientIds = new Set(items.map((item) => item.patient_id));
+        const sampleTypes = new Set(items.map((item) => String(item.sample_type || "").toLowerCase()));
+        if (patientIds.size !== 1 || sampleTypes.size !== 1) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "PDF reports can only be uploaded for one patient and test category.", status: 400 };
+        }
+        if (items.some((item) => item.status !== "Completed")) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Complete all grouped lab tests before uploading the PDF report.", status: 409 };
+        }
+
+        const filename = `${randomUUID()}.pdf`;
+        await fs.mkdir(PRIVATE_REPORT_DIRECTORY, { recursive: true });
+        reportPath = path.join(PRIVATE_REPORT_DIRECTORY, filename);
+        await fs.writeFile(reportPath, file.buffer, { flag: "wx" });
+
+        const representative = items[0];
+        await connection.execute(
+          `INSERT INTO lab_test_reports
+            (hospital_id, assignment_item_id, patient_id, report_file, result_summary,
+             uploaded_by, uploaded_by_employee_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            employee.hospital_id,
+            representative.id,
+            representative.patient_id,
+            filename,
+            summary || null,
+            actorUserId,
+            employee.employee_id,
+          ],
+        );
+        await connection.execute(
+          `UPDATE lab_test_assignment_items
+           SET status = 'Report Uploaded'
+           WHERE id IN (${placeholders}) AND hospital_id = ?`,
+          [...itemIds, employee.hospital_id],
+        );
+        for (const item of items) {
+          await writeHistory(connection, {
+            hospitalId: employee.hospital_id,
+            itemId: item.id,
+            oldStatus: "Completed",
+            newStatus: "Report Uploaded",
+            userId: actorUserId,
+            role: "lab technician",
+            employeeId: employee.employee_id,
+            remarks: "Grouped PDF lab report uploaded.",
+          });
+          await connection.execute(
+            `UPDATE lab_sample_records
+             SET handover_status = IF(handover_status = 'Handed Over', 'Handed Over', 'Ready'),
+                 updated_by = ?
+             WHERE assignment_item_id = ?`,
+            [actorUserId, item.id],
+          );
+        }
+        const assignmentIds = [...new Set(items.map((item) => item.assignment_id))];
+        for (const assignmentId of assignmentIds) {
+          await updateAssignmentStatus(connection, assignmentId, employee.hospital_id);
+        }
+        await connection.commit();
+        transactionStarted = false;
+        return { itemIds, status: "Report Uploaded" };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        if (reportPath) await fs.rm(reportPath, { force: true });
+        if (error.code === "ER_DUP_ENTRY") {
+          return { error: "A report has already been uploaded for this lab test.", status: 409 };
+        }
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
     async report(actorUserId, itemIdValue) {
       const itemId = numericId(itemIdValue);
       if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };

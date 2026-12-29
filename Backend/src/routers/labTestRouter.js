@@ -89,6 +89,7 @@ function createLabTestRouter(controller, pool) {
   router.post("/lab-tests/:id/handover", requireAuthentication, requireLab, controller.handover);
   router.get("/lab-tests/:id/sample-record", requireAuthentication, controller.sampleRecord);
   router.get("/lab-tests/patient-portal/reports", controller.patientPortalReports);
+  router.post("/lab-tests/report-group", requireAuthentication, requireLab, parseReportUpload, controller.uploadGroupReport);
   router.post("/lab-tests/:id/report", requireAuthentication, requireLab, parseReportUpload, controller.uploadReport);
   router.get("/lab-tests/:id/report", requireAuthentication, controller.report);
   router.put("/lab-tests/:id/review", requireDoctor, controller.review);

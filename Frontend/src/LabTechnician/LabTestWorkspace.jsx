@@ -10,9 +10,8 @@ import {
   Droplets,
   Eye,
   FileCheck2,
-  FlaskConical,
+  FileUp,
   Plus,
-  Printer,
   RefreshCw,
   Search,
   X,
@@ -22,10 +21,8 @@ import api from "../api";
 import FormModal from "../Pharmacist/FormModal";
 import {
   CollectSampleModal,
-  EnterResultModal,
   HandoverReportModal,
 } from "./LabWorkflowModals";
-import { printLabReport } from "./Utils/printLabReport";
 import {
   CustomFilterSelect,
   GlassMetric,
@@ -100,8 +97,11 @@ export default function LabTestWorkspace({
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [viewingRecord, setViewingRecord] = useState(null);
   const [collectingRecord, setCollectingRecord] = useState(null);
-  const [resultRecord, setResultRecord] = useState(null);
   const [handoverRecord, setHandoverRecord] = useState(null);
+  const [uploadingRecord, setUploadingRecord] = useState(null);
+  const [reportFile, setReportFile] = useState(null);
+  const [reportSummary, setReportSummary] = useState("");
+  const [savingReport, setSavingReport] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [form, setForm] = useState({
     patientId: "",
@@ -150,9 +150,55 @@ export default function LabTestWorkspace({
     };
   }, [sampleType, title, refreshTick]);
 
+  const groupedDoctorRequests = useMemo(() => {
+    if (String(sampleType).toLowerCase() !== "blood") return doctorRequests;
+
+    const statusRank = {
+      Assigned: 0,
+      Accepted: 1,
+      "Sample Collected": 2,
+      Processing: 3,
+      Completed: 4,
+      "Report Uploaded": 5,
+      "Reviewed by Doctor": 6,
+      Rejected: 7,
+      Cancelled: 8,
+    };
+    const groups = new Map();
+
+    doctorRequests.forEach((item) => {
+      const patientKey = String(item.patientId || "").trim().toLowerCase();
+      if (!patientKey || patientKey === "—") return groups.set(item.id, [item]);
+      if (!groups.has(patientKey)) groups.set(patientKey, []);
+      groups.get(patientKey).push(item);
+    });
+
+    return Array.from(groups.values()).flatMap((items) => {
+      if (items.length === 1) return [{ ...items[0], itemIds: [items[0].itemId] }];
+      const first = items[0];
+      const earliestStatus = items
+        .map((item) => item.status)
+        .reduce((earliest, status) =>
+          (statusRank[status] ?? 99) < (statusRank[earliest] ?? 99) ? status : earliest,
+        );
+      return [{
+        ...first,
+        id: `blood-patient-${first.patientId}`,
+        code: `BLD-${String(first.itemId).padStart(4, "0")}`,
+        itemId: first.itemId,
+        itemIds: items.map((item) => item.itemId),
+        parameter: items.map((item) => item.parameter).filter(Boolean).join(", "),
+        status: earliestStatus,
+        requestedAt: items
+          .map((item) => item.requestedAt)
+          .find(Boolean) || first.requestedAt,
+      }];
+    });
+  }, [doctorRequests, sampleType]);
+
   const records = useMemo(
-    () => [...doctorRequests, ...localRecords],
-    [doctorRequests, localRecords],
+    () => [...groupedDoctorRequests, ...localRecords],
+    [groupedDoctorRequests, localRecords],
   );
 
   const filteredRecords = useMemo(() => {
@@ -232,6 +278,38 @@ export default function LabTestWorkspace({
     setLocalRecords((current) => [nextRecord, ...current]);
     setIsAddOpen(false);
     setCurrentPage(1);
+  };
+
+  const openReportUpload = (record) => {
+    setUploadingRecord(record);
+    setReportFile(null);
+    setReportSummary("");
+  };
+
+  const uploadPdfReport = async (event) => {
+    event.preventDefault();
+    if (!uploadingRecord || !reportFile) {
+      toast.error("Choose a PDF report to upload.");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("report", reportFile);
+    formData.append("resultSummary", reportSummary);
+    formData.append("itemIds", JSON.stringify(uploadingRecord.itemIds?.length
+      ? uploadingRecord.itemIds
+      : [uploadingRecord.itemId]));
+    setSavingReport(true);
+    try {
+      await api.post("/lab-tests/report-group", formData);
+      toast.success("PDF report uploaded securely.");
+      setUploadingRecord(null);
+      setLoadingRequests(true);
+      setRefreshTick((tick) => tick + 1);
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not upload the PDF report.");
+    } finally {
+      setSavingReport(false);
+    }
   };
 
   return (
@@ -449,32 +527,19 @@ export default function LabTestWorkspace({
                               >
                                 <Droplets className="h-3.5 w-3.5" />
                               </button>
-                              {record.containerId && (
+                              {String(record.status).toLowerCase() === "completed" && (
                                 <button
-                                  aria-label={`Enter result for ${record.code}`}
-                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#082B59] bg-white text-[#082B59] transition hover:bg-[#082B59] hover:text-white"
-                                  onClick={() => setResultRecord({ ...record, id: record.itemId })}
-                                  title="Enter result"
+                                  aria-label={`Upload PDF report for ${record.code}`}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-violet-600 bg-violet-600 text-white transition hover:bg-white hover:text-violet-700"
+                                  onClick={() => openReportUpload(record)}
+                                  title="Upload PDF report"
                                   type="button"
                                 >
-                                  <FlaskConical className="h-3.5 w-3.5" />
+                                  <FileUp className="h-3.5 w-3.5" />
                                 </button>
                               )}
-                              {(record.resultDate || record.sampleResultSummary) && (
+                              {["report uploaded", "reviewed by doctor"].includes(String(record.status).toLowerCase()) && (
                                 <>
-                                  <button
-                                    aria-label={`Print report for ${record.code}`}
-                                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#082B59] bg-[#082B59] text-white transition hover:bg-white hover:text-[#082B59]"
-                                    onClick={() => {
-                                      if (!printLabReport(record)) {
-                                        toast.error("Please allow pop-ups to print the lab report.");
-                                      }
-                                    }}
-                                    title="Print PDF Report"
-                                    type="button"
-                                  >
-                                    <Printer className="h-3.5 w-3.5" />
-                                  </button>
                                   <button
                                     aria-label={`Handover report for ${record.code}`}
                                     className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
@@ -790,15 +855,59 @@ export default function LabTestWorkspace({
           }}
         />
       )}
-      {resultRecord && (
-        <EnterResultModal
-          item={resultRecord}
-          onClose={() => setResultRecord(null)}
-          onSaved={() => {
-            setLoadingRequests(true);
-            setRefreshTick((t) => t + 1);
-          }}
-        />
+      {uploadingRecord && (
+        <FormModal
+          className="max-w-xl"
+          footer={(
+            <div className="flex justify-end gap-2.5">
+              <button
+                className="h-10 cursor-pointer rounded-full border border-slate-200 bg-white px-5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                disabled={savingReport}
+                onClick={() => setUploadingRecord(null)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-violet-700 px-5 text-xs font-bold text-white hover:bg-violet-800 disabled:opacity-50"
+                disabled={savingReport || !reportFile}
+                form="lab-pdf-report-form"
+                type="submit"
+              >
+                <FileUp className="h-4 w-4" />
+                {savingReport ? "Uploading…" : "Upload PDF"}
+              </button>
+            </div>
+          )}
+          icon={FileUp}
+          kicker="Secure Report Upload"
+          onClose={() => setUploadingRecord(null)}
+          subtitle={`${uploadingRecord.patientName} · ${uploadingRecord.patientId}`}
+          title={uploadingRecord.parameter}
+        >
+          <form className="space-y-4 p-5 sm:p-6" id="lab-pdf-report-form" onSubmit={uploadPdfReport}>
+            <label className="block text-xs font-semibold text-[#082B59]">
+              Lab Report PDF <span className="text-rose-500">*</span>
+              <input
+                accept="application/pdf,.pdf"
+                className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-violet-700 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"
+                onChange={(event) => setReportFile(event.target.files?.[0] || null)}
+                required
+                type="file"
+              />
+              <span className="mt-1 block text-[10px] font-normal text-slate-400">PDF only · maximum 10 MB</span>
+            </label>
+            <label className="block text-xs font-semibold text-[#082B59]">
+              Result Summary
+              <textarea
+                className="mt-1.5 min-h-24 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                onChange={(event) => setReportSummary(event.target.value)}
+                placeholder="Summary visible to the doctor and patient..."
+                value={reportSummary}
+              />
+            </label>
+          </form>
+        </FormModal>
       )}
       {handoverRecord && (
         <HandoverReportModal
