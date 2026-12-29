@@ -21,7 +21,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import api from "../../api";
 import {
   effectiveUnitPrice,
@@ -162,6 +162,7 @@ function SelectField({ label, value, onChange, required = false, children }) {
 export default function Prescriptions() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const pharmacist = getPharmacistIdentity(user);
   const [prescriptions, setPrescriptions] = useState([]);
   const [medicines, setMedicines] = useState([]);
@@ -342,6 +343,17 @@ export default function Prescriptions() {
     setNotice("Some doctor-prescribed medicines need to be matched with your catalogue or price before billing.");
     setIsCreating(true);
   };
+
+  useEffect(() => {
+    const reviewId = location.state?.reviewDoctorPrescriptionId;
+    if (!reviewId || !prescriptions.length || !medicines.length) return;
+    const target = prescriptions.find((item) => item.id === reviewId);
+    if (target) {
+      prefillFromDoctorPrescription(target);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state, prescriptions, medicines]);
 
   const handleCreateBill = async (prescription) => {
     if (!prescription.isDoctorPrescription) {
@@ -1010,18 +1022,28 @@ export default function Prescriptions() {
                             {money(prescription.totalAmount)}
                           </td>
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                            <button
-                              className="inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#00877F] bg-white px-3.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-                              disabled={preparingBillId === prescription.id}
-                              onClick={() => handleCreateBill(prescription)}
-                              type="button"
-                            >
-                              <ReceiptText className="h-3.5 w-3.5" />
-                              {preparingBillId === prescription.id
-                                ? "Preparing…"
-                                : prescription.billingOrder?.invoiceNumber
-                                  || (prescription.hasManualItems ? "Review & bill" : "Create bill")}
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <Link
+                                aria-label={`View details for ${prescription.patientName || "prescription"}`}
+                                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
+                                title="View prescription details"
+                                to={`/pharmacist/prescriptions/${encodeURIComponent(prescription.id)}`}
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </Link>
+                              <button
+                                className="inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#00877F] bg-white px-3.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                                disabled={preparingBillId === prescription.id}
+                                onClick={() => handleCreateBill(prescription)}
+                                type="button"
+                              >
+                                <ReceiptText className="h-3.5 w-3.5" />
+                                {preparingBillId === prescription.id
+                                  ? "Preparing…"
+                                  : prescription.billingOrder?.invoiceNumber
+                                    || (prescription.hasManualItems ? "Review & bill" : "Create bill")}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1086,19 +1108,13 @@ export default function Prescriptions() {
                       <p className="shrink-0 text-sm font-extrabold text-[#082B59]">{money(prescription.totalAmount)}</p>
                     </div>
                     <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      {prescription.image ? (
-                        <a
-                          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-[#00877F] px-3 text-[11px] font-semibold text-white transition hover:bg-white hover:text-[#00877F]"
-                          href={resolveMediaUrl(prescription.image)}
-                          rel="noreferrer"
-                          target="_blank"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          View image
-                        </a>
-                      ) : (
-                        <span className="text-xs text-slate-400">No image</span>
-                      )}
+                      <Link
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-[#00877F] px-3 text-[11px] font-semibold text-white transition hover:bg-white hover:text-[#00877F]"
+                        to={`/pharmacist/prescriptions/${encodeURIComponent(prescription.id)}`}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        View details
+                      </Link>
                       <button
                         className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#00877F] bg-white px-3.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
                         disabled={preparingBillId === prescription.id}

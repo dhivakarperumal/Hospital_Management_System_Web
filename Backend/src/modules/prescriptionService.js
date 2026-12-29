@@ -238,6 +238,81 @@ function createPrescriptionService(pool, codeSettingsService = null) {
       });
     },
 
+    async getById(id, auth = null) {
+      const rawId = String(id || "").trim();
+      if (!rawId) {
+        const error = new Error("Prescription ID is required.");
+        error.status = 400;
+        throw error;
+      }
+
+      if (rawId.startsWith("drx:")) {
+        const doctorPrescriptionId = rawId.slice(4);
+        const hospitalId = await getHospitalScope(pool, auth);
+        const scopeSql = hospitalId ? "AND dp.hospital_id = ?" : "";
+        const scopeParams = hospitalId ? [doctorPrescriptionId, hospitalId] : [doctorPrescriptionId];
+
+        const [linkedRows] = await pool.execute(
+          `SELECT p.*, o.id AS billing_order_id, o.invoice_number AS billing_invoice_number,
+                  o.order_status AS billing_order_status, o.payment_status AS billing_payment_status
+           FROM prescriptions p
+           LEFT JOIN pharmacy_orders o ON o.prescription_id = p.id
+           WHERE BINARY p.doctor_prescription_id = BINARY ?
+           LIMIT 1`,
+          [doctorPrescriptionId],
+        );
+        if (linkedRows[0]) {
+          return {
+            ...linkedRows[0],
+            source: linkedRows[0].source || "doctor",
+            is_doctor_prescription: false,
+            has_manual_items: false,
+          };
+        }
+
+        const [doctorRows] = await pool.execute(
+          `SELECT dp.*,
+                  pt.patient_code, pt.first_name, pt.last_name, pt.mobile_number, pt.patient_data,
+                  COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''), u.username, 'Doctor') AS doctor_name
+           FROM doctor_prescriptions dp
+           INNER JOIN patients pt ON BINARY pt.patient_uuid = BINARY dp.patient_id
+           LEFT JOIN users u ON BINARY u.user_id = BINARY dp.doctor_id
+           LEFT JOIN hospital_employees e ON e.user_id = u.id AND e.deleted_at IS NULL
+           WHERE BINARY dp.id = BINARY ? ${scopeSql}
+           LIMIT 1`,
+          scopeParams,
+        );
+        if (!doctorRows[0]) {
+          const error = new Error("Prescription not found.");
+          error.status = 404;
+          throw error;
+        }
+        const medicinesMap = await loadMedicinesMap(pool, doctorRows);
+        return mapDoctorPrescriptionRow(doctorRows[0], medicinesMap);
+      }
+
+      const [rows] = await pool.execute(
+        `SELECT p.*, o.id AS billing_order_id, o.invoice_number AS billing_invoice_number,
+                o.order_status AS billing_order_status, o.payment_status AS billing_payment_status
+         FROM prescriptions p
+         LEFT JOIN pharmacy_orders o ON o.prescription_id = p.id
+         WHERE BINARY p.id = BINARY ?
+         LIMIT 1`,
+        [rawId],
+      );
+      if (!rows[0]) {
+        const error = new Error("Prescription not found.");
+        error.status = 404;
+        throw error;
+      }
+      return {
+        ...rows[0],
+        source: rows[0].source || (rows[0].doctor_prescription_id ? "doctor" : "pharmacist"),
+        is_doctor_prescription: false,
+        has_manual_items: false,
+      };
+    },
+
     async create(prescription, actorUserId, actorId) {
       const connection = await pool.getConnection();
       try {

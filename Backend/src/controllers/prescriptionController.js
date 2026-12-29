@@ -135,6 +135,18 @@ function createPrescriptionController(service) {
       }
     },
 
+    async getById(request, response, next) {
+      try {
+        const row = await service.getById(request.params.id, request.auth);
+        return response.json({ prescription: parseRow(row) });
+      } catch (error) {
+        if ([400, 404].includes(error.status)) {
+          return response.status(error.status).json({ message: error.message });
+        }
+        return next(error);
+      }
+    },
+
     async createFromDoctor(request, response, next) {
       try {
         const doctorPrescriptionId = readText(

@@ -42,6 +42,7 @@ export default function PharmacistHeader({ onMenuClick }) {
   const title = pageNames[pathname]
     || (pathname.startsWith("/pharmacist/medicines/edit/") ? "Edit Medicine" : null)
     || (/^\/pharmacist\/medicines\/[^/]+$/.test(pathname) ? "Medicine Details" : null)
+    || (/^\/pharmacist\/prescriptions\/[^/]+$/.test(pathname) ? "Prescription Details" : null)
     || "Pharmacy";
 
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
