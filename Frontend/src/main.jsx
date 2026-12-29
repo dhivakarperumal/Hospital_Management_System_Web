@@ -26,6 +26,7 @@ const DoctorDashboard = React.lazy(() => import("./DoctorAdmin/DoctorDashboard.j
 const DoctorPatients = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorPatients.jsx"));
 const DoctorLabReports = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorLabReports.jsx"));
 const DoctorNewConsultation = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorNewConsultation.jsx"));
+const DoctorTreatmentManagement = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorTreatmentManagement.jsx"));
 const DoctorTreatmentPage = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorTreatmentPage.jsx"));
 const DoctorPatientDetails = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorPatientdetails.jsx"));
 const DoctorAddPatient = React.lazy(() => import("./DoctorAdmin/Patients/AddPatient.jsx"));
@@ -141,6 +142,13 @@ const router = createHashRouter([
     children: [
       { index: true, element: <DoctorDashboard /> },
       { path: "patients", element: <DoctorPatients /> },
+      { path: "patients/add", element: <DoctorAddPatient doctorMode /> },
+      { path: "patients/pending", element: <DoctorPatients patientListMode="pending" /> },
+      { path: "patients/discharged", element: <DoctorPatients patientListMode="discharged" /> },
+      { path: "consultations/new", element: <DoctorNewConsultation /> },
+      { path: "consultation/patients", element: <DoctorPatients /> },
+      { path: "treatments", element: <DoctorTreatmentManagement /> },
+      { path: "patients/:patientId/treatment", element: <DoctorTreatmentPage /> },
       { path: "equipment-requests", element: <EquipmentRequests /> },
       { path: "equipment-requests/new", element: <AddEquipmentRequest /> },
       { path: "equipment-requests/:id/edit", element: <AddEquipmentRequest /> },
