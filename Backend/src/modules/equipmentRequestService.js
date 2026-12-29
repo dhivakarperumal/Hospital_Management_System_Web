@@ -104,12 +104,23 @@ function normalizePayload(body = {}) {
 
   const seenEquipment = new Set();
   const normalizedItems = items.map((item) => {
-    const equipmentId = String(item.equipmentId || "").trim();
-    if (!UUID_PATTERN.test(equipmentId)) throw requestError("Select existing equipment from the master list.");
-    if (seenEquipment.has(equipmentId)) throw requestError("Each equipment item may only be added once.");
-    seenEquipment.add(equipmentId);
+    const rawEquipmentId = String(item.equipmentId || "").trim();
+    const equipmentId = rawEquipmentId || null;
+    const equipmentName = String(item.equipmentName || "").trim();
+    if (equipmentId && !UUID_PATTERN.test(equipmentId)) {
+      throw requestError("Enter a valid equipment name.");
+    }
+    if (!equipmentName || equipmentName.length > 255) {
+      throw requestError("Enter an equipment name of 1 to 255 characters.");
+    }
+    const itemKey = equipmentId
+      ? `id:${equipmentId}`
+      : `name:${equipmentName.toLocaleLowerCase()}`;
+    if (seenEquipment.has(itemKey)) throw requestError("Each equipment item may only be added once.");
+    seenEquipment.add(itemKey);
     return {
       equipmentId,
+      equipmentName,
       requestedQuantity: positiveInteger(item.requestedQuantity, "Requested quantity"),
     };
   });
@@ -274,26 +285,32 @@ function createEquipmentRequestService(pool) {
     if (!rows[0]) return null;
     const row = rows[0];
     const [itemRows] = await executor.execute(
-      `SELECT i.id, i.equipment_id, i.requested_quantity, i.approved_quantity, i.issued_quantity,
-              e.equipment_code, e.name AS equipment_name,
-              COALESCE(c.name, e.category_name) AS category_name, e.quantity AS stock_quantity
+      `SELECT i.id, i.equipment_id, i.equipment_name AS request_equipment_name,
+              i.equipment_category AS request_category_name, i.requested_quantity,
+              i.approved_quantity, i.issued_quantity, e.equipment_code,
+              COALESCE(e.name, i.equipment_name) AS equipment_name,
+              COALESCE(c.name, e.category_name, i.equipment_category) AS category_name,
+              e.quantity AS stock_quantity
        FROM equipment_request_items i
-       INNER JOIN equipment e ON e.id = i.equipment_id
+       LEFT JOIN equipment e ON e.id = i.equipment_id AND e.hospital_id = ?
        LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
        WHERE i.request_id = ? ORDER BY e.name`,
-      [requestId],
+      [row.hospital_id, requestId],
     );
     const items = await Promise.all(itemRows.map(async (item) => ({
       id: item.id,
       equipmentId: item.equipment_id,
       equipmentCode: item.equipment_code,
-      equipmentName: item.equipment_name,
-      categoryName: item.category_name || "Uncategorized",
+      equipmentName: item.equipment_name || item.request_equipment_name,
+      categoryName: item.category_name || (item.equipment_id ? "Uncategorized" : "Needs active master match"),
+      isMasterItem: Boolean(item.equipment_id),
       requestedQuantity: Number(item.requested_quantity),
       approvedQuantity: Number(item.approved_quantity),
       issuedQuantity: Number(item.issued_quantity),
-      stockQuantity: Number(item.stock_quantity),
-      availableStock: await availableStock(executor, item.equipment_id, row.hospital_id, requestId),
+      stockQuantity: item.equipment_id ? Number(item.stock_quantity) : null,
+      availableStock: item.equipment_id
+        ? await availableStock(executor, item.equipment_id, row.hospital_id, requestId)
+        : 0,
     })));
     const [historyRows] = await executor.execute(
       `SELECT h.id, h.action, h.old_status, h.new_status, h.remarks, h.details, h.created_at,
@@ -363,7 +380,9 @@ function createEquipmentRequestService(pool) {
   }
 
   async function validateItemStock(connection, hospitalId, items, excludeRequestId = null) {
-    const sortedItems = [...items].sort((a, b) => a.equipmentId.localeCompare(b.equipmentId));
+    const sortedItems = items
+      .filter((item) => item.equipmentId)
+      .sort((a, b) => a.equipmentId.localeCompare(b.equipmentId));
     for (const item of sortedItems) {
       const stock = await availableStock(connection, item.equipmentId, hospitalId, excludeRequestId, true);
       if (item.requestedQuantity > stock) {
@@ -372,13 +391,57 @@ function createEquipmentRequestService(pool) {
     }
   }
 
+  async function resolveItems(connection, hospitalId, items) {
+    const resolved = [];
+    const seenItems = new Set();
+    for (const item of items) {
+      const byId = Boolean(item.equipmentId);
+      const [rows] = await connection.execute(
+        `SELECT e.id, e.name, COALESCE(c.name, e.category_name) AS category_name
+         FROM equipment e
+         LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
+         WHERE e.hospital_id = ? AND e.is_deleted = FALSE
+           AND e.equipment_status NOT IN ('Out of Service','Under Maintenance','Under Repair')
+           AND ${byId ? "e.id = ?" : "LOWER(TRIM(e.name)) = LOWER(?)"}
+         LIMIT 2`,
+        [hospitalId, byId ? item.equipmentId : item.equipmentName],
+      );
+      if (rows.length > 1) {
+        throw requestError(`More than one master item is named "${item.equipmentName}". Ask an administrator to resolve the duplicate name.`, 409);
+      }
+      if (byId && !rows[0]) {
+        throw requestError("The selected equipment is not available in this hospital.", 409);
+      }
+      const resolvedItem = {
+        ...item,
+        equipmentId: rows[0]?.id || null,
+        equipmentName: rows[0]?.name || item.equipmentName,
+        equipmentCategory: rows[0]?.category_name || null,
+      };
+      const itemKey = resolvedItem.equipmentId
+        ? `id:${resolvedItem.equipmentId}`
+        : `name:${resolvedItem.equipmentName.toLocaleLowerCase()}`;
+      if (seenItems.has(itemKey)) throw requestError("Each equipment item may only be added once.");
+      seenItems.add(itemKey);
+      resolved.push(resolvedItem);
+    }
+    return resolved;
+  }
+
   async function insertItems(connection, requestId, items) {
     for (const item of items) {
       await connection.execute(
         `INSERT INTO equipment_request_items
-          (id, request_id, equipment_id, requested_quantity)
-         VALUES (?, ?, ?, ?)`,
-        [randomUUID(), requestId, item.equipmentId, item.requestedQuantity],
+          (id, request_id, equipment_id, equipment_name, equipment_category, requested_quantity)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          randomUUID(),
+          requestId,
+          item.equipmentId,
+          item.equipmentName,
+          item.equipmentCategory,
+          item.requestedQuantity,
+        ],
       );
     }
   }
@@ -462,8 +525,7 @@ function createEquipmentRequestService(pool) {
           OR CONCAT_WS(' ', e.first_name, e.last_name) LIKE ?
           OR EXISTS (
             SELECT 1 FROM equipment_request_items si
-            INNER JOIN equipment se ON se.id = si.equipment_id
-            WHERE si.request_id = r.id AND se.name LIKE ?
+            WHERE si.request_id = r.id AND si.equipment_name LIKE ?
           )
         )`);
         values.push(pattern, pattern, pattern, pattern, pattern);
@@ -587,7 +649,8 @@ function createEquipmentRequestService(pool) {
       const requestId = randomUUID();
       try {
         await connection.beginTransaction();
-        await validateItemStock(connection, access.hospitalId, payload.items);
+      const items = await resolveItems(connection, access.hospitalId, payload.items);
+      await validateItemStock(connection, access.hospitalId, items);
         await connection.execute(
           `INSERT INTO equipment_requests
             (id, hospital_id, employee_id, requested_by_user_id, department, priority, reason,
@@ -606,7 +669,7 @@ function createEquipmentRequestService(pool) {
             JSON.stringify(payload.supportingDocuments),
           ],
         );
-        await insertItems(connection, requestId, payload.items);
+        await insertItems(connection, requestId, items);
         const request = { id: requestId, hospital_id: access.hospitalId };
         await writeHistory(connection, access, request, "submitted", null, "pending");
         await insertAdminNotifications(
@@ -642,9 +705,10 @@ function createEquipmentRequestService(pool) {
         if (!["pending", "info_requested"].includes(current.status)) {
           throw requestError("Only requests awaiting review can be edited.", 409);
         }
-        await validateItemStock(connection, access.hospitalId, payload.items, requestId);
+        const items = await resolveItems(connection, access.hospitalId, payload.items);
+        await validateItemStock(connection, access.hospitalId, items, requestId);
         await connection.execute("DELETE FROM equipment_request_items WHERE request_id = ?", [requestId]);
-        await insertItems(connection, requestId, payload.items);
+        await insertItems(connection, requestId, items);
         await connection.execute(
           `UPDATE equipment_requests
            SET department = ?, priority = ?, reason = ?, description = ?, required_date = ?,
@@ -741,7 +805,7 @@ function createEquipmentRequestService(pool) {
         if (action === "reject") nextStatus = "rejected";
         if (action === "approve") {
           const [items] = await connection.execute(
-            `SELECT id, equipment_id, requested_quantity
+            `SELECT id, equipment_id, equipment_name, requested_quantity
              FROM equipment_request_items WHERE request_id = ? ORDER BY equipment_id FOR UPDATE`,
             [requestId],
           );
@@ -754,12 +818,20 @@ function createEquipmentRequestService(pool) {
             if (!Number.isSafeInteger(value) || value < 0 || value > Number(item.requested_quantity)) {
               throw requestError("Approved quantities must be whole numbers no greater than the requested amounts.");
             }
+            if (value > 0 && !item.equipment_id) {
+              throw requestError(
+                `Add or activate "${item.equipment_name}" in Equipment Master before approving it.`,
+                409,
+              );
+            }
             return { ...item, approvedQuantity: value };
           });
           if (!proposed.some((item) => item.approvedQuantity > 0)) {
             throw requestError("Approve at least one unit, or reject the request.");
           }
-          for (const item of [...proposed].sort((a, b) => a.equipment_id.localeCompare(b.equipment_id))) {
+          for (const item of proposed
+            .filter((entry) => entry.approvedQuantity > 0)
+            .sort((a, b) => a.equipment_id.localeCompare(b.equipment_id))) {
             if (item.approvedQuantity === 0) continue;
             const available = await availableStock(connection, item.equipment_id, request.hospital_id, requestId, true);
             if (item.approvedQuantity > available) {

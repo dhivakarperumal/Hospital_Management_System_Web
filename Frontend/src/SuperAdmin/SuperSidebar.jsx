@@ -8,7 +8,6 @@ import {
   CreditCard,
   Layers3,
   LayoutDashboard,
-  Package,
   Settings,
   Users,
   UserRound,

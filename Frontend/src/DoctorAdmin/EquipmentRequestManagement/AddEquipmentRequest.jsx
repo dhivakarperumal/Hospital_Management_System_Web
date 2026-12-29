@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, FileText, Plus, Trash2, UploadCloud } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-hot-toast";
@@ -21,7 +21,7 @@ const ALLOWED_FILE_TYPES = new Set([
   "image/webp",
   "application/pdf",
 ]);
-const EMPTY_ITEM = { equipmentId: "", requestedQuantity: "1" };
+const EMPTY_ITEM = { equipmentId: "", equipmentName: "", requestedQuantity: "1" };
 
 function localDateValue() {
   const date = new Date();
@@ -105,11 +105,6 @@ export default function AddEquipmentRequest() {
     return () => controller.abort();
   }, [id, isEditing]);
 
-  const selectedIds = useMemo(
-    () => new Set(form.items.map((item) => item.equipmentId).filter(Boolean)),
-    [form.items],
-  );
-
   const updateItem = (index, changes) => {
     setForm((current) => ({
       ...current,
@@ -119,17 +114,26 @@ export default function AddEquipmentRequest() {
     }));
   };
 
-  const selectEquipment = (index, equipmentId) => {
-    const equipment = options.equipment.find((item) => item.id === equipmentId);
-    updateItem(index, equipment
-      ? {
-        equipmentId,
-        equipmentName: equipment.name,
+  const enterEquipmentName = (index, equipmentName) => {
+    const matches = options.equipment.filter(
+      (equipment) => equipment.name.trim().toLocaleLowerCase() === equipmentName.trim().toLocaleLowerCase(),
+    );
+    if (matches.length === 1) {
+      const equipment = matches[0];
+      updateItem(index, {
+        equipmentId: equipment.id,
+        equipmentName,
         categoryName: equipment.categoryName,
         availableStock: equipment.availableStock,
-        requestedQuantity: "1",
-      }
-      : { equipmentId: "", equipmentName: "", categoryName: "", availableStock: 0 });
+      });
+      return;
+    }
+    updateItem(index, {
+      equipmentId: "",
+      equipmentName,
+      categoryName: "",
+      availableStock: 0,
+    });
   };
 
   const addItem = () => {
@@ -171,17 +175,20 @@ export default function AddEquipmentRequest() {
     event.preventDefault();
     setError("");
     const incompleteItem = form.items.find((item) => (
-      !item.equipmentId
+      !item.equipmentName?.trim()
       || !Number.isSafeInteger(Number(item.requestedQuantity))
       || Number(item.requestedQuantity) < 1
-      || Number(item.requestedQuantity) > Number(item.availableStock)
+      || (item.equipmentId && Number(item.requestedQuantity) > Number(item.availableStock))
     ));
     if (incompleteItem) {
-      toast.error("Select equipment and request a quantity within the available stock.");
+      toast.error("Enter an equipment name and a valid quantity within available master stock.");
       return;
     }
-    if (new Set(form.items.map((item) => item.equipmentId)).size !== form.items.length) {
-      toast.error("Each equipment item can only be added once.");
+    const itemKeys = form.items.map((item) => (
+      item.equipmentId || item.equipmentName.trim().toLocaleLowerCase()
+    ));
+    if (new Set(itemKeys).size !== form.items.length) {
+      toast.error("Each equipment name can only be added once.");
       return;
     }
 
@@ -198,7 +205,8 @@ export default function AddEquipmentRequest() {
         ...form,
         supportingDocuments: [...documents, ...uploadedDocuments],
         items: form.items.map((item) => ({
-          equipmentId: item.equipmentId,
+          equipmentId: item.equipmentId || null,
+          equipmentName: item.equipmentName.trim(),
           requestedQuantity: Number(item.requestedQuantity),
         })),
       };
@@ -238,7 +246,7 @@ export default function AddEquipmentRequest() {
         <div>
           <p className="text-xs font-black uppercase tracking-[0.18em] text-teal-700">Equipment Management</p>
           <h1 className="mt-1 text-2xl font-black text-slate-900">{isEditing ? "Edit Equipment Request" : "Request Equipment"}</h1>
-          <p className="mt-1 text-sm text-slate-500">Choose existing items from your hospital’s Equipment Master.</p>
+          <p className="mt-1 text-sm text-slate-500">Type equipment names. Existing master items load their category and stock automatically.</p>
         </div>
         <Link to={basePath} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">
           <ArrowLeft size={16} /> Request history
@@ -283,7 +291,7 @@ export default function AddEquipmentRequest() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-black text-slate-900">Equipment items</h2>
-              <p className="text-sm text-slate-500">Stock and category are loaded from Equipment Master.</p>
+              <p className="text-sm text-slate-500">Enter an item name. Names matching Equipment Master load category and stock.</p>
             </div>
             <button type="button" onClick={addItem} disabled={form.items.length >= 25} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white disabled:opacity-50">
               <Plus size={16} /> Add item
@@ -292,25 +300,16 @@ export default function AddEquipmentRequest() {
           {form.items.map((item, index) => {
             const currentEquipment = options.equipment.find((equipment) => equipment.id === item.equipmentId);
             return (
-              <div key={`${item.equipmentId || "new"}-${index}`} className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
+              <div key={index} className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
                 <label className="text-sm font-bold text-slate-700">
-                  Equipment *
-                  <select required value={item.equipmentId} onChange={(event) => selectEquipment(index, event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium">
-                    <option value="">Select existing equipment</option>
-                    {item.equipmentId && !currentEquipment && (
-                      <option value={item.equipmentId}>{item.equipmentName} · {item.categoryName} · unavailable</option>
-                    )}
-                    {options.equipment.map((equipment) => (
-                      <option key={equipment.id} value={equipment.id} disabled={equipment.availableStock < 1 || (selectedIds.has(equipment.id) && equipment.id !== item.equipmentId)}>
-                        {equipment.name} · {equipment.categoryName} · available {equipment.availableStock}
-                      </option>
-                    ))}
-                  </select>
-                  {item.equipmentId && <span className="mt-1 block text-xs font-medium text-slate-500">{item.categoryName || currentEquipment?.categoryName || "Category unavailable"} · {item.availableStock ?? currentEquipment?.availableStock ?? 0} available</span>}
+                  Equipment name *
+                  <input required type="text" maxLength={255} value={item.equipmentName || ""} onChange={(event) => enterEquipmentName(index, event.target.value)} placeholder="Enter equipment name" className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium" />
+                  {item.equipmentName && item.equipmentId && <span className="mt-1 block text-xs font-medium text-slate-500">{item.categoryName || currentEquipment?.categoryName || "Uncategorized"} · {item.availableStock ?? currentEquipment?.availableStock ?? 0} available in Equipment Master</span>}
+                  {item.equipmentName && !item.equipmentId && <span className="mt-1 block text-xs font-medium text-amber-700">No active Equipment Master match. Admin must add or activate it before approval and issuance.</span>}
                 </label>
                 <label className="text-sm font-bold text-slate-700">
                   Requested quantity *
-                  <input required type="number" min="1" max={item.availableStock ?? currentEquipment?.availableStock ?? 0} value={item.requestedQuantity} onChange={(event) => updateItem(index, { requestedQuantity: event.target.value })} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium" />
+                  <input required type="number" min="1" max={item.equipmentId ? (item.availableStock ?? currentEquipment?.availableStock ?? 0) : 100000} value={item.requestedQuantity} onChange={(event) => updateItem(index, { requestedQuantity: event.target.value })} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium" />
                 </label>
                 <button type="button" onClick={() => removeItem(index)} disabled={form.items.length === 1} aria-label="Remove equipment item" className="self-end inline-flex min-h-11 items-center justify-center rounded-xl border border-rose-200 bg-white px-3 text-rose-700 disabled:opacity-40">
                   <Trash2 size={17} />
@@ -318,8 +317,7 @@ export default function AddEquipmentRequest() {
               </div>
             );
           })}
-          {options.equipment.length === 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">There is no equipment in Equipment Master for this hospital yet.</p>}
-          {options.equipment.length > 0 && options.equipment.every((equipment) => equipment.availableStock < 1) && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">Equipment exists in the master, but none is currently available to request.</p>}
+          {options.equipment.length === 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">No active Equipment Master items are available. You can enter a name for admin review; it cannot be approved or issued until matched to an active master item.</p>}
         </section>
 
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -352,7 +350,7 @@ export default function AddEquipmentRequest() {
 
         <footer className="flex flex-wrap justify-end gap-3">
           <Link to={basePath} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-5 text-sm font-bold text-slate-700">Cancel</Link>
-          <button type="submit" disabled={saving || options.equipment.length === 0} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-teal-700 px-6 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="submit" disabled={saving} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-teal-700 px-6 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50">
             {saving ? "Submitting..." : isEditing ? "Save changes" : "Submit request"}
           </button>
         </footer>

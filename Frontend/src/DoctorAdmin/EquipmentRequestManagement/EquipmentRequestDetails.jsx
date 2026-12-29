@@ -73,7 +73,10 @@ export default function EquipmentRequestDetails() {
         if (!nextRequest) throw new Error("Equipment request was not returned.");
         setRequest(nextRequest);
         setRemarks(nextRequest.adminRemarks || "");
-        setApprovalQuantities(Object.fromEntries(nextRequest.items.map((item) => [item.id, item.requestedQuantity])));
+        setApprovalQuantities(Object.fromEntries(nextRequest.items.map((item) => [
+          item.id,
+          item.isMasterItem ? item.requestedQuantity : 0,
+        ])));
         setIssueQuantities(Object.fromEntries(nextRequest.items.map((item) => [
           item.id,
           Math.max(0, item.approvedQuantity - item.issuedQuantity),
@@ -282,7 +285,7 @@ export default function EquipmentRequestDetails() {
                 <tr key={item.id}>
                   <td className="px-4 py-4"><p className="font-black text-slate-900">{item.equipmentName}</p><p className="mt-1 text-xs text-slate-500">{item.equipmentCode}</p></td>
                   <td className="px-4 py-4 text-slate-700">{item.categoryName}</td>
-                  <td className="px-4 py-4 font-semibold text-slate-700">{item.availableStock} / {item.stockQuantity}</td>
+                  <td className="px-4 py-4 font-semibold text-slate-700">{item.isMasterItem ? `${item.availableStock} / ${item.stockQuantity}` : "Not linked to master"}</td>
                   <td className="px-4 py-4 font-black text-slate-800">{item.requestedQuantity}</td>
                   <td className="px-4 py-4 font-semibold text-slate-700">{item.approvedQuantity}</td>
                   <td className="px-4 py-4 font-semibold text-slate-700">{item.issuedQuantity}</td>
@@ -309,8 +312,8 @@ export default function EquipmentRequestDetails() {
                       <tr key={item.id}>
                         <td className="px-4 py-3 font-bold">{item.equipmentName}</td>
                         <td className="px-4 py-3">{item.requestedQuantity}</td>
-                        <td className="px-4 py-3">{item.availableStock}</td>
-                        <td className="px-4 py-3"><input type="number" min="0" max={item.requestedQuantity} value={approvalQuantities[item.id] ?? item.requestedQuantity} onChange={(event) => setApprovalQuantities((current) => ({ ...current, [item.id]: event.target.value }))} className="min-h-9 w-28 rounded-lg border border-slate-300 px-2 font-semibold" /></td>
+                        <td className="px-4 py-3">{item.isMasterItem ? item.availableStock : "Needs active master match"}</td>
+                        <td className="px-4 py-3"><input type="number" min="0" max={item.isMasterItem ? item.requestedQuantity : 0} disabled={!item.isMasterItem} value={approvalQuantities[item.id] ?? (item.isMasterItem ? item.requestedQuantity : 0)} onChange={(event) => setApprovalQuantities((current) => ({ ...current, [item.id]: event.target.value }))} className="min-h-9 w-28 rounded-lg border border-slate-300 px-2 font-semibold disabled:bg-slate-100 disabled:text-slate-500" /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -320,7 +323,7 @@ export default function EquipmentRequestDetails() {
                 <textarea rows={3} value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Add a review note or explain any partial approval." className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium" />
               </label>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={busy} onClick={() => saveReview("approve")} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-black text-white disabled:opacity-50"><Check size={16} /> Approve quantities</button>
+                <button type="button" disabled={busy || request.items.every((item) => !item.isMasterItem)} onClick={() => saveReview("approve")} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-black text-white disabled:opacity-50"><Check size={16} /> Approve quantities</button>
                 <button type="button" disabled={busy} onClick={() => saveReview("request_info")} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-violet-700 px-4 text-sm font-black text-white disabled:opacity-50"><RotateCcw size={16} /> Request information</button>
                 <button type="button" disabled={busy} onClick={() => saveReview("reject")} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-rose-700 px-4 text-sm font-black text-white disabled:opacity-50"><X size={16} /> Reject</button>
               </div>

@@ -1675,7 +1675,9 @@ async function initializeDatabase(pool) {
     CREATE TABLE IF NOT EXISTS equipment_request_items (
       id CHAR(36) NOT NULL PRIMARY KEY,
       request_id CHAR(36) NOT NULL,
-      equipment_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NULL,
+      equipment_name VARCHAR(255) NOT NULL,
+      equipment_category VARCHAR(255) NULL,
       requested_quantity INT UNSIGNED NOT NULL,
       approved_quantity INT UNSIGNED NOT NULL DEFAULT 0,
       issued_quantity INT UNSIGNED NOT NULL DEFAULT 0,
@@ -1687,6 +1689,33 @@ async function initializeDatabase(pool) {
       CONSTRAINT equipment_request_item_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [equipmentRequestItemColumns] = await pool.execute(
+    `SELECT COLUMN_NAME, IS_NULLABLE
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_request_items'`,
+  );
+  const equipmentRequestItemColumnNames = new Set(
+    equipmentRequestItemColumns.map((column) => column.COLUMN_NAME),
+  );
+  if (!equipmentRequestItemColumnNames.has("equipment_name")) {
+    await pool.query("ALTER TABLE equipment_request_items ADD COLUMN equipment_name VARCHAR(255) NULL AFTER equipment_id");
+  }
+  if (!equipmentRequestItemColumnNames.has("equipment_category")) {
+    await pool.query("ALTER TABLE equipment_request_items ADD COLUMN equipment_category VARCHAR(255) NULL AFTER equipment_name");
+  }
+  await pool.query(
+    `UPDATE equipment_request_items i
+     INNER JOIN equipment e ON e.id = i.equipment_id
+     LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
+     SET i.equipment_name = COALESCE(i.equipment_name, e.name),
+         i.equipment_category = COALESCE(i.equipment_category, c.name, e.category_name)
+     WHERE i.equipment_name IS NULL OR i.equipment_category IS NULL`,
+  );
+  const equipmentIdColumn = equipmentRequestItemColumns.find((column) => column.COLUMN_NAME === "equipment_id");
+  if (equipmentIdColumn?.IS_NULLABLE === "NO") {
+    await pool.query("ALTER TABLE equipment_request_items MODIFY equipment_id CHAR(36) NULL");
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_request_history (
