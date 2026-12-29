@@ -120,7 +120,6 @@ export default function LabTestWorkspace({
   const [doctorRequests, setDoctorRequests] = useState([]);
   const [localRecords, setLocalRecords] = useState([]);
   const [loadingRequests, setLoadingRequests] = useState(Boolean(sampleType));
-  const [catalogQuery, setCatalogQuery] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
@@ -287,15 +286,6 @@ export default function LabTestWorkspace({
       return matchesQuery && matchesStatus;
     });
   }, [query, records, statusFilter]);
-
-  const filteredCatalog = useMemo(() => {
-    const normalized = catalogQuery.trim().toLowerCase();
-    if (!normalized) return testCatalog;
-    return testCatalog.filter((item) =>
-      String(item.name).toLowerCase().includes(normalized)
-      || String(item.shortName).toLowerCase().includes(normalized),
-    );
-  }, [catalogQuery, testCatalog]);
 
   const completedCount = records.filter((item) =>
     ["completed", "report uploaded", "reviewed by doctor"].includes(String(item.status || "").toLowerCase()),
@@ -680,86 +670,6 @@ export default function LabTestWorkspace({
           </div>
         </div>
       </section>
-
-      {testCatalog.length > 0 && (
-        <section
-          className="rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-[#082B59]/12 backdrop-blur-md"
-          style={{
-            boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.16), 0 4px 14px -6px rgba(0, 135, 127, 0.1)",
-          }}
-        >
-          <div className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#e6f0ff] to-[#c4dcff] text-[#082B59]">
-                <ClipboardList className="h-5 w-5" strokeWidth={2} />
-              </span>
-              <div>
-                <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">
-                  {title} Directory ({filteredCatalog.length} tests)
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Standard {title.toLowerCase()} panels available for doctor test orders and lab entry
-                </p>
-              </div>
-            </div>
-            <label className="flex h-9 w-full items-center gap-2 rounded-full border border-slate-200/80 bg-white px-3.5 sm:w-64">
-              <Search className="h-3.5 w-3.5 shrink-0 text-[#00877F]" />
-              <input
-                aria-label={`Search ${title} catalog`}
-                className="w-full bg-transparent text-xs font-medium text-slate-700 outline-none placeholder:text-slate-400"
-                onChange={(event) => setCatalogQuery(event.target.value)}
-                placeholder="Filter test name or short name..."
-                value={catalogQuery}
-              />
-            </label>
-          </div>
-          <div className="px-4 pb-4 sm:px-5">
-            <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] border-separate border-spacing-0 text-left">
-                  <thead className="bg-[#082B59]">
-                    <tr>
-                      <th className="w-20 border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.07em] text-white first:rounded-tl-2xl">
-                        No.
-                      </th>
-                      <th className="border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.07em] text-white">
-                        Test Name
-                      </th>
-                      <th className="border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.07em] text-white last:rounded-tr-2xl">
-                        Short Name
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredCatalog.map((item) => (
-                      <tr className="transition hover:bg-[#f2f6fb]" key={item.no}>
-                        <td className="border-b border-slate-100 px-4 py-2.5 text-xs font-bold text-[#082B59]">
-                          {item.no}
-                        </td>
-                        <td className="border-b border-slate-100 px-4 py-2.5 text-xs font-semibold text-[#082B59]">
-                          {item.name}
-                        </td>
-                        <td className="border-b border-slate-100 px-4 py-2.5">
-                          <span className="inline-flex rounded-full bg-[#e2faf5] px-3 py-0.5 text-[11px] font-bold text-[#007a73]">
-                            {item.shortName}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                    {!filteredCatalog.length && (
-                      <tr>
-                        <td className="px-4 py-8 text-center text-xs text-slate-500" colSpan={3}>
-                          No tests match your filter.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
 
       {isAddOpen && (
         <FormModal
