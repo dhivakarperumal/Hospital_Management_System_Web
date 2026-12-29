@@ -88,14 +88,6 @@ function createPharmacyOrderService(pool) {
     };
   }
 
-  async function updatePrescriptionPayment(connection, prescriptionId, paymentStatus, actorUserId) {
-    if (!prescriptionId) return;
-    await connection.execute(
-      "UPDATE prescriptions SET payment_status = ?, updated_by = ? WHERE id = ?",
-      [paymentStatus, actorUserId, prescriptionId],
-    );
-  }
-
   return {
     async list() {
       const [orders] = await pool.execute(
@@ -352,7 +344,6 @@ function createPharmacyOrderService(pool) {
             });
           }
         }
-        await updatePrescriptionPayment(connection, order.prescription_id, paymentStatus, actorUserId);
         await connection.commit();
         return readOrder(connection, orderId);
       } catch (error) {
@@ -423,7 +414,6 @@ function createPharmacyOrderService(pool) {
            WHERE id = ?`,
           [amountPaid, balance, paymentStatus, actorUserId, orderId],
         );
-        await updatePrescriptionPayment(connection, order.prescription_id, paymentStatus, actorUserId);
         await connection.commit();
         return readOrder(connection, orderId);
       } catch (error) {

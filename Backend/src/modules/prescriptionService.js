@@ -56,9 +56,9 @@ function createPrescriptionService(pool) {
             id, prescription_code, prescription_date, prescription_image,
             patient_name, patient_id, patient_age, patient_gender, patient_mobile, patient_blood_group,
             medicine_items,
-            pharmacist_id, pharmacist_name, total_amount, payment_status,
+            pharmacist_id, pharmacist_name, total_amount,
             created_by, updated_by, superadmin_id
-          ) VALUES (${Array(18).fill("?").join(", ")})`,
+          ) VALUES (${Array(17).fill("?").join(", ")})`,
           [
             id,
             prescriptionCode,
@@ -74,7 +74,6 @@ function createPrescriptionService(pool) {
             actorId,
             users[0].username,
             prescription.totalAmount,
-            prescription.paymentStatus,
             actorUserId,
             actorUserId,
             actorId,

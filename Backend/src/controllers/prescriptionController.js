@@ -1,5 +1,4 @@
 const FREQUENCIES = new Set(["morning", "afternoon", "evening", "night"]);
-const PAYMENT_STATUSES = new Set(["unpaid", "paid", "partial"]);
 const GENDERS = new Set(["female", "male", "other", "prefer_not_to_say"]);
 const BLOOD_GROUPS = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "UNKNOWN"]);
 const MAX_TOTAL_AMOUNT = 9999999999.99;
@@ -105,7 +104,6 @@ function parseRow(row) {
     pharmacistId: row.pharmacist_id,
     pharmacistName: row.pharmacist_name,
     totalAmount: row.total_amount,
-    paymentStatus: row.payment_status,
     createdBy: row.created_by,
     createdAt: row.created_at,
     updatedBy: row.updated_by,
@@ -134,9 +132,6 @@ function createPrescriptionController(service) {
     async create(request, response, next) {
       try {
         const body = request.body || {};
-        if (!PAYMENT_STATUSES.has(body.paymentStatus)) {
-          throw validationError("Payment status must be unpaid, paid, or partial.");
-        }
         const patientName = readText(body.patientName, "Patient name", { required: true });
         const patientId = readText(body.patientId, "Patient ID", { required: true, max: 64 });
         const patientAge = readPatientAge(body.patientAge);
@@ -173,7 +168,6 @@ function createPrescriptionController(service) {
           patientBloodGroup,
           medicineItems,
           totalAmount,
-          paymentStatus: body.paymentStatus,
         };
         const row = await service.create(prescription, request.auth.user_id, request.auth.id);
         return response.status(201).json({

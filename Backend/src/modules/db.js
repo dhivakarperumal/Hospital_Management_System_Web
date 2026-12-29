@@ -1259,7 +1259,6 @@ async function initializeDatabase(pool) {
       pharmacist_id BIGINT UNSIGNED NOT NULL,
       pharmacist_name VARCHAR(191) NOT NULL,
       total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
-      payment_status ENUM('unpaid', 'paid', 'partial') NOT NULL DEFAULT 'unpaid',
       created_by VARCHAR(255) NOT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_by VARCHAR(255) NOT NULL,
@@ -1289,6 +1288,9 @@ async function initializeDatabase(pool) {
     if (!existingPrescriptionColumns.has(column)) {
       await pool.query(`ALTER TABLE prescriptions ADD COLUMN ${column} ${definition}`);
     }
+  }
+  if (existingPrescriptionColumns.has("payment_status")) {
+    await pool.query("ALTER TABLE prescriptions DROP COLUMN payment_status");
   }
 
   await pool.query(`
