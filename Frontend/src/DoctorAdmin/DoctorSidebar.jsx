@@ -62,7 +62,7 @@ const NAV_GROUPS = [
             icon: Stethoscope,
             exact: true,
           },
-          { path: "/doctor/patients", label: "All Patients", icon: FileText, exact: true },
+          { path: "/doctor/consultation/patients", label: "All Patients", icon: FileText, exact: true },
           {
             path: "/doctor/treatments",
             label: "Treatment Management",
