@@ -704,11 +704,12 @@ function createAppointmentService(pool) {
          FROM hospital_employees e
          INNER JOIN users u ON u.id = e.user_id
          WHERE u.hospital_id = ? AND u.status = 'active' AND e.account_status = 'active'
+           AND e.employment_status = 'Active' AND e.deleted_at IS NULL
            AND (? = '' OR LOWER(TRIM(e.department)) = LOWER(TRIM(?))
              OR LOWER(TRIM(e.professional_specialization)) = LOWER(TRIM(?))
              OR JSON_SEARCH(e.education, 'one', ?, NULL, '$[*].specialization') IS NOT NULL)
-           AND (LOWER(e.designation) LIKE '%doctor%' OR LOWER(e.role) = 'doctor'
-             OR LOWER(e.login_role) = 'doctor' OR e.professional_registration_number IS NOT NULL)
+           AND (LOWER(TRIM(e.role)) = 'doctor' OR LOWER(TRIM(e.login_role)) = 'doctor'
+             OR LOWER(TRIM(u.role)) = 'doctor')
          ORDER BY e.first_name, e.last_name`,
         [
           actor.hospital_id,
