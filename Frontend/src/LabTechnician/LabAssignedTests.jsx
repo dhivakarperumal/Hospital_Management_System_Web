@@ -72,7 +72,12 @@ export default function LabAssignedTests() {
       const sampleType = String(item.sampleType || "").toLowerCase();
       const patientKey = String(item.patientUuid || item.patientId || "").trim().toLowerCase();
       const groupKey = sampleType.includes("blood") && patientKey
-        ? `blood:${patientKey}`
+        ? `blood:${JSON.stringify([
+          patientKey,
+          item.status || "Assigned",
+          String(item.dueDate || "").slice(0, 10),
+          item.reportId ? "uploaded" : "not-uploaded",
+        ])}`
         : `item:${item.id}`;
       if (!groups.has(groupKey)) groups.set(groupKey, []);
       groups.get(groupKey).push(item);
