@@ -1152,23 +1152,24 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         reportPath = path.join(PRIVATE_REPORT_DIRECTORY, filename);
         await fs.writeFile(reportPath, file.buffer, { flag: "wx" });
 
-        const representative = items[0];
-        await connection.execute(
-          `INSERT INTO lab_test_reports
-            (hospital_id, assignment_item_id, patient_id, report_file, result_summary, result_date,
-             uploaded_by, uploaded_by_employee_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            employee.hospital_id,
-            representative.id,
-            representative.patient_id,
-            filename,
-            summary || null,
-            resultDate,
-            actorUserId,
-            employee.employee_id,
-          ],
-        );
+        for (const item of items) {
+          await connection.execute(
+            `INSERT INTO lab_test_reports
+              (hospital_id, assignment_item_id, patient_id, report_file, result_summary, result_date,
+               uploaded_by, uploaded_by_employee_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              employee.hospital_id,
+              item.id,
+              item.patient_id,
+              filename,
+              summary || null,
+              resultDate,
+              actorUserId,
+              employee.employee_id,
+            ],
+          );
+        }
         await connection.execute(
           `UPDATE lab_test_assignment_items
            SET status = 'Report Uploaded'
