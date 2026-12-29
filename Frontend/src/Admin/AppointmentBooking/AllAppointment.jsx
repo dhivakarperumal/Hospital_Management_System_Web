@@ -934,45 +934,45 @@ export default function AllAppointment({ basePath = "/admin/appointments" } = {}
                         </button>
                       )}
                       <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
-                      <button
-                        type="button"
-                        title="View details"
-                        aria-label={`View details for ${item.appointment_code}`}
-                        onClick={() => openDetails(item)}
-                        className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
-                      >
-                        <Eye size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        title="Edit appointment"
-                        aria-label={`Edit ${item.appointment_code}`}
-                        onClick={() => navigate(`${basePath}/${item.id}/edit`)}
-                        className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        title="Print receipt"
-                        aria-label={`Print receipt for ${item.appointment_code}`}
-                        onClick={() => printReceipt(item)}
-                        className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
-                      >
-                        <Printer size={15} />
-                      </button>
-                      {!isLocked && (
                         <button
                           type="button"
-                          title="Cancel appointment"
-                          aria-label={`Cancel ${item.appointment_code}`}
-                          disabled={busyId === item.id}
-                          onClick={() => changeStatus(item, "Cancelled")}
-                          className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition disabled:opacity-40"
+                          title="View details"
+                          aria-label={`View details for ${item.appointment_code}`}
+                          onClick={() => openDetails(item)}
+                          className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
                         >
-                          <Ban size={15} />
+                          <Eye size={15} />
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          title="Edit appointment"
+                          aria-label={`Edit ${item.appointment_code}`}
+                          onClick={() => navigate(`${basePath}/${item.id}/edit`)}
+                          className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          title="Print receipt"
+                          aria-label={`Print receipt for ${item.appointment_code}`}
+                          onClick={() => printReceipt(item)}
+                          className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+                        >
+                          <Printer size={15} />
+                        </button>
+                        {!isLocked && (
+                          <button
+                            type="button"
+                            title="Cancel appointment"
+                            aria-label={`Cancel ${item.appointment_code}`}
+                            disabled={busyId === item.id}
+                            onClick={() => changeStatus(item, "Cancelled")}
+                            className="superadmin-shop-icon-btn-rose cursor-pointer rounded-lg p-2 transition disabled:opacity-40"
+                          >
+                            <Ban size={15} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
