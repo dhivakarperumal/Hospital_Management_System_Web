@@ -1330,6 +1330,9 @@ async function initializeDatabase(pool) {
     ["patient_gender", "VARCHAR(32) NULL"],
     ["patient_mobile", "VARCHAR(32) NULL"],
     ["patient_blood_group", "VARCHAR(8) NULL"],
+    ["doctor_prescription_id", "CHAR(36) NULL UNIQUE"],
+    ["doctor_name", "VARCHAR(191) NULL"],
+    ["source", "VARCHAR(24) NOT NULL DEFAULT 'pharmacist'"],
   ];
   for (const [column, definition] of patientColumnMigrations) {
     if (!existingPrescriptionColumns.has(column)) {
