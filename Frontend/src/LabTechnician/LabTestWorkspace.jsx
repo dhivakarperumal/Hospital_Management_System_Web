@@ -25,11 +25,14 @@ import {
 } from "./LabWorkflowModals";
 import {
   createDiagnosticDetails,
+  createDiagnosticPaymentDetails,
   formatDiagnosticDetails,
   getDiagnosticKind,
   getDiagnosticLabel,
+  parseDiagnosticSummary,
 } from "./diagnosticWorkflowUtils";
 import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
+import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
 import {
   CustomFilterSelect,
   GlassMetric,
@@ -140,6 +143,7 @@ export default function LabTestWorkspace({
   const [reportFile, setReportFile] = useState(null);
   const [reportSummary, setReportSummary] = useState("");
   const [diagnosticDetails, setDiagnosticDetails] = useState(createDiagnosticDetails(null));
+  const [diagnosticPayment, setDiagnosticPayment] = useState(createDiagnosticPaymentDetails(null));
   const [resultDate, setResultDate] = useState(nowLocalInput());
   const [savingReport, setSavingReport] = useState(false);
   const [updatingRecordId, setUpdatingRecordId] = useState(null);
@@ -154,6 +158,10 @@ export default function LabTestWorkspace({
   });
   const diagnosticKind = getDiagnosticKind(sampleType);
   const diagnosticLabel = getDiagnosticLabel(diagnosticKind);
+  const viewingDiagnosticKind = getDiagnosticKind(viewingRecord?.sampleType);
+  const viewingDiagnosticDetails = parseDiagnosticSummary(
+    viewingRecord?.resultSummary || viewingRecord?.sampleResultSummary,
+  );
 
   useEffect(() => {
     if (!sampleType) return undefined;
@@ -354,6 +362,7 @@ export default function LabTestWorkspace({
     setReportFile(null);
     setReportSummary("");
     setDiagnosticDetails(createDiagnosticDetails(record));
+    setDiagnosticPayment(createDiagnosticPaymentDetails(record));
     setResultDate(nowLocalInput());
   };
 
@@ -382,12 +391,23 @@ export default function LabTestWorkspace({
     const acquisitionSummary = formatDiagnosticDetails(diagnosticKind, diagnosticDetails);
     formData.append("resultSummary", [acquisitionSummary, reportSummary.trim()].filter(Boolean).join("\n\n"));
     formData.append("resultDate", resultDate);
-    formData.append("itemIds", JSON.stringify(uploadingRecord.itemIds?.length
+    const itemIds = uploadingRecord.itemIds?.length
       ? uploadingRecord.itemIds
-      : [uploadingRecord.itemId]));
+      : [uploadingRecord.itemId];
+    if (diagnosticKind) {
+      formData.append("reportAmount", diagnosticPayment.reportAmount);
+      formData.append("amountPaid", diagnosticPayment.amountPaid);
+      formData.append("paymentMethod", diagnosticPayment.paymentMethod);
+      formData.append("paymentReference", diagnosticPayment.paymentReference);
+    } else {
+      formData.append("itemIds", JSON.stringify(itemIds));
+    }
     setSavingReport(true);
     try {
-      await api.post("/lab-tests/report-group", formData);
+      const reportUrl = diagnosticKind
+        ? `/lab-tests/${uploadingRecord.itemId}/report`
+        : "/lab-tests/report-group";
+      await api.post(reportUrl, formData);
       toast.success("PDF report uploaded securely.");
       setUploadingRecord(null);
       setLoadingRequests(true);
@@ -892,48 +912,101 @@ export default function LabTestWorkspace({
               </section>
             )}
 
-            <section>
-              <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Specimen &amp; Result</h4>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <DetailField label="Container / Tube ID" value={viewingRecord.containerId} />
-                <DetailField label="Container / Tube Type" value={viewingRecord.containerType} />
-                <DetailField
-                  label="Sample Volume"
-                  value={viewingRecord.sampleVolumeMl ? `${viewingRecord.sampleVolumeMl} mL` : ""}
-                />
-                <DetailField label="Sample Quality" value={viewingRecord.sampleQuality} />
-                <DetailField label="Collected Date & Time" value={formatDateTime(viewingRecord.collectedAt)} />
-                <DetailField label="Result Date & Time" value={formatDateTime(viewingRecord.resultDate)} />
-                <DetailField label="Storage Location / Rack" value={viewingRecord.storageLocation} />
-                <DetailField label="Collection Site / Method" value={viewingRecord.collectionSite} />
-                <DetailField label="Result Summary" value={viewingRecord.resultSummary || viewingRecord.sampleResultSummary} className="sm:col-span-2" />
-                <DetailField label="Critical Result" value={viewingRecord.isCriticalValue ? "Yes" : "No"} />
-                <DetailField
-                  label="Report PDF"
-                  value={viewingRecord.reportId ? `Uploaded ${formatDateTime(viewingRecord.reportUploadedAt)}` : ""}
-                />
-                <DetailField label="Report Review Status" value={viewingRecord.doctorReviewStatus} />
-                <DetailField label="Doctor Comments" value={viewingRecord.doctorComments} className="sm:col-span-2" />
-              </div>
-            </section>
+            {viewingDiagnosticKind ? (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Diagnostic Study &amp; Result</h4>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <DetailField label="Performed / Result Date & Time" value={formatDateTime(viewingRecord.resultDate)} />
+                  <DetailField
+                    label="Report PDF"
+                    value={viewingRecord.reportId ? `Uploaded ${formatDateTime(viewingRecord.reportUploadedAt)}` : ""}
+                  />
+                  {viewingDiagnosticKind === "scan" && (
+                    <>
+                      <DetailField label="Modality" value={viewingDiagnosticDetails.modality} />
+                      <DetailField label="Body Region" value={viewingDiagnosticDetails.bodyRegion} />
+                      <DetailField label="Study / PACS Reference" value={viewingDiagnosticDetails.studyReference} />
+                    </>
+                  )}
+                  {viewingDiagnosticKind === "xray" && (
+                    <>
+                      <DetailField label="Body Region" value={viewingDiagnosticDetails.bodyRegion} />
+                      <DetailField label="View / Projection" value={viewingDiagnosticDetails.projection} />
+                      <DetailField label="Study / PACS Reference" value={viewingDiagnosticDetails.studyReference} />
+                    </>
+                  )}
+                  {viewingDiagnosticKind === "ecg" && (
+                    <>
+                      <DetailField label="ECG Type" value={viewingDiagnosticDetails.ecgType} />
+                      <DetailField label="Acquisition Quality" value={viewingDiagnosticDetails.acquisitionQuality} />
+                      <DetailField label="Tracing Reference" value={viewingDiagnosticDetails.studyReference} />
+                    </>
+                  )}
+                  {viewingDiagnosticDetails.additionalSummary && (
+                    <DetailField label="Additional Report Summary" value={viewingDiagnosticDetails.additionalSummary} className="sm:col-span-2" />
+                  )}
+                  <DetailField label="Report Review Status" value={viewingRecord.doctorReviewStatus} />
+                  <DetailField label="Doctor Comments" value={viewingRecord.doctorComments} className="sm:col-span-2" />
+                </div>
+              </section>
+            ) : (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Specimen &amp; Result</h4>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <DetailField label="Container / Tube ID" value={viewingRecord.containerId} />
+                  <DetailField label="Container / Tube Type" value={viewingRecord.containerType} />
+                  <DetailField
+                    label="Sample Volume"
+                    value={viewingRecord.sampleVolumeMl ? `${viewingRecord.sampleVolumeMl} mL` : ""}
+                  />
+                  <DetailField label="Sample Quality" value={viewingRecord.sampleQuality} />
+                  <DetailField label="Collected Date & Time" value={formatDateTime(viewingRecord.collectedAt)} />
+                  <DetailField label="Result Date & Time" value={formatDateTime(viewingRecord.resultDate)} />
+                  <DetailField label="Storage Location / Rack" value={viewingRecord.storageLocation} />
+                  <DetailField label="Collection Site / Method" value={viewingRecord.collectionSite} />
+                  <DetailField label="Result Summary" value={viewingRecord.resultSummary || viewingRecord.sampleResultSummary} className="sm:col-span-2" />
+                  <DetailField label="Critical Result" value={viewingRecord.isCriticalValue ? "Yes" : "No"} />
+                  <DetailField
+                    label="Report PDF"
+                    value={viewingRecord.reportId ? `Uploaded ${formatDateTime(viewingRecord.reportUploadedAt)}` : ""}
+                  />
+                  <DetailField label="Report Review Status" value={viewingRecord.doctorReviewStatus} />
+                  <DetailField label="Doctor Comments" value={viewingRecord.doctorComments} className="sm:col-span-2" />
+                </div>
+              </section>
+            )}
 
-            <section>
-              <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Payment &amp; Handover</h4>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <DetailField label="Test Fee" value={viewingRecord.reportAmount != null ? `₹${viewingRecord.reportAmount}` : ""} />
-                <DetailField label="Payment Status" value={viewingRecord.paymentStatus} />
-                <DetailField label="Amount Paid" value={viewingRecord.amountPaid != null ? `₹${viewingRecord.amountPaid}` : ""} />
-                <DetailField label="Payment Method" value={viewingRecord.paymentMethod} />
-                <DetailField label="Payment Reference" value={viewingRecord.paymentReference} />
-                <DetailField label="Payment Date" value={formatDateTime(viewingRecord.paymentDate)} />
-                <DetailField label="Handover Status" value={viewingRecord.handoverStatus} />
-                <DetailField label="Handover Date & Time" value={formatDateTime(viewingRecord.handedOverAt)} />
-                <DetailField label="Handover Mode" value={viewingRecord.handoverMode} />
-                <DetailField label="Received By" value={viewingRecord.receivedByName} />
-                <DetailField label="Receiver Relationship" value={viewingRecord.receivedByRelation} />
-                <DetailField label="Receiver Mobile" value={viewingRecord.receivedByMobile} />
-              </div>
-            </section>
+            {viewingDiagnosticKind ? (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Payment</h4>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <DetailField label="Test Fee" value={viewingRecord.reportAmount != null ? `₹${viewingRecord.reportAmount}` : ""} />
+                  <DetailField label="Payment Status" value={viewingRecord.paymentStatus} />
+                  <DetailField label="Amount Collected" value={viewingRecord.amountPaid != null ? `₹${viewingRecord.amountPaid}` : ""} />
+                  <DetailField label="Payment Method" value={viewingRecord.paymentMethod} />
+                  <DetailField label="Payment Reference" value={viewingRecord.paymentReference} />
+                  <DetailField label="Payment Date" value={formatDateTime(viewingRecord.paymentDate)} />
+                </div>
+              </section>
+            ) : (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Payment &amp; Handover</h4>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <DetailField label="Test Fee" value={viewingRecord.reportAmount != null ? `₹${viewingRecord.reportAmount}` : ""} />
+                  <DetailField label="Payment Status" value={viewingRecord.paymentStatus} />
+                  <DetailField label="Amount Paid" value={viewingRecord.amountPaid != null ? `₹${viewingRecord.amountPaid}` : ""} />
+                  <DetailField label="Payment Method" value={viewingRecord.paymentMethod} />
+                  <DetailField label="Payment Reference" value={viewingRecord.paymentReference} />
+                  <DetailField label="Payment Date" value={formatDateTime(viewingRecord.paymentDate)} />
+                  <DetailField label="Handover Status" value={viewingRecord.handoverStatus} />
+                  <DetailField label="Handover Date & Time" value={formatDateTime(viewingRecord.handedOverAt)} />
+                  <DetailField label="Handover Mode" value={viewingRecord.handoverMode} />
+                  <DetailField label="Received By" value={viewingRecord.receivedByName} />
+                  <DetailField label="Receiver Relationship" value={viewingRecord.receivedByRelation} />
+                  <DetailField label="Receiver Mobile" value={viewingRecord.receivedByMobile} />
+                </div>
+              </section>
+            )}
 
             <DetailField label="Clinical Notes / Instructions" value={viewingRecord.notes || viewingRecord.instructions} />
           </div>
@@ -1007,6 +1080,9 @@ export default function LabTestWorkspace({
               onChange={setDiagnosticDetails}
               sampleType={sampleType}
             />
+            {diagnosticKind && (
+              <DiagnosticPaymentFields details={diagnosticPayment} onChange={setDiagnosticPayment} />
+            )}
             <label className="block text-xs font-semibold text-[#082B59]">
               {getDiagnosticKind(sampleType) ? "Additional report summary" : "Result Summary"}
               <textarea

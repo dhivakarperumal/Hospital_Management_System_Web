@@ -135,6 +135,7 @@ function createLabTestController(service) {
           request.file,
           request.body?.resultSummary,
           request.body?.resultDate,
+          request.body || {},
         );
         if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
         return response.status(201).json({ message: "Lab report uploaded.", ...result });

@@ -4,11 +4,13 @@ import { toast } from "react-hot-toast";
 import api from "../api";
 import {
   createDiagnosticDetails,
+  createDiagnosticPaymentDetails,
   formatDiagnosticDetails,
   getDiagnosticKind,
   getDiagnosticLabel,
 } from "./diagnosticWorkflowUtils";
 import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
+import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
 import { CollectSampleModal } from "./LabWorkflowModals";
 
 const PAGE_SIZE = 25;
@@ -72,6 +74,7 @@ export default function LabAssignedTests() {
   const [resultSummary, setResultSummary] = useState("");
   const [resultDate, setResultDate] = useState("");
   const [diagnosticDetails, setDiagnosticDetails] = useState(createDiagnosticDetails(null));
+  const [diagnosticPayment, setDiagnosticPayment] = useState(createDiagnosticPaymentDetails(null));
   const [savingReport, setSavingReport] = useState(false);
 
   const groupedAssignments = useMemo(() => {
@@ -157,6 +160,7 @@ export default function LabAssignedTests() {
     setReportFile(null);
     setResultSummary("");
     setDiagnosticDetails(createDiagnosticDetails(item));
+    setDiagnosticPayment(createDiagnosticPaymentDetails(item));
     const now = new Date();
     const pad = (value) => String(value).padStart(2, "0");
     setResultDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`);
@@ -174,6 +178,12 @@ export default function LabAssignedTests() {
     const acquisitionSummary = formatDiagnosticDetails(diagnosticKind, diagnosticDetails);
     formData.append("resultSummary", [acquisitionSummary, resultSummary.trim()].filter(Boolean).join("\n\n"));
     formData.append("resultDate", resultDate);
+    if (diagnosticKind) {
+      formData.append("reportAmount", diagnosticPayment.reportAmount);
+      formData.append("amountPaid", diagnosticPayment.amountPaid);
+      formData.append("paymentMethod", diagnosticPayment.paymentMethod);
+      formData.append("paymentReference", diagnosticPayment.paymentReference);
+    }
     const itemIds = uploading.itemIds?.length ? uploading.itemIds : [uploading.id];
     if (itemIds.length > 1) formData.append("itemIds", JSON.stringify(itemIds));
     setSavingReport(true);
@@ -446,6 +456,9 @@ export default function LabAssignedTests() {
                 onChange={setDiagnosticDetails}
                 sampleType={uploading.sampleType}
               />
+              {getDiagnosticKind(uploading.sampleType) && (
+                <DiagnosticPaymentFields details={diagnosticPayment} onChange={setDiagnosticPayment} />
+              )}
               <label className="block">
                 <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   {getDiagnosticKind(uploading.sampleType) ? "Additional report summary" : "Result summary"}
