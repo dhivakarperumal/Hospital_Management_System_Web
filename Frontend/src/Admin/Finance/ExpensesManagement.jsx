@@ -47,6 +47,7 @@ const SOURCE_TABS = [
   { id: "lab_technician", label: "Lab Reports" },
   { id: "manual", label: "Operating Expenses" },
   { id: "fund", label: "Funds" },
+  { id: "salary", label: "Salary" },
 ];
 
 const EXPENSE_CATEGORIES = [
@@ -145,7 +146,15 @@ export default function ExpensesManagement() {
   const filteredExpenses = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return expenses.filter((item) => {
-      const matchesTab = activeTab === "all" || item.sourceModule === activeTab;
+      const isSalary = String(item.category || "").toLowerCase() === "salary";
+      const matchesTab =
+        activeTab === "all"
+          ? true
+          : activeTab === "salary"
+            ? isSalary
+            : activeTab === "manual"
+              ? item.sourceModule === "manual" && !isSalary
+              : item.sourceModule === activeTab;
       const matchesType = entryTypeFilter === "all" || item.entryType === entryTypeFilter;
       const matchesStatus = statusFilter === "all" || item.paymentStatus === statusFilter;
       const matchesSearch = !normalized || [
@@ -506,7 +515,7 @@ export default function ExpensesManagement() {
                           </p>
                         </td>
                         <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                          <SourceBadge source={item.sourceModule} />
+                          <SourceBadge category={item.category} source={item.sourceModule} />
                         </td>
                         <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
                           <EntryTypeBadge type={item.entryType} />
@@ -813,7 +822,7 @@ export default function ExpensesManagement() {
           <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6">
             <DetailItem label="Hospital Name" value={viewingExpense.hospitalName} />
             <DetailItem label="Hospital ID" mono value={String(viewingExpense.hospitalId)} />
-            <DetailItem label="Source Module" value={<SourceBadge source={viewingExpense.sourceModule} />} />
+            <DetailItem label="Source Module" value={<SourceBadge category={viewingExpense.category} source={viewingExpense.sourceModule} />} />
             <DetailItem label="Entry Type" value={<EntryTypeBadge type={viewingExpense.entryType} />} />
             <DetailItem label="Category" value={viewingExpense.category} />
             <DetailItem label="Amount" value={money(viewingExpense.amount)} />

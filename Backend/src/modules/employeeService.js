@@ -48,7 +48,7 @@ function createEmployeeService(pool) {
         const passwordHash = await bcrypt.hash(password, 12);
         const [result] = await pool.execute(
           "INSERT INTO users (user_id, username, email, phone, password_hash, role, status, hospital_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-          [randomUUID(), username, officialEmail || `${employeeCode.toLowerCase()}@employee.local`, loginMobile || null, passwordHash, String(body.loginRole || "employee"), body.accountStatus === "inactive" ? "inactive" : "active", hospitalId, actorUserId, actorUserId],
+          [randomUUID(), username, officialEmail || `${employeeCode.toLowerCase()}@employee.local`, loginMobile || null, passwordHash, String(body.loginRole || body.role || "employee"), body.accountStatus === "inactive" ? "inactive" : "active", hospitalId, actorUserId, actorUserId],
         );
         userId = result.insertId;
       }
@@ -72,7 +72,7 @@ function createEmployeeService(pool) {
         body.professionalRegistrationNumber || null, body.registrationCouncil || null,
         body.professionalSpecialization || null, body.yearsOfExperience || null,
         body.previousHospitalName || null, body.licenseExpiryDate || null, JSON.stringify(body.documents || {}),
-        username, officialEmail || null, loginMobile || null, body.loginRole || "employee",
+        username, officialEmail || null, loginMobile || null, body.loginRole || body.role || "employee",
         JSON.stringify(body.accessPermissions || []), body.accountStatus === "inactive" ? "inactive" : "active",
         body.profilePhoto || null,
       ];
@@ -167,7 +167,7 @@ function createEmployeeService(pool) {
           ["username", nullable(body.username)],
           ["official_email", nullable(String(body.officialEmail || "").trim().toLowerCase())],
           ["login_mobile", nullable(String(body.loginMobile || body.mobileNumber || "").replace(/\D/g, "").slice(-10))],
-          ["login_role", body.loginRole || "employee"],
+          ["login_role", body.loginRole || body.role || "employee"],
           ["access_permissions", JSON.stringify(body.accessPermissions || [])],
           ["account_status", body.accountStatus === "inactive" ? "inactive" : "active"],
           ["profile_image", nullable(body.profilePhoto)],
@@ -192,7 +192,7 @@ function createEmployeeService(pool) {
             String(body.username || "").trim(),
             String(body.officialEmail || "").trim().toLowerCase(),
             loginMobile || null,
-            String(body.loginRole || "employee"),
+            String(body.loginRole || body.role || "employee"),
             body.accountStatus === "inactive" ? "inactive" : "active",
             actorUserId,
           ];

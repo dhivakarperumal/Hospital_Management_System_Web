@@ -9,6 +9,7 @@ import {
   Pill,
   Receipt,
   Stethoscope,
+  Wallet,
 } from "lucide-react";
 
 export const glassCardStyle = {
@@ -66,11 +67,13 @@ const SOURCE_META = {
   doctor: { label: "Doctor", icon: Stethoscope, className: "bg-[#e3f5fc] text-[#087EBD]" },
   pharmacist: { label: "Pharmacy", icon: Pill, className: "bg-[#dcf6f2] text-[#007a73]" },
   lab_technician: { label: "Lab Tech", icon: FlaskConical, className: "bg-[#e6f0ff] text-[#082B59]" },
+  salary: { label: "Salary", icon: Wallet, className: "bg-[#e0f2fe] text-[#0369a1]" },
   manual: { label: "Expense", icon: Receipt, className: "bg-[#eaf1fa] text-[#082B59]" },
 };
 
-export function SourceBadge({ source }) {
-  const meta = SOURCE_META[source] || SOURCE_META.manual;
+export function SourceBadge({ source, category }) {
+  const key = source === "manual" && String(category || "").toLowerCase() === "salary" ? "salary" : source;
+  const meta = SOURCE_META[key] || SOURCE_META.manual;
   const Icon = meta.icon;
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold ${meta.className}`}>
