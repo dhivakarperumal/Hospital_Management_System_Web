@@ -1,5 +1,6 @@
 import { ScanLine } from "lucide-react";
 import LabTestWorkspace from "../LabTestWorkspace";
+import { XRAY_TESTS } from "../Utils/testCatalog";
 
 export default function Xray() {
   return (
@@ -7,17 +8,11 @@ export default function Xray() {
       addButtonLabel="Add X-ray Record"
       codeLabel="X-ray ID"
       icon={ScanLine}
-      parameterOptions={[
-        "Chest PA View",
-        "Chest AP View",
-        "Spine (Lumbar / Cervical)",
-        "Knee / Joint X-ray",
-        "Dental X-ray",
-        "Abdomen X-ray",
-      ]}
+      sampleType="X-Ray"
       sectionLabel="Diagnostics"
-      specimenLabel="View / Region"
-      subtitle="Manage radiographic X-ray imaging orders and report status."
+      specimenLabel="X-Ray Test Name"
+      subtitle="Manage radiographic X-ray imaging orders and doctor-assigned requests."
+      testCatalog={XRAY_TESTS}
       title="X-ray"
     />
   );

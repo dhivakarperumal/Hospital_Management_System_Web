@@ -131,19 +131,12 @@ function createLabTestService(pool) {
     );
     const departmentId = Number(departments[0]?.id || result.insertId);
     if (!departmentId) return null;
-    const [existingTests] = await executor.execute(
-      `SELECT id FROM lab_test_catalog
-       WHERE hospital_id = ? AND department_id = ? LIMIT 1`,
-      [hospitalId, departmentId],
-    );
-    if (!existingTests.length) {
-      for (const [testName, sampleType] of DEFAULT_LAB_TESTS) {
-        await executor.execute(
-          `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
-           VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE is_active = TRUE`,
-          [hospitalId, departmentId, testName, sampleType],
-        );
-      }
+    for (const [testName, sampleType] of DEFAULT_LAB_TESTS) {
+      await executor.execute(
+        `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
+         VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE is_active = TRUE`,
+        [hospitalId, departmentId, testName, sampleType],
+      );
     }
     return departmentId;
   }
@@ -619,6 +612,7 @@ function createLabTestService(pool) {
       if (employee.error) return employee;
       const query = String(filters.q || "").trim();
       const status = String(filters.status || "").trim();
+      const sampleType = String(filters.sampleType || "").trim();
       const page = filters.page === undefined ? 1 : Number(filters.page);
       const pageSize = filters.pageSize === undefined ? 25 : Number(filters.pageSize);
       if (query.length > 100) return { error: "Search text must be 100 characters or fewer.", status: 400 };
@@ -633,14 +627,19 @@ function createLabTestService(pool) {
         clauses.push("i.status = ?");
         values.push(status);
       }
+      if (sampleType) {
+        clauses.push("LOWER(i.sample_type) = LOWER(?)");
+        values.push(sampleType);
+      }
       if (query) {
         const pattern = `%${query}%`;
         clauses.push(`(
           p.patient_code LIKE ? OR CONCAT(p.first_name, ' ', p.last_name) LIKE ?
           OR t.test_name LIKE ?
+          OR COALESCE(NULLIF(TRIM(de.employee_code), ''), a.doctor_id) LIKE ?
           OR COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) LIKE ?
         )`);
-        values.push(pattern, pattern, pattern, pattern);
+        values.push(pattern, pattern, pattern, pattern, pattern);
       }
       const where = clauses.join(" AND ");
       const [[countRow]] = await pool.execute(
@@ -661,7 +660,10 @@ function createLabTestService(pool) {
       const total = Number(countRow?.total || 0);
       const [assignments] = await pool.execute(
         `SELECT i.id, a.id AS assignmentId, p.patient_code AS patientId,
+                p.patient_uuid AS patientUuid, p.mobile_number AS patientMobile,
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
+                COALESCE(NULLIF(TRIM(de.employee_code), ''), a.doctor_id) AS doctorId,
+                a.doctor_id AS doctorUserId,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
                 d.name AS department, t.test_name AS testName, i.sample_type AS sampleType,
                 i.required_date AS dueDate, i.status, a.priority, a.instructions,
@@ -749,10 +751,14 @@ function createLabTestService(pool) {
       const total = Number(countRow?.total || 0);
       const [assignments] = await pool.execute(
         `SELECT i.id, a.id AS assignmentId, p.patient_code AS patientId,
+                p.patient_uuid AS patientUuid,
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
+                COALESCE(NULLIF(TRIM(de.employee_code), ''), a.doctor_id) AS doctorId,
+                a.doctor_id AS doctorUserId,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
                 d.name AS department, t.test_name AS testName, i.sample_type AS sampleType,
                 i.required_date AS dueDate, i.status, a.priority, a.assigned_at AS assignedAt,
+                a.instructions,
                 h.shop_name AS hospitalName, e.employee_code AS employeeId,
                 TRIM(CONCAT_WS(' ', e.first_name, e.last_name)) AS employeeName
          ${joins}

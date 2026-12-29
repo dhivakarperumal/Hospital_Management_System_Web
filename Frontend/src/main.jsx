@@ -59,6 +59,7 @@ const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfil
 const LabTechnicianPanel = React.lazy(() => import("./LabTechnician/LabTechnicianPanel.jsx"));
 const LabTechnicianDashboard = React.lazy(() => import("./LabTechnician/LabTechnicianDashboard.jsx"));
 const LabAssignedTests = React.lazy(() => import("./LabTechnician/LabAssignedTests.jsx"));
+const LabTestRequests = React.lazy(() => import("./LabTechnician/TestRequests.jsx"));
 const LabBloodTest = React.lazy(() => import("./LabTechnician/Laboratory/BloodTest.jsx"));
 const LabUrineTest = React.lazy(() => import("./LabTechnician/Laboratory/UrineTest.jsx"));
 const DiagnosticsScan = React.lazy(() => import("./LabTechnician/Diagnostics/Scan.jsx"));
@@ -306,6 +307,7 @@ const router = createHashRouter([
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <LabTechnicianDashboard /> },
+      { path: "test-requests", element: <LabTestRequests /> },
       { path: "assigned-tests", element: <LabAssignedTests /> },
       { path: "laboratory", element: <Navigate to="/lab-technician/laboratory/blood-test" replace /> },
       { path: "laboratory/blood-test", element: <LabBloodTest /> },

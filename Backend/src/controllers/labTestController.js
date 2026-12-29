@@ -86,6 +86,7 @@ function createLabTestController(service) {
         const result = await service.employeeAssignments(request.auth.user_id, {
           q: request.query.q,
           status: request.query.status,
+          sampleType: request.query.sampleType,
           page: request.query.page,
           pageSize: request.query.pageSize,
         });

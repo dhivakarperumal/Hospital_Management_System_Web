@@ -1,5 +1,6 @@
 import { TestTube2 } from "lucide-react";
 import LabTestWorkspace from "../LabTestWorkspace";
+import { URINE_TESTS } from "../Utils/testCatalog";
 
 export default function UrineTest() {
   return (
@@ -7,16 +8,11 @@ export default function UrineTest() {
       addButtonLabel="Add Urine Test"
       codeLabel="Sample ID"
       icon={TestTube2}
-      parameterOptions={[
-        "Urine Routine & Microscopy",
-        "Urine Culture & Sensitivity",
-        "Urine Pregnancy Test (UPT)",
-        "24-Hour Urine Protein",
-        "Urine Microalbumin",
-      ]}
+      sampleType="Urine"
       sectionLabel="Laboratory"
-      specimenLabel="Test Type"
-      subtitle="Manage urine specimen intake, microscopy results, and report status."
+      specimenLabel="Test Name"
+      subtitle="Manage urine specimen intake, microscopy results, and doctor-assigned urine test requests."
+      testCatalog={URINE_TESTS}
       title="Urine Test"
     />
   );
