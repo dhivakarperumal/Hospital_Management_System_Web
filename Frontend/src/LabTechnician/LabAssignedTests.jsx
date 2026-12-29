@@ -287,7 +287,7 @@ export default function LabAssignedTests() {
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/70">Lab technician workspace</p>
-            <h1 className="mt-2 text-2xl font-black sm:text-3xl">My Assigned Lab Tests</h1>
+            <h1 className="mt-2 text-2xl font-black sm:text-3xl">Assigned Test</h1>
             <p className="mt-2 text-sm text-white/75">Manage assigned samples, processing, and secure report uploads.</p>
           </div>
           <button type="button" onClick={refresh} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-bold hover:bg-white/15 disabled:opacity-50">
