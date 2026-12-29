@@ -1099,6 +1099,30 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS pharmacist_code_settings (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      setting_uuid CHAR(36) NOT NULL UNIQUE,
+      hospital_uuid CHAR(36) NULL,
+      hospital_name VARCHAR(191) NULL,
+      admin_uuid CHAR(36) NULL,
+      admin_name VARCHAR(191) NULL,
+      pharmacist_id VARCHAR(255) NOT NULL UNIQUE,
+      pharmacist_user_id BIGINT UNSIGNED NULL,
+      pharmacist_name VARCHAR(191) NULL,
+      shop_prefix VARCHAR(10) NOT NULL DEFAULT 'PH',
+      separator_value VARCHAR(2) NOT NULL DEFAULT '-',
+      codes JSON NOT NULL,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY pharmacist_code_settings_hospital_idx (hospital_uuid),
+      KEY pharmacist_code_settings_admin_idx (admin_uuid),
+      KEY pharmacist_code_settings_user_idx (pharmacist_user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS receipt_settings (
       branch_key VARCHAR(64) NOT NULL PRIMARY KEY,
       settings JSON NOT NULL,

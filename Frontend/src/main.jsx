@@ -42,6 +42,7 @@ const ExpiryManagement = React.lazy(() => import("./Pharmacist/Medicine/ExpiryMa
 const PharmacistBilling = React.lazy(() => import("./Pharmacist/PharmacistBilling/PharmacistBilling.jsx"));
 const PharmacistReport = React.lazy(() => import("./Pharmacist/PharmacistReport/PharmacistReport.jsx"));
 const PharmacistSettings = React.lazy(() => import("./Pharmacist/PharmacistSettings/PharmacistSettings.jsx"));
+const PharmacistCodeSettings = React.lazy(() => import("./Pharmacist/PharmacistSettings/PharmacistCodeSettings.jsx"));
 const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfile/PharmacistProfile.jsx"));
 // Lazy Load Lab Technician Components
 const LabTechnicianPanel = React.lazy(() => import("./LabTechnician/LabTechnicianPanel.jsx"));
@@ -255,6 +256,7 @@ const router = createHashRouter([
       { path: "reports", element: <PharmacistReport /> },
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
       { path: "settings", element: <PharmacistSettings /> },
+      { path: "settings/codes", element: <PharmacistCodeSettings /> },
       { path: "profile", element: <PharmacistProfile /> },
     ],
   },

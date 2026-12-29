@@ -1,6 +1,6 @@
 const { randomUUID } = require("node:crypto");
 
-function createMedicineCategoryService(pool) {
+function createMedicineCategoryService(pool, codeSettingsService = null) {
   function createServiceError(message, status) {
     const error = new Error(message);
     error.status = status;
@@ -28,7 +28,14 @@ function createMedicineCategoryService(pool) {
           throw createServiceError("A category with this name already exists.", 409);
         }
         const id = randomUUID();
-        const categoryCode = `CAT-${id.toUpperCase()}`;
+        const categoryCode = codeSettingsService
+          ? await codeSettingsService.generateNextCode(
+            connection,
+            { id: superadminId, user_id: actorUserId },
+            "category",
+            { table: "medicine_category", column: "category_code" },
+          )
+          : `CAT-${id.toUpperCase()}`;
         await connection.execute(
           `INSERT INTO medicine_category
             (id, category_code, name, description, image, status, created_by, updated_by, superadmin_id)

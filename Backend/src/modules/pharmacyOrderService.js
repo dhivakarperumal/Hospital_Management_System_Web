@@ -19,7 +19,7 @@ function parseJson(value, fallback) {
   return JSON.parse(value);
 }
 
-function createPharmacyOrderService(pool) {
+function createPharmacyOrderService(pool, codeSettingsService = null) {
   async function readOrder(connection, orderId) {
     const [orders] = await connection.execute(
       "SELECT * FROM pharmacy_orders WHERE id = ? LIMIT 1",
@@ -170,7 +170,14 @@ function createPharmacyOrderService(pool) {
         }
 
         const id = randomUUID();
-        const invoiceNumber = `INV-${id.toUpperCase()}`;
+        const invoiceNumber = codeSettingsService
+          ? await codeSettingsService.generateNextCode(
+            connection,
+            { id: actorId, user_id: actorUserId },
+            "billing",
+            { table: "pharmacy_orders", column: "invoice_number" },
+          )
+          : `INV-${id.toUpperCase()}`;
         const pharmacistName = users[0].username;
         await connection.execute(
           `INSERT INTO pharmacy_orders (

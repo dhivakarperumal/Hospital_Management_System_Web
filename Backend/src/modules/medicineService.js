@@ -1,6 +1,6 @@
 const { randomUUID } = require("node:crypto");
 
-function createMedicineService(pool) {
+function createMedicineService(pool, codeSettingsService = null) {
   return {
     async list() {
       const [rows] = await pool.execute(
@@ -46,7 +46,14 @@ function createMedicineService(pool) {
       try {
         await connection.beginTransaction();
         const id = randomUUID();
-        const code = `MED-${id.toUpperCase()}`;
+        const code = codeSettingsService
+          ? await codeSettingsService.generateNextCode(
+            connection,
+            { id: superadminId, user_id: actorUserId },
+            "medicine",
+            { table: "medicines", column: "code" },
+          )
+          : `MED-${id.toUpperCase()}`;
         await connection.execute(
           `INSERT INTO medicines (
             id, code, name, generic_name, status, hospital_id, hospital_name, brand_name,
