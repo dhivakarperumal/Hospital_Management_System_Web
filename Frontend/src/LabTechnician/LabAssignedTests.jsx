@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Clock3, FileUp, FlaskConical, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api";
@@ -65,6 +65,20 @@ export default function LabAssignedTests() {
   const [resultSummary, setResultSummary] = useState("");
   const [resultDate, setResultDate] = useState("");
   const [savingReport, setSavingReport] = useState(false);
+
+  const groupedAssignments = useMemo(() => {
+    const groups = new Map();
+    assignments.forEach((item) => {
+      const sampleType = String(item.sampleType || "").toLowerCase();
+      const patientKey = String(item.patientUuid || item.patientId || "").trim().toLowerCase();
+      const groupKey = sampleType.includes("blood") && patientKey
+        ? `blood:${patientKey}`
+        : `item:${item.id}`;
+      if (!groups.has(groupKey)) groups.set(groupKey, []);
+      groups.get(groupKey).push(item);
+    });
+    return Array.from(groups, ([id, items]) => ({ id, items }));
+  }, [assignments]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -257,29 +271,78 @@ export default function LabAssignedTests() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {assignments.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70">
+                {groupedAssignments.map(({ id, items }) => {
+                  const first = items[0];
+                  const groupedBlood = items.length > 1 && String(first.sampleType || "").toLowerCase().includes("blood");
+                  const allAccepted = groupedBlood && items.every((item) => item.status === "Accepted");
+                  return (
+                  <tr key={id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3">
-                      <p className="font-bold text-slate-900">LAB-{item.assignmentId}</p>
-                      <p className="mt-1 text-slate-600">{[item.patientFirstName, item.patientLastName].filter(Boolean).join(" ")}</p>
-                      <p className="mt-1 text-[10px] text-slate-400">{item.patientId || "—"}</p>
+                      <p className="font-bold text-slate-900">{groupedBlood ? `${items.length} blood tests` : `LAB-${first.assignmentId}`}</p>
+                      <p className="mt-1 text-slate-600">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
+                      <p className="mt-1 text-[10px] text-slate-400">{first.patientId || "—"}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-800">{item.testName}</p>
-                      <p className="mt-1 text-[10px] text-slate-500">{item.department} · {item.sampleType}</p>
+                      <div className="space-y-3">
+                        {items.map((item) => (
+                          <div key={item.id}>
+                            <p className="font-semibold text-slate-800">{item.testName}</p>
+                            <p className="mt-1 text-[10px] text-slate-500">LAB-{item.assignmentId} · {item.department} · {item.sampleType}</p>
+                          </div>
+                        ))}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{item.doctorName}</td>
                     <td className="px-4 py-3">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[item.priority] || PRIORITY_CLASSES.Normal}`}>{item.priority}</span>
+                      <div className="space-y-3">
+                        {items.map((item) => <p key={item.id} className="text-slate-600">{item.doctorName}</p>)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="space-y-3">
+                        {items.map((item) => (
+                          <p key={item.id}>
+                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[item.priority] || PRIORITY_CLASSES.Normal}`}>{item.priority}</span>
+                          </p>
+                        ))}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-slate-500">
-                      <p className="inline-flex items-center gap-1"><Clock3 size={11} /> {formatDate(item.assignedAt)}</p>
-                      <p className="mt-1">Due {formatDate(item.dueDate)}</p>
+                      <div className="space-y-3">
+                        {items.map((item) => (
+                          <div key={item.id}>
+                            <p className="inline-flex items-center gap-1"><Clock3 size={11} /> {formatDate(item.assignedAt)}</p>
+                            <p className="mt-1">Due {formatDate(item.dueDate)}</p>
+                          </div>
+                        ))}
+                      </div>
                     </td>
-                    <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
-                    <td className="px-4 py-3">{renderAction(item)}</td>
+                    <td className="px-4 py-3">
+                      <div className="space-y-3">
+                        {items.map((item) => <p key={item.id}><StatusBadge status={item.status} /></p>)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      {allAccepted ? (
+                        <button
+                          type="button"
+                          onClick={() => setCollectingSample({
+                            ...first,
+                            testName: `${items.length} blood tests`,
+                            itemIds: items.map((item) => item.id),
+                          })}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-cyan-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-cyan-800"
+                        >
+                          <CheckCircle2 size={12} aria-hidden="true" /> Collect sample for all
+                        </button>
+                      ) : (
+                        <div className="space-y-3">
+                          {items.map((item) => <div key={item.id}>{renderAction(item)}</div>)}
+                        </div>
+                      )}
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
