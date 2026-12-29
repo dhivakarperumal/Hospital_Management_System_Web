@@ -3,6 +3,14 @@ import { CalendarDays, FlaskConical, Search, UserRound, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 
+const TEST_CATEGORIES = [
+  { value: "Blood", label: "Blood tests" },
+  { value: "Urine", label: "Urine tests" },
+  { value: "Scan", label: "Scans" },
+  { value: "X-Ray", label: "X-rays" },
+  { value: "ECG", label: "ECG" },
+];
+
 function localDateValue() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -27,6 +35,7 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
   const [departments, setDepartments] = useState([]);
   const [departmentId, setDepartmentId] = useState("");
   const [tests, setTests] = useState([]);
+  const [testCategory, setTestCategory] = useState("");
   const [selectedTests, setSelectedTests] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [employeeId, setEmployeeId] = useState("");
@@ -99,6 +108,13 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
       employee.designation,
     ].some((value) => String(value || "").toLowerCase().includes(query)));
   }, [employeeSearch, employees]);
+
+  const filteredTests = useMemo(() => {
+    if (!testCategory) return tests;
+    return tests.filter((test) =>
+      String(test.sampleType || "").trim().toLowerCase() === testCategory.toLowerCase()
+    );
+  }, [testCategory, tests]);
 
   const selectedEmployee = employees.find((employee) => String(employee.id) === String(employeeId));
 
@@ -253,7 +269,22 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                         <h3 className="superadmin-heading text-xs font-black uppercase tracking-wide">Select lab tests</h3>
                         <p className="superadmin-text-muted mt-1 text-[10px]">Each test keeps its own sample type.</p>
                       </div>
-                      <span className="superadmin-text-muted text-[10px]">{selectedTests.length} selected</span>
+                      <div className="flex flex-wrap items-end gap-3">
+                        <label className="block min-w-40">
+                          <span className="superadmin-text-subtle mb-1 block text-[9px] font-bold uppercase tracking-wider">Test category</span>
+                          <select
+                            value={testCategory}
+                            onChange={(event) => setTestCategory(event.target.value)}
+                            className={inputClass}
+                          >
+                            <option value="">All test categories</option>
+                            {TEST_CATEGORIES.map((category) => (
+                              <option key={category.value} value={category.value}>{category.label}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <span className="superadmin-text-muted pb-2 text-[10px]">{selectedTests.length} selected</span>
+                      </div>
                     </div>
                     {loadingCatalog ? (
                       <div role="status" aria-label="Loading lab tests" className="space-y-2">
@@ -262,9 +293,9 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                       </div>
                     ) : !departmentId ? (
                       <p className="superadmin-text-muted rounded-xl bg-[var(--color-background)] p-4 text-xs">Choose a department to load tests.</p>
-                    ) : tests.length ? (
+                    ) : filteredTests.length ? (
                       <div className="space-y-2">
-                        {tests.map((test) => {
+                        {filteredTests.map((test) => {
                           const selected = selectedTests.find((item) => String(item.testId) === String(test.id));
                           return (
                             <div key={test.id} className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3 sm:flex-row sm:items-center">
@@ -297,7 +328,9 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                         })}
                       </div>
                     ) : (
-                      <p className="superadmin-text-muted rounded-xl bg-[var(--color-background)] p-4 text-xs">No tests are configured for this department.</p>
+                      <p className="superadmin-text-muted rounded-xl bg-[var(--color-background)] p-4 text-xs">
+                        No {testCategory ? `${testCategory} ` : ""}tests are configured for this department.
+                      </p>
                     )}
                   </section>
 
