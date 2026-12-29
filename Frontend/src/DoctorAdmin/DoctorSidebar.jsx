@@ -35,13 +35,15 @@ const NAV_GROUPS = [
       {
         label: "Patient Management",
         icon: Users,
-        children: soonItems(
-          [
-            "All Patients", "Add New Patient", "Patient Visit History",
-            "Patient Medical History", "Patient Documents",
-          ],
-          FileText,
-        ),
+        children: [
+          { path: "/doctor/patients", label: "All Patients", icon: FileText },
+          ...soonItems(
+            [
+              "Pending Patients", "Discharge Patients", "Add New Patient",
+            ],
+            FileText,
+          ),
+        ],
       },
     ],
   },
