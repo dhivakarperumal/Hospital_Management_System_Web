@@ -469,6 +469,277 @@ async function migrateBillingBillIdsToNumeric(pool) {
   }
 }
 
+async function migrateBillingTransactionsToJson(pool) {
+  const tables = [
+    {
+      table: "billing_payments",
+      field: "payments",
+      orderBy: "bill_id, created_at, id",
+      mapRecord: (row) => ({
+        id: row.id,
+        bill_id: row.bill_id,
+        hospital_id: row.hospital_id,
+        branch_id: row.branch_id,
+        patient_id: row.patient_id,
+        amount: row.amount,
+        payment_method: row.payment_method,
+        transaction_reference: row.transaction_reference,
+        status: row.status,
+        received_by: row.received_by,
+        created_at: row.created_at,
+      }),
+    },
+    {
+      table: "billing_refunds",
+      field: "refunds",
+      orderBy: "bill_id, created_at, id",
+      mapRecord: (row) => ({
+        id: row.id,
+        bill_id: row.bill_id,
+        payment_id: row.payment_id,
+        hospital_id: row.hospital_id,
+        branch_id: row.branch_id,
+        patient_id: row.patient_id,
+        amount: row.amount,
+        reason: row.reason,
+        status: row.status,
+        requested_by: row.requested_by,
+        reviewed_by: row.reviewed_by,
+        reviewed_at: row.reviewed_at,
+        review_notes: row.review_notes,
+        created_at: row.created_at,
+        processed_at: row.processed_at,
+      }),
+    },
+  ];
+  const [columns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'billing_bills'`,
+  );
+  const existingColumns = new Set(columns.map((column) => column.COLUMN_NAME));
+  for (const column of ["payments", "refunds"]) {
+    if (!existingColumns.has(column)) {
+      await pool.query(`ALTER TABLE billing_bills ADD COLUMN ${column} JSON NULL`);
+    }
+  }
+
+  const existingTables = new Set();
+  for (const { table } of tables) {
+    if (await equipmentTableExists(pool, table)) existingTables.add(table);
+  }
+  if (existingTables.has("billing_refunds") && !existingTables.has("billing_payments")) {
+    throw new Error("Cannot consolidate billing refunds without the billing payment records they reference.");
+  }
+  if (existingTables.size) {
+    const allowedForeignKeyReferences = new Map([
+      ["billing_payments", new Set(["billing_refunds"])],
+      ["billing_refunds", new Set()],
+    ]);
+    const referencedTables = [...allowedForeignKeyReferences.keys()];
+    const [foreignKeys] = await pool.execute(
+      `SELECT TABLE_NAME, REFERENCED_TABLE_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+         AND REFERENCED_TABLE_NAME IN (${referencedTables.map(() => "?").join(", ")})`,
+      referencedTables,
+    );
+    const unexpectedForeignKeys = foreignKeys.filter((foreignKey) =>
+      !allowedForeignKeyReferences.get(foreignKey.REFERENCED_TABLE_NAME)
+        .has(foreignKey.TABLE_NAME),
+    );
+    if (unexpectedForeignKeys.length) {
+      throw new Error(
+        `Cannot consolidate billing transaction tables while ${unexpectedForeignKeys.map((item) => item.TABLE_NAME).join(", ")} references billing data.`,
+      );
+    }
+
+    for (const table of existingTables) {
+      const [[orphaned]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM ${table} transaction_record
+         LEFT JOIN billing_bills bill
+           ON bill.id = transaction_record.bill_id
+          AND bill.hospital_id = transaction_record.hospital_id
+         WHERE transaction_record.bill_id IS NULL OR bill.id IS NULL`,
+      );
+      if (Number(orphaned.total) > 0) {
+        throw new Error(
+          `Cannot consolidate billing transaction tables: ${table} contains records without a matching bill.`,
+        );
+      }
+    }
+    if (existingTables.has("billing_refunds")) {
+      const [[orphanedRefunds]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM billing_refunds refund
+         LEFT JOIN billing_payments payment
+           ON payment.id = refund.payment_id
+          AND payment.hospital_id = refund.hospital_id
+          AND payment.bill_id = refund.bill_id
+         WHERE payment.id IS NULL`,
+      );
+      if (Number(orphanedRefunds.total) > 0) {
+        throw new Error(
+          "Cannot consolidate billing transaction tables: refunds reference missing payment transactions.",
+        );
+      }
+    }
+
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const recordsByBill = new Map();
+      for (const definition of tables) {
+        if (!existingTables.has(definition.table)) continue;
+        const [rows] = await connection.execute(
+          `SELECT * FROM ${definition.table} ORDER BY ${definition.orderBy}`,
+        );
+        for (const row of rows) {
+          const records = recordsByBill.get(row.bill_id) || {};
+          records[definition.field] = records[definition.field] || [];
+          records[definition.field].push(definition.mapRecord(row));
+          recordsByBill.set(row.bill_id, records);
+        }
+      }
+      for (const [billId, record] of recordsByBill) {
+        for (const [column, entries] of Object.entries(record)) {
+          await connection.execute(
+            `UPDATE billing_bills SET ${column} = ? WHERE id = ? AND ${column} IS NULL`,
+            [JSON.stringify(entries), billId],
+          );
+        }
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  await pool.query(
+    `UPDATE billing_bills SET
+       payments = COALESCE(payments, JSON_ARRAY()),
+       refunds = COALESCE(refunds, JSON_ARRAY())
+     WHERE payments IS NULL OR refunds IS NULL`,
+  );
+
+  for (const table of ["billing_refunds", "billing_payments"]) {
+    if (existingTables.has(table)) await pool.query(`DROP TABLE ${table}`);
+  }
+}
+
+async function migrateBillingAuditLogsToJson(pool) {
+  const [columns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'billing_bills'`,
+  );
+  if (!columns.some((column) => column.COLUMN_NAME === "audit_logs")) {
+    await pool.query("ALTER TABLE billing_bills ADD COLUMN audit_logs JSON NULL");
+  }
+  if (!(await equipmentTableExists(pool, "billing_audit_logs"))) {
+    await pool.query(
+      "UPDATE billing_bills SET audit_logs = JSON_ARRAY() WHERE audit_logs IS NULL",
+    );
+    return;
+  }
+
+  const [foreignKeys] = await pool.execute(
+    `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+       AND REFERENCED_TABLE_NAME = 'billing_audit_logs'`,
+  );
+  if (foreignKeys.length) {
+    throw new Error(
+      `Cannot consolidate billing audit logs while ${foreignKeys.map((row) => row.TABLE_NAME).join(", ")} references billing_audit_logs.`,
+    );
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [bills] = await connection.execute(
+      "SELECT id, hospital_id, payments, refunds, audit_logs FROM billing_bills FOR UPDATE",
+    );
+    const billById = new Map();
+    const billByPaymentId = new Map();
+    const billByRefundId = new Map();
+    const billAuditArrays = new Map();
+    for (const bill of bills) {
+      const billId = String(bill.id);
+      billById.set(billId, bill);
+      billAuditArrays.set(billId, billingJsonArray(bill.audit_logs, "audit_logs"));
+      const payments = billingJsonArray(bill.payments, "payments");
+      const refunds = billingJsonArray(bill.refunds, "refunds");
+      for (const payment of payments) billByPaymentId.set(String(payment.id), bill);
+      for (const refund of refunds) billByRefundId.set(String(refund.id), bill);
+    }
+
+    const [auditRows] = await connection.execute(
+      "SELECT * FROM billing_audit_logs ORDER BY created_at, id",
+    );
+    for (const audit of auditRows) {
+      let bill;
+      if (audit.entity_type === "bill") bill = billById.get(String(audit.entity_id));
+      if (audit.entity_type === "payment") bill = billByPaymentId.get(String(audit.entity_id));
+      if (audit.entity_type === "refund") bill = billByRefundId.get(String(audit.entity_id));
+      if (!bill || String(bill.hospital_id) !== String(audit.hospital_id)) {
+        throw new Error(
+          `Cannot consolidate billing audit log ${audit.id}: its bill or transaction could not be matched.`,
+        );
+      }
+      const billId = String(bill.id);
+      const entries = billAuditArrays.get(billId);
+      if (!entries.some((entry) => String(entry.id) === String(audit.id))) {
+        entries.push({
+          id: audit.id,
+          hospital_id: audit.hospital_id,
+          branch_id: audit.branch_id,
+          patient_id: audit.patient_id,
+          entity_type: audit.entity_type,
+          entity_id: audit.entity_id,
+          action: audit.action,
+          actor_user_id: audit.actor_user_id,
+          actor_role: audit.actor_role,
+          details: billingJsonValue(audit.details, "audit details"),
+          created_at: audit.created_at,
+        });
+      }
+    }
+
+    for (const [billId, entries] of billAuditArrays) {
+      await connection.execute(
+        "UPDATE billing_bills SET audit_logs = ? WHERE id = ?",
+        [JSON.stringify(entries), billId],
+      );
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  await pool.query("DROP TABLE billing_audit_logs");
+}
+
+function billingJsonValue(value, field) {
+  if (Buffer.isBuffer(value)) value = value.toString("utf8");
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    throw new Error(`Cannot migrate billing ${field}: invalid JSON.`);
+  }
+}
+
+function billingJsonArray(value, field) {
+  const records = billingJsonValue(value, field) ?? [];
+  if (!Array.isArray(records)) throw new Error(`Cannot migrate billing ${field}: expected a JSON array.`);
+  return records;
+}
+
 async function migrateEquipmentRequestIdsToNumeric(pool) {
   const references = [
     {
@@ -3957,6 +4228,9 @@ async function initializeDatabase(pool) {
       updated_by VARCHAR(255) NOT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      payments JSON NULL,
+      refunds JSON NULL,
+      audit_logs JSON NULL,
       UNIQUE KEY billing_invoice_number (hospital_id, invoice_number),
       UNIQUE KEY billing_bill_id_scope (id, hospital_id),
       KEY billing_bill_scope_date (hospital_id, branch_id, created_at, status),
@@ -4004,83 +4278,9 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS billing_payments (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      bill_id BIGINT UNSIGNED NOT NULL,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      branch_id BIGINT UNSIGNED NOT NULL,
-      patient_id CHAR(36) NOT NULL,
-      amount DECIMAL(14,2) NOT NULL,
-      payment_method ENUM('cash','upi','card','bank_transfer','insurance') NOT NULL,
-      transaction_reference VARCHAR(191) NULL,
-      status ENUM('completed','partially_refunded','refunded','voided') NOT NULL DEFAULT 'completed',
-      received_by VARCHAR(255) NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE KEY billing_payment_id_scope (id, hospital_id),
-      KEY billing_payment_bill (bill_id, created_at),
-      KEY billing_payment_scope_date (hospital_id, branch_id, created_at, status),
-      KEY billing_payment_method_date (hospital_id, payment_method, created_at),
-      CONSTRAINT billing_payment_bill_fk
-        FOREIGN KEY (bill_id, hospital_id) REFERENCES billing_bills(id, hospital_id) ON DELETE RESTRICT,
-      CONSTRAINT billing_payment_branch_fk
-        FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE RESTRICT,
-      CONSTRAINT billing_payment_patient_fk
-        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  await migrateBillingTransactionsToJson(pool);
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS billing_refunds (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      bill_id BIGINT UNSIGNED NOT NULL,
-      payment_id CHAR(36) NOT NULL,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      branch_id BIGINT UNSIGNED NOT NULL,
-      patient_id CHAR(36) NOT NULL,
-      amount DECIMAL(14,2) NOT NULL,
-      reason VARCHAR(500) NOT NULL,
-      status ENUM('pending','approved','rejected','processed') NOT NULL DEFAULT 'pending',
-      requested_by VARCHAR(255) NOT NULL,
-      reviewed_by VARCHAR(255) NULL,
-      reviewed_at TIMESTAMP NULL,
-      review_notes VARCHAR(500) NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      processed_at TIMESTAMP NULL,
-      KEY billing_refund_bill (bill_id, created_at),
-      KEY billing_refund_scope_status (hospital_id, branch_id, status, created_at),
-      CONSTRAINT billing_refund_bill_fk
-        FOREIGN KEY (bill_id, hospital_id) REFERENCES billing_bills(id, hospital_id) ON DELETE RESTRICT,
-      CONSTRAINT billing_refund_payment_fk
-        FOREIGN KEY (payment_id, hospital_id) REFERENCES billing_payments(id, hospital_id) ON DELETE RESTRICT,
-      CONSTRAINT billing_refund_branch_fk
-        FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE RESTRICT,
-      CONSTRAINT billing_refund_patient_fk
-        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS billing_audit_logs (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      branch_id BIGINT UNSIGNED NOT NULL,
-      patient_id CHAR(36) NULL,
-      entity_type VARCHAR(32) NOT NULL,
-      entity_id VARCHAR(64) NOT NULL,
-      action VARCHAR(64) NOT NULL,
-      actor_user_id VARCHAR(255) NOT NULL,
-      actor_role VARCHAR(32) NOT NULL,
-      details JSON NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY billing_audit_entity (hospital_id, entity_type, entity_id, created_at),
-      KEY billing_audit_scope_date (hospital_id, branch_id, created_at),
-      CONSTRAINT billing_audit_branch_fk
-        FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE RESTRICT,
-      CONSTRAINT billing_audit_patient_fk
-        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  await migrateBillingAuditLogsToJson(pool);
 
   const [pharmacyBillingLinkColumns] = await pool.execute(
     `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS

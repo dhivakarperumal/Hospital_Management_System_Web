@@ -100,6 +100,28 @@ function amount(cents) {
   return (cents / 100).toFixed(2);
 }
 
+function billJsonArray(value, field) {
+  let records = value;
+  if (Buffer.isBuffer(records)) records = records.toString("utf8");
+  if (typeof records === "string") {
+    try {
+      records = JSON.parse(records);
+    } catch {
+      throw httpError(500, `Billing ${field} contains invalid JSON.`);
+    }
+  }
+  if (records === null || records === undefined) return [];
+  if (!Array.isArray(records)) throw httpError(500, `Billing ${field} must contain a JSON array.`);
+  return records;
+}
+
+function dateKey(value) {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function scopeFor(actor, alias = "b") {
   if (actor.role === "superadmin") {
     if (!actor.branchId) return { sql: "1 = 1", values: [] };
@@ -137,25 +159,6 @@ function writeScope(actor, requestedBranchId) {
   return branchId;
 }
 
-async function addAudit(executor, actor, branchId, patientId, entityType, entityId, action, details) {
-  await executor.execute(
-    `INSERT INTO billing_audit_logs
-      (hospital_id, branch_id, patient_id, entity_type, entity_id, action, actor_user_id, actor_role, details)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      branchId,
-      branchId,
-      patientId || null,
-      entityType,
-      String(entityId),
-      action,
-      actor.userId,
-      actor.role,
-      details ? JSON.stringify(details) : null,
-    ],
-  );
-}
-
 async function readBill(executor, actor, billId) {
   const scope = scopeFor(actor, "b");
   const [rows] = await executor.execute(
@@ -175,17 +178,14 @@ async function readBill(executor, actor, billId) {
      FROM billing_items WHERE bill_id = ? AND hospital_id = ? ORDER BY created_at, id`,
     [bill.id, bill.hospital_id],
   );
-  const [payments] = await executor.execute(
-    `SELECT id, amount, payment_method, transaction_reference, status, received_by, created_at
-     FROM billing_payments WHERE bill_id = ? AND hospital_id = ? ORDER BY created_at, id`,
-    [bill.id, bill.hospital_id],
-  );
-  const [refunds] = await executor.execute(
-    `SELECT id, payment_id, amount, reason, status, requested_by, reviewed_by,
-            reviewed_at, review_notes, created_at, processed_at
-     FROM billing_refunds WHERE bill_id = ? AND hospital_id = ? ORDER BY created_at DESC`,
-    [bill.id, bill.hospital_id],
-  );
+  const payments = billJsonArray(bill.payments, "payments")
+    .sort((left, right) =>
+      String(left.created_at).localeCompare(String(right.created_at)) ||
+      String(left.id).localeCompare(String(right.id)));
+  const refunds = billJsonArray(bill.refunds, "refunds")
+    .sort((left, right) =>
+      String(right.created_at).localeCompare(String(left.created_at)) ||
+      String(right.id).localeCompare(String(left.id)));
   return {
     id: bill.id,
     invoiceNumber: bill.invoice_number,
@@ -290,6 +290,48 @@ function normalizePayment(payment, maxCents) {
 }
 
 function createBillingService(pool) {
+  const billJsonColumns = new Set(["payments", "refunds", "audit_logs"]);
+
+  async function readBillArray(executor, billId, column) {
+    if (!billJsonColumns.has(column)) throw new Error("Unsupported billing JSON column.");
+    const [rows] = await executor.execute(
+      `SELECT ${column} FROM billing_bills WHERE id = ? LIMIT 1 FOR UPDATE`,
+      [billId],
+    );
+    if (!rows[0]) throw httpError(404, "Bill was not found.");
+    return billJsonArray(rows[0][column], column);
+  }
+
+  async function writeBillArray(executor, billId, column, records) {
+    if (!billJsonColumns.has(column)) throw new Error("Unsupported billing JSON column.");
+    await executor.execute(
+      `UPDATE billing_bills SET ${column} = ? WHERE id = ?`,
+      [JSON.stringify(records), billId],
+    );
+  }
+
+  async function appendBillRecord(executor, billId, column, record) {
+    const records = await readBillArray(executor, billId, column);
+    records.push(record);
+    await writeBillArray(executor, billId, column, records);
+  }
+
+  async function addAudit(executor, actor, billId, branchId, patientId, entityType, entityId, action, details) {
+    await appendBillRecord(executor, billId, "audit_logs", {
+      id: randomUUID(),
+      hospital_id: branchId,
+      branch_id: branchId,
+      patient_id: patientId || null,
+      entity_type: entityType,
+      entity_id: String(entityId),
+      action,
+      actor_user_id: actor.userId,
+      actor_role: actor.role,
+      details: details || null,
+      created_at: new Date(),
+    });
+  }
+
   async function getPatient(executor, branchId, patientId, forUpdate = false) {
     const [rows] = await executor.execute(
       `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, patient_type,
@@ -411,7 +453,7 @@ function createBillingService(pool) {
         }
       }
     }
-    await addAudit(executor, actor, branchId, patient.patient_uuid, "bill", billId, "items_added", {
+    await addAudit(executor, actor, billId, branchId, patient.patient_uuid, "bill", billId, "items_added", {
       itemCount: items.length,
       categories: [...new Set(items.map((item) => item.category))],
     });
@@ -445,17 +487,20 @@ function createBillingService(pool) {
     const totalCents = moneyToCents(bill.total_amount, "Bill total");
     const normalized = normalizePayment(payment, totalCents);
     const paymentId = randomUUID();
-    await executor.execute(
-      `INSERT INTO billing_payments
-        (id, bill_id, hospital_id, branch_id, patient_id, amount, payment_method,
-         transaction_reference, received_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        paymentId, bill.id, bill.hospital_id, bill.branch_id, bill.patient_id,
-        amount(normalized.amountCents), normalized.method, normalized.reference, actor.userId,
-      ],
-    );
-    await addAudit(executor, actor, Number(bill.branch_id), bill.patient_id, "payment", paymentId, "collected", {
+    await appendBillRecord(executor, bill.id, "payments", {
+      id: paymentId,
+      bill_id: bill.id,
+      hospital_id: bill.hospital_id,
+      branch_id: bill.branch_id,
+      patient_id: bill.patient_id,
+      amount: amount(normalized.amountCents),
+      payment_method: normalized.method,
+      transaction_reference: normalized.reference,
+      status: "completed",
+      received_by: actor.userId,
+      created_at: new Date(),
+    });
+    await addAudit(executor, actor, bill.id, Number(bill.branch_id), bill.patient_id, "payment", paymentId, "collected", {
       billId: bill.id,
       amount: amount(normalized.amountCents),
       method: normalized.method,
@@ -689,8 +734,9 @@ function createBillingService(pool) {
           `INSERT INTO billing_bills
             (invoice_number, hospital_id, branch_id, patient_id, patient_code, patient_name,
              doctor_id, department, billing_type, admission_number, subtotal, discount_total,
-             tax_total, total_amount, balance_due, status, is_final_invoice, finalized_at, created_by, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?, ?, ?)`,
+             tax_total, total_amount, balance_due, status, is_final_invoice, finalized_at,
+             created_by, updated_by, payments, refunds, audit_logs)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?, ?, ?, JSON_ARRAY(), JSON_ARRAY(), JSON_ARRAY())`,
           [
             invoiceNumber, branchId, branchId, patient.patient_uuid, patient.patient_code,
             `${patient.first_name} ${patient.last_name}`.trim(), doctorId,
@@ -711,7 +757,7 @@ function createBillingService(pool) {
         };
         const paidCents = await maybeInsertInitialPayment(connection, actor, billHeader, body.initialPayment);
         await updateBillTotals(connection, billId, branchId, patient.patient_uuid, totals, paidCents, null);
-        await addAudit(connection, actor, branchId, patient.patient_uuid, "bill", billId, "created", {
+        await addAudit(connection, actor, billId, branchId, patient.patient_uuid, "bill", billId, "created", {
           invoiceNumber,
           billingType,
           itemCount: items.length,
@@ -894,34 +940,40 @@ function createBillingService(pool) {
          FROM billing_bills b WHERE ${billWhere}`,
         billValues,
       );
-      const paymentScope = scopeFor(actor, "p");
-      const paymentClauses = [paymentScope.sql, "p.status IN ('completed','partially_refunded','refunded')", "DATE(p.created_at) = CURRENT_DATE"];
-      const paymentValues = [...paymentScope.values];
+      const transactionScope = scopeFor(actor, "b");
+      const transactionClauses = [transactionScope.sql];
+      const transactionValues = [...transactionScope.values];
       if (actor.role === "doctor") {
-        paymentClauses.push("EXISTS (SELECT 1 FROM billing_bills b WHERE b.id = p.bill_id AND b.hospital_id = p.hospital_id AND b.doctor_id = ?)");
-        paymentValues.push(actor.userId);
+        transactionClauses.push("b.doctor_id = ?");
+        transactionValues.push(actor.userId);
       }
-      const [todayPayments] = await pool.execute(
-        `SELECT COALESCE(SUM(p.amount), 0) AS collection
-         FROM billing_payments p WHERE ${paymentClauses.join(" AND ")}`,
-        paymentValues,
+      const [todayRows] = await pool.execute("SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m-%d') AS today");
+      const [transactionBills] = await pool.execute(
+        `SELECT b.payments, b.refunds FROM billing_bills b
+         WHERE ${transactionClauses.join(" AND ")}`,
+        transactionValues,
       );
-      const refundScope = scopeFor(actor, "r");
-      const refundClauses = [refundScope.sql, "r.status = 'processed'", "DATE(r.processed_at) = CURRENT_DATE"];
-      const refundValues = [...refundScope.values];
-      if (actor.role === "doctor") {
-        refundClauses.push("EXISTS (SELECT 1 FROM billing_bills b WHERE b.id = r.bill_id AND b.hospital_id = r.hospital_id AND b.doctor_id = ?)");
-        refundValues.push(actor.userId);
+      let todayCollection = 0;
+      let todayRefunds = 0;
+      for (const bill of transactionBills) {
+        for (const payment of billJsonArray(bill.payments, "payments")) {
+          if (
+            ["completed", "partially_refunded", "refunded"].includes(payment.status) &&
+            dateKey(payment.created_at) === todayRows[0].today
+          ) {
+            todayCollection += moneyToCents(payment.amount, "Payment amount");
+          }
+        }
+        for (const refund of billJsonArray(bill.refunds, "refunds")) {
+          if (refund.status === "processed" && dateKey(refund.processed_at) === todayRows[0].today) {
+            todayRefunds += moneyToCents(refund.amount, "Refund amount");
+          }
+        }
       }
-      const [todayRefunds] = await pool.execute(
-        `SELECT COALESCE(SUM(r.amount), 0) AS refunds
-         FROM billing_refunds r WHERE ${refundClauses.join(" AND ")}`,
-        refundValues,
-      );
       const summary = bills[0];
       return {
         totalRevenue: summary.total_revenue,
-        todayCollection: Math.max(0, Number(todayPayments[0].collection) - Number(todayRefunds[0].refunds)),
+        todayCollection: Math.max(0, todayCollection - todayRefunds) / 100,
         pendingAmount: summary.pending_amount,
         paidBills: Number(summary.paid_bills || 0),
         unpaidBills: Number(summary.unpaid_bills || 0),
@@ -946,16 +998,21 @@ function createBillingService(pool) {
         if (bill.status === "cancelled") throw httpError(409, "Cancelled bills cannot accept payments.");
         const normalized = normalizePayment(body, moneyToCents(bill.balance_due, "Outstanding balance"));
         const paymentId = randomUUID();
-        await connection.execute(
-          `INSERT INTO billing_payments
-            (id, bill_id, hospital_id, branch_id, patient_id, amount, payment_method,
-             transaction_reference, received_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            paymentId, bill.id, bill.hospital_id, bill.branch_id, bill.patient_id,
-            amount(normalized.amountCents), normalized.method, normalized.reference, actor.userId,
-          ],
-        );
+        const payments = billJsonArray(bill.payments, "payments");
+        payments.push({
+          id: paymentId,
+          bill_id: bill.id,
+          hospital_id: bill.hospital_id,
+          branch_id: bill.branch_id,
+          patient_id: bill.patient_id,
+          amount: amount(normalized.amountCents),
+          payment_method: normalized.method,
+          transaction_reference: normalized.reference,
+          status: "completed",
+          received_by: actor.userId,
+          created_at: new Date(),
+        });
+        await writeBillArray(connection, bill.id, "payments", payments);
         const totalCents = moneyToCents(bill.total_amount, "Bill total");
         const paidCents = moneyToCents(bill.amount_paid, "Amount paid") + normalized.amountCents;
         const balanceCents = Math.max(0, totalCents - paidCents);
@@ -967,7 +1024,7 @@ function createBillingService(pool) {
             actor.userId, bill.id, bill.hospital_id,
           ],
         );
-        await addAudit(connection, actor, Number(bill.branch_id), bill.patient_id, "payment", paymentId, "collected", {
+        await addAudit(connection, actor, bill.id, Number(bill.branch_id), bill.patient_id, "payment", paymentId, "collected", {
           billId,
           amount: amount(normalized.amountCents),
           method: normalized.method,
@@ -1020,7 +1077,7 @@ function createBillingService(pool) {
            WHERE billing_bill_id = ?`,
           [actor.userId, bill.id],
         );
-        await addAudit(connection, actor, Number(bill.branch_id), bill.patient_id, "bill", bill.id, "cancelled", { reason });
+        await addAudit(connection, actor, bill.id, Number(bill.branch_id), bill.patient_id, "bill", bill.id, "cancelled", { reason });
         await connection.commit();
         transactionStarted = false;
         return await readBill(pool, actor, billId);
@@ -1057,7 +1114,7 @@ function createBillingService(pool) {
            WHERE id = ? AND hospital_id = ?`,
           [actor.userId, rows[0].id, branchId],
         );
-        await addAudit(connection, actor, branchId, patientId, "bill", rows[0].id, "admission_finalized", { admissionNumber });
+        await addAudit(connection, actor, rows[0].id, branchId, patientId, "bill", rows[0].id, "admission_finalized", { admissionNumber });
         await connection.commit();
         transactionStarted = false;
         return await readBill(pool, actor, rows[0].id);
@@ -1088,31 +1145,37 @@ function createBillingService(pool) {
         if (!bill) throw httpError(404, "Bill was not found.");
         const paymentId = String(body.paymentId || "").trim();
         if (!paymentId) throw httpError(400, "Select the payment transaction to refund.");
-        const [payments] = await connection.execute(
-          `SELECT * FROM billing_payments
-           WHERE id = ? AND bill_id = ? AND hospital_id = ? AND status <> 'voided' LIMIT 1 FOR UPDATE`,
-          [paymentId, bill.id, bill.hospital_id],
+        const payments = billJsonArray(bill.payments, "payments");
+        const payment = payments.find((entry) =>
+          String(entry.id) === paymentId && entry.status !== "voided",
         );
-        if (!payments[0]) throw httpError(404, "Payment transaction was not found.");
-        const [requested] = await connection.execute(
-          `SELECT COALESCE(SUM(amount), 0) AS total FROM billing_refunds
-           WHERE payment_id = ? AND hospital_id = ? AND status <> 'rejected'`,
-          [paymentId, bill.hospital_id],
-        );
-        const available = moneyToCents(payments[0].amount, "Payment amount") -
-          moneyToCents(requested[0].total, "Existing refund amount");
+        if (!payment) throw httpError(404, "Payment transaction was not found.");
+        const refunds = billJsonArray(bill.refunds, "refunds");
+        const alreadyRequestedCents = refunds
+          .filter((entry) => String(entry.payment_id) === paymentId && entry.status !== "rejected")
+          .reduce((total, entry) => total + moneyToCents(entry.amount, "Existing refund amount"), 0);
+        const available = moneyToCents(payment.amount, "Payment amount") - alreadyRequestedCents;
         if (amountCents > available) throw httpError(400, "Refund exceeds the unrefunded payment amount.");
         const refundId = randomUUID();
-        await connection.execute(
-          `INSERT INTO billing_refunds
-            (id, bill_id, payment_id, hospital_id, branch_id, patient_id, amount, reason, requested_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            refundId, bill.id, paymentId, bill.hospital_id, bill.branch_id, bill.patient_id,
-            amount(amountCents), reason, actor.userId,
-          ],
-        );
-        await addAudit(connection, actor, Number(bill.branch_id), bill.patient_id, "refund", refundId, "requested", {
+        refunds.push({
+          id: refundId,
+          bill_id: bill.id,
+          payment_id: paymentId,
+          hospital_id: bill.hospital_id,
+          branch_id: bill.branch_id,
+          patient_id: bill.patient_id,
+          amount: amount(amountCents),
+          reason,
+          status: "pending",
+          requested_by: actor.userId,
+          reviewed_by: null,
+          reviewed_at: null,
+          review_notes: null,
+          created_at: new Date(),
+          processed_at: null,
+        });
+        await writeBillArray(connection, bill.id, "refunds", refunds);
+        await addAudit(connection, actor, bill.id, Number(bill.branch_id), bill.patient_id, "refund", refundId, "requested", {
           paymentId,
           amount: amount(amountCents),
           reason,
@@ -1137,20 +1200,26 @@ function createBillingService(pool) {
       try {
         await connection.beginTransaction();
         transactionStarted = true;
-        const scope = scopeFor(actor, "r");
+        const scope = scopeFor(actor, "b");
         const [rows] = await connection.execute(
-          `SELECT r.* FROM billing_refunds r WHERE r.id = ? AND ${scope.sql} LIMIT 1 FOR UPDATE`,
+          `SELECT b.* FROM billing_bills b
+           WHERE JSON_SEARCH(b.refunds, 'one', ?, NULL, '$[*].id') IS NOT NULL
+             AND ${scope.sql}
+           LIMIT 1 FOR UPDATE`,
           [refundId, ...scope.values],
         );
-        const refund = rows[0];
+        const bill = rows[0];
+        if (!bill) throw httpError(404, "Refund request was not found.");
+        const refunds = billJsonArray(bill.refunds, "refunds");
+        const refund = refunds.find((entry) => String(entry.id) === String(refundId));
         if (!refund) throw httpError(404, "Refund request was not found.");
         if (refund.status !== "pending") throw httpError(409, "Only pending refund requests can be reviewed.");
-        await connection.execute(
-          `UPDATE billing_refunds SET status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP, review_notes = ?
-           WHERE id = ? AND hospital_id = ?`,
-          [decision, actor.userId, reviewNotes, refund.id, refund.hospital_id],
-        );
-        await addAudit(connection, actor, Number(refund.branch_id), refund.patient_id, "refund", refund.id, decision, {
+        refund.status = decision;
+        refund.reviewed_by = actor.userId;
+        refund.reviewed_at = new Date();
+        refund.review_notes = reviewNotes;
+        await writeBillArray(connection, bill.id, "refunds", refunds);
+        await addAudit(connection, actor, bill.id, Number(bill.branch_id), bill.patient_id, "refund", refund.id, decision, {
           amount: refund.amount,
           notes: reviewNotes,
         });
@@ -1171,56 +1240,55 @@ function createBillingService(pool) {
       try {
         await connection.beginTransaction();
         transactionStarted = true;
-        const scope = scopeFor(actor, "r");
+        const scope = scopeFor(actor, "b");
         const [rows] = await connection.execute(
-          `SELECT r.*, p.amount AS payment_amount, b.total_amount, b.amount_paid
-           FROM billing_refunds r
-           INNER JOIN billing_payments p ON p.id = r.payment_id AND p.hospital_id = r.hospital_id
-           INNER JOIN billing_bills b ON b.id = r.bill_id AND b.hospital_id = r.hospital_id
-           WHERE r.id = ? AND ${scope.sql} LIMIT 1 FOR UPDATE`,
+          `SELECT b.* FROM billing_bills b
+           WHERE JSON_SEARCH(b.refunds, 'one', ?, NULL, '$[*].id') IS NOT NULL
+             AND ${scope.sql}
+           LIMIT 1 FOR UPDATE`,
           [refundId, ...scope.values],
         );
-        const refund = rows[0];
+        const bill = rows[0];
+        if (!bill) throw httpError(404, "Refund request was not found.");
+        const refunds = billJsonArray(bill.refunds, "refunds");
+        const refund = refunds.find((entry) => String(entry.id) === String(refundId));
         if (!refund) throw httpError(404, "Refund request was not found.");
         if (refund.status !== "approved") throw httpError(409, "Only approved refunds can be processed.");
-        const [processed] = await connection.execute(
-          `SELECT COALESCE(SUM(amount), 0) AS total FROM billing_refunds
-           WHERE payment_id = ? AND hospital_id = ? AND status = 'processed'`,
-          [refund.payment_id, refund.hospital_id],
-        );
-        const refundedCents = moneyToCents(processed[0].total, "Refund total") + moneyToCents(refund.amount, "Refund amount");
-        if (refundedCents > moneyToCents(refund.payment_amount, "Payment amount")) {
+        const payments = billJsonArray(bill.payments, "payments");
+        const payment = payments.find((entry) => String(entry.id) === String(refund.payment_id));
+        if (!payment) throw httpError(404, "Payment transaction was not found.");
+        const refundedCents = refunds
+          .filter((entry) => String(entry.payment_id) === String(refund.payment_id) &&
+            (entry.status === "processed" || String(entry.id) === String(refund.id)))
+          .reduce((total, entry) => total + moneyToCents(entry.amount, "Refund amount"), 0);
+        if (refundedCents > moneyToCents(payment.amount, "Payment amount")) {
           throw httpError(409, "Processed refunds cannot exceed the payment amount.");
         }
-        await connection.execute(
-          `UPDATE billing_refunds SET status = 'processed', processed_at = CURRENT_TIMESTAMP
-           WHERE id = ? AND hospital_id = ?`,
-          [refund.id, refund.hospital_id],
-        );
-        const paymentState = refundedCents >= moneyToCents(refund.payment_amount, "Payment amount")
+        refund.status = "processed";
+        refund.processed_at = new Date();
+        const paymentState = refundedCents >= moneyToCents(payment.amount, "Payment amount")
           ? "refunded"
           : "partially_refunded";
-        await connection.execute(
-          `UPDATE billing_payments SET status = ? WHERE id = ? AND hospital_id = ?`,
-          [paymentState, refund.payment_id, refund.hospital_id],
-        );
-        const totalPaidCents = moneyToCents(refund.amount_paid, "Amount paid");
+        payment.status = paymentState;
+        await writeBillArray(connection, bill.id, "refunds", refunds);
+        await writeBillArray(connection, bill.id, "payments", payments);
+        const totalPaidCents = moneyToCents(bill.amount_paid, "Amount paid");
         const newPaidCents = Math.max(0, totalPaidCents - moneyToCents(refund.amount, "Refund amount"));
-        const totalCents = moneyToCents(refund.total_amount, "Bill total");
+        const totalCents = moneyToCents(bill.total_amount, "Bill total");
         await connection.execute(
           `UPDATE billing_bills SET amount_paid = ?, balance_due = ?, status = ?, updated_by = ?
            WHERE id = ? AND hospital_id = ?`,
           [
             amount(newPaidCents), amount(Math.max(0, totalCents - newPaidCents)),
-            paymentStatus(totalCents, newPaidCents), actor.userId, refund.bill_id, refund.hospital_id,
+            paymentStatus(totalCents, newPaidCents), actor.userId, bill.id, bill.hospital_id,
           ],
         );
-        await addAudit(connection, actor, Number(refund.branch_id), refund.patient_id, "refund", refund.id, "processed", {
+        await addAudit(connection, actor, bill.id, Number(bill.branch_id), bill.patient_id, "refund", refund.id, "processed", {
           amount: refund.amount,
         });
         await connection.commit();
         transactionStarted = false;
-        return await readBill(pool, actor, refund.bill_id);
+        return await readBill(pool, actor, bill.id);
       } catch (error) {
         if (transactionStarted) await connection.rollback();
         throw error;
@@ -1230,31 +1298,33 @@ function createBillingService(pool) {
     },
 
     async refunds(actor, filters = {}) {
-      const scope = scopeFor(actor, "r");
+      const scope = scopeFor(actor, "b");
       const page = Math.max(1, Number.parseInt(filters.page, 10) || 1);
       const pageSize = Math.max(1, Math.min(100, Number.parseInt(filters.pageSize, 10) || 20));
       const clauses = [scope.sql];
       const values = [...scope.values];
-      const status = String(filters.status || "").toLowerCase();
-      if (["pending", "approved", "rejected", "processed"].includes(status)) {
-        clauses.push("r.status = ?");
-        values.push(status);
-      }
-      const where = clauses.join(" AND ");
-      const [counts] = await pool.execute(
-        `SELECT COUNT(*) AS total FROM billing_refunds r WHERE ${where}`,
+      const [bills] = await pool.execute(
+        `SELECT b.id, b.invoice_number, b.patient_name, b.refunds
+         FROM billing_bills b WHERE ${clauses.join(" AND ")}`,
         values,
       );
-      const [rows] = await pool.execute(
-        `SELECT r.id, r.bill_id, r.payment_id, r.amount, r.reason, r.status,
-                r.requested_by, r.reviewed_by, r.reviewed_at, r.created_at,
-                b.invoice_number, b.patient_name
-         FROM billing_refunds r
-         INNER JOIN billing_bills b ON b.id = r.bill_id AND b.hospital_id = r.hospital_id
-         WHERE ${where} ORDER BY r.created_at DESC LIMIT ? OFFSET ?`,
-        [...values, pageSize, (page - 1) * pageSize],
-      );
-      const total = Number(counts[0].total);
+      const status = String(filters.status || "").toLowerCase();
+      const allRefunds = bills.flatMap((bill) =>
+        billJsonArray(bill.refunds, "refunds")
+          .filter((refund) =>
+            !["pending", "approved", "rejected", "processed"].includes(status) ||
+            refund.status === status,
+          )
+          .map((refund) => ({
+            ...refund,
+            invoice_number: bill.invoice_number,
+            patient_name: bill.patient_name,
+          })),
+      ).sort((left, right) =>
+        String(right.created_at).localeCompare(String(left.created_at)) ||
+        String(right.id).localeCompare(String(left.id)));
+      const total = allRefunds.length;
+      const rows = allRefunds.slice((page - 1) * pageSize, page * pageSize);
       return {
         refunds: rows.map((row) => ({
           id: row.id,
@@ -1289,27 +1359,35 @@ function createBillingService(pool) {
         values.push(to);
       }
       if (["payment_method"].includes(groupBy)) {
-        const paymentScope = scopeFor(actor, "p");
-        const paymentClauses = [paymentScope.sql, "p.status IN ('completed','partially_refunded','refunded')"];
-        const paymentValues = [...paymentScope.values];
-        if (from) {
-          paymentClauses.push("DATE(p.created_at) >= ?");
-          paymentValues.push(from);
-        }
-        if (to) {
-          paymentClauses.push("DATE(p.created_at) <= ?");
-          paymentValues.push(to);
-        }
+        const paymentClauses = [scope.sql];
+        const paymentValues = [...scope.values];
         if (actor.role === "doctor") {
-          paymentClauses.push("EXISTS (SELECT 1 FROM billing_bills b WHERE b.id = p.bill_id AND b.hospital_id = p.hospital_id AND b.doctor_id = ?)");
+          paymentClauses.push("b.doctor_id = ?");
           paymentValues.push(actor.userId);
         }
-        const [rows] = await pool.execute(
-          `SELECT p.payment_method AS label, COUNT(*) AS transactions, SUM(p.amount) AS amount
-           FROM billing_payments p WHERE ${paymentClauses.join(" AND ")}
-           GROUP BY p.payment_method ORDER BY amount DESC`,
+        const [bills] = await pool.execute(
+          `SELECT b.payments FROM billing_bills b WHERE ${paymentClauses.join(" AND ")}`,
           paymentValues,
         );
+        const grouped = new Map();
+        for (const bill of bills) {
+          for (const payment of billJsonArray(bill.payments, "payments")) {
+            const paymentDate = dateKey(payment.created_at);
+            if (!["completed", "partially_refunded", "refunded"].includes(payment.status) ||
+              (from && paymentDate < from) || (to && paymentDate > to)) continue;
+            const current = grouped.get(payment.payment_method) || { cents: 0, transactions: 0 };
+            current.cents += moneyToCents(payment.amount, "Payment amount");
+            current.transactions += 1;
+            grouped.set(payment.payment_method, current);
+          }
+        }
+        const rows = [...grouped.entries()]
+          .map(([label, summary]) => ({
+            label,
+            transactions: summary.transactions,
+            amount: amount(summary.cents),
+          }))
+          .sort((left, right) => Number(right.amount) - Number(left.amount));
         return { rows, groupBy };
       }
       const groupings = {
