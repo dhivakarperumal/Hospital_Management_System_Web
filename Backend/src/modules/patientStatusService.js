@@ -67,8 +67,16 @@ function createPatientStatusService(pool) {
       if (search.length > 100) return { error: "Search text must be 100 characters or fewer.", status: 400 };
 
       const status = String(filters.status || "").trim();
-      if (status && !PATIENT_STATUSES.includes(status)) {
-        return { error: "Select a valid patient status filter.", status: 400 };
+      const requestedStatuses = Array.isArray(filters.statuses)
+        ? filters.statuses
+        : String(filters.statuses || "").split(",");
+      const statuses = [...new Set(requestedStatuses.map((value) => String(value).trim()).filter(Boolean))];
+      if (status && statuses.length) {
+        return { error: "Choose either one patient status or a status list.", status: 400 };
+      }
+      const selectedStatuses = statuses.length ? statuses : status ? [status] : [];
+      if (selectedStatuses.some((value) => !PATIENT_STATUSES.includes(value))) {
+        return { error: "Select valid patient status filters.", status: 400 };
       }
 
       const fromDate = String(filters.fromDate || "").trim();
@@ -89,9 +97,12 @@ function createPatientStatusService(pool) {
 
       const clauses = [`p.hospital_id = ?`, ASSIGNED_TO_DOCTOR];
       const values = [doctor.hospital_id, ...doctorAssignmentValues(doctor)];
-      if (status) {
+      if (selectedStatuses.length === 1) {
         clauses.push("p.clinical_status = ?");
-        values.push(status);
+        values.push(selectedStatuses[0]);
+      } else if (selectedStatuses.length > 1) {
+        clauses.push(`p.clinical_status IN (${selectedStatuses.map(() => "?").join(", ")})`);
+        values.push(...selectedStatuses);
       }
       if (search) {
         const pattern = `%${search}%`;

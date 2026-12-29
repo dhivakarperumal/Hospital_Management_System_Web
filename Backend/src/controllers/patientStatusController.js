@@ -5,6 +5,7 @@ function createPatientStatusController(service) {
         const result = await service.list(request.auth.user_id, {
           search: request.query.q,
           status: request.query.status,
+          statuses: request.query.statuses,
           fromDate: request.query.fromDate,
           toDate: request.query.toDate,
           page: request.query.page,

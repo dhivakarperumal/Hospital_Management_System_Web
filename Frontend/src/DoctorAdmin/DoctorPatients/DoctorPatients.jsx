@@ -38,6 +38,11 @@ const PATIENT_STATUSES = [
   "Cancelled",
 ];
 const PAGE_SIZE = 25;
+const PATIENT_LIST_MODE_STATUSES = {
+  pending: ["Registered", "Waiting"],
+  discharged: ["Discharged"],
+};
+const NO_PRESET_STATUSES = [];
 
 const STATUS_BADGES = {
   Registered: "border-slate-200 bg-slate-50 text-slate-700",
@@ -100,8 +105,9 @@ function groupLabAssignmentsByTechnician(assignments = []) {
   return Array.from(grouped.values());
 }
 
-export default function DoctorPatients({ treatmentManagement = false }) {
+export default function DoctorPatients({ treatmentManagement = false, patientListMode = "all" }) {
   const navigate = useNavigate();
+  const presetStatuses = PATIENT_LIST_MODE_STATUSES[patientListMode] || NO_PRESET_STATUSES;
   const [patients, setPatients] = useState([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -137,7 +143,8 @@ export default function DoctorPatients({ treatmentManagement = false }) {
     const controller = new AbortController();
     const params = { page, pageSize: PAGE_SIZE };
     if (search.trim()) params.q = search.trim();
-    if (statusFilter) params.status = statusFilter;
+    if (presetStatuses.length) params.statuses = presetStatuses.join(",");
+    else if (statusFilter) params.status = statusFilter;
     if (fromDate) params.fromDate = fromDate;
     if (toDate) params.toDate = toDate;
     api.get("/doctor/patients", { params, signal: controller.signal })
@@ -161,7 +168,7 @@ export default function DoctorPatients({ treatmentManagement = false }) {
         }
       });
     return () => controller.abort();
-  }, [fromDate, page, refreshKey, search, statusFilter, toDate]);
+  }, [fromDate, page, presetStatuses, refreshKey, search, statusFilter, toDate]);
 
   const clearFilters = () => {
     setSearch("");
@@ -227,12 +234,22 @@ export default function DoctorPatients({ treatmentManagement = false }) {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/75">Doctor portal</p>
           <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
-            {treatmentManagement ? "Treatment Management" : "My Assigned Patients"}
+            {treatmentManagement
+              ? "Treatment Management"
+              : patientListMode === "pending"
+                ? "Pending Patients"
+                : patientListMode === "discharged"
+                  ? "Discharge Patients"
+                  : "My Assigned Patients"}
           </h1>
           <p className="mt-2 text-sm text-white/75">
             {treatmentManagement
               ? "View assigned patients, update their treatment status, and open patient care actions."
-              : "Only patients assigned to your doctor account are listed."}
+              : patientListMode === "pending"
+                ? "Patients with Registered or Waiting status assigned to your doctor account."
+                : patientListMode === "discharged"
+                  ? "Patients with Discharged status assigned to your doctor account."
+                  : "Only patients assigned to your doctor account are listed."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -281,9 +298,15 @@ export default function DoctorPatients({ treatmentManagement = false }) {
               <Users size={18} />
             </span>
             <div>
-              <h2 className="superadmin-heading text-base font-black">Assigned patient list</h2>
+              <h2 className="superadmin-heading text-base font-black">
+                {patientListMode === "pending"
+                  ? "Pending patient list"
+                  : patientListMode === "discharged"
+                    ? "Discharged patient list"
+                    : "Assigned patient list"}
+              </h2>
               <p className="superadmin-text-muted mt-1 text-xs">
-                {pagination.total} assigned patients
+                {pagination.total} {patientListMode === "pending" ? "pending" : patientListMode === "discharged" ? "discharged" : "assigned"} patients
               </p>
             </div>
           </div>
@@ -306,20 +329,29 @@ export default function DoctorPatients({ treatmentManagement = false }) {
                 className="superadmin-profile-input w-full rounded-xl border py-2.5 pl-9 pr-3 text-xs"
               />
             </label>
-            <label className="block">
-              <span className="superadmin-text-subtle mb-1 block text-[10px] font-bold uppercase tracking-wider">Patient status</span>
-              <select
-                value={statusFilter}
-                onChange={(event) => {
-                  setStatusFilter(event.target.value);
-                  setPage(1);
-                }}
-                className="superadmin-profile-input w-full rounded-xl border px-3 py-2.5 text-xs"
-              >
-                <option value="">All statuses</option>
-                {PATIENT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
-              </select>
-            </label>
+            {presetStatuses.length ? (
+              <div>
+                <span className="superadmin-text-subtle mb-1 block text-[10px] font-bold uppercase tracking-wider">Patient status</span>
+                <p className="superadmin-text-muted rounded-xl border border-[var(--color-border)] px-3 py-2.5 text-xs">
+                  {presetStatuses.join(" + ")}
+                </p>
+              </div>
+            ) : (
+              <label className="block">
+                <span className="superadmin-text-subtle mb-1 block text-[10px] font-bold uppercase tracking-wider">Patient status</span>
+                <select
+                  value={statusFilter}
+                  onChange={(event) => {
+                    setStatusFilter(event.target.value);
+                    setPage(1);
+                  }}
+                  className="superadmin-profile-input w-full rounded-xl border px-3 py-2.5 text-xs"
+                >
+                  <option value="">All statuses</option>
+                  {PATIENT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                </select>
+              </label>
+            )}
             <div className="grid grid-cols-2 gap-2 sm:col-span-2 xl:col-span-1">
               <label className="block">
                 <span className="superadmin-text-subtle mb-1 block text-[10px] font-bold uppercase tracking-wider">Updated from</span>
@@ -493,9 +525,17 @@ export default function DoctorPatients({ treatmentManagement = false }) {
           </div>
         ) : (
           <p className="superadmin-text-muted px-5 py-10 text-center text-sm">
-            {search || statusFilter || fromDate || toDate
-              ? "No assigned patients match these filters."
-              : "No patients are currently assigned to you."}
+            {patientListMode === "pending"
+              ? search || fromDate || toDate
+                ? "No pending patients match these filters."
+                : "No Registered or Waiting patients are currently assigned to you."
+              : patientListMode === "discharged"
+                ? search || fromDate || toDate
+                  ? "No discharged patients match these filters."
+                  : "No discharged patients are currently assigned to you."
+                : search || statusFilter || fromDate || toDate
+                  ? "No assigned patients match these filters."
+                  : "No patients are currently assigned to you."}
           </p>
         )}
         {!loading && pagination.totalPages > 1 && (

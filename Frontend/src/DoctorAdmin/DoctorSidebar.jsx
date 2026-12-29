@@ -36,9 +36,10 @@ const NAV_GROUPS = [
         label: "Patient Management",
         icon: Users,
         children: [
+          { path: "/doctor/patients", label: "All Patients", icon: FileText, exact: true },
           ...soonItems(
             [
-              "Pending Patients", "Discharge Patients", "Add New Patient",
+              "Add New Patient",
             ],
             FileText,
           ),
@@ -69,14 +70,8 @@ const NAV_GROUPS = [
             exact: true,
             activePattern: /^\/doctor\/patients\/[^/]+\/treatment$/,
           },
-
-          ...soonItems(
-            [
-              "Consultation History", "Patient Vitals", "Clinical Examination",
-              "Diagnosis Management", "Previous Consultation",
-            ],
-            Stethoscope,
-          ),
+           { path: "/doctor/patients/pending", label: "Pending Patients", icon: FileText, exact: true },
+          { path: "/doctor/patients/discharged", label: "Discharge Patients", icon: FileText, exact: true },
         ],
       },
 
