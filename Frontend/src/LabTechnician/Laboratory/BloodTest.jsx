@@ -7,6 +7,7 @@ export default function BloodTest() {
     <LabTestWorkspace
       addButtonLabel="Add Blood Test"
       codeLabel="Sample ID"
+      collectSampleButtonLabel="Collect Sample"
       icon={Droplets}
       sampleType="Blood"
       sectionLabel="Laboratory"

@@ -102,6 +102,7 @@ export default function LabTestWorkspace({
   subtitle,
   icon: Icon,
   addButtonLabel,
+  collectSampleButtonLabel,
   codeLabel = "Test ID",
   specimenLabel = "Test Name",
   sampleType = "",
@@ -579,12 +580,15 @@ export default function LabTestWorkspace({
                             <>
                               <button
                                 aria-label={`Collect sample for ${record.code}`}
-                                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white"
+                                className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white ${collectSampleButtonLabel ? "px-2" : "w-8"}`}
                                 onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
                                 title="Collect sample (mL / Container ID)"
                                 type="button"
                               >
                                 <Droplets className="h-3.5 w-3.5" />
+                                {collectSampleButtonLabel && (
+                                  <span className="whitespace-nowrap text-[11px] font-semibold">{collectSampleButtonLabel}</span>
+                                )}
                               </button>
                               {String(record.status).toLowerCase() === "completed" && (
                                 <button
