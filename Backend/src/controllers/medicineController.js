@@ -71,6 +71,9 @@ function toMedicine(row) {
     brandName: row.brand_name,
     category: row.category,
     medicineType: row.medicine_type,
+    unitLabel: row.unit_label || "unit",
+    unitMeasure: row.unit_measure,
+    unitPrice: row.unit_price,
     packSize: row.pack_size,
     packPrice: row.pack_price,
     stockQuantity: row.stock_quantity,
@@ -112,6 +115,9 @@ function readMedicinePayload(body = {}) {
     brandName: readText(body.brandName, "Brand name"),
     category: readText(body.category, "Category", { required: true }),
     medicineType: readText(body.medicineType, "Medicine type", { required: true }),
+    unitLabel: readText(body.unitLabel, "Unit type", { max: 40 }) || "unit",
+    unitMeasure: readText(body.unitMeasure, "Size / strength", { max: 64 }),
+    unitPrice: readNumber(body.unitPrice, "Unit price", { max: 9999999999.99 }),
     packSize: readNumber(body.packSize, "Units per pack", { max: 4294967295, integer: true }),
     packPrice: readNumber(body.packPrice, "Pack price", { max: 9999999999.99 }),
     stockQuantity: readNumber(body.stockQuantity, "Stock quantity", { max: 4294967295, integer: true }) ?? 0,
@@ -128,9 +134,6 @@ function readMedicinePayload(body = {}) {
     offerPercentage,
     sellingPrice: readNumber(body.sellingPrice, "Selling price", { max: 9999999999.99 }),
   };
-  if (!medicine.packSize) {
-    throw validationError("Units per pack must be a positive whole number.");
-  }
   return medicine;
 }
 

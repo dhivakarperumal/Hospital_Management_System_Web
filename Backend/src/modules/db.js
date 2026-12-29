@@ -1198,6 +1198,9 @@ async function initializeDatabase(pool) {
       brand_name VARCHAR(191) NULL,
       category VARCHAR(191) NOT NULL,
       medicine_type VARCHAR(191) NOT NULL,
+      unit_label VARCHAR(40) NOT NULL DEFAULT 'unit',
+      unit_measure VARCHAR(64) NULL,
+      unit_price DECIMAL(12,2) NULL,
       pack_size VARCHAR(191) NULL,
       pack_price DECIMAL(12,2) NULL,
       stock_quantity INT UNSIGNED NOT NULL DEFAULT 0,
@@ -1224,6 +1227,23 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  const [medicineColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'medicines'`,
+  );
+  const existingMedicineColumns = new Set(medicineColumns.map((column) => column.COLUMN_NAME));
+  const medicineUnitColumnMigrations = [
+    ["unit_label", "VARCHAR(40) NOT NULL DEFAULT 'unit' AFTER medicine_type"],
+    ["unit_measure", "VARCHAR(64) NULL AFTER unit_label"],
+    ["unit_price", "DECIMAL(12,2) NULL AFTER unit_measure"],
+  ];
+  for (const [column, definition] of medicineUnitColumnMigrations) {
+    if (!existingMedicineColumns.has(column)) {
+      await pool.query(`ALTER TABLE medicines ADD COLUMN ${column} ${definition}`);
+    }
+  }
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS prescriptions (
       id CHAR(36) NOT NULL PRIMARY KEY,
@@ -1240,7 +1260,6 @@ async function initializeDatabase(pool) {
       pharmacist_id BIGINT UNSIGNED NOT NULL,
       pharmacist_name VARCHAR(191) NOT NULL,
       total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
-      payment_status ENUM('unpaid', 'paid', 'partial') NOT NULL DEFAULT 'unpaid',
       created_by VARCHAR(255) NOT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_by VARCHAR(255) NOT NULL,
@@ -1270,6 +1289,9 @@ async function initializeDatabase(pool) {
     if (!existingPrescriptionColumns.has(column)) {
       await pool.query(`ALTER TABLE prescriptions ADD COLUMN ${column} ${definition}`);
     }
+  }
+  if (existingPrescriptionColumns.has("payment_status")) {
+    await pool.query("ALTER TABLE prescriptions DROP COLUMN payment_status");
   }
 
   await pool.query(`

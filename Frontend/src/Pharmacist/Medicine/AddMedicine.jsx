@@ -14,6 +14,12 @@ import {
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
 import { FormField, StatusToggle } from "../FormControls";
+import {
+  UNIT_OPTIONS,
+  pluralizeUnit,
+  suggestMeasurePlaceholder,
+  suggestUnitLabel,
+} from "../Utils/medicineUnits";
 
 const MAX_IMAGES = 10;
 
@@ -35,6 +41,9 @@ const initialForm = {
   brandName: "",
   category: "",
   medicineType: "",
+  unitLabel: "unit",
+  unitMeasure: "",
+  unitPrice: "",
   packSize: "",
   packPrice: "",
   stockQuantity: "",
@@ -67,6 +76,9 @@ function mapMedicineToForm(medicine) {
     brandName: toTextValue(medicine.brandName),
     category: toTextValue(medicine.category),
     medicineType: toTextValue(medicine.medicineType),
+    unitLabel: toTextValue(medicine.unitLabel) || suggestUnitLabel(medicine.medicineType),
+    unitMeasure: toTextValue(medicine.unitMeasure),
+    unitPrice: toTextValue(medicine.unitPrice),
     packSize: toTextValue(medicine.packSize),
     packPrice: toTextValue(medicine.packPrice),
     stockQuantity: toTextValue(medicine.stockQuantity ?? 0),
@@ -230,6 +242,10 @@ export default function AddMedicine() {
   const [isLoadingMedicine, setIsLoadingMedicine] = useState(isEditMode);
   const [categories, setCategories] = useState([]);
   const [medicineTypes, setMedicineTypes] = useState([]);
+  const [unitLabelManuallySet, setUnitLabelManuallySet] = useState(false);
+  const [showPackHelper, setShowPackHelper] = useState(false);
+  const [helperPackCount, setHelperPackCount] = useState("");
+  const [helperUnitsPerPack, setHelperUnitsPerPack] = useState("");
 
   const applyMedicine = (medicine) => {
     setLoadedMedicine(medicine);
@@ -243,6 +259,7 @@ export default function AddMedicine() {
     setImages([]);
     setIsActive(medicine.status !== "inactive");
     setPrescriptionRequired(Boolean(medicine.prescriptionRequired));
+    setUnitLabelManuallySet(Boolean(medicine.unitLabel));
   };
 
   useEffect(() => {
@@ -299,8 +316,35 @@ export default function AddMedicine() {
   }, [id]);
 
   const updateForm = (event) => {
-    setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+    const { name, value } = event.target;
+    if (name === "unitLabel") setUnitLabelManuallySet(true);
+    setForm((current) => {
+      const next = { ...current, [name]: value };
+      if (name === "medicineType" && !unitLabelManuallySet) {
+        next.unitLabel = suggestUnitLabel(value);
+      }
+      if (name === "mrp" || name === "offerPercentage") {
+        const mrpVal = Number(name === "mrp" ? value : next.mrp);
+        const offerVal = Number(name === "offerPercentage" ? value : next.offerPercentage);
+        if (next.mrp !== "" && Number.isFinite(mrpVal) && mrpVal >= 0) {
+          const safeOffer = Number.isFinite(offerVal) && offerVal > 0 ? Math.min(100, offerVal) : 0;
+          next.sellingPrice = (mrpVal * (1 - safeOffer / 100)).toFixed(2);
+        }
+      }
+      return next;
+    });
     setSaved("");
+    setError("");
+  };
+
+  const applyPackHelper = () => {
+    const packs = Number(helperPackCount);
+    const perPack = Number(helperUnitsPerPack);
+    if (!Number.isInteger(packs) || packs < 1 || !Number.isInteger(perPack) || perPack < 1) {
+      setError("Enter valid whole numbers for packs/boxes and units per pack.");
+      return;
+    }
+    setForm((current) => ({ ...current, stockQuantity: String(packs * perPack) }));
     setError("");
   };
 
@@ -314,10 +358,21 @@ export default function AddMedicine() {
       setImages([]);
       setIsActive(true);
       setPrescriptionRequired(false);
+      setUnitLabelManuallySet(false);
+      setHelperPackCount("");
+      setHelperUnitsPerPack("");
+      setShowPackHelper(false);
     }
     setSaved("");
     setError("");
   };
+
+  const activeUnit = String(form.unitLabel || "unit").trim() || "unit";
+  const activeUnitPlural = pluralizeUnit(activeUnit, 2);
+  const helperTotalUnits =
+    Number(helperPackCount) > 0 && Number(helperUnitsPerPack) > 0
+      ? Math.floor(Number(helperPackCount)) * Math.floor(Number(helperUnitsPerPack))
+      : 0;
 
   const submitForm = async (event) => {
     event.preventDefault();
@@ -449,17 +504,35 @@ export default function AddMedicine() {
             <FormField label="Brand name" name="brandName" onChange={updateForm} placeholder="Enter brand name" value={form.brandName} />
             <SelectField label="Category" name="category" onChange={updateForm} options={categories} required value={form.category} />
             <SelectField label="Medicine type" name="medicineType" onChange={updateForm} options={medicineTypes} required value={form.medicineType} />
+            <label className="block text-xs font-semibold text-[#082B59]">
+              Unit type<span className="ml-1 text-rose-500">*</span>
+              <input
+                className="mt-2 h-11 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 shadow-[0_2px_6px_-4px_rgba(8,43,89,0.08)] outline-none transition placeholder:text-slate-400 hover:border-[#00877F]/50 focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                list="medicine-unit-options"
+                maxLength={40}
+                name="unitLabel"
+                onChange={updateForm}
+                placeholder="tablet, bottle, tube, piece…"
+                required
+                value={form.unitLabel}
+              />
+              <datalist id="medicine-unit-options">
+                {UNIT_OPTIONS.map((unit) => (
+                  <option key={unit} value={unit} />
+                ))}
+              </datalist>
+              <span className="mt-1 block text-[10px] font-normal text-slate-500">
+                Auto-suggested from medicine type (e.g. tablet, bottle, tube, piece, vial).
+              </span>
+            </label>
             <FormField
-              hint="Number of individual tablets/units in one pack. Use 1 for a single unit."
-              label="Units per pack"
-              min="1"
-              name="packSize"
+              hint="Optional strength, volume, or weight per single unit."
+              label={`Size / strength per ${activeUnit}`}
+              maxLength={64}
+              name="unitMeasure"
               onChange={updateForm}
-              placeholder="e.g. 10"
-              required
-              step="1"
-              type="number"
-              value={form.packSize}
+              placeholder={suggestMeasurePlaceholder(form.medicineType, activeUnit)}
+              value={form.unitMeasure}
             />
             <FormField label="Supplier name" name="supplierName" onChange={updateForm} placeholder="Enter supplier name" value={form.supplierName} />
           </div>
@@ -486,16 +559,17 @@ export default function AddMedicine() {
           style={glassBlueSectionStyle}
         >
           <SectionHeader
-            description="Enter prices for one complete pack. Prescriptions divide selling price (or pack price) by units per pack."
+            badge={`Per ${activeUnit} pricing`}
+            description={`Enter prices for one single ${activeUnit}. Selling price auto-calculates when MRP and Offer % are filled.`}
             icon={CalendarDays}
             title="Pricing & Dates"
             tone="blue"
           />
           <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-            <FormField label="Pack price (₹ per pack)" name="packPrice" onChange={updateForm} placeholder="0.00" step="0.01" type="number" value={form.packPrice} />
-            <FormField label="MRP (₹ per pack)" name="mrp" onChange={updateForm} placeholder="0.00" step="0.01" type="number" value={form.mrp} />
-            <FormField label="Offer percentage (%)" name="offerPercentage" onChange={updateForm} placeholder="0" step="0.01" type="number" value={form.offerPercentage} />
-            <FormField label="Selling price (₹ per pack)" name="sellingPrice" onChange={updateForm} placeholder="0.00" step="0.01" type="number" value={form.sellingPrice} />
+            <FormField label={`Purchase / unit price (₹ / ${activeUnit})`} min="0" name="unitPrice" onChange={updateForm} placeholder="0.00" step="0.01" type="number" value={form.unitPrice} />
+            <FormField label={`MRP (₹ / ${activeUnit})`} min="0" name="mrp" onChange={updateForm} placeholder="0.00" step="0.01" type="number" value={form.mrp} />
+            <FormField label="Offer percentage (%)" max="100" min="0" name="offerPercentage" onChange={updateForm} placeholder="0" step="0.01" type="number" value={form.offerPercentage} />
+            <FormField label={`Selling price (₹ / ${activeUnit})`} min="0" name="sellingPrice" onChange={updateForm} placeholder="0.00" step="0.01" type="number" value={form.sellingPrice} />
             <FormField label="Manufacturing date" name="manufacturingDate" onChange={updateForm} type="date" value={form.manufacturingDate} />
             <FormField label="Expiry date" name="expiryDate" onChange={updateForm} type="date" value={form.expiryDate} />
             <FormField label="Purchase date" name="purchaseDate" onChange={updateForm} type="date" value={form.purchaseDate} />
@@ -507,21 +581,81 @@ export default function AddMedicine() {
           style={glassSectionStyle}
         >
           <SectionHeader
-            description="Inventory is counted in individual tablets/units, not packs. For 5 packs of 10 tablets, enter 50."
+            badge={`Counted in ${activeUnitPlural}`}
+            description={`Inventory is tracked directly in sellable ${activeUnitPlural} (works for tablets, bottles, tubes, drops, feeding bottles, etc.).`}
             icon={Boxes}
             title="Stock Details"
           />
-          <div className="max-w-sm">
-            <FormField
-              label="Opening stock (individual units)"
-              min="0"
-              name="stockQuantity"
-              onChange={updateForm}
-              placeholder="Enter quantity"
-              step="1"
-              type="number"
-              value={form.stockQuantity}
-            />
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+            <div className="w-full max-w-sm">
+              <FormField
+                label={`Opening stock (${activeUnitPlural})`}
+                min="0"
+                name="stockQuantity"
+                onChange={updateForm}
+                placeholder={`Enter number of ${activeUnitPlural}`}
+                step="1"
+                type="number"
+                value={form.stockQuantity}
+              />
+            </div>
+
+            <div className="w-full max-w-xl rounded-2xl border border-[#087EBD]/20 bg-[#f2f8fd]/80 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-[#082B59]">
+                    Adding stock by packs / boxes? <span className="font-normal text-slate-500">(optional)</span>
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Multiply packs × {activeUnitPlural} per pack to fill Opening stock automatically.
+                  </p>
+                </div>
+                <button
+                  className="inline-flex h-8 cursor-pointer items-center rounded-full border border-[#087EBD]/30 bg-white px-3 text-[11px] font-bold text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white"
+                  onClick={() => setShowPackHelper((open) => !open)}
+                  type="button"
+                >
+                  {showPackHelper ? "Hide calculator" : "Open calculator"}
+                </button>
+              </div>
+
+              {showPackHelper && (
+                <div className="mt-3.5 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                  <label className="block text-[11px] font-semibold text-[#082B59]">
+                    Number of packs / boxes
+                    <input
+                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#00877F]"
+                      min="1"
+                      onChange={(event) => setHelperPackCount(event.target.value)}
+                      placeholder="e.g. 5"
+                      step="1"
+                      type="number"
+                      value={helperPackCount}
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-[#082B59]">
+                    {activeUnitPlural} per pack / box
+                    <input
+                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#00877F]"
+                      min="1"
+                      onChange={(event) => setHelperUnitsPerPack(event.target.value)}
+                      placeholder="e.g. 10"
+                      step="1"
+                      type="number"
+                      value={helperUnitsPerPack}
+                    />
+                  </label>
+                  <button
+                    className="h-10 cursor-pointer whitespace-nowrap rounded-xl bg-gradient-to-r from-[#00877F] to-[#00A99D] px-4 text-xs font-bold text-white shadow-sm transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={!helperTotalUnits}
+                    onClick={applyPackHelper}
+                    type="button"
+                  >
+                    {helperTotalUnits ? `Use ${helperTotalUnits} ${pluralizeUnit(activeUnit, helperTotalUnits)}` : "Apply"}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </section>
 

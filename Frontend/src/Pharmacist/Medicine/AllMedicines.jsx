@@ -33,6 +33,11 @@ import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
 import { MedicineDeleteModal } from "./MedicineModals";
 import { exportMedicinesPdf } from "../Utils/medicinePdfExport";
+import {
+  effectiveUnitPrice,
+  formatUnitCount,
+  formatUnitLabelSummary,
+} from "../Utils/medicineUnits";
 
 const statusStyles = {
   Active: "bg-[#e0f7ee] text-[#0f7a4f]",
@@ -48,11 +53,6 @@ function StatusBadge({ status }) {
       <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />{status}
     </span>
   );
-}
-
-function formatPackSize(packSize) {
-  const units = Number(packSize);
-  return Number.isInteger(units) && units > 0 ? `${units} units / pack` : packSize || "—";
 }
 
 function MedicineThumbnail({ medicine }) {
@@ -432,9 +432,10 @@ export default function AllMedicines() {
         rawStatus: medicine.status,
         generic: medicine.genericName || "—",
         type: medicine.medicineType || "—",
-        strength: formatPackSize(medicine.packSize),
+        unitLabel: medicine.unitLabel || "unit",
+        strength: formatUnitLabelSummary(medicine),
         stock,
-        price: Number(medicine.sellingPrice ?? medicine.packPrice ?? 0),
+        price: effectiveUnitPrice(medicine),
         status: displayStatus,
         images: Array.isArray(medicine.images) ? medicine.images : [],
       };
@@ -502,12 +503,13 @@ export default function AllMedicines() {
         "Hospital ID",
         "Hospital Name",
         "Supplier Name",
-        "Units per Pack",
-        "Stock Units",
-        "Pack Price (₹)",
-        "MRP (₹)",
+        "Unit Type",
+        "Size / Strength",
+        "Stock",
+        "Unit Price (₹)",
+        "MRP / Unit (₹)",
         "Offer Percentage (%)",
-        "Selling Price (₹)",
+        "Selling Price / Unit (₹)",
         "Manufacturing Date",
         "Purchase Date",
         "Expiry Date",
@@ -529,9 +531,10 @@ export default function AllMedicines() {
         medicine.hospitalId || "",
         medicine.hospitalName || "",
         medicine.supplierName || "",
-        medicine.packSize ?? "",
+        medicine.unitLabel || "unit",
+        medicine.unitMeasure || "",
         medicine.stock ?? 0,
-        formatCsvMoney(medicine.packPrice),
+        formatCsvMoney(medicine.unitPrice ?? medicine.packPrice),
         formatCsvMoney(medicine.mrp),
         medicine.offerPercentage ?? "",
         formatCsvMoney(medicine.sellingPrice ?? medicine.price),
@@ -753,9 +756,9 @@ export default function AllMedicines() {
                         { label: "Generic name", sortable: true },
                         { label: "Category", sortable: true },
                         { label: "Type", sortable: true },
-                        { label: "Units per pack", sortable: true },
-                        { label: "Stock units", sortable: true },
-                        { label: "Price / pack (₹)", sortable: true },
+                        { label: "Unit / size", sortable: true },
+                        { label: "Stock", sortable: true },
+                        { label: "Price / unit (₹)", sortable: true },
                         { label: "Status", sortable: false },
                         { label: "Actions", sortable: false },
                       ].map(({ label, sortable }) => (
@@ -785,8 +788,8 @@ export default function AllMedicines() {
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><span className="inline-flex whitespace-nowrap rounded-full bg-[#dff5f0] px-3 py-1 text-[11px] font-semibold text-[#0f766e]">{medicine.category}</span></td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><span className="inline-flex whitespace-nowrap rounded-full bg-[#e4efff] px-3 py-1 text-[11px] font-semibold text-[#1d4ed8]">{medicine.type}</span></td>
                         <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-medium text-slate-600 group-last:border-b-0">{medicine.strength}</td>
-                        <td className={`border-b border-slate-100 px-3 py-3 text-xs font-bold group-last:border-b-0 ${medicine.stock < 20 ? "text-[#d97706]" : "text-slate-800"}`}>{medicine.stock}</td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-bold text-[#082B59] group-last:border-b-0">{medicine.price.toFixed(2)}</td>
+                        <td className={`whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-bold group-last:border-b-0 ${medicine.stock < 20 ? "text-[#d97706]" : "text-slate-800"}`}>{formatUnitCount(medicine.stock, medicine.unitLabel)}</td>
+                        <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-xs font-bold text-[#082B59] group-last:border-b-0">₹{medicine.price.toFixed(2)} <span className="font-normal text-slate-400">/ {medicine.unitLabel}</span></td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><StatusBadge status={medicine.status} /></td>
                         <td className="border-b border-slate-100 px-3 py-3 group-last:border-b-0"><div className="flex items-center gap-1.5">
                           <Link aria-label={`View ${medicine.name}`} title="View details" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#00877F] bg-[#00877F] text-white shadow-xs transition hover:bg-white hover:text-[#00877F]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /></Link>
@@ -812,8 +815,8 @@ export default function AllMedicines() {
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs">
                   <div><p className="text-[10px] font-medium text-slate-400">Category / Type</p><p className="mt-1 font-semibold text-slate-700">{medicine.category} · {medicine.type}</p></div>
-                  <div><p className="text-[10px] font-medium text-slate-400">Units per pack / Stock units</p><p className="mt-1 font-semibold text-slate-700">{medicine.strength} · <span className={medicine.stock < 20 ? "text-[#d97706]" : ""}>{medicine.stock}</span></p></div>
-                  <div className="col-span-2 flex items-center justify-between"><span className="text-[10px] font-medium text-slate-400">Price / pack</span><span className="text-sm font-bold text-[#082B59]">₹{medicine.price.toFixed(2)}</span></div>
+                  <div><p className="text-[10px] font-medium text-slate-400">Unit / Stock</p><p className="mt-1 font-semibold text-slate-700">{medicine.strength} · <span className={medicine.stock < 20 ? "text-[#d97706]" : ""}>{formatUnitCount(medicine.stock, medicine.unitLabel)}</span></p></div>
+                  <div className="col-span-2 flex items-center justify-between"><span className="text-[10px] font-medium text-slate-400">Price / {medicine.unitLabel}</span><span className="text-sm font-bold text-[#082B59]">₹{medicine.price.toFixed(2)}</span></div>
                 </div>
                 <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
                   <Link aria-label={`View ${medicine.name}`} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#00877F] bg-[#00877F] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-white hover:text-[#00877F]" to={`/pharmacist/medicines/${medicine.id}`}><Eye className="h-3.5 w-3.5" strokeWidth={2} /> View</Link>

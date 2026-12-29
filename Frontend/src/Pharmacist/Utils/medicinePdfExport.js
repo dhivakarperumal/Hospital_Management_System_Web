@@ -1,4 +1,5 @@
 import { resolveMediaUrl } from "../../utils/media";
+import { formatUnitCount, formatUnitLabelSummary } from "./medicineUnits";
 
 function escapeHtml(value) {
   if (value === null || value === undefined) return "";
@@ -134,8 +135,8 @@ function renderMedicineCard(medicine, index) {
               ${renderField("Brand Name", formatText(medicine.brandName))}
               ${renderField("Category", formatText(medicine.category))}
               ${renderField("Medicine Type", formatText(medicine.medicineType || medicine.type))}
-              ${renderField("Units / Pack", medicine.packSize ? `${medicine.packSize} units` : formatText(medicine.strength))}
-              ${renderField("Stock Units", `${stock} units`, stock < 20 ? "val-warn" : "val-navy")}
+              ${renderField("Unit / Size", formatText(formatUnitLabelSummary(medicine)))}
+              ${renderField("Stock", formatUnitCount(stock, medicine.unitLabel || "unit"), stock < 20 ? "val-warn" : "val-navy")}
               ${renderField("Supplier Name", formatText(medicine.supplierName))}
               ${renderField("Hospital ID", formatText(medicine.hospitalId))}
               ${renderField("Hospital Name", formatText(medicine.hospitalName))}
@@ -145,10 +146,10 @@ function renderMedicineCard(medicine, index) {
           <div class="section-box">
             <div class="section-heading section-heading-teal">Pricing &amp; Dates</div>
             <div class="field-grid">
-              ${renderField("Pack Price", formatMoney(medicine.packPrice))}
-              ${renderField("MRP", formatMoney(medicine.mrp))}
+              ${renderField(`Unit Price (/${medicine.unitLabel || "unit"})`, formatMoney(medicine.unitPrice ?? medicine.packPrice))}
+              ${renderField(`MRP (/${medicine.unitLabel || "unit"})`, formatMoney(medicine.mrp))}
               ${renderField("Offer %", formatPercent(medicine.offerPercentage))}
-              ${renderField("Selling Price", formatMoney(medicine.sellingPrice ?? medicine.price), "val-teal")}
+              ${renderField(`Selling Price (/${medicine.unitLabel || "unit"})`, formatMoney(medicine.sellingPrice ?? medicine.price), "val-teal")}
               ${renderField("Manufacturing Date", formatDate(medicine.manufacturingDate))}
               ${renderField("Purchase Date", formatDate(medicine.purchaseDate))}
               ${renderField("Expiry Date", formatDate(medicine.expiryDate), medicine.status === "Expired" ? "val-danger" : "")}

@@ -23,6 +23,7 @@ import {
   PageSizePicker,
   RecordThumbnail,
 } from "./CatalogueUI";
+import { formatUnitCount } from "../Utils/medicineUnits";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -302,7 +303,7 @@ export default function ExpiryManagement() {
                       {[
                         { label: "Medicine", sortable: true },
                         { label: "Medicine code", sortable: false },
-                        { label: "Stock units", sortable: true },
+                        { label: "Stock", sortable: true },
                         { label: "Expiry date", sortable: true },
                         { label: "Time left", sortable: false },
                         { label: "Priority", sortable: false },
@@ -346,7 +347,7 @@ export default function ExpiryManagement() {
                             {medicine.code || "—"}
                           </td>
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-bold text-[#082B59] group-last:border-b-0 sm:px-5">
-                            {Number(medicine.stockQuantity || 0).toLocaleString()} units
+                            {formatUnitCount(medicine.stockQuantity || 0, medicine.unitLabel || "unit")}
                           </td>
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-medium text-slate-600 group-last:border-b-0 sm:px-5">
                             {formatDate(medicine.expiryDate)}

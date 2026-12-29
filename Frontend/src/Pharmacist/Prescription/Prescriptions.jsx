@@ -7,7 +7,6 @@ import {
   ChevronRight,
   ChevronsUpDown,
   ClipboardList,
-  CreditCard,
   Eye,
   LayoutGrid,
   Pill,
@@ -23,6 +22,11 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "../../api";
+import {
+  effectiveUnitPrice,
+  formatUnitCount,
+  pluralizeUnit,
+} from "../Utils/medicineUnits";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { resolveMediaUrl } from "../../utils/media";
 import FormModal from "../FormModal";
@@ -62,25 +66,12 @@ function offsetDate(dateString, offsetDays) {
   return date.toISOString().slice(0, 10);
 }
 
-function unitsPerPack(packSize) {
-  const match = String(packSize || "").trim().match(
-    /^(\d+)(?:\s*(?:tablets?|tabs?|capsules?|units?))?(?:\s*(?:per|\/)\s*[\w -]+)?$/i,
-  );
-  const units = match ? Number(match[1]) : 0;
-  return Number.isInteger(units) && units > 0 ? units : 0;
-}
-
-function packSellingPrice(medicine) {
-  return medicine?.sellingPrice !== null && medicine?.sellingPrice !== undefined && medicine?.sellingPrice !== ""
-    ? medicine.sellingPrice
-    : medicine?.packPrice;
-}
-
 function pricePerUnit(medicine) {
-  const unitCount = unitsPerPack(medicine?.packSize);
-  const packPrice = Number(packSellingPrice(medicine));
-  if (!unitCount || !Number.isFinite(packPrice)) return "";
-  return (packPrice / unitCount).toFixed(2);
+  const unitPrice = effectiveUnitPrice(medicine);
+  if (!unitPrice && medicine?.sellingPrice !== 0 && medicine?.mrp !== 0 && medicine?.unitPrice !== 0) {
+    return "";
+  }
+  return Number.isFinite(unitPrice) ? unitPrice.toFixed(2) : "";
 }
 
 function createMedicineRow() {
@@ -167,28 +158,6 @@ function SelectField({ label, value, onChange, required = false, children }) {
   );
 }
 
-function PaymentBadge({ status }) {
-  const normalized = status || "unpaid";
-  const badgeClass =
-    normalized === "paid"
-      ? "bg-[#e0f7ee] text-[#0f7a4f]"
-      : normalized === "partial"
-        ? "bg-[#e3f5fc] text-[#087EBD]"
-        : "bg-[#eaf1fa] text-[#082B59]";
-  const dotClass =
-    normalized === "paid"
-      ? "bg-[#00A99D]"
-      : normalized === "partial"
-        ? "bg-[#087EBD]"
-        : "bg-[#082B59]";
-  return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold capitalize ${badgeClass}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
-      {normalized}
-    </span>
-  );
-}
-
 export default function Prescriptions() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -199,7 +168,6 @@ export default function Prescriptions() {
   const [hasLoaded, setHasLoaded] = useState(false);
   const [date, setDate] = useState(localDate);
   const [image, setImage] = useState(null);
-  const [paymentStatus, setPaymentStatus] = useState("");
   const [patient, setPatient] = useState(createPatientDetails);
   const [medicineRows, setMedicineRows] = useState(() => [createMedicineRow()]);
   const [isCreating, setIsCreating] = useState(false);
@@ -209,7 +177,6 @@ export default function Prescriptions() {
   const [notice, setNotice] = useState("");
   const [todayDate] = useState(localDate);
   const [query, setQuery] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState("all");
   const [billingFilter, setBillingFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all");
   const [sortBy, setSortBy] = useState("date-desc");
@@ -225,7 +192,7 @@ export default function Prescriptions() {
   const awaitingBillingCount = prescriptions.filter((prescription) => (
     !prescription.billingOrder || prescription.billingOrder.orderStatus === "draft"
   )).length;
-  const unpaidCount = prescriptions.filter((prescription) => prescription.paymentStatus !== "paid").length;
+  const billedCount = prescriptions.filter((prescription) => prescription.billingOrder?.orderStatus === "confirmed").length;
   const statsAvailable = hasLoaded;
 
   const filteredPrescriptions = useMemo(() => {
@@ -240,7 +207,6 @@ export default function Prescriptions() {
           prescription.pharmacistName,
           ...(prescription.medicines || []).map((medicine) => medicine.medicineName),
         ].some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
-        const matchesPayment = paymentFilter === "all" || prescription.paymentStatus === paymentFilter;
         const orderStatus = prescription.billingOrder?.orderStatus;
         const matchesBilling = billingFilter === "all"
           || (billingFilter === "awaiting" && (!orderStatus || orderStatus === "draft"))
@@ -250,7 +216,7 @@ export default function Prescriptions() {
         const matchesDate = dateFilter === "all"
           || (dateFilter === "today" && prescriptionDate === todayDate)
           || (dateFilter === "week" && prescriptionDate >= firstDateInRange && prescriptionDate <= todayDate);
-        return matchesQuery && matchesPayment && matchesBilling && matchesDate;
+        return matchesQuery && matchesBilling && matchesDate;
       })
       .sort((first, second) => {
         if (sortBy === "date-asc") return String(first.date || "").localeCompare(String(second.date || ""));
@@ -259,7 +225,7 @@ export default function Prescriptions() {
         if (sortBy === "amount-asc") return Number(first.totalAmount || 0) - Number(second.totalAmount || 0);
         return String(second.date || "").localeCompare(String(first.date || ""));
       });
-  }, [billingFilter, dateFilter, paymentFilter, prescriptions, query, sortBy, todayDate]);
+  }, [billingFilter, dateFilter, prescriptions, query, sortBy, todayDate]);
 
   const pageCount = Math.max(1, Math.ceil(filteredPrescriptions.length / pageSize));
   const safePage = Math.min(currentPage, pageCount);
@@ -289,7 +255,18 @@ export default function Prescriptions() {
   }, []);
 
   const updateRow = (key, update) => {
-    setMedicineRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...update } : row)));
+    setMedicineRows((rows) => rows.map((row) => {
+      if (row.key !== key) return row;
+      const next = { ...row, ...update };
+      if ("dosage" in update || "duration" in update) {
+        const perDay = Number(next.dosage);
+        const days = Number(next.duration);
+        if (Number.isInteger(perDay) && perDay > 0 && Number.isInteger(days) && days > 0) {
+          next.quantity = String(perDay * days);
+        }
+      }
+      return next;
+    }));
     setError("");
   };
 
@@ -319,7 +296,6 @@ export default function Prescriptions() {
   const resetForm = () => {
     setDate(localDate());
     setImage(null);
-    setPaymentStatus("");
     setPatient(createPatientDetails());
     setMedicineRows([createMedicineRow()]);
     setError("");
@@ -345,7 +321,6 @@ export default function Prescriptions() {
       const body = {
         date,
         image: imagePath,
-        paymentStatus,
         patientName: patient.name,
         patientId: patient.id,
         patientAge: Number(patient.age),
@@ -404,12 +379,11 @@ export default function Prescriptions() {
           value={statsAvailable ? awaitingBillingCount : "—"}
         />
         <GlassMetric
-          direction={unpaidCount > 0 ? "down" : "up"}
           icon={WalletCards}
-          label="Not Fully Paid"
+          label="Confirmed Bills"
           tone="navyTeal"
-          trend="Unpaid or partial"
-          value={statsAvailable ? unpaidCount : "—"}
+          trend="Converted to invoice"
+          value={statsAvailable ? billedCount : "—"}
         />
       </section>
 
@@ -475,21 +449,6 @@ export default function Prescriptions() {
 
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap items-end gap-3.5">
-              <CustomFilterSelect
-                icon={CreditCard}
-                label="Payment"
-                onChange={(nextValue) => {
-                  setPaymentFilter(nextValue);
-                  setCurrentPage(1);
-                }}
-                options={[
-                  { value: "all", label: "All Payments" },
-                  { value: "paid", label: "Paid" },
-                  { value: "partial", label: "Partial" },
-                  { value: "unpaid", label: "Unpaid" },
-                ]}
-                value={paymentFilter}
-              />
               <CustomFilterSelect
                 icon={ReceiptText}
                 label="Billing"
@@ -616,7 +575,7 @@ export default function Prescriptions() {
           title="New Prescription"
         >
           <form className="space-y-5 p-5 sm:p-6" id="prescription-create-form" onSubmit={submitPrescription}>
-            <div className="grid gap-4 rounded-2xl border border-white/90 bg-white/85 p-4 shadow-[0_8px_20px_-14px_rgba(8,43,89,0.18)] ring-1 ring-[#082B59]/8 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 rounded-2xl border border-white/90 bg-white/85 p-4 shadow-[0_8px_20px_-14px_rgba(8,43,89,0.18)] ring-1 ring-[#082B59]/8 sm:grid-cols-2">
               <Field
                 label="Date"
                 onChange={(event) => setDate(event.target.value)}
@@ -631,17 +590,6 @@ export default function Prescriptions() {
                 readOnly
                 value={pharmacist.name}
               />
-              <SelectField
-                label="Payment status"
-                onChange={(event) => setPaymentStatus(event.target.value)}
-                required
-                value={paymentStatus}
-              >
-                <option value="">Select payment status</option>
-                <option value="unpaid">Unpaid</option>
-                <option value="partial">Partial</option>
-                <option value="paid">Paid</option>
-              </SelectField>
             </div>
 
             <section className="rounded-2xl border border-white/90 bg-white/85 p-4 shadow-[0_8px_20px_-14px_rgba(8,43,89,0.18)] ring-1 ring-[#082B59]/8 sm:p-5">
@@ -721,19 +669,44 @@ export default function Prescriptions() {
                       <Field label="Generic name" placeholder="Filled when a medicine is selected" readOnly value={selectedMedicine?.genericName || ""} />
                       <Field label="Medicine type" placeholder="Filled when a medicine is selected" readOnly value={selectedMedicine?.medicineType || ""} />
                       <Field label="Category" placeholder="Filled when a medicine is selected" readOnly value={selectedMedicine?.category || ""} />
-                      <Field label="Dosage" onChange={(event) => updateRow(row.key, { dosage: event.target.value })} placeholder="e.g. 1 tablet" required value={row.dosage} />
+                      <Field
+                        label={`Units per day (${selectedMedicine?.unitLabel || "unit"}/day)`}
+                        onChange={(event) => updateRow(row.key, { dosage: event.target.value })}
+                        placeholder="e.g. 2"
+                        required
+                        value={row.dosage}
+                      />
+                      <Field
+                        label="Duration (days)"
+                        min="1"
+                        onChange={(event) => updateRow(row.key, { duration: event.target.value })}
+                        placeholder="Enter number of days"
+                        required
+                        step="1"
+                        type="number"
+                        value={row.duration}
+                      />
+                      <Field
+                        label={`Quantity to dispense (${pluralizeUnit(selectedMedicine?.unitLabel || "unit", 2)})`}
+                        min="1"
+                        onChange={(event) => updateRow(row.key, { quantity: event.target.value })}
+                        placeholder="Units per day × days"
+                        required
+                        step="1"
+                        type="number"
+                        value={row.quantity}
+                      />
+                      <Field label={`Dose qty (${selectedMedicine?.unitLabel || "unit"})`} min="1" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} placeholder="Qty per dose" required step="1" type="number" value={row.tabletsPerDose} />
+                      <Field label={`Price per ${selectedMedicine?.unitLabel || "unit"} (₹)`} min="0.01" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} placeholder="Auto-filled from medicine selling price" required type="number" value={row.pricePerTablet} />
                       <Field label="Route of administration" onChange={(event) => updateRow(row.key, { route: event.target.value })} placeholder="e.g. Oral" value={row.route} />
-                      <Field label="Duration (days)" min="1" onChange={(event) => updateRow(row.key, { duration: event.target.value })} placeholder="Enter number of days" required step="1" type="number" value={row.duration} />
-                      <Field label="Quantity to dispense (units)" min="1" onChange={(event) => updateRow(row.key, { quantity: event.target.value })} placeholder="Enter tablets/units to dispense" required step="1" type="number" value={row.quantity} />
-                      <Field label="Tablets per dose" min="1" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} placeholder="Enter tablets per dose" required step="1" type="number" value={row.tabletsPerDose} />
-                      <Field label="Price per unit (₹)" min="0.01" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} placeholder="Calculated from pack price; editable" required type="number" value={row.pricePerTablet} />
                       <Field label="Timing" onChange={(event) => updateRow(row.key, { timing: event.target.value })} placeholder="e.g. After meals" value={row.timing} />
                     </div>
                     {selectedMedicine && (
-                      <p className={`mt-3 rounded-xl px-3 py-2 text-[11px] font-medium ${unitsPerPack(selectedMedicine.packSize) ? "bg-[#e9f5fc] text-[#082B59]" : "bg-[#eaf1fa] text-[#082B59]"}`}>
-                        {unitsPerPack(selectedMedicine.packSize)
-                          ? `Pack price used ${money(packSellingPrice(selectedMedicine))} ÷ ${unitsPerPack(selectedMedicine.packSize)} units = ${money(row.pricePerTablet)} per unit. Inventory is also counted in individual units.`
-                          : "Pack size is not a recognized unit count; enter the selling price per unit manually."}
+                      <p className="mt-3 rounded-xl bg-[#e9f5fc] px-3 py-2 text-[11px] font-medium text-[#082B59]">
+                        {`Unit price: ${money(row.pricePerTablet || effectiveUnitPrice(selectedMedicine))} per ${selectedMedicine.unitLabel || "unit"}`}
+                        {selectedMedicine.unitMeasure ? ` (${selectedMedicine.unitMeasure})` : ""}
+                        {Number(row.quantity) > 0 ? ` × ${formatUnitCount(row.quantity, selectedMedicine.unitLabel || "unit")} = ${money(Number(row.quantity) * Number(row.pricePerTablet || 0))}` : ""}
+                        {` · Available stock: ${formatUnitCount(selectedMedicine.stockQuantity || 0, selectedMedicine.unitLabel || "unit")}.`}
                       </p>
                     )}
 
@@ -886,7 +859,6 @@ export default function Prescriptions() {
                           { label: "Medicines", sortable: false },
                           { label: "Pharmacist", sortable: false },
                           { label: "Total", sortable: true },
-                          { label: "Payment", sortable: false },
                           { label: "Billing", sortable: false },
                         ].map(({ label, sortable }) => (
                           <th
@@ -939,9 +911,6 @@ export default function Prescriptions() {
                             {money(prescription.totalAmount)}
                           </td>
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                            <PaymentBadge status={prescription.paymentStatus} />
-                          </td>
-                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
                             <button
                               className="inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#00877F] bg-white px-3.5 text-[11px] font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
                               onClick={() => navigate("/pharmacist/sales", { state: { prescription } })}
@@ -980,7 +949,9 @@ export default function Prescriptions() {
                           {prescription.patientName || "Patient details unavailable"}
                         </h4>
                       </div>
-                      <PaymentBadge status={prescription.paymentStatus} />
+                      <span className="inline-flex items-center whitespace-nowrap rounded-full bg-[#e3f5fc] px-2.5 py-0.5 text-[10px] font-semibold text-[#087EBD]">
+                        {billingStatus}
+                      </span>
                     </div>
                     <p className="mt-1.5 text-[11px] text-slate-500">
                       ID: {prescription.patientId || "—"} · Age: {prescription.patientAge ?? "—"} · {prescription.patientGender || "—"}
