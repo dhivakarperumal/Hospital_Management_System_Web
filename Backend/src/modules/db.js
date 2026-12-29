@@ -1935,6 +1935,53 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_employee_salaries (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      salary_uuid CHAR(36) NOT NULL UNIQUE,
+      admin_id VARCHAR(255) NOT NULL,
+      hospital_id BIGINT UNSIGNED NULL,
+      hospital_name VARCHAR(191) NULL,
+      employee_id VARCHAR(255) NOT NULL,
+      employee_user_id BIGINT UNSIGNED NULL,
+      employee_code VARCHAR(64) NULL,
+      employee_name VARCHAR(191) NOT NULL,
+      employee_role VARCHAR(64) NULL,
+      designation VARCHAR(120) NULL,
+      salary_month TINYINT UNSIGNED NOT NULL,
+      salary_year SMALLINT UNSIGNED NOT NULL,
+      basic_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
+      allowances DECIMAL(12,2) NOT NULL DEFAULT 0,
+      present_days DECIMAL(5,2) NOT NULL DEFAULT 0,
+      half_days DECIMAL(5,2) NOT NULL DEFAULT 0,
+      leave_days DECIMAL(5,2) NOT NULL DEFAULT 0,
+      leave_deduction DECIMAL(12,2) NOT NULL DEFAULT 0,
+      incentive_percentage DECIMAL(6,2) NOT NULL DEFAULT 0,
+      incentive_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      additional_deduction DECIMAL(12,2) NOT NULL DEFAULT 0,
+      total_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
+      bank_name VARCHAR(120) NULL,
+      account_holder_name VARCHAR(120) NULL,
+      account_number VARCHAR(64) NULL,
+      ifsc_code VARCHAR(20) NULL,
+      upi_id VARCHAR(191) NULL,
+      payment_method VARCHAR(40) NOT NULL DEFAULT 'bank_transfer',
+      payment_date DATE NOT NULL,
+      transaction_reference VARCHAR(191) NULL,
+      notes TEXT NULL,
+      expense_id CHAR(36) NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY hospital_salary_unique (admin_id, employee_id, salary_month, salary_year),
+      KEY hospital_salary_admin_period (admin_id, salary_year, salary_month),
+      KEY hospital_salary_hospital (hospital_id, payment_date),
+      CONSTRAINT hospital_salary_branch_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE SET NULL,
+      CONSTRAINT hospital_salary_user_fk FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [patientColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS

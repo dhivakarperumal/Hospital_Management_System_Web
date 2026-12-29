@@ -60,6 +60,8 @@ const pageTitles = {
   "/admin/finance": "Fund Management",
   "/admin/finance/funds": "Fund Management",
   "/admin/finance/expenses": "Expenses Management",
+  "/admin/finance/salary": "Employee Salary",
+  "/admin/expenses/salary": "Employee Salary",
   "/admin/attendance": "Attendance Management",
   "/admin/equipment/add": "Add Equipment",
   "/admin/equipment/categories": "Equipment Categories",

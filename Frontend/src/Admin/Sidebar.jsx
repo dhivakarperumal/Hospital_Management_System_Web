@@ -65,6 +65,7 @@ const NAV_GROUPS = [
         children: [
           { path: "/admin/finance/funds", label: "Fund Management", exact: true },
           { path: "/admin/finance/expenses", label: "Expenses Management", exact: true },
+          { path: "/admin/finance/salary", label: "Employee Salary", exact: true },
         ],
       },
       { label: "Pharmacy", icon: Pill, soon: true },
