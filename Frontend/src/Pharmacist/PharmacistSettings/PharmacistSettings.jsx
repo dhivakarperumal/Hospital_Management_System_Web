@@ -6,8 +6,7 @@ const SETTINGS_CARDS = [
     to: "/pharmacist/settings/codes",
     title: "Code Settings",
     badge: "Auto Numbering",
-    description:
-      "Configure hospital prefix, separator, and sequence length for Category, Medicine Type, Medicine, Prescription, and Billing codes.",
+    description: "Prefix, separator & code sequence rules.",
     actionLabel: "Manage Codes",
     icon: Hash,
     tone: "blue",
@@ -16,8 +15,7 @@ const SETTINGS_CARDS = [
     to: "/pharmacist/settings/receipts",
     title: "Receipt Settings",
     badge: "Billing & Print",
-    description:
-      "Customize pharmacy logo, GSTIN, Drug License No., address, footer note, UPI payment box, and A4 or 80mm thermal print layout.",
+    description: "Logo, GSTIN, DL No. & print layout.",
     actionLabel: "Manage Receipts",
     icon: Printer,
     tone: "teal",
@@ -66,14 +64,14 @@ export default function PharmacistSettings() {
         </div>
       </header>
 
-      <section className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {SETTINGS_CARDS.map(({ to, title, badge, description, actionLabel, icon: Icon, tone }) => {
           const style = toneStyles[tone];
           return (
             <Link
               key={to}
               to={to}
-              className={`group relative overflow-hidden rounded-[24px] border border-white/90 p-6 ring-1 ${style.ring} backdrop-blur-md transition duration-200 hover:-translate-y-1 cursor-pointer`}
+              className={`group relative overflow-hidden rounded-[22px] border border-white/90 p-5 ring-1 ${style.ring} backdrop-blur-md transition duration-200 hover:-translate-y-1 cursor-pointer`}
               style={{ background: style.cardBg, boxShadow: style.shadow }}
             >
               <svg
@@ -96,29 +94,28 @@ export default function PharmacistSettings() {
                 />
               </svg>
 
-              <div className="relative flex h-full flex-col justify-between gap-6">
-                <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-3">
+              <div className="relative flex h-full flex-col justify-between gap-5">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
                     <span
-                      className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/90 shadow-sm ${style.iconWrap}`}
+                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/90 shadow-sm ${style.iconWrap}`}
                     >
-                      <Icon className="h-7 w-7" strokeWidth={2} />
+                      <Icon className="h-6 w-6" strokeWidth={2} />
                     </span>
-                    <span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] ${style.badge}`}>
+                    <span className={`rounded-full px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.1em] ${style.badge}`}>
                       {badge}
                     </span>
                   </div>
 
-                  <div>
-                    <h2 className="text-lg font-extrabold tracking-tight text-[#082B59]">{title}</h2>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{description}</p>
+                  <div className="min-w-0">
+                    <h2 className="text-base font-extrabold tracking-tight text-[#082B59]">{title}</h2>
+                    <p className="mt-1 truncate text-xs text-slate-600" title={description}>{description}</p>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-slate-200/60 pt-4">
-                  <span className="font-mono text-[11px] font-semibold text-slate-500">{to}</span>
+                <div className="flex items-center justify-between border-t border-slate-200/60 pt-3.5">
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold shadow-sm transition ${style.button}`}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-bold shadow-sm transition ${style.button}`}
                   >
                     {actionLabel}
                     <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
