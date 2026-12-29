@@ -24,6 +24,7 @@ const pageTitles = {
   "/doctor/treatments": "Treatment Management",
   "/doctor/consultations/new": "New Consultation",
   "/doctor/lab-reports": "Lab Reports",
+  "/doctor/attendance/summary": "Attendance",
 };
 
 const getPageTitle = (pathname) => {

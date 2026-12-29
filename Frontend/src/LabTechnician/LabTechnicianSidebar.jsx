@@ -1,13 +1,12 @@
 import {
-  Activity,
   ChevronDown,
   ClipboardList,
+  ChevronLeft,
   Clock3,
   Droplets,
   FlaskConical,
   HeartPulse,
   LayoutDashboard,
-  Microscope,
   Scan,
   ScanLine,
   Stethoscope,
@@ -15,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../PrivateRouter/AuthContext";
 import { getLabTechnicianIdentity } from "./Utils/identity";
 
@@ -24,6 +23,7 @@ const navigation = [
   { label: "My Assigned Lab Tests", path: "/lab-technician/assigned-tests", icon: ClipboardList },
   {
     label: "Laboratory",
+    path: "/lab-technician/laboratory/blood-test",
     icon: FlaskConical,
     basePath: "/lab-technician/laboratory",
     children: [
@@ -33,6 +33,7 @@ const navigation = [
   },
   {
     label: "Diagnostics",
+    path: "/lab-technician/diagnostics/scan",
     icon: Stethoscope,
     basePath: "/lab-technician/diagnostics",
     children: [
@@ -44,8 +45,9 @@ const navigation = [
   { label: "Attendance", path: "/lab-technician/attendance/summary", icon: Clock3 },
 ];
 
-export default function LabTechnicianSidebar({ isOpen, onClose }) {
+export default function LabTechnicianSidebar({ isOpen, onClose, collapsed = false, onToggleCollapse }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { name, email, roleLabel, initials, avatarUrl } = getLabTechnicianIdentity(user);
   const [openGroups, setOpenGroups] = useState(() => ({
@@ -58,122 +60,212 @@ export default function LabTechnicianSidebar({ isOpen, onClose }) {
   };
 
   return (
-    <aside
-      className={`fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col bg-[#08243e] text-white shadow-xl shadow-slate-950/10 transition-transform duration-300 lg:translate-x-0 ${
-        isOpen ? "translate-x-0" : "-translate-x-full"
-      }`}
-    >
-      <div className="flex h-[88px] items-center gap-3 border-b border-white/10 px-6">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-300 to-teal-600 shadow-lg shadow-teal-900/40">
-          <Microscope className="h-6 w-6 text-white" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-bold tracking-tight">Q Techx Hospital</p>
-          <p className="mt-0.5 text-[11px] font-medium text-slate-400">Lab Technician workspace</p>
-        </div>
-        <button
-          aria-label="Close navigation"
-          className="cursor-pointer rounded-lg p-2 text-slate-400 hover:bg-white/10 lg:hidden"
-          onClick={onClose}
-          type="button"
+    <>
+      <div
+        onClick={onClose}
+        className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity lg:hidden ${
+          isOpen ? "visible opacity-100" : "invisible opacity-0"
+        }`}
+      />
+
+      <aside
+        className={`fixed left-0 top-0 z-50 flex h-full flex-col border-r font-sans transition-all duration-300 superadmin-sidebar-shell ${
+          isOpen ? "translate-x-0" : "-translate-x-full"
+        } lg:translate-x-0 ${collapsed ? "w-[min(20rem,88vw)] lg:w-20" : "w-[min(20rem,88vw)] lg:w-80"}`}
+      >
+        <div
+          className={`relative flex h-24 shrink-0 items-center border-b border-white/[0.08] bg-white/[0.02] ${
+            collapsed ? "px-5 lg:justify-center lg:px-3" : "px-5"
+          }`}
         >
-          <X className="h-5 w-5" />
-        </button>
-      </div>
-
-      <div className="px-5 pb-2 pt-7 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
-        Workspace
-      </div>
-      <nav aria-label="Lab Technician navigation" className="flex-1 space-y-1 overflow-y-auto px-3 pb-5">
-        {navigation.map(({ label, path, icon: Icon, end, basePath, children }) => {
-          if (children) {
-            const isActive = pathname.startsWith(basePath);
-            const isGroupOpen = Boolean(openGroups[label]);
-            return (
-              <div key={label}>
-                <button
-                  aria-expanded={isGroupOpen}
-                  className={`group relative flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[13px] font-medium transition ${
-                    isActive
-                      ? "bg-teal-500/15 text-teal-200 shadow-inner shadow-teal-200/5"
-                      : "text-slate-400 hover:bg-white/[0.06] hover:text-white"
-                  }`}
-                  onClick={() => toggleGroup(label)}
-                  type="button"
-                >
-                  {isActive && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-teal-400" />}
-                  <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-teal-300" : "text-slate-500 group-hover:text-slate-300"}`} />
-                  <span className="min-w-0 flex-1">{label}</span>
-                  <ChevronDown className={`h-4 w-4 transition-transform ${isGroupOpen ? "rotate-180" : ""}`} />
-                </button>
-                {isGroupOpen && (
-                  <div className="ml-5 mt-1 space-y-1 border-l border-white/10 py-1 pl-3">
-                    {children.map(({ label: childLabel, path: childPath, icon: ChildIcon }) => (
-                      <NavLink
-                        key={childPath}
-                        onClick={onClose}
-                        to={childPath}
-                        className={({ isActive: childIsActive }) =>
-                          `flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-medium transition ${
-                            childIsActive
-                              ? "bg-teal-500/15 text-teal-200"
-                              : "text-slate-400 hover:bg-white/[0.06] hover:text-white"
-                          }`
-                        }
-                      >
-                        {({ isActive: childIsActive }) => (
-                          <>
-                            <ChildIcon className={`h-4 w-4 shrink-0 ${childIsActive ? "text-teal-300" : "text-slate-500"}`} />
-                            <span className="min-w-0 flex-1 truncate">{childLabel}</span>
-                          </>
-                        )}
-                      </NavLink>
-                    ))}
-                  </div>
-                )}
+          <div className="superadmin-sidebar-glow pointer-events-none absolute inset-x-0 top-0 h-24" />
+          <div className={`relative flex min-w-0 items-center ${collapsed ? "gap-3 lg:justify-center lg:gap-0" : "gap-3"}`}>
+            <div className="superadmin-sidebar-logo flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#5FE3D4]/75 transition-transform duration-200 hover:scale-[1.03]">
+              <img
+                src="/images/tab.png"
+                alt="Q Techx Hospital"
+                className="h-full w-full scale-[1.10] object-cover"
+              />
+            </div>
+            <div className={`min-w-0 overflow-hidden ${collapsed ? "lg:hidden" : ""}`}>
+              <p className="superadmin-brand-title">
+                Q Techx <span>Hospital</span>
+              </p>
+              <p className="superadmin-brand-subtitle">Lab Technician Panel</p>
+              <div className="superadmin-brand-tagline">
+                <span className="superadmin-brand-status" />
+                <span>Lab &amp; Diagnostics</span>
               </div>
-            );
-          }
-
-          return (
-            <NavLink
-              end={end}
-              key={path}
-              onClick={onClose}
-              to={path}
-              className={({ isActive }) =>
-                `group relative flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-medium transition ${
-                  isActive
-                    ? "bg-teal-500/15 text-teal-200 shadow-inner shadow-teal-200/5"
-                    : "text-slate-400 hover:bg-white/[0.06] hover:text-white"
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  {isActive && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-teal-400" />}
-                  <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-teal-300" : "text-slate-500 group-hover:text-slate-300"}`} />
-                  <span className="min-w-0 flex-1">{label}</span>
-                </>
-              )}
-            </NavLink>
-          );
-        })}
-      </nav>
-
-      <div className="border-t border-white/10 p-4">
-        <div className="flex items-center gap-3 rounded-xl bg-white/[0.05] p-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-teal-500/20 text-sm font-bold text-teal-200">
-            {avatarUrl ? <img alt="" className="h-full w-full object-cover" src={avatarUrl} /> : initials}
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold text-white">{name}</p>
-            <p className="mt-0.5 truncate text-[10px] text-slate-400" title={email || "Email not provided"}>{email || "Email not provided"}</p>
-            <p className="mt-0.5 truncate text-[10px] text-teal-300">{roleLabel}</p>
-          </div>
-          <Activity className="h-4 w-4 shrink-0 text-slate-500" />
+
+          <button
+            onClick={onClose}
+            aria-label="Close navigation menu"
+            className="absolute right-3 cursor-pointer rounded-xl border border-transparent p-2 text-white/60 transition-all hover:border-white/10 hover:bg-white/10 hover:text-white lg:hidden"
+            type="button"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
-      </div>
-    </aside>
+
+        <nav aria-label="Lab Technician navigation" className="hide-scrollbar flex-1 space-y-2 overflow-y-auto px-4 py-5">
+          <p className={`superadmin-nav-section-label mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.2em] ${collapsed ? "lg:hidden" : ""}`}>
+            Navigation
+          </p>
+
+          {navigation.map(({ label, path, icon: Icon, end, basePath, children }) => {
+            if (children) {
+              const isActive = pathname.startsWith(basePath);
+              const isGroupOpen = Boolean(openGroups[label]);
+              return (
+                <div key={label} className="space-y-1.5">
+                  <button
+                    type="button"
+                    aria-expanded={isGroupOpen}
+                    title={collapsed ? label : undefined}
+                    onClick={() => {
+                      if (collapsed) {
+                        navigate(path);
+                        if (isOpen) onClose?.();
+                      } else {
+                        toggleGroup(label);
+                      }
+                    }}
+                    className={`superadmin-nav-link group relative flex w-full cursor-pointer items-center gap-3 rounded-2xl border text-left ${
+                      !collapsed && isActive && isGroupOpen ? "min-h-16" : "min-h-14"
+                    } ${collapsed ? "px-4 lg:justify-center lg:px-1" : "px-4"} ${
+                      isActive ? "superadmin-nav-link-active" : "superadmin-nav-link-idle"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ${
+                        isActive ? "superadmin-nav-icon-active scale-[1.03]" : "superadmin-nav-icon-idle"
+                      }`}
+                    >
+                      <Icon className="superadmin-nav-icon-glyph h-5 w-5 shrink-0 transition-colors" />
+                    </span>
+                    <span className={`min-w-0 flex-1 text-sm leading-snug tracking-wide ${isActive ? "font-bold" : "font-semibold"} ${collapsed ? "lg:hidden" : ""}`}>
+                      {label}
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`h-4 w-4 shrink-0 text-[#9DC0DB] transition-transform duration-200 ${
+                        isGroupOpen ? "rotate-180 text-[#5FE3D4]" : ""
+                      } ${collapsed ? "lg:hidden" : ""}`}
+                    />
+                  </button>
+
+                  {isGroupOpen && (
+                    <div className={`ml-7 space-y-2 border-l border-white/12 py-1 pl-3.5 ${collapsed ? "lg:hidden" : ""}`}>
+                      {children.map(({ label: childLabel, path: childPath }) => (
+                        <NavLink
+                          key={childPath}
+                          onClick={onClose}
+                          to={childPath}
+                          className={({ isActive: childIsActive }) =>
+                            `flex items-center gap-2.5 rounded-xl px-3 py-3 text-[13px] transition-all duration-150 ${
+                              childIsActive
+                                ? "bg-[#00A99D]/20 font-semibold text-white ring-1 ring-[#5FE3D4]/30"
+                                : "font-medium text-white/65 hover:bg-white/[0.06] hover:text-white"
+                            }`
+                          }
+                        >
+                          {({ isActive: childIsActive }) => (
+                            <>
+                              <span
+                                aria-hidden="true"
+                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                  childIsActive
+                                    ? "bg-[#5FE3D4] shadow-[0_0_8px_rgba(95,227,212,0.95)]"
+                                    : "bg-white/30"
+                                }`}
+                              />
+                              <span className="min-w-0 flex-1 truncate">{childLabel}</span>
+                            </>
+                          )}
+                        </NavLink>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            return (
+              <NavLink
+                end={end}
+                key={path}
+                onClick={onClose}
+                title={collapsed ? label : undefined}
+                to={path}
+                className={({ isActive }) =>
+                  `superadmin-nav-link group relative flex min-h-14 items-center gap-3 rounded-2xl border ${
+                    collapsed ? "px-4 lg:justify-center lg:px-1" : "px-4"
+                  } ${isActive ? "superadmin-nav-link-active" : "superadmin-nav-link-idle"}`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ${
+                        isActive ? "superadmin-nav-icon-active scale-[1.03]" : "superadmin-nav-icon-idle"
+                      }`}
+                    >
+                      <Icon className="superadmin-nav-icon-glyph h-5 w-5 shrink-0 transition-colors" />
+                    </span>
+                    <span className={`min-w-0 flex-1 text-sm leading-snug tracking-wide ${isActive ? "font-bold" : "font-semibold"} ${collapsed ? "lg:hidden" : ""}`}>
+                      {label}
+                    </span>
+                    {isActive && (
+                      <span aria-hidden="true" className={`superadmin-nav-indicator h-2 w-2 shrink-0 rounded-full ring-4 ${collapsed ? "lg:hidden" : ""}`} />
+                    )}
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        <div className={`shrink-0 border-t border-white/10 ${collapsed ? "px-3 py-4 lg:px-2" : "px-4 py-4"}`}>
+          <div
+            title={collapsed ? `${name} - ${roleLabel}` : undefined}
+            className={`flex h-20 items-center rounded-2xl border border-white/[0.09] bg-gradient-to-br from-white/[0.07] to-white/[0.025] px-3 shadow-inner shadow-white/[0.02] ${
+              collapsed ? "gap-3 lg:justify-center lg:gap-0 lg:px-0" : "gap-3"
+            }`}
+          >
+            <span className="superadmin-avatar relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-base font-black ring-1 ring-white/30">
+              {avatarUrl ? (
+                <img alt="" className="h-full w-full rounded-2xl object-cover" src={avatarUrl} />
+              ) : (
+                <span>{initials}</span>
+              )}
+              <span className="superadmin-avatar-status absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2" />
+            </span>
+            <span className={`min-w-0 flex-1 ${collapsed ? "lg:hidden" : ""}`}>
+              <span className="block truncate text-sm font-bold text-white">{name}</span>
+              <span className="mt-0.5 block truncate text-[10px] text-white/55" title={email || "Email not provided"}>
+                {email || "Email not provided"}
+              </span>
+              <span className="superadmin-role-badge mt-1 inline-flex max-w-full items-center truncate rounded-full border px-2 py-0.5 text-[10px] font-semibold">
+                {roleLabel}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {onToggleCollapse && (
+          <button
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="superadmin-sidebar-collapse absolute -right-3 top-1/2 z-50 hidden h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border shadow-[0_4px_14px_rgba(0,0,0,0.35)] transition-all hover:scale-110 lg:flex"
+            type="button"
+          >
+            <ChevronLeft className={`h-4 w-4 transition-transform ${collapsed ? "rotate-180" : ""}`} />
+          </button>
+        )}
+      </aside>
+    </>
   );
 }

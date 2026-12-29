@@ -138,6 +138,7 @@ function buildDefaultReceiptSettings(branch, user) {
       pincode,
       latitude: "",
       longitude: "",
+      attendanceRadiusMeters: 300,
     },
     delivery: {
       storeName: businessName,
@@ -202,6 +203,10 @@ function mergeReceiptSettings(defaults, stored) {
       pincode: cleanText(shopLocation.pincode, 16),
       latitude: shopLocation.latitude === "" ? "" : cleanText(shopLocation.latitude, 32),
       longitude: shopLocation.longitude === "" ? "" : cleanText(shopLocation.longitude, 32),
+      attendanceRadiusMeters:
+        shopLocation.attendanceRadiusMeters !== undefined && shopLocation.attendanceRadiusMeters !== ""
+          ? Number(shopLocation.attendanceRadiusMeters)
+          : 300,
     },
     delivery: {
       storeName: cleanText(delivery.storeName, 191) || defaults.businessName,
@@ -334,6 +339,13 @@ function createAdminSettingsRouter(pool) {
       }
       merged.shopLocation.latitude = locLat;
       merged.shopLocation.longitude = locLng;
+
+      const rawRadius = body.shopLocation?.attendanceRadiusMeters ?? merged.shopLocation.attendanceRadiusMeters;
+      const parsedRadius = rawRadius === "" || rawRadius === null || rawRadius === undefined ? 300 : Number(rawRadius);
+      if (!Number.isFinite(parsedRadius) || parsedRadius < 50 || parsedRadius > 1000) {
+        return response.status(400).json({ message: "Attendance geofence radius must be between 50m and 1000m (recommended: 200m–300m)." });
+      }
+      merged.shopLocation.attendanceRadiusMeters = Math.round(parsedRadius);
 
       const delLat = cleanCoord(merged.delivery.latitude, -90, 90);
       const delLng = cleanCoord(merged.delivery.longitude, -180, 180);

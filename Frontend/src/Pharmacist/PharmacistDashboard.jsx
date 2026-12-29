@@ -18,6 +18,7 @@ import api from "../api";
 import { useAuth } from "../PrivateRouter/AuthContext";
 import { GlassMetric } from "./Medicine/CatalogueUI";
 import { getPharmacistIdentity } from "./Utils/identity";
+import TodayAttendanceCard from "../Components/Attendance/TodayAttendanceCard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LOW_STOCK_THRESHOLD = 20;
@@ -79,7 +80,7 @@ const glassBlueCardStyle = {
   boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.2), 0 6px 18px -10px rgba(0, 135, 127, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
 };
 
-export default function Dashboard() {
+export default function PharmacistDashboard() {
   const { user } = useAuth();
   const { name } = getPharmacistIdentity(user);
   const [dashboardData, setDashboardData] = useState(null);
@@ -286,6 +287,8 @@ export default function Dashboard() {
           </button>
         </div>
       )}
+
+      <TodayAttendanceCard summaryPath="/pharmacist/attendance/summary" />
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <GlassMetric

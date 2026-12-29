@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bell, ChevronDown, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
+import {
+  Bell,
+  ChevronDown,
+  LogOut,
+  Maximize,
+  Menu,
+  Search,
+  Settings,
+  UserRound,
+  X,
+} from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../PrivateRouter/AuthContext";
 import { getLabTechnicianIdentity } from "./Utils/identity";
@@ -26,9 +36,21 @@ export default function LabTechnicianHeader({ onMenuClick }) {
   const { user, logout } = useAuth();
   const { name, email, roleLabel, initials, avatarUrl } = getLabTechnicianIdentity(user);
   const title = pageNames[pathname] || "Laboratory & Diagnostics";
+
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const profileMenuRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    if (showSearch && searchInputRef.current) {
+      const id = window.setTimeout(() => searchInputRef.current?.focus(), 250);
+      return () => window.clearTimeout(id);
+    }
+    return undefined;
+  }, [showSearch]);
 
   useEffect(() => {
     if (!showLogoutConfirm) return undefined;
@@ -64,100 +86,176 @@ export default function LabTechnicianHeader({ onMenuClick }) {
   };
 
   return (
-    <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
-      <div className="flex min-w-0 items-center gap-3">
-        <button
-          aria-label="Open navigation"
-          className="cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
-          onClick={onMenuClick}
-          type="button"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-        <div>
-          <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{title}</h1>
-          <p className="hidden text-[11px] text-slate-500 sm:block">Laboratory & diagnostics overview</p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2 sm:gap-3">
-        <label className="hidden h-10 w-56 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 md:flex">
-          <Search className="h-4 w-4 text-slate-400" />
-          <input
-            aria-label="Search lab tests"
-            className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
-            placeholder="Search tests, patients..."
-          />
-          <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] text-slate-400">⌘ K</kbd>
-        </label>
-        <button
-          aria-label="Notifications"
-          className="relative cursor-pointer rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"
-          type="button"
-        >
-          <Bell className="h-[18px] w-[18px]" />
-          <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-teal-500 ring-2 ring-white" />
-        </button>
-        <div className="relative" ref={profileMenuRef}>
-          <button
-            aria-controls="lab-profile-menu"
-            aria-expanded={isProfileMenuOpen}
-            aria-label={`Account menu for ${name}`}
-            className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 p-1.5 pr-2.5 transition hover:bg-slate-50"
-            onClick={() => setIsProfileMenuOpen((open) => !open)}
-            type="button"
-          >
-            <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-teal-100 text-xs font-bold text-teal-800">
-              {avatarUrl ? <img alt="" className="h-full w-full object-cover" src={avatarUrl} /> : initials}
-            </span>
-            <span className="hidden text-left sm:block">
-              <span className="block max-w-36 truncate text-xs font-semibold text-slate-800">{name}</span>
-              <span className="block max-w-40 truncate text-[10px] text-slate-500" title={email || roleLabel}>{email || roleLabel}</span>
-            </span>
-            <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition-transform ${isProfileMenuOpen ? "rotate-180" : ""}`} />
-          </button>
-          {isProfileMenuOpen && (
-            <div
-              className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-2 shadow-xl shadow-slate-900/10"
-              id="lab-profile-menu"
+    <>
+      <header className="sticky top-0 z-30 border-b border-slate-200/60 bg-white shadow-[0_4px_30px_rgba(0,0,0,0.04)]">
+        <div className="flex items-center justify-between px-4 py-3 sm:px-6">
+          {/* LEFT */}
+          <div className="flex min-w-0 items-center gap-4">
+            <button
+              aria-label="Open navigation"
+              className="superadmin-header-theme-icon cursor-pointer rounded-xl border border-slate-200 bg-white p-2 shadow-sm transition-all hover:bg-slate-50 active:scale-95 lg:hidden"
+              onClick={onMenuClick}
+              type="button"
             >
-              <div className="border-b border-slate-100 px-4 py-3">
-                <p className="truncate text-sm font-semibold text-slate-800">{name}</p>
-                <p className="mt-0.5 truncate text-xs text-slate-500">{email || roleLabel}</p>
-              </div>
-              <Link
-                className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-teal-50 hover:text-teal-700"
-                onClick={() => setIsProfileMenuOpen(false)}
-                to="/lab-technician/profile"
-              >
-                <UserRound className="h-4 w-4" />
-                Profile
-              </Link>
-              <Link
-                className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-teal-50 hover:text-teal-700"
-                onClick={() => setIsProfileMenuOpen(false)}
-                to="/lab-technician/settings"
-              >
-                <Settings className="h-4 w-4" />
-                Settings
-              </Link>
-              <div className="mt-1 border-t border-slate-100 pt-1">
-                <button
-                  className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left text-sm font-medium text-rose-600 transition hover:bg-rose-50 hover:text-rose-700"
-                  onClick={() => {
-                    setIsProfileMenuOpen(false);
-                    setShowLogoutConfirm(true);
-                  }}
-                  type="button"
-                >
-                  <LogOut className="h-4 w-4" />
-                  Logout
-                </button>
-              </div>
+              <Menu className="h-6 w-6" />
+            </button>
+
+            <div className="flex min-w-0 flex-col">
+              <h1 className="truncate text-xl font-black leading-none tracking-tight text-slate-800 sm:text-2xl">
+                {title}
+              </h1>
+              <p className="superadmin-header-accent-text mt-1 hidden text-[10px] font-bold uppercase tracking-[0.2em] opacity-85 sm:block">
+                Hi Welcome, {name} ({roleLabel})
+              </p>
             </div>
-          )}
+          </div>
+
+          {/* RIGHT */}
+          <div className="flex items-center gap-3">
+            {/* SEARCH */}
+            <div className="relative flex items-center">
+              <div
+                className={`flex items-center transition-all duration-300 ${
+                  showSearch ? "mr-2 w-48 opacity-100 sm:w-64" : "pointer-events-none w-0 overflow-hidden opacity-0"
+                }`}
+              >
+                <div className="relative w-full">
+                  <Search className="superadmin-header-theme-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+                  <input
+                    aria-label="Search lab tests"
+                    className="superadmin-header-theme-input w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-8 text-sm text-slate-700 transition-all focus:outline-none"
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Search tests, patients..."
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                  />
+                  {searchQuery && (
+                    <button
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-700"
+                      onClick={() => setSearchQuery("")}
+                      type="button"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <button
+                aria-label="Toggle search"
+                className={`superadmin-header-theme-button cursor-pointer rounded-xl p-2.5 transition-all hover:scale-105 active:scale-95 ${
+                  showSearch ? "shadow-lg" : "shadow-md"
+                }`}
+                onClick={() => {
+                  setShowSearch((prev) => !prev);
+                  if (showSearch) setSearchQuery("");
+                }}
+                type="button"
+              >
+                <Search className="h-[18px] w-[18px]" />
+              </button>
+            </div>
+
+            {/* NOTIFICATIONS */}
+            <button
+              aria-label="Notifications"
+              className="superadmin-header-theme-button relative cursor-pointer rounded-xl p-2.5 shadow-md transition-all hover:scale-105 active:scale-95"
+              type="button"
+            >
+              <Bell className="h-[18px] w-[18px]" />
+              <span className="superadmin-header-theme-counter absolute -right-1 -top-1 flex h-2.5 w-2.5 rounded-full bg-teal-400 ring-2 ring-white" />
+            </button>
+
+            {/* FULLSCREEN TOGGLE */}
+            <button
+              aria-label="Toggle Fullscreen"
+              className="superadmin-header-theme-icon hidden cursor-pointer items-center justify-center rounded-xl border border-slate-200 p-2.5 shadow-sm transition-all hover:bg-slate-50 active:scale-95 sm:flex"
+              onClick={() => {
+                if (!document.fullscreenElement) {
+                  document.documentElement.requestFullscreen().catch(() => {});
+                } else {
+                  document.exitFullscreen().catch(() => {});
+                }
+              }}
+              title="Toggle Fullscreen"
+              type="button"
+            >
+              <Maximize className="h-[18px] w-[18px]" />
+            </button>
+
+            {/* PROFILE */}
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                aria-controls="lab-profile-menu"
+                aria-expanded={isProfileMenuOpen}
+                aria-label={`Account menu for ${name}`}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border px-2.5 py-2 transition-all active:scale-95 ${
+                  isProfileMenuOpen ? "superadmin-header-theme-soft shadow-md" : "superadmin-header-theme-neutral"
+                }`}
+                onClick={() => setIsProfileMenuOpen((open) => !open)}
+                type="button"
+              >
+                <span className="superadmin-header-theme-avatar flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl text-xs font-black">
+                  {avatarUrl ? <img alt="" className="h-full w-full object-cover" src={avatarUrl} /> : initials}
+                </span>
+
+                <span className="hidden text-left leading-tight md:block">
+                  <span className="block max-w-36 truncate text-xs font-black text-slate-800">{name}</span>
+                  <span className="superadmin-header-accent-text block max-w-40 truncate text-[9px] font-bold uppercase tracking-widest">
+                    {roleLabel}
+                  </span>
+                </span>
+
+                <ChevronDown
+                  className={`hidden h-3.5 w-3.5 text-slate-400 transition-transform duration-300 sm:block ${
+                    isProfileMenuOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {isProfileMenuOpen && (
+                <div
+                  className="absolute right-0 z-50 mt-4 w-56 overflow-hidden rounded-2xl border border-slate-100 bg-white p-2 shadow-2xl"
+                  id="lab-profile-menu"
+                >
+                  <div className="mb-1 border-b border-slate-50 px-3 py-2">
+                    <p className="truncate text-sm font-semibold text-black">{name}</p>
+                    <p className="truncate text-xs text-black/60">{email || roleLabel}</p>
+                  </div>
+                  <Link
+                    className="superadmin-header-theme-hover superadmin-header-theme-link flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition"
+                    onClick={() => setIsProfileMenuOpen(false)}
+                    to="/lab-technician/profile"
+                  >
+                    <UserRound className="superadmin-header-accent-text h-4 w-4" />
+                    Profile
+                  </Link>
+                  <Link
+                    className="superadmin-header-theme-hover superadmin-header-theme-link flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition"
+                    onClick={() => setIsProfileMenuOpen(false)}
+                    to="/lab-technician/settings"
+                  >
+                    <Settings className="superadmin-header-accent-text h-4 w-4" />
+                    Settings
+                  </Link>
+                  <button
+                    className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-rose-500 transition hover:bg-rose-50 hover:text-rose-600"
+                    onClick={() => {
+                      setIsProfileMenuOpen(false);
+                      setShowLogoutConfirm(true);
+                    }}
+                    type="button"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Logout
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
+      </header>
 
       {showLogoutConfirm && createPortal(
         <div
@@ -202,6 +300,6 @@ export default function LabTechnicianHeader({ onMenuClick }) {
         </div>,
         document.body,
       )}
-    </header>
+    </>
   );
 }

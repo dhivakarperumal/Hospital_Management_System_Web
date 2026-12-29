@@ -8,7 +8,6 @@ import {
   CalendarCheck,
   ChevronLeft,
   ChevronDown,
-  Clock3,
   FlaskConical,
   HeartPulse,
   Home,
@@ -50,9 +49,9 @@ const NAV_GROUPS = [
         children: [
           { path: "/admin/employees", label: "All Employees", exact: true },
           { path: "/admin/employees/add", label: "Add Employee", exact: true },
+          { path: "/admin/attendance", label: "Attendance", exact: true },
         ],
       },
-      { path: "/admin/attendance", label: "Attendance", icon: Clock3, exact: true },
       { label: "Lab Reports", icon: FlaskConical, soon: true },
     ],
   },
@@ -65,6 +64,7 @@ const NAV_GROUPS = [
         children: [
           { path: "/admin/finance/funds", label: "Fund Management", exact: true },
           { path: "/admin/finance/expenses", label: "Expenses Management", exact: true },
+          { path: "/admin/finance/salary", label: "Employee Salary", exact: true },
         ],
       },
       { label: "Pharmacy", icon: Pill, soon: true },
@@ -93,7 +93,9 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [openDropdowns, setOpenDropdowns] = useState(() => ({
-    "Employee Management": location.pathname.startsWith("/admin/employees"),
+    "Employee Management":
+      location.pathname.startsWith("/admin/employees") ||
+      location.pathname.startsWith("/admin/attendance"),
     Appointments: location.pathname.startsWith("/admin/appointments"),
     Finance: location.pathname.startsWith("/admin/finance"),
     "Equipment Management": location.pathname.startsWith("/admin/equipment"),
@@ -110,7 +112,10 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   }, [isOpen, onClose]);
 
   useEffect(() => {
-    if (location.pathname.startsWith("/admin/employees")) {
+    if (
+      location.pathname.startsWith("/admin/employees") ||
+      location.pathname.startsWith("/admin/attendance")
+    ) {
       setOpenDropdowns((current) => ({ ...current, "Employee Management": true }));
     }
     if (location.pathname.startsWith("/admin/finance")) {

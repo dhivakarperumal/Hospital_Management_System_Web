@@ -17,6 +17,7 @@ import { resolveMediaUrl } from "../utils/media";
 function getPageTitle(pathname) {
   if (pathname === "/receptionist") return "Dashboard";
   if (pathname.startsWith("/receptionist/patients")) return "Patient Management";
+  if (pathname.startsWith("/receptionist/attendance")) return "Attendance";
   if (pathname.endsWith("/add")) return "Book Appointment";
   if (pathname.includes("/appointments")) return "Appointments";
   return "Receptionist Portal";

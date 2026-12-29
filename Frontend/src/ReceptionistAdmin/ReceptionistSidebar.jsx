@@ -7,6 +7,7 @@ import {
   BedDouble,
   CalendarCheck,
   ClipboardList,
+  Clock3,
   ChevronLeft,
   ChevronDown,
   CreditCard,
@@ -49,6 +50,7 @@ const NAV_GROUPS = [
           { path: "/receptionist/appointments/add", label: "Book Appointment", exact: true },
         ],
       },
+      { path: "/receptionist/attendance/summary", label: "Attendance", icon: Clock3, exact: true },
       { label: "Doctor Management", icon: Stethoscope, soon: true },
      
       { label: "Billing & Payments", icon: CreditCard, soon: true },

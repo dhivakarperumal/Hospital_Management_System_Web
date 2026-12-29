@@ -35,7 +35,7 @@ const ReceptionistAllPatient = React.lazy(() => import("./ReceptionistAdmin/Pati
 const ReceptionistAddPatient = React.lazy(() => import("./ReceptionistAdmin/Patients/AddPatient.jsx"));
 const ReceptionistPatientDetails = React.lazy(() => import("./ReceptionistAdmin/Patients/PatientDetails.jsx"));
 const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
-const PharmacistDashboard = React.lazy(() => import("./Pharmacist/Dashboard.jsx"));
+const PharmacistDashboard = React.lazy(() => import("./Pharmacist/PharmacistDashboard.jsx"));
 const MedicineTypeForm = React.lazy(() => import("./Pharmacist/Medicine/MedicineTypeForm.jsx"));
 const CategoryForm = React.lazy(() => import("./Pharmacist/Medicine/CategoryForm.jsx"));
 const AddMedicine = React.lazy(() => import("./Pharmacist/Medicine/AddMedicine.jsx"));
@@ -50,7 +50,7 @@ const PharmacistSettings = React.lazy(() => import("./Pharmacist/PharmacistSetti
 const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfile/PharmacistProfile.jsx"));
 // Lazy Load Lab Technician Components
 const LabTechnicianPanel = React.lazy(() => import("./LabTechnician/LabTechnicianPanel.jsx"));
-const LabTechnicianDashboard = React.lazy(() => import("./LabTechnician/Dashboard.jsx"));
+const LabTechnicianDashboard = React.lazy(() => import("./LabTechnician/LabTechnicianDashboard.jsx"));
 const LabAssignedTests = React.lazy(() => import("./LabTechnician/LabAssignedTests.jsx"));
 const LabBloodTest = React.lazy(() => import("./LabTechnician/Laboratory/BloodTest.jsx"));
 const LabUrineTest = React.lazy(() => import("./LabTechnician/Laboratory/UrineTest.jsx"));
@@ -79,8 +79,10 @@ const AllAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AllAp
 const AddAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AddAppointment.jsx"));
 const FundManagement = React.lazy(() => import("./Admin/Finance/FundManagement.jsx"));
 const ExpensesManagement = React.lazy(() => import("./Admin/Finance/ExpensesManagement.jsx"));
+const EmployeeSalary = React.lazy(() => import("./Admin/Finance/EmployeeSalary.jsx"));
 const AttendancePage = React.lazy(() => import("./Admin/Attendance/AttendancePage.jsx"));
 const EmployeeAttendanceSummary = React.lazy(() => import("./Components/Attendance/EmployeeAttendanceSummary.jsx"));
+const AttendanceGate = React.lazy(() => import("./Components/Attendance/AttendanceGate.jsx"));
 const AllEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AllEquipment.jsx"));
 const AddEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AddEquipment.jsx"));
 const EquipmentDetails = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentDetails.jsx"));
@@ -129,22 +131,13 @@ const router = createHashRouter([
     path: "/doctor",
     element: (
       <PrivateRoute allowedRoles={["doctor"]}>
-        <DoctorPanel />
+        <AttendanceGate><DoctorPanel /></AttendanceGate>
       </PrivateRoute>
     ),
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <DoctorDashboard /> },
       { path: "patients", element: <DoctorPatients /> },
-      { path: "patients/add", element: <DoctorAddPatient doctorMode /> },
-      { path: "patients/pending", element: <DoctorPatients patientListMode="pending" /> },
-      { path: "patients/discharged", element: <DoctorPatients patientListMode="discharged" /> },
-      { path: "consultation/patients", element: <DoctorPatients /> },
-      { path: "patients/:patientId/treatment", element: <DoctorTreatmentPage /> },
-      { path: "patients/:patientId", element: <DoctorPatientDetails /> },
-      { path: "treatments", element: <DoctorPatients treatmentManagement /> },
-      { path: "consultations/new", element: <DoctorNewConsultation /> },
-      { path: "lab-reports", element: <DoctorLabReports /> },
     ],
    },
 
@@ -152,7 +145,7 @@ const router = createHashRouter([
     path: "/receptionist",
     element: (
       <PrivateRoute allowedRoles={["receptionist"]}>
-        <ReceptionistPanel />
+        <AttendanceGate><ReceptionistPanel /></AttendanceGate>
       </PrivateRoute>
     ),
     errorElement: <ErrorPage />,
@@ -165,13 +158,14 @@ const router = createHashRouter([
       { path: "appointments", element: <AllAppointment basePath="/receptionist/appointments" /> },
       { path: "appointments/add", element: <AddAppointment basePath="/receptionist/appointments" /> },
       { path: "appointments/:id/edit", element: <AddAppointment basePath="/receptionist/appointments" /> },
+      { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
     ],
   },
   {
     path: "/admin",
     element: (
       <PrivateRoute allowedRoles={["admin", "employee"]}>
-        <AdminPortalGate><AdminProvider><AdminPanel /></AdminProvider></AdminPortalGate>
+        <AttendanceGate><AdminPortalGate><AdminProvider><AdminPanel /></AdminProvider></AdminPortalGate></AttendanceGate>
       </PrivateRoute>
     ),
     errorElement: <ErrorPage />,
@@ -190,6 +184,8 @@ const router = createHashRouter([
       { path: "finance", element: <Navigate to="/admin/finance/funds" replace /> },
       { path: "finance/funds", element: <FundManagement /> },
       { path: "finance/expenses", element: <ExpensesManagement /> },
+      { path: "finance/salary", element: <EmployeeSalary /> },
+      { path: "expenses/salary", element: <EmployeeSalary /> },
       { path: "attendance", element: <AttendancePage /> },
       { path: "equipment", element: <AllEquipment /> },
       { path: "equipment/add", element: <AddEquipment /> },
@@ -245,7 +241,7 @@ const router = createHashRouter([
   },
   {
     path: "/pharmacist",
-    element: <PharmacistPanel />,
+    element: <AttendanceGate><PharmacistPanel /></AttendanceGate>,
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <PharmacistDashboard /> },
@@ -269,7 +265,7 @@ const router = createHashRouter([
   },
   {
     path: "/lab-technician",
-    element: <LabTechnicianPanel />,
+    element: <AttendanceGate><LabTechnicianPanel /></AttendanceGate>,
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <LabTechnicianDashboard /> },
