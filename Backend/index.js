@@ -50,6 +50,9 @@ const createPharmacyOrderRouter = require("./src/routers/pharmacyOrderRouter");
 const { createFinanceService } = require("./src/modules/financeService");
 const { createFinanceController } = require("./src/controllers/financeController");
 const createFinanceRouter = require("./src/routers/financeRouter");
+const { createAttendanceService } = require("./src/modules/attendanceService");
+const { createAttendanceController } = require("./src/controllers/attendanceController");
+const createAttendanceRouter = require("./src/routers/attendanceRouter");
 
 const port = Number(process.env.PORT || 5000);
 
@@ -83,6 +86,8 @@ const pharmacyOrderService = createPharmacyOrderService(pool);
 const pharmacyOrderController = createPharmacyOrderController(pharmacyOrderService);
 const financeService = createFinanceService(pool);
 const financeController = createFinanceController(financeService);
+const attendanceService = createAttendanceService(pool);
+const attendanceController = createAttendanceController(attendanceService);
 const appointmentService = createAppointmentService(pool);
 const appointmentController = createAppointmentController(appointmentService);
 const appointmentAccess = createAppointmentAccess(pool);
@@ -118,6 +123,7 @@ app.use("/api", createMedicineRouter(medicineController));
 app.use("/api", createPrescriptionRouter(prescriptionController));
 app.use("/api", createPharmacyOrderRouter(pharmacyOrderController));
 app.use("/api", createFinanceRouter(financeController));
+app.use("/api", createAttendanceRouter(attendanceController));
 
 const DEFAULT_CODE_SETTINGS = {
   superadmin: {

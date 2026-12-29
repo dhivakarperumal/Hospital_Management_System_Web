@@ -1,6 +1,7 @@
 import {
   Activity,
   ChevronDown,
+  Clock3,
   Droplets,
   FlaskConical,
   HeartPulse,
@@ -38,6 +39,7 @@ const navigation = [
       { label: "X-ray", path: "/lab-technician/diagnostics/xray", icon: ScanLine },
     ],
   },
+  { label: "Attendance", path: "/lab-technician/attendance/summary", icon: Clock3 },
 ];
 
 export default function LabTechnicianSidebar({ isOpen, onClose }) {
