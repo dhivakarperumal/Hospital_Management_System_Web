@@ -9,7 +9,10 @@ import {
   ClipboardList,
   Clock3,
   Eye,
+  FileClock,
+  FileText,
   FlaskConical,
+  History,
   LayoutGrid,
   List,
   LoaderCircle,
@@ -72,6 +75,14 @@ function formatDate(value) {
   return Number.isNaN(date.getTime())
     ? "—"
     : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function formatDateTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 }
 
 function getPatientName(patient) {
@@ -266,6 +277,10 @@ export default function DoctorTreatmentManagement() {
   const [followUpDate, setFollowUpDate] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
   const [statusError, setStatusError] = useState("");
+  const [historyPatient, setHistoryPatient] = useState(null);
+  const [statusHistory, setStatusHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const [requestState, setRequestState] = useState({
     key: "",
     patients: [],
@@ -373,6 +388,24 @@ export default function DoctorTreatmentManagement() {
     }
   };
 
+  const openHistory = async (patient) => {
+    setHistoryPatient(patient);
+    setStatusHistory([]);
+    setHistoryError("");
+    setHistoryLoading(true);
+    try {
+      const { data } = await api.get(`/doctor/patients/${encodeURIComponent(patient.id)}/status-history`);
+      if (!Array.isArray(data?.history)) throw new TypeError("Patient status history response is invalid.");
+      setStatusHistory(data.history);
+    } catch (requestError) {
+      const message = requestError.response?.data?.message || "Could not load patient status history.";
+      setHistoryError(message);
+      toast.error(message);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
   const totalItems = Number(pagination.total || 0);
   const firstVisible = patients.length ? (page - 1) * PAGE_SIZE + 1 : 0;
   const lastVisible = patients.length ? firstVisible + patients.length - 1 : 0;
@@ -380,7 +413,7 @@ export default function DoctorTreatmentManagement() {
   const renderActionButtons = (patient) => {
     const name = getPatientName(patient);
     return (
-      <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
+      <div className="superadmin-shop-view-shell inline-flex flex-wrap items-center gap-0.5 rounded-xl border p-1">
         <button
           type="button"
           title="View patient"
@@ -389,24 +422,6 @@ export default function DoctorTreatmentManagement() {
           className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
         >
           <Eye size={15} />
-        </button>
-        <button
-          type="button"
-          title="Open treatment"
-          aria-label={`Open treatment for ${name}`}
-          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}/treatment`)}
-          className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
-        >
-          <Stethoscope size={15} />
-        </button>
-        <button
-          type="button"
-          title="Create prescription"
-          aria-label={`Create prescription for ${name}`}
-          onClick={() => setPrescriptionPatient(patient)}
-          className="superadmin-shop-icon-btn-emerald cursor-pointer rounded-lg p-2 transition"
-        >
-          <Pill size={15} />
         </button>
         <button
           type="button"
@@ -419,12 +434,48 @@ export default function DoctorTreatmentManagement() {
         </button>
         <button
           type="button"
+          title="Create prescription"
+          aria-label={`Create prescription for ${name}`}
+          onClick={() => setPrescriptionPatient(patient)}
+          className="superadmin-shop-icon-btn-emerald cursor-pointer rounded-lg p-2 transition"
+        >
+          <Pill size={15} />
+        </button>
+        <button
+          type="button"
+          title="Open treatment"
+          aria-label={`Open treatment for ${name}`}
+          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}/treatment`)}
+          className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+        >
+          <Stethoscope size={15} />
+        </button>
+        <button
+          type="button"
           title="Assign lab test"
           aria-label={`Assign lab test for ${name}`}
           onClick={() => setAssigningPatient(patient)}
           className="superadmin-shop-icon-btn-emerald cursor-pointer rounded-lg p-2 transition"
         >
           <FlaskConical size={15} />
+        </button>
+        <button
+          type="button"
+          title="View lab reports"
+          aria-label={`View lab reports for ${name}`}
+          onClick={() => navigate(`/doctor/lab-reports?patientId=${encodeURIComponent(patient.id)}`)}
+          className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+        >
+          <FileText size={15} />
+        </button>
+        <button
+          type="button"
+          title="Status history"
+          aria-label={`View status history for ${name}`}
+          onClick={() => void openHistory(patient)}
+          className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+        >
+          <History size={15} />
         </button>
       </div>
     );
@@ -837,6 +888,69 @@ export default function DoctorTreatmentManagement() {
           onClose={() => setAssigningPatient(null)}
           onAssigned={() => setRefreshKey((current) => current + 1)}
         />
+      )}
+
+      {historyPatient && (
+        <Modal
+          className="max-w-2xl"
+          icon={History}
+          kicker="Audit Timeline"
+          title="Status History"
+          subtitle={`${getPatientName(historyPatient)}${historyPatient.patientCode ? ` · ${historyPatient.patientCode}` : ""}`}
+          onClose={() => setHistoryPatient(null)}
+          footer={(
+            <button
+              type="button"
+              onClick={() => setHistoryPatient(null)}
+              className="superadmin-action-pill cursor-pointer rounded-xl border px-5 py-2.5 text-xs font-bold transition"
+            >
+              Close
+            </button>
+          )}
+        >
+          <div className="space-y-3">
+            {historyError && (
+              <p role="alert" className="superadmin-badge-danger rounded-xl border px-3.5 py-2.5 text-xs font-semibold">
+                {historyError}
+              </p>
+            )}
+            {historyLoading ? (
+              <div className="space-y-3" role="status" aria-label="Loading status history">
+                <div className="superadmin-skeleton h-20 animate-pulse rounded-xl" />
+                <div className="superadmin-skeleton h-20 animate-pulse rounded-xl" />
+              </div>
+            ) : statusHistory.length ? statusHistory.map((entry, index) => (
+              <article key={`${entry.createdAt}-${index}`} className="superadmin-shop-info-card rounded-2xl border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {entry.oldStatus ? (
+                      <StatusBadge status={entry.oldStatus} />
+                    ) : (
+                      <span className="superadmin-text-muted text-xs font-semibold">Initial status</span>
+                    )}
+                    <span className="superadmin-text-muted">→</span>
+                    <StatusBadge status={entry.newStatus} />
+                  </div>
+                  <span className="superadmin-text-muted inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                    <FileClock size={12} aria-hidden="true" /> {formatDateTime(entry.createdAt)}
+                  </span>
+                </div>
+                {entry.doctorNotes && (
+                  <p className="superadmin-text-body mt-3 whitespace-pre-wrap text-xs leading-5">{entry.doctorNotes}</p>
+                )}
+                <div className="superadmin-text-subtle mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-semibold">
+                  <span>Updated by: {entry.updatedByRole} ({entry.updatedBy})</span>
+                  {entry.followUpDate && <span>Follow-up: {formatDate(entry.followUpDate)}</span>}
+                </div>
+              </article>
+            )) : !historyError && (
+              <div className="superadmin-shop-info-card rounded-2xl border px-4 py-10 text-center">
+                <History className="superadmin-icon-muted mx-auto mb-2 h-6 w-6 opacity-60" aria-hidden="true" />
+                <p className="superadmin-text-muted text-xs font-medium">No status updates have been recorded.</p>
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
 
       {/* Update Patient Status Modal */}
