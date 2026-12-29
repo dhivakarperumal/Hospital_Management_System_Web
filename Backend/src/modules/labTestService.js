@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { ASSIGNED_TO_DOCTOR, doctorAssignmentValues } = require("./patientAssignment");
 const { DEFAULT_LAB_TESTS } = require("./labTestCatalog");
+const { recordExternalLedgerEntry } = require("./financeService");
 
 const LAB_STATUSES = [
   "Assigned",
@@ -61,6 +62,90 @@ function parsePatientData(value) {
 function maskAadhaar(value) {
   const digits = String(value || "").replace(/\D/g, "");
   return digits.length >= 4 ? `•••• •••• ${digits.slice(-4)}` : "";
+}
+
+function normalizeDateTime(value) {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(raw)) {
+    const [datePart, timePart] = raw.split("T");
+    const padded = timePart.length === 5 ? `${timePart}:00` : timePart;
+    return `${datePart} ${padded}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(raw)) {
+    return raw.length === 16 ? `${raw}:00` : raw;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return `${raw} 00:00:00`;
+  }
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}:${pad(parsed.getSeconds())}`;
+}
+
+function nowDateTime() {
+  return normalizeDateTime(new Date().toISOString());
+}
+
+function parseJsonSafe(value, fallback = null) {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (typeof value === "object") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function serializeSampleRecord(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    sampleUuid: row.sample_uuid,
+    assignmentItemId: row.assignment_item_id,
+    assignmentId: row.assignment_id,
+    hospitalId: Number(row.hospital_id),
+    hospitalUuid: row.hospital_uuid || null,
+    hospitalName: row.hospital_name || null,
+    adminUuid: row.admin_uuid || null,
+    adminName: row.admin_name || null,
+    labTechnicianUuid: row.lab_technician_uuid,
+    labTechnicianName: row.lab_technician_name,
+    patientUuid: row.patient_uuid,
+    patientCode: row.patient_code || null,
+    patientName: row.patient_name || null,
+    doctorUuid: row.doctor_uuid || null,
+    doctorCode: row.doctor_code || null,
+    doctorName: row.doctor_name || null,
+    testCategory: row.test_category,
+    testName: row.test_name,
+    containerId: row.container_id,
+    containerType: row.container_type || "",
+    sampleVolumeMl: Number(row.sample_volume_ml || 0),
+    fastingStatus: row.fasting_status || "",
+    sampleQuality: row.sample_quality || "Adequate",
+    storageLocation: row.storage_location || "",
+    collectionSite: row.collection_site || "",
+    collectedAt: row.collected_at,
+    processingStartedAt: row.processing_started_at,
+    resultDate: row.result_date,
+    resultValues: parseJsonSafe(row.result_values, []),
+    resultSummary: row.result_summary || "",
+    isCriticalValue: Boolean(row.is_critical_value),
+    reportAmount: row.report_amount !== null && row.report_amount !== undefined ? Number(row.report_amount) : null,
+    financePosted: Boolean(row.finance_posted),
+    handoverStatus: row.handover_status || "Pending",
+    handedOverAt: row.handed_over_at,
+    handoverMode: row.handover_mode || "",
+    receivedByName: row.received_by_name || "",
+    receivedByRelation: row.received_by_relation || "",
+    receivedByMobile: row.received_by_mobile || "",
+    handedOverByUuid: row.handed_over_by_uuid || null,
+    handedOverByName: row.handed_over_by_name || null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
 
 function createLabTestService(pool) {
@@ -583,8 +668,12 @@ function createLabTestService(pool) {
                 t.test_name AS testName, d.name AS department, i.sample_type AS sampleType,
                 i.required_date AS dueDate, i.status, a.priority, a.instructions,
                 a.assigned_at AS assignedAt, r.id AS reportId,
-                r.result_summary AS resultSummary,
-                r.doctor_review_status AS doctorReviewStatus, r.doctor_comments AS doctorComments
+                COALESCE(r.result_summary, sr.result_summary) AS resultSummary,
+                r.doctor_review_status AS doctorReviewStatus, r.doctor_comments AS doctorComments,
+                sr.container_id AS containerId, sr.container_type AS containerType,
+                sr.sample_volume_ml AS sampleVolumeMl, sr.collected_at AS collectedAt,
+                sr.result_date AS resultDate, sr.is_critical_value AS isCriticalValue,
+                sr.handover_status AS handoverStatus, sr.handed_over_at AS handedOverAt
          FROM lab_test_assignment_items i
          INNER JOIN lab_test_assignments a
            ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
@@ -597,6 +686,8 @@ function createLabTestService(pool) {
          LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
          LEFT JOIN lab_test_reports r
            ON r.assignment_item_id = i.id AND r.hospital_id = i.hospital_id
+         LEFT JOIN lab_sample_records sr
+           ON sr.assignment_item_id = i.id
          WHERE ${where}
          ORDER BY a.assigned_at DESC, i.id DESC LIMIT ? OFFSET ?`,
         [...values, pageSize, (page - 1) * pageSize],
@@ -668,7 +759,20 @@ function createLabTestService(pool) {
                 d.name AS department, t.test_name AS testName, i.sample_type AS sampleType,
                 i.required_date AS dueDate, i.status, a.priority, a.instructions,
                 i.additional_notes AS additionalNotes, a.assigned_at AS assignedAt,
-                r.id AS reportId, r.doctor_review_status AS doctorReviewStatus
+                r.id AS reportId, r.doctor_review_status AS doctorReviewStatus,
+                sr.sample_uuid AS sampleUuid, sr.container_id AS containerId,
+                sr.container_type AS containerType, sr.sample_volume_ml AS sampleVolumeMl,
+                sr.fasting_status AS fastingStatus, sr.sample_quality AS sampleQuality,
+                sr.storage_location AS storageLocation, sr.collection_site AS collectionSite,
+                sr.collected_at AS collectedAt, sr.result_date AS resultDate,
+                sr.result_values AS resultValues, sr.result_summary AS sampleResultSummary,
+                sr.is_critical_value AS isCriticalValue, sr.report_amount AS reportAmount,
+                sr.handover_status AS handoverStatus, sr.handed_over_at AS handedOverAt,
+                sr.handover_mode AS handoverMode, sr.received_by_name AS receivedByName,
+                sr.received_by_relation AS receivedByRelation, sr.received_by_mobile AS receivedByMobile,
+                sr.hospital_uuid AS hospitalUuid, sr.hospital_name AS hospitalName,
+                sr.admin_uuid AS adminUuid, sr.admin_name AS adminName,
+                sr.lab_technician_uuid AS labTechnicianUuid, sr.lab_technician_name AS labTechnicianName
          FROM lab_test_assignment_items i
          INNER JOIN lab_test_assignments a
            ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
@@ -681,6 +785,8 @@ function createLabTestService(pool) {
          LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
          LEFT JOIN lab_test_reports r
            ON r.assignment_item_id = i.id AND r.hospital_id = i.hospital_id
+         LEFT JOIN lab_sample_records sr
+           ON sr.assignment_item_id = i.id
          WHERE ${where}
          ORDER BY CASE a.priority WHEN 'Emergency' THEN 0 WHEN 'Urgent' THEN 1 ELSE 2 END,
                   i.required_date, a.assigned_at DESC
@@ -943,6 +1049,13 @@ function createLabTestService(pool) {
           employeeId: employee.employee_id,
           remarks: "Lab report uploaded.",
         });
+        await connection.execute(
+          `UPDATE lab_sample_records
+           SET handover_status = IF(handover_status = 'Handed Over', 'Handed Over', 'Ready'),
+               updated_by = ?
+           WHERE assignment_item_id = ?`,
+          [actorUserId, itemId],
+        );
         const assignmentStatus = await updateAssignmentStatus(
           connection,
           item.assignment_id,
@@ -1073,6 +1186,399 @@ function createLabTestService(pool) {
       } finally {
         connection.release();
       }
+    },
+
+    async collectSample(actorUserId, itemIdValue, body = {}) {
+      const itemId = numericId(itemIdValue);
+      if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };
+      const containerId = String(body.containerId || "").trim().toUpperCase().slice(0, 64);
+      const containerType = String(body.containerType || "").trim().slice(0, 64);
+      const sampleVolumeMl = Number(body.sampleVolumeMl);
+      const collectedAt = normalizeDateTime(body.collectedAt) || nowDateTime();
+      const fastingStatus = String(body.fastingStatus || "").trim().slice(0, 32);
+      const sampleQuality = String(body.sampleQuality || "Adequate").trim().slice(0, 32);
+      const storageLocation = String(body.storageLocation || "").trim().slice(0, 120);
+      const collectionSite = String(body.collectionSite || "").trim().slice(0, 120);
+
+      if (!containerId) return { error: "Stored container / tube ID is required.", status: 400 };
+      if (!Number.isFinite(sampleVolumeMl) || sampleVolumeMl <= 0 || sampleVolumeMl > 5000) {
+        return { error: "Enter a valid sample volume in mL (greater than 0).", status: 400 };
+      }
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const employee = await getLabEmployee(connection, actorUserId);
+        if (employee.error) {
+          await connection.rollback();
+          transactionStarted = false;
+          return employee;
+        }
+
+        const [items] = await connection.execute(
+          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status, i.sample_type,
+                  t.test_name, p.patient_uuid, p.patient_code,
+                  TRIM(CONCAT_WS(' ', p.first_name, p.last_name)) AS patient_name,
+                  a.doctor_id,
+                  COALESCE(NULLIF(TRIM(de.employee_code), ''), a.doctor_id) AS doctor_code,
+                  COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctor_name,
+                  h.hospital_uuid, h.shop_name AS hospital_name,
+                  ou.user_id AS admin_uuid, ou.username AS admin_name
+           FROM lab_test_assignment_items i
+           INNER JOIN lab_test_assignments a
+             ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
+           INNER JOIN lab_test_catalog t
+             ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
+           INNER JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
+           INNER JOIN hospital_branches h ON h.id = i.hospital_id
+           LEFT JOIN users ou ON ou.id = h.owner_user_id
+           LEFT JOIN users du ON BINARY du.user_id = BINARY a.doctor_id
+           LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
+           WHERE i.id = ? AND i.hospital_id = ? LIMIT 1 FOR UPDATE`,
+          [itemId, employee.hospital_id],
+        );
+        const item = items[0];
+        if (!item || Number(item.lab_employee_id) !== Number(employee.employee_id)) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Assigned lab test not found.", status: 404 };
+        }
+        if (["Cancelled", "Rejected"].includes(item.status)) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Cannot collect a sample for a cancelled or rejected test.", status: 409 };
+        }
+
+        const technicianName = [employee.first_name, employee.last_name].filter(Boolean).join(" ").trim() || employee.username;
+        const [existingSample] = await connection.execute(
+          "SELECT id FROM lab_sample_records WHERE assignment_item_id = ? LIMIT 1 FOR UPDATE",
+          [itemId],
+        );
+
+        if (existingSample[0]) {
+          await connection.execute(
+            `UPDATE lab_sample_records
+             SET hospital_uuid = ?, hospital_name = ?, admin_uuid = ?, admin_name = ?,
+                 lab_technician_uuid = ?, lab_technician_name = ?,
+                 container_id = ?, container_type = ?, sample_volume_ml = ?,
+                 fasting_status = ?, sample_quality = ?, storage_location = ?,
+                 collection_site = ?, collected_at = ?, updated_by = ?
+             WHERE assignment_item_id = ?`,
+            [
+              item.hospital_uuid || null,
+              item.hospital_name || null,
+              item.admin_uuid || null,
+              item.admin_name || null,
+              employee.user_id,
+              technicianName,
+              containerId,
+              containerType || null,
+              sampleVolumeMl,
+              fastingStatus || null,
+              sampleQuality || "Adequate",
+              storageLocation || null,
+              collectionSite || null,
+              collectedAt,
+              actorUserId,
+              itemId,
+            ],
+          );
+        } else {
+          await connection.execute(
+            `INSERT INTO lab_sample_records (
+              sample_uuid, assignment_item_id, assignment_id,
+              hospital_id, hospital_uuid, hospital_name, admin_uuid, admin_name,
+              lab_technician_uuid, lab_technician_name,
+              patient_uuid, patient_code, patient_name,
+              doctor_uuid, doctor_code, doctor_name,
+              test_category, test_name,
+              container_id, container_type, sample_volume_ml,
+              fasting_status, sample_quality, storage_location,
+              collection_site, collected_at,
+              handover_status, created_by, updated_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?)`,
+            [
+              randomUUID(),
+              itemId,
+              item.assignment_id,
+              item.hospital_id,
+              item.hospital_uuid || null,
+              item.hospital_name || null,
+              item.admin_uuid || null,
+              item.admin_name || null,
+              employee.user_id,
+              technicianName,
+              item.patient_uuid,
+              item.patient_code || null,
+              item.patient_name || null,
+              item.doctor_id || null,
+              item.doctor_code || null,
+              item.doctor_name || null,
+              item.sample_type,
+              item.test_name,
+              containerId,
+              containerType || null,
+              sampleVolumeMl,
+              fastingStatus || null,
+              sampleQuality || "Adequate",
+              storageLocation || null,
+              collectionSite || null,
+              collectedAt,
+              actorUserId,
+              actorUserId,
+            ],
+          );
+        }
+
+        if (["Assigned", "Accepted"].includes(item.status)) {
+          await connection.execute(
+            "UPDATE lab_test_assignment_items SET status = 'Sample Collected' WHERE id = ? AND hospital_id = ?",
+            [itemId, employee.hospital_id],
+          );
+          await writeHistory(connection, {
+            hospitalId: employee.hospital_id,
+            itemId,
+            oldStatus: item.status,
+            newStatus: "Sample Collected",
+            userId: actorUserId,
+            role: "lab technician",
+            employeeId: employee.employee_id,
+            remarks: `Sample collected (${sampleVolumeMl} mL, Container: ${containerId}).`,
+          });
+          await updateAssignmentStatus(connection, item.assignment_id, employee.hospital_id);
+        }
+
+        const [saved] = await connection.execute(
+          "SELECT * FROM lab_sample_records WHERE assignment_item_id = ? LIMIT 1",
+          [itemId],
+        );
+        await connection.commit();
+        transactionStarted = false;
+        return { sampleRecord: serializeSampleRecord(saved[0]) };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        if (error.code === "ER_DUP_ENTRY") {
+          return { error: `Container ID '${containerId}' is already in use for this hospital.`, status: 409 };
+        }
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
+    async saveResult(actorUserId, itemIdValue, body = {}) {
+      const itemId = numericId(itemIdValue);
+      if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };
+      const resultDate = normalizeDateTime(body.resultDate) || nowDateTime();
+      const resultSummary = String(body.resultSummary || "").trim().slice(0, 5000);
+      const isCriticalValue = Boolean(body.isCriticalValue);
+      const resultValues = Array.isArray(body.resultValues)
+        ? body.resultValues
+          .map((row) => ({
+            parameter: String(row?.parameter || "").trim().slice(0, 120),
+            value: String(row?.value || "").trim().slice(0, 120),
+            unit: String(row?.unit || "").trim().slice(0, 40),
+            referenceRange: String(row?.referenceRange || "").trim().slice(0, 120),
+            flag: String(row?.flag || "Normal").trim().slice(0, 24),
+          }))
+          .filter((row) => row.parameter || row.value)
+        : [];
+      const rawAmount = body.reportAmount;
+      const reportAmount = rawAmount !== undefined && rawAmount !== null && rawAmount !== ""
+        ? Number(rawAmount)
+        : null;
+      if (reportAmount !== null && (!Number.isFinite(reportAmount) || reportAmount < 0)) {
+        return { error: "Enter a valid non-negative report fee.", status: 400 };
+      }
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const employee = await getLabEmployee(connection, actorUserId);
+        if (employee.error) {
+          await connection.rollback();
+          transactionStarted = false;
+          return employee;
+        }
+        const [items] = await connection.execute(
+          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status
+           FROM lab_test_assignment_items i
+           WHERE i.id = ? AND i.hospital_id = ? LIMIT 1 FOR UPDATE`,
+          [itemId, employee.hospital_id],
+        );
+        const item = items[0];
+        if (!item || Number(item.lab_employee_id) !== Number(employee.employee_id)) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Assigned lab test not found.", status: 404 };
+        }
+        const [samples] = await connection.execute(
+          "SELECT * FROM lab_sample_records WHERE assignment_item_id = ? LIMIT 1 FOR UPDATE",
+          [itemId],
+        );
+        if (!samples[0]) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Collect the sample first before entering test results.", status: 409 };
+        }
+
+        let financePosted = Boolean(samples[0].finance_posted);
+        if (!financePosted && reportAmount !== null && reportAmount > 0 && typeof recordExternalLedgerEntry === "function") {
+          try {
+            await recordExternalLedgerEntry(connection, {
+              hospitalId: item.hospital_id,
+              hospitalName: samples[0].hospital_name || "Hospital",
+              sourceModule: "lab_technician",
+              sourceId: String(samples[0].sample_uuid),
+              sourceReference: samples[0].container_id,
+              entryType: "credit",
+              category: "Lab Report Fee",
+              title: `${samples[0].test_name} (${samples[0].container_id})`,
+              partyName: samples[0].patient_name || "Patient",
+              amount: Number(reportAmount.toFixed(2)),
+              paymentMethod: "cash",
+              paymentStatus: "paid",
+              entryDate: resultDate.slice(0, 10),
+              notes: `Auto-posted lab test fee by ${samples[0].lab_technician_name}`,
+              actorUserId,
+            });
+            financePosted = true;
+          } catch (ledgerErr) {
+            console.error("Could not auto-post lab report fee to ledger:", ledgerErr.message);
+          }
+        }
+
+        await connection.execute(
+          `UPDATE lab_sample_records
+           SET result_date = ?, result_values = ?, result_summary = ?,
+               is_critical_value = ?, report_amount = ?, finance_posted = ?,
+               handover_status = IF(handover_status = 'Handed Over', 'Handed Over', 'Ready'),
+               updated_by = ?
+           WHERE assignment_item_id = ?`,
+          [
+            resultDate,
+            JSON.stringify(resultValues),
+            resultSummary || null,
+            isCriticalValue ? 1 : 0,
+            reportAmount,
+            financePosted ? 1 : 0,
+            actorUserId,
+            itemId,
+          ],
+        );
+
+        if (["Assigned", "Accepted", "Sample Collected", "Processing"].includes(item.status)) {
+          await connection.execute(
+            "UPDATE lab_test_assignment_items SET status = 'Completed' WHERE id = ? AND hospital_id = ?",
+            [itemId, employee.hospital_id],
+          );
+          await writeHistory(connection, {
+            hospitalId: employee.hospital_id,
+            itemId,
+            oldStatus: item.status,
+            newStatus: "Completed",
+            userId: actorUserId,
+            role: "lab technician",
+            employeeId: employee.employee_id,
+            remarks: `Result recorded${isCriticalValue ? " (CRITICAL VALUE)" : ""}.`,
+          });
+          await updateAssignmentStatus(connection, item.assignment_id, employee.hospital_id);
+        }
+
+        const [saved] = await connection.execute(
+          "SELECT * FROM lab_sample_records WHERE assignment_item_id = ? LIMIT 1",
+          [itemId],
+        );
+        await connection.commit();
+        transactionStarted = false;
+        return { sampleRecord: serializeSampleRecord(saved[0]) };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
+    async handoverReport(actorUserId, itemIdValue, body = {}) {
+      const itemId = numericId(itemIdValue);
+      if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };
+      const receivedByName = String(body.receivedByName || "").trim().slice(0, 191);
+      const receivedByRelation = String(body.receivedByRelation || "Self").trim().slice(0, 64);
+      const receivedByMobile = String(body.receivedByMobile || "").trim().slice(0, 32);
+      const handoverMode = String(body.handoverMode || "Printed Hardcopy").trim().slice(0, 32);
+      const handedOverAt = normalizeDateTime(body.handedOverAt) || nowDateTime();
+      if (!receivedByName) return { error: "Receiver name is required for handover.", status: 400 };
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const employee = await getLabEmployee(connection, actorUserId);
+        if (employee.error) {
+          await connection.rollback();
+          transactionStarted = false;
+          return employee;
+        }
+        const [samples] = await connection.execute(
+          "SELECT * FROM lab_sample_records WHERE assignment_item_id = ? AND hospital_id = ? LIMIT 1 FOR UPDATE",
+          [itemId, employee.hospital_id],
+        );
+        if (!samples[0]) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "No sample record found for this test.", status: 404 };
+        }
+        const techName = [employee.first_name, employee.last_name].filter(Boolean).join(" ").trim() || employee.username;
+        await connection.execute(
+          `UPDATE lab_sample_records
+           SET handover_status = 'Handed Over',
+               handed_over_at = ?, handover_mode = ?,
+               received_by_name = ?, received_by_relation = ?, received_by_mobile = ?,
+               handed_over_by_uuid = ?, handed_over_by_name = ?,
+               updated_by = ?
+           WHERE assignment_item_id = ?`,
+          [
+            handedOverAt,
+            handoverMode,
+            receivedByName,
+            receivedByRelation,
+            receivedByMobile || null,
+            employee.user_id,
+            techName,
+            actorUserId,
+            itemId,
+          ],
+        );
+        const [saved] = await connection.execute(
+          "SELECT * FROM lab_sample_records WHERE assignment_item_id = ? LIMIT 1",
+          [itemId],
+        );
+        await connection.commit();
+        transactionStarted = false;
+        return { sampleRecord: serializeSampleRecord(saved[0]) };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
+    async getSampleRecord(actorUserId, itemIdValue) {
+      const itemId = numericId(itemIdValue);
+      if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };
+      const [rows] = await pool.execute(
+        "SELECT * FROM lab_sample_records WHERE assignment_item_id = ? LIMIT 1",
+        [itemId],
+      );
+      if (!rows[0]) return { sampleRecord: null };
+      return { sampleRecord: serializeSampleRecord(rows[0]) };
     },
   };
 }

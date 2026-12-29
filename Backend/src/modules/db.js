@@ -2102,6 +2102,65 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_sample_records (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      sample_uuid CHAR(36) NOT NULL UNIQUE,
+      assignment_item_id BIGINT UNSIGNED NOT NULL UNIQUE,
+      assignment_id BIGINT UNSIGNED NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      hospital_uuid CHAR(36) NULL,
+      hospital_name VARCHAR(191) NULL,
+      admin_uuid CHAR(36) NULL,
+      admin_name VARCHAR(191) NULL,
+      lab_technician_uuid CHAR(36) NOT NULL,
+      lab_technician_name VARCHAR(191) NOT NULL,
+      patient_uuid CHAR(36) NOT NULL,
+      patient_code VARCHAR(64) NULL,
+      patient_name VARCHAR(191) NULL,
+      doctor_uuid CHAR(36) NULL,
+      doctor_code VARCHAR(64) NULL,
+      doctor_name VARCHAR(191) NULL,
+      test_category VARCHAR(32) NOT NULL,
+      test_name VARCHAR(191) NOT NULL,
+      container_id VARCHAR(64) NOT NULL,
+      container_type VARCHAR(64) NULL,
+      sample_volume_ml DECIMAL(8,2) NOT NULL DEFAULT 0,
+      fasting_status VARCHAR(32) NULL,
+      sample_quality VARCHAR(32) NOT NULL DEFAULT 'Adequate',
+      storage_location VARCHAR(120) NULL,
+      collection_site VARCHAR(120) NULL,
+      collected_at DATETIME NOT NULL,
+      processing_started_at DATETIME NULL,
+      result_date DATETIME NULL,
+      result_values JSON NULL,
+      result_summary TEXT NULL,
+      is_critical_value BOOLEAN NOT NULL DEFAULT FALSE,
+      report_amount DECIMAL(12,2) NULL,
+      finance_posted BOOLEAN NOT NULL DEFAULT FALSE,
+      handover_status ENUM('Pending','Ready','Handed Over') NOT NULL DEFAULT 'Pending',
+      handed_over_at DATETIME NULL,
+      handover_mode VARCHAR(32) NULL,
+      received_by_name VARCHAR(191) NULL,
+      received_by_relation VARCHAR(64) NULL,
+      received_by_mobile VARCHAR(32) NULL,
+      handed_over_by_uuid CHAR(36) NULL,
+      handed_over_by_name VARCHAR(191) NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY lab_sample_container_hospital (hospital_id, container_id),
+      KEY lab_sample_hospital_uuid_idx (hospital_uuid),
+      KEY lab_sample_admin_uuid_idx (admin_uuid),
+      KEY lab_sample_tech_uuid_idx (lab_technician_uuid),
+      KEY lab_sample_patient_idx (patient_uuid),
+      CONSTRAINT lab_sample_item_fk
+        FOREIGN KEY (assignment_item_id, hospital_id)
+        REFERENCES lab_test_assignment_items(id, hospital_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS doctor_schedules (
       id CHAR(36) NOT NULL PRIMARY KEY,
       hospital_id BIGINT UNSIGNED NOT NULL,

@@ -236,12 +236,25 @@ export default function DoctorLabReports() {
                     <td className="px-4 py-3">
                       <p className="superadmin-heading font-semibold">{item.testName}</p>
                       <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
+                      {item.containerId && (
+                        <p className="mt-1 font-mono text-[10px] font-bold text-teal-700">
+                          {item.containerId}
+                          {item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}
+                        </p>
+                      )}
+                      {Boolean(item.isCriticalValue) && (
+                        <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">
+                          ⚠ CRITICAL VALUE
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[item.priority] || PRIORITY_CLASSES.Normal}`}>{item.priority}</span>
                     </td>
                     <td className="superadmin-text-muted px-4 py-3">
                       <p>Assigned {formatDate(item.assignedAt)}</p>
+                      {item.collectedAt && <p className="mt-1 text-teal-700 font-semibold">Collected {formatDate(item.collectedAt)}</p>}
+                      {item.resultDate && <p className="mt-1 text-sky-700 font-semibold">Result {formatDate(item.resultDate)}</p>}
                       <p className="mt-1">Due {formatDate(item.dueDate)}</p>
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={item.status} /></td>

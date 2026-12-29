@@ -7,14 +7,25 @@ import {
   ChevronsUpDown,
   ClipboardList,
   Clock3,
+  Droplets,
   Eye,
+  FileCheck2,
+  FlaskConical,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   X,
 } from "lucide-react";
+import { toast } from "react-hot-toast";
 import api from "../api";
 import FormModal from "../Pharmacist/FormModal";
+import {
+  CollectSampleModal,
+  EnterResultModal,
+  HandoverReportModal,
+} from "./LabWorkflowModals";
+import { printLabReport } from "./Utils/printLabReport";
 import {
   CustomFilterSelect,
   GlassMetric,
@@ -88,6 +99,9 @@ export default function LabTestWorkspace({
   const [pageSize, setPageSize] = useState(10);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [viewingRecord, setViewingRecord] = useState(null);
+  const [collectingRecord, setCollectingRecord] = useState(null);
+  const [resultRecord, setResultRecord] = useState(null);
+  const [handoverRecord, setHandoverRecord] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [form, setForm] = useState({
     patientId: "",
@@ -108,7 +122,9 @@ export default function LabTestWorkspace({
         if (!active) return;
         const rows = Array.isArray(data?.assignments) ? data.assignments : [];
         const mapped = rows.map((item) => ({
+          ...item,
           id: `req-${item.id}`,
+          itemId: item.id,
           code: `REQ-${String(item.id).padStart(4, "0")}`,
           patientId: item.patientId || "—",
           patientName: [item.patientFirstName, item.patientLastName].filter(Boolean).join(" ") || "Patient",
@@ -412,14 +428,67 @@ export default function LabTestWorkspace({
                         <StatusBadge status={record.status} />
                       </td>
                       <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0">
-                        <button
-                          aria-label={`View ${record.code}`}
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
-                          onClick={() => setViewingRecord(record)}
-                          type="button"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            aria-label={`View ${record.code}`}
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
+                            onClick={() => setViewingRecord(record)}
+                            title="View details"
+                            type="button"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                          {record.source === "doctor" && (
+                            <>
+                              <button
+                                aria-label={`Collect sample for ${record.code}`}
+                                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white"
+                                onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
+                                title="Collect sample (mL / Container ID)"
+                                type="button"
+                              >
+                                <Droplets className="h-3.5 w-3.5" />
+                              </button>
+                              {record.containerId && (
+                                <button
+                                  aria-label={`Enter result for ${record.code}`}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#082B59] bg-white text-[#082B59] transition hover:bg-[#082B59] hover:text-white"
+                                  onClick={() => setResultRecord({ ...record, id: record.itemId })}
+                                  title="Enter result"
+                                  type="button"
+                                >
+                                  <FlaskConical className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {(record.resultDate || record.sampleResultSummary) && (
+                                <>
+                                  <button
+                                    aria-label={`Print report for ${record.code}`}
+                                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#082B59] bg-[#082B59] text-white transition hover:bg-white hover:text-[#082B59]"
+                                    onClick={() => {
+                                      if (!printLabReport(record)) {
+                                        toast.error("Please allow pop-ups to print the lab report.");
+                                      }
+                                    }}
+                                    title="Print PDF Report"
+                                    type="button"
+                                  >
+                                    <Printer className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    aria-label={`Handover report for ${record.code}`}
+                                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
+                                    onClick={() => setHandoverRecord({ ...record, id: record.itemId })}
+                                    title="Hand over to patient"
+                                    type="button"
+                                  >
+                                    <FileCheck2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -709,6 +778,37 @@ export default function LabTestWorkspace({
             </div>
           </div>
         </FormModal>
+      )}
+
+      {collectingRecord && (
+        <CollectSampleModal
+          item={collectingRecord}
+          onClose={() => setCollectingRecord(null)}
+          onSaved={() => {
+            setLoadingRequests(true);
+            setRefreshTick((t) => t + 1);
+          }}
+        />
+      )}
+      {resultRecord && (
+        <EnterResultModal
+          item={resultRecord}
+          onClose={() => setResultRecord(null)}
+          onSaved={() => {
+            setLoadingRequests(true);
+            setRefreshTick((t) => t + 1);
+          }}
+        />
+      )}
+      {handoverRecord && (
+        <HandoverReportModal
+          item={handoverRecord}
+          onClose={() => setHandoverRecord(null)}
+          onSaved={() => {
+            setLoadingRequests(true);
+            setRefreshTick((t) => t + 1);
+          }}
+        />
       )}
     </div>
   );

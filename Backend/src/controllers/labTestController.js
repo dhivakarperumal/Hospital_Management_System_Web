@@ -166,6 +166,46 @@ function createLabTestController(service) {
         return next(error);
       }
     },
+
+    async collectSample(request, response, next) {
+      try {
+        const result = await service.collectSample(request.auth.user_id, request.params.id, request.body || {});
+        if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
+        return response.status(201).json({ message: "Sample collection recorded.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async saveResult(request, response, next) {
+      try {
+        const result = await service.saveResult(request.auth.user_id, request.params.id, request.body || {});
+        if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
+        return response.json({ message: "Test results saved.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async handover(request, response, next) {
+      try {
+        const result = await service.handoverReport(request.auth.user_id, request.params.id, request.body || {});
+        if (sendServiceResult(response, result, "Sample record not found.")) return;
+        return response.json({ message: "Report handover recorded.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async sampleRecord(request, response, next) {
+      try {
+        const result = await service.getSampleRecord(request.auth.user_id, request.params.id);
+        if (sendServiceResult(response, result, "Sample record not found.")) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
   };
 }
 

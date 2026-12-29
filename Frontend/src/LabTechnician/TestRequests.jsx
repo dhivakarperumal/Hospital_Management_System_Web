@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
@@ -8,8 +9,10 @@ import {
   Clock3,
   Droplets,
   Eye,
+  FileCheck2,
   FlaskConical,
   HeartPulse,
+  Printer,
   RefreshCw,
   Scan,
   ScanLine,
@@ -18,8 +21,15 @@ import {
   X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { toast } from "react-hot-toast";
 import api from "../api";
 import FormModal from "../Pharmacist/FormModal";
+import {
+  CollectSampleModal,
+  EnterResultModal,
+  HandoverReportModal,
+} from "./LabWorkflowModals";
+import { printLabReport } from "./Utils/printLabReport";
 import {
   CustomFilterSelect,
   GlassMetric,
@@ -73,6 +83,19 @@ export default function TestRequests() {
   const [error, setError] = useState("");
   const [refreshTick, setRefreshTick] = useState(0);
   const [viewing, setViewing] = useState(null);
+  const [collectingItem, setCollectingItem] = useState(null);
+  const [resultItem, setResultItem] = useState(null);
+  const [handoverItem, setHandoverItem] = useState(null);
+
+  const reloadRequests = () => {
+    setLoading(true);
+    setRefreshTick((t) => t + 1);
+  };
+
+  const handlePrint = (item) => {
+    const opened = printLabReport(item);
+    if (!opened) toast.error("Please allow pop-ups in your browser to print the lab report.");
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -307,10 +330,10 @@ export default function TestRequests() {
                       { label: "Referred By Doctor ID", sortable: false },
                       { label: "Doctor Name", sortable: false },
                       { label: "Test Name", sortable: true },
-                      { label: "Category", sortable: false },
+                      { label: "Sample / Container", sortable: false },
                       { label: "Priority", sortable: false },
                       { label: "Status", sortable: false },
-                      { label: "Action", sortable: false },
+                      { label: "Actions", sortable: false },
                     ].map(({ label, sortable }) => (
                       <th
                         key={label}
@@ -345,12 +368,28 @@ export default function TestRequests() {
                           {item.doctorName || "—"}
                         </td>
                         <td className="border-b border-slate-100 px-4 py-3.5 text-xs font-semibold text-[#00877F] group-last:border-b-0">
-                          {item.testName || "—"}
-                        </td>
-                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0">
-                          <span className="inline-flex rounded-full bg-[#e2faf5] px-2.5 py-0.5 text-[11px] font-semibold text-[#007a73]">
+                          <span className="block">{item.testName || "—"}</span>
+                          <span className="mt-0.5 inline-flex rounded-full bg-[#e2faf5] px-2 py-0.5 text-[10px] font-semibold text-[#007a73]">
                             {item.sampleType || "Lab"}
                           </span>
+                          {item.isCriticalValue ? (
+                            <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                              <AlertTriangle className="h-2.5 w-2.5" /> Critical
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-[11px] group-last:border-b-0">
+                          {item.containerId ? (
+                            <div>
+                              <span className="block font-mono font-bold text-[#082B59]">{item.containerId}</span>
+                              <span className="block text-slate-500">
+                                {item.sampleVolumeMl ? `${item.sampleVolumeMl} mL` : ""}
+                                {item.collectedAt ? ` · ${formatDate(item.collectedAt)}` : ""}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">Not collected</span>
+                          )}
                         </td>
                         <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0">
                           <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold ${PRIORITY_BADGE[item.priority] || PRIORITY_BADGE.Normal}`}>
@@ -361,16 +400,64 @@ export default function TestRequests() {
                           <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold ${STATUS_BADGE[item.status] || STATUS_BADGE.Assigned}`}>
                             {item.status || "Assigned"}
                           </span>
+                          {item.handoverStatus === "Handed Over" && (
+                            <span className="mt-1 block text-[10px] font-bold text-[#00877F]">Handed over</span>
+                          )}
                         </td>
                         <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0">
-                          <button
-                            aria-label={`View request ${item.id}`}
-                            type="button"
-                            onClick={() => setViewing(item)}
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              aria-label={`View request ${item.id}`}
+                              title="View details"
+                              type="button"
+                              onClick={() => setViewing(item)}
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-[#00877F] text-white transition hover:bg-white hover:text-[#00877F]"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              aria-label={`Collect sample for ${item.testName}`}
+                              title="Collect sample (mL / Container ID)"
+                              type="button"
+                              onClick={() => setCollectingItem(item)}
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white"
+                            >
+                              <Droplets className="h-3.5 w-3.5" />
+                            </button>
+                            {item.containerId && (
+                              <button
+                                aria-label={`Enter result for ${item.testName}`}
+                                title="Enter test results"
+                                type="button"
+                                onClick={() => setResultItem(item)}
+                                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#082B59] bg-white text-[#082B59] transition hover:bg-[#082B59] hover:text-white"
+                              >
+                                <FlaskConical className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {(item.resultDate || item.sampleResultSummary) && (
+                              <>
+                                <button
+                                  aria-label={`Print report for ${item.testName}`}
+                                  title="Print Lab Report PDF"
+                                  type="button"
+                                  onClick={() => handlePrint(item)}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#082B59] bg-[#082B59] text-white transition hover:bg-white hover:text-[#082B59]"
+                                >
+                                  <Printer className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  aria-label={`Hand over report for ${item.testName}`}
+                                  title="Hand over report to patient"
+                                  type="button"
+                                  onClick={() => setHandoverItem(item)}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
+                                >
+                                  <FileCheck2 className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -493,6 +580,19 @@ export default function TestRequests() {
               </span>
             </div>
             <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5 sm:col-span-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Sample &amp; Result Tracking</p>
+              <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
+                <p>Container ID: <strong className="font-mono text-[#082B59]">{viewing.containerId || "—"}</strong></p>
+                <p>Volume: <strong className="text-[#082B59]">{viewing.sampleVolumeMl ? `${viewing.sampleVolumeMl} mL` : "—"}</strong></p>
+                <p>Collected: <strong className="text-[#082B59]">{formatDate(viewing.collectedAt)}</strong></p>
+                <p>Result Date: <strong className="text-[#082B59]">{formatDate(viewing.resultDate)}</strong></p>
+                <p>Handover: <strong className="text-[#00877F]">{viewing.handoverStatus || "Pending"}</strong></p>
+                {viewing.receivedByName && (
+                  <p>Received By: <strong className="text-[#082B59]">{viewing.receivedByName} ({viewing.receivedByRelation || "Self"})</strong></p>
+                )}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5 sm:col-span-2">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor Instructions / Notes</p>
               <p className="mt-1 text-xs leading-5 text-slate-600">
                 {viewing.additionalNotes || viewing.instructions || "No additional notes provided."}
@@ -500,6 +600,28 @@ export default function TestRequests() {
             </div>
           </div>
         </FormModal>
+      )}
+
+      {collectingItem && (
+        <CollectSampleModal
+          item={collectingItem}
+          onClose={() => setCollectingItem(null)}
+          onSaved={reloadRequests}
+        />
+      )}
+      {resultItem && (
+        <EnterResultModal
+          item={resultItem}
+          onClose={() => setResultItem(null)}
+          onSaved={reloadRequests}
+        />
+      )}
+      {handoverItem && (
+        <HandoverReportModal
+          item={handoverItem}
+          onClose={() => setHandoverItem(null)}
+          onSaved={reloadRequests}
+        />
       )}
     </div>
   );
