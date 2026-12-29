@@ -910,7 +910,7 @@ export default function AttendancePage() {
       {/* Employee Full History Modal */}
       {historyEmployee && (
         <FormModal
-          className="max-w-5xl"
+          className="h-[85vh] max-w-5xl"
           footer={(
             <div className="flex justify-end">
               <button
@@ -928,7 +928,7 @@ export default function AttendancePage() {
           subtitle={`${formatRoleLabel(historyEmployee.employee_role)} · ${historyEmployee.employee_code || "Staff"} · ${historyDateRange.startDate} to ${historyDateRange.endDate}`}
           title={historyEmployee.employee_name}
         >
-          <div className="space-y-4 p-5 sm:p-6">
+          <div className="flex min-h-full flex-col gap-4 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {HISTORY_FILTERS.map((filter) => (
@@ -1005,7 +1005,9 @@ export default function AttendancePage() {
             )}
 
             {historyLoading ? (
-              <p className="py-10 text-center text-sm text-slate-500">Loading attendance history…</p>
+              <div className="flex flex-1 items-center justify-center py-10 text-sm text-slate-500">
+                Loading attendance history…
+              </div>
             ) : (
               <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
                 <div className="overflow-x-auto">

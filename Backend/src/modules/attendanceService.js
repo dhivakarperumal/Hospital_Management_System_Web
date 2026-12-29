@@ -5,7 +5,24 @@ const {
   getLocalDateString,
   getLocalTimeString,
   isValidDateString,
+  parseTimeToMinutes,
 } = require("../utils/attendanceUtils");
+
+const SELF_TIME_TOLERANCE_MINUTES = 5;
+
+function minutesDifference(a, b) {
+  const diff = Math.abs(a - b);
+  return Math.min(diff, 1440 - diff);
+}
+
+function normalizeTimeValue(value) {
+  if (value === undefined || value === null) return "";
+  const trimmed = String(value).trim();
+  if (!trimmed || trimmed === "--") return "";
+  const mins = parseTimeToMinutes(trimmed);
+  if (mins === null) return trimmed;
+  return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+}
 
 const DEFAULT_ALLOWED_RADIUS_METERS = 500;
 const VALID_STATUSES = new Set(["Present", "Absent", "Half Day", "On Leave", "Holiday"]);
@@ -402,8 +419,12 @@ function createAttendanceService(pool) {
     async clockIn(auth, payload = {}) {
       const context = await resolveContext(auth);
       const target = await resolveTargetEmployee(context, payload.employee_id);
-      const attendanceDate = isValidDateString(payload.date) ? payload.date : getLocalDateString();
-      const timeStr = payload.check_in_time || getLocalTimeString();
+      const todayIST = getLocalDateString();
+      if (!context.isAdmin && payload.date && String(payload.date).trim() !== todayIST) {
+        throw createHttpError(403, "You can only mark attendance for today's date.");
+      }
+      const attendanceDate = context.isAdmin && isValidDateString(payload.date) ? payload.date : todayIST;
+      const timeStr = context.isAdmin ? (payload.check_in_time || getLocalTimeString()) : getLocalTimeString();
 
       await assertGeofence(context, payload);
 
@@ -428,8 +449,12 @@ function createAttendanceService(pool) {
     async breakStart(auth, payload = {}) {
       const context = await resolveContext(auth);
       const target = await resolveTargetEmployee(context, payload.employee_id);
-      const attendanceDate = isValidDateString(payload.date) ? payload.date : getLocalDateString();
-      const timeStr = payload.break_start_time || getLocalTimeString();
+      const todayIST = getLocalDateString();
+      if (!context.isAdmin && payload.date && String(payload.date).trim() !== todayIST) {
+        throw createHttpError(403, "You can only mark attendance for today's date.");
+      }
+      const attendanceDate = context.isAdmin && isValidDateString(payload.date) ? payload.date : todayIST;
+      const timeStr = context.isAdmin ? (payload.break_start_time || getLocalTimeString()) : getLocalTimeString();
 
       const existing = await findByEmployeeDate(context.adminId, target.employee_id, attendanceDate);
       if (!existing || !existing.check_in_time) {
@@ -458,8 +483,12 @@ function createAttendanceService(pool) {
     async breakEnd(auth, payload = {}) {
       const context = await resolveContext(auth);
       const target = await resolveTargetEmployee(context, payload.employee_id);
-      const attendanceDate = isValidDateString(payload.date) ? payload.date : getLocalDateString();
-      const timeStr = payload.break_end_time || getLocalTimeString();
+      const todayIST = getLocalDateString();
+      if (!context.isAdmin && payload.date && String(payload.date).trim() !== todayIST) {
+        throw createHttpError(403, "You can only mark attendance for today's date.");
+      }
+      const attendanceDate = context.isAdmin && isValidDateString(payload.date) ? payload.date : todayIST;
+      const timeStr = context.isAdmin ? (payload.break_end_time || getLocalTimeString()) : getLocalTimeString();
 
       const existing = await findByEmployeeDate(context.adminId, target.employee_id, attendanceDate);
       if (!existing) throw createHttpError(404, "No attendance record found for today.");
@@ -482,8 +511,12 @@ function createAttendanceService(pool) {
     async clockOut(auth, payload = {}) {
       const context = await resolveContext(auth);
       const target = await resolveTargetEmployee(context, payload.employee_id);
-      const attendanceDate = isValidDateString(payload.date) ? payload.date : getLocalDateString();
-      const timeStr = payload.check_out_time || getLocalTimeString();
+      const todayIST = getLocalDateString();
+      if (!context.isAdmin && payload.date && String(payload.date).trim() !== todayIST) {
+        throw createHttpError(403, "You can only mark attendance for today's date.");
+      }
+      const attendanceDate = context.isAdmin && isValidDateString(payload.date) ? payload.date : todayIST;
+      const timeStr = context.isAdmin ? (payload.check_out_time || getLocalTimeString()) : getLocalTimeString();
 
       const existing = await findByEmployeeDate(context.adminId, target.employee_id, attendanceDate);
       if (!existing || !existing.check_in_time) {
@@ -512,14 +545,91 @@ function createAttendanceService(pool) {
     async saveAttendance(auth, payload = {}) {
       const context = await resolveContext(auth);
       const target = await resolveTargetEmployee(context, payload.employee_id);
-      const attendanceDate = isValidDateString(payload.date) ? payload.date : getLocalDateString();
+      const todayIST = getLocalDateString();
+
+      if (!context.isAdmin) {
+        if (payload.date && String(payload.date).trim() !== todayIST) {
+          throw createHttpError(
+            403,
+            "You can only mark attendance for today's date. Previous and future dates are restricted to admins.",
+          );
+        }
+        const attendanceDate = todayIST;
+        const existing = await findByEmployeeDate(context.adminId, target.employee_id, attendanceDate);
+        const nowTimeStr = getLocalTimeString();
+        const nowMinutes = parseTimeToMinutes(nowTimeStr);
+
+        const timeFields = [
+          ["check_in_time", "Check In Time"],
+          ["check_out_time", "Check Out Time"],
+          ["break_start_time", "Break Start"],
+          ["break_end_time", "Break End"],
+        ];
+
+        const resolvedTimes = {};
+        for (const [field, label] of timeFields) {
+          const existingNormalized = normalizeTimeValue(existing?.[field]);
+          const submittedNormalized = normalizeTimeValue(payload[field]);
+
+          // Keep already recorded timestamps immutable for non-admin staff
+          if (existingNormalized) {
+            if (submittedNormalized && submittedNormalized !== existingNormalized) {
+              throw createHttpError(403, `${label} is already recorded and cannot be modified.`);
+            }
+            resolvedTimes[field] = existingNormalized;
+            continue;
+          }
+
+          if (!submittedNormalized) {
+            resolvedTimes[field] = null;
+            continue;
+          }
+
+          const submittedMinutes = parseTimeToMinutes(submittedNormalized);
+          if (
+            submittedMinutes === null ||
+            nowMinutes === null ||
+            minutesDifference(submittedMinutes, nowMinutes) > SELF_TIME_TOLERANCE_MINUTES
+          ) {
+            throw createHttpError(
+              400,
+              `Only the current time can be recorded for ${label}. Previous and future times are not allowed.`,
+            );
+          }
+
+          // Store authoritative server current time to prevent minor backdating
+          resolvedTimes[field] = nowTimeStr;
+        }
+
+        if (resolvedTimes.check_out_time && !resolvedTimes.check_in_time) {
+          throw createHttpError(400, "Please check in before checking out.");
+        }
+        if (resolvedTimes.break_start_time && !resolvedTimes.check_in_time) {
+          throw createHttpError(400, "Please check in before starting a break.");
+        }
+        if (resolvedTimes.break_end_time && !resolvedTimes.break_start_time) {
+          throw createHttpError(400, "Please start a break before ending it.");
+        }
+        if (resolvedTimes.check_out_time && resolvedTimes.break_start_time && !resolvedTimes.break_end_time) {
+          throw createHttpError(400, "Please end the break before setting a check-out time.");
+        }
+
+        if (resolvedTimes.check_in_time) {
+          await assertGeofence(context, payload);
+        }
+
+        return upsertAttendanceRow(context, target, attendanceDate, {
+          ...resolvedTimes,
+          attendance_status: existing?.attendance_status || "Present",
+          location: payload.location || existing?.location || null,
+          notes: payload.notes ?? existing?.notes ?? null,
+        });
+      }
+
+      const attendanceDate = isValidDateString(payload.date) ? payload.date : todayIST;
 
       if (payload.check_out_time && payload.break_start_time && !payload.break_end_time) {
         throw createHttpError(400, "Please end the break before setting a check-out time.");
-      }
-
-      if (!context.isAdmin && attendanceDate === getLocalDateString() && payload.check_in_time) {
-        await assertGeofence(context, payload);
       }
 
       return upsertAttendanceRow(context, target, attendanceDate, {

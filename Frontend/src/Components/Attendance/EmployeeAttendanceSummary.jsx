@@ -281,6 +281,7 @@ export default function EmployeeAttendanceSummary() {
   };
 
   const runLiveAction = async (endpoint, method = "put") => {
+    const liveToday = getLocalDateStr();
     if (endpoint === "/attendance/clock-in" && hospitalLocation?.geofenceConfigured) {
       if (geoState.latitude === null || geoState.longitude === null) {
         setError("Please click Verify GPS Location before clocking in.");
@@ -297,7 +298,7 @@ export default function EmployeeAttendanceSummary() {
     setNotice("");
     try {
       const payload = {
-        date: todayStr,
+        date: liveToday,
         latitude: geoState.latitude,
         longitude: geoState.longitude,
         location: geoState.address || "",
@@ -313,8 +314,9 @@ export default function EmployeeAttendanceSummary() {
   };
 
   const openSelfModal = () => {
+    const liveToday = getLocalDateStr();
     setSelfForm({
-      date: todayStr,
+      date: liveToday,
       check_in_time: todayRecord?.check_in_time || "",
       check_out_time: todayRecord?.check_out_time || "",
       break_start_time: todayRecord?.break_start_time || "",
@@ -326,9 +328,25 @@ export default function EmployeeAttendanceSummary() {
     setIsSelfModalOpen(true);
   };
 
+  const stampCurrentTime = (field) => {
+    const lockedByRecord = Boolean(todayRecord?.[field]);
+    if (lockedByRecord) return;
+    setSelfError("");
+    setSelfForm((current) => ({ ...current, [field]: getLocalTimeStr() }));
+  };
+
   const handleSelfSubmit = async (event) => {
     event.preventDefault();
-    if (selfForm.date === todayStr && hospitalLocation?.geofenceConfigured && selfForm.check_in_time) {
+    const liveToday = getLocalDateStr();
+    if (selfForm.date !== liveToday) {
+      setSelfError("You can only mark attendance for today's date.");
+      return;
+    }
+    if (selfForm.check_out_time && selfForm.break_start_time && !selfForm.break_end_time) {
+      setSelfError("Please end your break before checking out.");
+      return;
+    }
+    if (hospitalLocation?.geofenceConfigured && selfForm.check_in_time) {
       if (geoState.latitude === null || geoState.longitude === null) {
         setSelfError("Please verify your GPS location first to submit today's attendance.");
         return;
@@ -344,6 +362,7 @@ export default function EmployeeAttendanceSummary() {
     try {
       const { data } = await api.post("/attendance", {
         ...selfForm,
+        date: liveToday,
         latitude: geoState.latitude,
         longitude: geoState.longitude,
         location: selfForm.location || geoState.address || "",
@@ -496,7 +515,7 @@ export default function EmployeeAttendanceSummary() {
                 type="button"
               >
                 <Plus className="h-4 w-4" />
-                Manual Entry
+                Mark Attendance
               </button>
             </div>
           </div>
@@ -836,7 +855,7 @@ export default function EmployeeAttendanceSummary() {
         </div>
       </section>
 
-      {/* Self-Entry Modal */}
+      {/* Self-Entry Modal (Today & Current Time Only) */}
       {isSelfModalOpen && (
         <FormModal
           className="max-w-lg"
@@ -851,21 +870,21 @@ export default function EmployeeAttendanceSummary() {
                 Cancel
               </button>
               <button
-                className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:opacity-60"
-                disabled={isSubmittingSelf}
+                className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isSubmittingSelf || Boolean(todayRecord?.check_out_time)}
                 form="self-attendance-form"
                 type="submit"
               >
-                {isSubmittingSelf ? "Saving…" : "Save Attendance"}
+                {isSubmittingSelf ? "Saving…" : todayRecord?.check_out_time ? "Completed" : "Save Attendance"}
               </button>
             </div>
           )}
           icon={Clock3}
-          kicker="Self Attendance Entry"
+          kicker="Today's Attendance Only"
           onClose={() => {
             if (!isSubmittingSelf) setIsSelfModalOpen(false);
           }}
-          subtitle="Default shift: 09:30 AM – 06:00 PM (auto 1h break across 2–3 PM)"
+          subtitle="Live current time only · Previous and future dates/times are locked"
           title="Mark Attendance"
         >
           <form className="space-y-4 p-5 sm:p-6" id="self-attendance-form" onSubmit={handleSelfSubmit}>
@@ -876,11 +895,11 @@ export default function EmployeeAttendanceSummary() {
             )}
 
             <label className="block text-xs font-semibold text-[#082B59]">
-              Date
+              Date <span className="font-normal text-slate-500">(Today only)</span>
               <input
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white px-3.5 text-sm outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                onChange={(event) => setSelfForm((current) => ({ ...current, date: event.target.value }))}
-                required
+                className="mt-1.5 h-10 w-full cursor-not-allowed select-none rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-sm font-semibold text-slate-600 outline-none"
+                disabled
+                readOnly
                 type="date"
                 value={selfForm.date}
               />
@@ -888,30 +907,67 @@ export default function EmployeeAttendanceSummary() {
 
             <div className="grid gap-3.5 sm:grid-cols-2">
               {[
-                ["check_in_time", "Check In Time"],
-                ["check_out_time", "Check Out Time"],
-                ["break_start_time", "Break Start"],
-                ["break_end_time", "Break End"],
-              ].map(([field, label]) => (
-                <label className="block text-xs font-semibold text-[#082B59]" key={field}>
-                  <span className="flex items-center justify-between">
-                    <span>{label}</span>
-                    <button
-                      className="cursor-pointer text-[10px] font-bold text-[#00877F] hover:underline"
-                      onClick={() => setSelfForm((current) => ({ ...current, [field]: getLocalTimeStr() }))}
-                      type="button"
-                    >
-                      Now
-                    </button>
-                  </span>
-                  <input
-                    className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white px-3 text-sm outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                    onChange={(event) => setSelfForm((current) => ({ ...current, [field]: event.target.value }))}
-                    type="time"
-                    value={selfForm[field]}
-                  />
-                </label>
-              ))}
+                {
+                  field: "check_in_time",
+                  label: "Check In Time",
+                  btnLabel: "Now",
+                  disabled: Boolean(todayRecord?.check_in_time) || Boolean(todayRecord?.check_out_time),
+                },
+                {
+                  field: "check_out_time",
+                  label: "Check Out Time",
+                  btnLabel: "Now",
+                  disabled:
+                    Boolean(todayRecord?.check_out_time) ||
+                    !selfForm.check_in_time ||
+                    Boolean(selfForm.break_start_time && !selfForm.break_end_time),
+                },
+                {
+                  field: "break_start_time",
+                  label: "Break Start",
+                  btnLabel: "Now",
+                  disabled:
+                    Boolean(todayRecord?.break_start_time) ||
+                    Boolean(todayRecord?.check_out_time) ||
+                    !selfForm.check_in_time,
+                },
+                {
+                  field: "break_end_time",
+                  label: "Break End",
+                  btnLabel: "Now",
+                  disabled:
+                    Boolean(todayRecord?.break_end_time) ||
+                    Boolean(todayRecord?.check_out_time) ||
+                    !selfForm.break_start_time,
+                },
+              ].map(({ field, label, btnLabel, disabled }) => {
+                const isLocked = Boolean(todayRecord?.[field]);
+                return (
+                  <div key={field}>
+                    <span className="block text-xs font-semibold text-[#082B59]">{label}</span>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <input
+                        aria-label={label}
+                        className="h-10 min-w-0 flex-1 cursor-not-allowed select-none rounded-xl border border-slate-200 bg-slate-100 px-3 text-sm font-semibold tabular-nums text-slate-600 outline-none"
+                        disabled
+                        onKeyDown={(event) => event.preventDefault()}
+                        readOnly
+                        tabIndex={-1}
+                        type="time"
+                        value={selfForm[field]}
+                      />
+                      <button
+                        className="h-10 shrink-0 cursor-pointer rounded-xl border border-[#00877F]/30 bg-[#e5f6f3] px-3 text-xs font-bold text-[#007a73] transition hover:bg-[#00877F] hover:text-white disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
+                        disabled={disabled}
+                        onClick={() => stampCurrentTime(field)}
+                        type="button"
+                      >
+                        {isLocked ? "Saved" : btnLabel}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="grid grid-cols-4 gap-2 rounded-2xl border border-[#00877F]/15 bg-[#e9f7f4]/60 p-3 text-center text-[11px]">
@@ -933,15 +989,32 @@ export default function EmployeeAttendanceSummary() {
               </div>
             </div>
 
-            <label className="block text-xs font-semibold text-[#082B59]">
-              Location
-              <input
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white px-3.5 text-sm outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                onChange={(event) => setSelfForm((current) => ({ ...current, location: event.target.value }))}
-                placeholder="Hospital branch / GPS address"
-                value={selfForm.location}
-              />
-            </label>
+            <div>
+              <span className="block text-xs font-semibold text-[#082B59]">
+                Hospital Location Verification {hospitalLocation?.geofenceConfigured ? <span className="text-[#00877F]">*</span> : null}
+              </span>
+              <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                <input
+                  className="h-10 min-w-0 flex-1 cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-sm text-slate-600 outline-none"
+                  disabled
+                  placeholder="Click Verify GPS to capture current location"
+                  readOnly
+                  value={selfForm.location}
+                />
+                <button
+                  className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#087EBD]/30 bg-[#e3f5fc] px-3.5 text-xs font-bold text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white disabled:opacity-60"
+                  disabled={geoState.loading}
+                  onClick={fetchLocation}
+                  type="button"
+                >
+                  {geoState.loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MapPin className="h-3.5 w-3.5" />}
+                  {geoState.loading ? "Checking…" : "Verify GPS"}
+                </button>
+              </div>
+              {geoState.error && (
+                <p className="mt-1.5 text-[11px] font-medium text-rose-600">{geoState.error}</p>
+              )}
+            </div>
 
             <label className="block text-xs font-semibold text-[#082B59]">
               Notes

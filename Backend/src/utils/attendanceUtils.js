@@ -146,6 +146,7 @@ module.exports = {
   getLocalDateString,
   getLocalTimeString,
   isValidDateString,
+  parseTimeToMinutes,
   calculateAttendanceMetrics,
   getDistanceInMeters,
 };
