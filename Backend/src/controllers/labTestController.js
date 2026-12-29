@@ -1,0 +1,171 @@
+function createLabTestController(service) {
+  function sendServiceResult(response, result, missingMessage) {
+    if (result?.error) {
+      response.status(result.status || 400).json({ message: result.error });
+      return true;
+    }
+    if (!result) {
+      response.status(404).json({ message: missingMessage });
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    async departments(request, response, next) {
+      try {
+        const result = await service.departments(request.auth.user_id);
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async tests(request, response, next) {
+      try {
+        const result = await service.tests(request.auth.user_id, request.query.departmentId);
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async employees(request, response, next) {
+      try {
+        const result = await service.employees(request.auth.user_id, request.query.departmentId);
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async patient(request, response, next) {
+      try {
+        const result = await service.patient(request.auth.user_id, request.params.patientId);
+        if (sendServiceResult(response, result, "Assigned patient not found.")) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async assign(request, response, next) {
+      try {
+        const result = await service.assign(request.auth.user_id, request.body || {});
+        if (sendServiceResult(response, result)) return;
+        return response.status(201).json({
+          message: "Lab tests assigned successfully.",
+          ...result,
+        });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async doctorAssignments(request, response, next) {
+      try {
+        const result = await service.doctorAssignments(request.auth.user_id, {
+          q: request.query.q,
+          status: request.query.status,
+          patientId: request.query.patientId,
+          page: request.query.page,
+          pageSize: request.query.pageSize,
+        });
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async employeeAssignments(request, response, next) {
+      try {
+        const result = await service.employeeAssignments(request.auth.user_id, {
+          q: request.query.q,
+          status: request.query.status,
+          page: request.query.page,
+          pageSize: request.query.pageSize,
+        });
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async superAdminAssignments(request, response, next) {
+      try {
+        const result = await service.superAdminAssignments(request.auth.user_id, {
+          hospitalId: request.query.hospitalId,
+          q: request.query.q,
+          status: request.query.status,
+          page: request.query.page,
+          pageSize: request.query.pageSize,
+        });
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async status(request, response, next) {
+      try {
+        const result = await service.changeStatus(
+          request.auth.user_id,
+          request.params.id,
+          request.body || {},
+        );
+        if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
+        return response.json({ message: "Lab test status updated.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async uploadReport(request, response, next) {
+      try {
+        const result = await service.uploadReport(
+          request.auth.user_id,
+          request.params.id,
+          request.file,
+          request.body?.resultSummary,
+        );
+        if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
+        return response.status(201).json({ message: "Lab report uploaded.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async report(request, response, next) {
+      try {
+        const result = await service.report(request.auth.user_id, request.params.id);
+        if (sendServiceResult(response, result, "Lab report not found.")) return;
+        if (request.query.download === "1") {
+          return response.download(result.filePath, `${result.report.patientId || "lab-report"}.pdf`, (error) => {
+            if (error) next(error);
+          });
+        }
+        return response.json({ report: result.report });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async review(request, response, next) {
+      try {
+        const result = await service.review(request.auth.user_id, request.params.id, request.body || {});
+        if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
+        return response.json({ message: "Lab report marked as reviewed.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+  };
+}
+
+module.exports = { createLabTestController };

@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import {
   CalendarDays,
   ClipboardList,
+  Eye,
   FileClock,
+  FileText,
+  FlaskConical,
   History,
   Phone,
   RefreshCw,
@@ -11,7 +14,10 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { useNavigate } from "react-router-dom";
 import api from "../../api";
+import DoctorPatientDetailsModal from "./DoctorPatientDetailsModal";
+import LabTestAssignmentModal from "./LabTestAssignmentModal";
 
 const PATIENT_STATUSES = [
   "Registered",
@@ -71,6 +77,7 @@ function StatusBadge({ status }) {
 }
 
 export default function DoctorPatients() {
+  const navigate = useNavigate();
   const [patients, setPatients] = useState([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -92,6 +99,8 @@ export default function DoctorPatients() {
   const [statusHistory, setStatusHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const [viewingPatient, setViewingPatient] = useState(null);
+  const [assigningPatient, setAssigningPatient] = useState(null);
 
   const refreshPatients = useCallback(async () => {
     setRefreshing(true);
@@ -306,7 +315,7 @@ export default function DoctorPatients() {
           </div>
         ) : patients.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-left text-xs">
+            <table className="w-full min-w-[1500px] text-left text-xs">
               <thead className="superadmin-text-subtle bg-[var(--color-background)] text-[10px] font-bold uppercase tracking-wider">
                 <tr>
                   <th scope="col" className="px-5 py-3">Patient</th>
@@ -347,10 +356,31 @@ export default function DoctorPatients() {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
+                          onClick={() => setViewingPatient(patient)}
+                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold"
+                        >
+                          <Eye size={12} aria-hidden="true" /> View Patient
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => openStatusEditor(patient)}
                           className="superadmin-profile-primary-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-bold"
                         >
-                          <ClipboardList size={12} aria-hidden="true" /> Update
+                          <ClipboardList size={12} aria-hidden="true" /> Update Status
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAssigningPatient(patient)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-teal-800"
+                        >
+                          <FlaskConical size={12} aria-hidden="true" /> Assign Lab Test
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/doctor/lab-reports?patientId=${encodeURIComponent(patient.id)}`)}
+                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold"
+                        >
+                          <FileText size={12} aria-hidden="true" /> View Lab Reports
                         </button>
                         <button
                           type="button"
@@ -396,6 +426,20 @@ export default function DoctorPatients() {
           </div>
         )}
       </section>
+
+      {viewingPatient && (
+        <DoctorPatientDetailsModal patient={viewingPatient} onClose={() => setViewingPatient(null)} />
+      )}
+      {assigningPatient && (
+        <LabTestAssignmentModal
+          patient={assigningPatient}
+          onClose={() => setAssigningPatient(null)}
+          onAssigned={() => {
+            setPage(1);
+            setRefreshKey((current) => current + 1);
+          }}
+        />
+      )}
 
       {editingPatient && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#031326]/70 p-4 backdrop-blur-sm">

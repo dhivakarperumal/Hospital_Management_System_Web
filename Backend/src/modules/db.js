@@ -2,6 +2,7 @@ const mysql = require("mysql2/promise");
 const bcrypt = require("bcryptjs");
 const { randomUUID } = require("node:crypto");
 const { getDatabaseConfig } = require("../config/db");
+const { DEFAULT_LAB_TESTS } = require("./labTestCatalog");
 
 function createPool() {
   return mysql.createPool(getDatabaseConfig());
@@ -1764,21 +1765,7 @@ async function initializeDatabase(pool) {
     ON DUPLICATE KEY UPDATE is_active = TRUE
   `);
 
-  const defaultLabTests = [
-    ["Complete Blood Count (CBC)", "Blood"],
-    ["Fasting Blood Sugar (FBS)", "Blood"],
-    ["HbA1c", "Blood"],
-    ["Lipid Profile", "Blood"],
-    ["Liver Function Test (LFT)", "Blood"],
-    ["Kidney Function Test (KFT)", "Blood"],
-    ["Thyroid Profile (TSH/T3/T4)", "Blood"],
-    ["Urine Routine & Microscopy", "Urine"],
-    ["Urine Culture & Sensitivity", "Urine"],
-    ["Urine Pregnancy Test (UPT)", "Urine"],
-    ["24-Hour Urine Protein", "Urine"],
-    ["Urine Microalbumin", "Urine"],
-  ];
-  for (const [testName, sampleType] of defaultLabTests) {
+  for (const [testName, sampleType] of DEFAULT_LAB_TESTS) {
     await pool.execute(
       `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
        SELECT d.hospital_id, d.id, ?, ? FROM lab_test_departments d

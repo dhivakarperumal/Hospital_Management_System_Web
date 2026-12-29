@@ -17,6 +17,7 @@ import { resolveMediaUrl } from "../utils/media";
 const pageTitles = {
   "/doctor": "Dashboard",
   "/doctor/patients": "My Assigned Patients",
+  "/doctor/lab-reports": "Lab Reports",
 };
 
 const getPageTitle = (pathname) => {
