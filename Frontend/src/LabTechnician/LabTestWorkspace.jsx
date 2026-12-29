@@ -24,6 +24,13 @@ import {
   HandoverReportModal,
 } from "./LabWorkflowModals";
 import {
+  createDiagnosticDetails,
+  formatDiagnosticDetails,
+  getDiagnosticKind,
+  getDiagnosticLabel,
+} from "./diagnosticWorkflowUtils";
+import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
+import {
   CustomFilterSelect,
   GlassMetric,
   PageSizePicker,
@@ -132,8 +139,10 @@ export default function LabTestWorkspace({
   const [uploadingRecord, setUploadingRecord] = useState(null);
   const [reportFile, setReportFile] = useState(null);
   const [reportSummary, setReportSummary] = useState("");
+  const [diagnosticDetails, setDiagnosticDetails] = useState(createDiagnosticDetails(null));
   const [resultDate, setResultDate] = useState(nowLocalInput());
   const [savingReport, setSavingReport] = useState(false);
+  const [updatingRecordId, setUpdatingRecordId] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [form, setForm] = useState({
     patientId: "",
@@ -143,6 +152,8 @@ export default function LabTestWorkspace({
     parameter: resolvedOptions[0] || "",
     notes: "",
   });
+  const diagnosticKind = getDiagnosticKind(sampleType);
+  const diagnosticLabel = getDiagnosticLabel(diagnosticKind);
 
   useEffect(() => {
     if (!sampleType) return undefined;
@@ -342,7 +353,22 @@ export default function LabTestWorkspace({
     setUploadingRecord(record);
     setReportFile(null);
     setReportSummary("");
+    setDiagnosticDetails(createDiagnosticDetails(record));
     setResultDate(nowLocalInput());
+  };
+
+  const updateDiagnosticStatus = async (record, status) => {
+    setUpdatingRecordId(record.id);
+    try {
+      await api.put(`/lab-tests/${record.itemId}/status`, { status });
+      toast.success(`${record.parameter} ${status.toLowerCase()}.`);
+      setLoadingRequests(true);
+      setRefreshTick((tick) => tick + 1);
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not update the diagnostic status.");
+    } finally {
+      setUpdatingRecordId(null);
+    }
   };
 
   const uploadPdfReport = async (event) => {
@@ -353,7 +379,8 @@ export default function LabTestWorkspace({
     }
     const formData = new FormData();
     formData.append("report", reportFile);
-    formData.append("resultSummary", reportSummary);
+    const acquisitionSummary = formatDiagnosticDetails(diagnosticKind, diagnosticDetails);
+    formData.append("resultSummary", [acquisitionSummary, reportSummary.trim()].filter(Boolean).join("\n\n"));
     formData.append("resultDate", resultDate);
     formData.append("itemIds", JSON.stringify(uploadingRecord.itemIds?.length
       ? uploadingRecord.itemIds
@@ -370,6 +397,32 @@ export default function LabTestWorkspace({
     } finally {
       setSavingReport(false);
     }
+  };
+
+  const renderDiagnosticAction = (record) => {
+    const status = String(record.status || "").toLowerCase();
+    const nextAction = status === "assigned"
+      ? { label: "Accept Assignment", status: "Accepted" }
+      : ["accepted", "sample collected"].includes(status)
+        ? { label: `Start ${diagnosticLabel}`, status: "Processing" }
+        : status === "processing"
+          ? { label: `Complete ${diagnosticLabel}`, status: "Completed" }
+          : null;
+    if (!nextAction) return null;
+
+    return (
+      <button
+        aria-label={`${nextAction.label} for ${record.code}`}
+        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[#087EBD] bg-white px-2 text-[10px] font-semibold text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white disabled:cursor-wait disabled:opacity-50"
+        disabled={updatingRecordId === record.id}
+        onClick={() => void updateDiagnosticStatus(record, nextAction.status)}
+        title={nextAction.label}
+        type="button"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        {updatingRecordId === record.id ? "Updating…" : nextAction.label}
+      </button>
+    );
   };
 
   return (
@@ -578,18 +631,20 @@ export default function LabTestWorkspace({
                           </button>
                           {record.source === "doctor" && (
                             <>
-                              <button
-                                aria-label={`Collect sample for ${record.code}`}
-                                className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white ${collectSampleButtonLabel ? "px-2" : "w-8"}`}
-                                onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
-                                title="Collect sample (mL / Container ID)"
-                                type="button"
-                              >
-                                <Droplets className="h-3.5 w-3.5" />
-                                {collectSampleButtonLabel && (
-                                  <span className="whitespace-nowrap text-[11px] font-semibold">{collectSampleButtonLabel}</span>
-                                )}
-                              </button>
+                              {diagnosticKind ? renderDiagnosticAction(record) : (
+                                <button
+                                  aria-label={`Collect sample for ${record.code}`}
+                                  className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white ${collectSampleButtonLabel ? "px-2" : "w-8"}`}
+                                  onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
+                                  title="Collect sample (mL / Container ID)"
+                                  type="button"
+                                >
+                                  <Droplets className="h-3.5 w-3.5" />
+                                  {collectSampleButtonLabel && (
+                                    <span className="whitespace-nowrap text-[11px] font-semibold">{collectSampleButtonLabel}</span>
+                                  )}
+                                </button>
+                              )}
                               {String(record.status).toLowerCase() === "completed" && (
                                 <button
                                   aria-label={`Upload PDF report for ${record.code}`}
@@ -601,7 +656,8 @@ export default function LabTestWorkspace({
                                   <FileUp className="h-3.5 w-3.5" />
                                 </button>
                               )}
-                              {["report uploaded", "reviewed by doctor"].includes(String(record.status).toLowerCase()) && (
+                              {!diagnosticKind
+                                && ["report uploaded", "reviewed by doctor"].includes(String(record.status).toLowerCase()) && (
                                 <>
                                   <button
                                     aria-label={`Handover report for ${record.code}`}
@@ -936,7 +992,7 @@ export default function LabTestWorkspace({
               />
             </label>
             <label className="block text-xs font-semibold text-[#082B59]">
-              Lab Report PDF <span className="text-rose-500">*</span>
+              {getDiagnosticKind(sampleType) ? "Diagnostic report or tracing PDF" : "Lab Report PDF"} <span className="text-rose-500">*</span>
               <input
                 accept="application/pdf,.pdf"
                 className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-violet-700 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"
@@ -946,10 +1002,16 @@ export default function LabTestWorkspace({
               />
               <span className="mt-1 block text-[10px] font-normal text-slate-400">PDF only · maximum 10 MB</span>
             </label>
+            <DiagnosticAcquisitionFields
+              details={diagnosticDetails}
+              onChange={setDiagnosticDetails}
+              sampleType={sampleType}
+            />
             <label className="block text-xs font-semibold text-[#082B59]">
-              Result Summary
+              {getDiagnosticKind(sampleType) ? "Additional report summary" : "Result Summary"}
               <textarea
                 className="mt-1.5 min-h-24 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                maxLength={getDiagnosticKind(sampleType) ? 4000 : undefined}
                 onChange={(event) => setReportSummary(event.target.value)}
                 placeholder="Summary visible to the doctor and patient..."
                 value={reportSummary}

@@ -32,6 +32,9 @@ const EMPLOYEE_TRANSITIONS = {
   "Sample Collected": ["Processing"],
   Processing: ["Completed"],
 };
+function isDiagnosticSampleType(sampleType) {
+  return ["scan", "xray", "ecg"].includes(String(sampleType || "").trim().toLowerCase().replace(/[^a-z]/g, ""));
+}
 const LAB_EMPLOYEE_CONDITION = `(
   LOWER(TRIM(e.role)) IN ('lab technician', 'lab_technician', 'laboratory technician')
   OR LOWER(TRIM(e.login_role)) IN ('lab technician', 'lab_technician', 'laboratory technician')
@@ -916,7 +919,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
         const actor = isDoctor ? doctor : employee;
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
+          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status, i.sample_type,
                   a.doctor_id, a.patient_id
            FROM lab_test_assignment_items i
            INNER JOIN lab_test_assignments a
@@ -943,7 +946,9 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             return { error: "This lab assignment can no longer be cancelled.", status: 409 };
           }
         } else {
-          const allowed = EMPLOYEE_TRANSITIONS[item.status] || [];
+          const allowed = item.status === "Accepted" && isDiagnosticSampleType(item.sample_type)
+            ? ["Processing"]
+            : EMPLOYEE_TRANSITIONS[item.status] || [];
           if (!allowed.includes(newStatus)) {
             await connection.rollback();
             transactionStarted = false;

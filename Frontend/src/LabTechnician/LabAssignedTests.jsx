@@ -2,6 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Clock3, FileUp, FlaskConical, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api";
+import {
+  createDiagnosticDetails,
+  formatDiagnosticDetails,
+  getDiagnosticKind,
+  getDiagnosticLabel,
+} from "./diagnosticWorkflowUtils";
+import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
 import { CollectSampleModal } from "./LabWorkflowModals";
 
 const PAGE_SIZE = 25;
@@ -64,6 +71,7 @@ export default function LabAssignedTests() {
   const [reportFile, setReportFile] = useState(null);
   const [resultSummary, setResultSummary] = useState("");
   const [resultDate, setResultDate] = useState("");
+  const [diagnosticDetails, setDiagnosticDetails] = useState(createDiagnosticDetails(null));
   const [savingReport, setSavingReport] = useState(false);
 
   const groupedAssignments = useMemo(() => {
@@ -148,6 +156,7 @@ export default function LabAssignedTests() {
     setUploading(item);
     setReportFile(null);
     setResultSummary("");
+    setDiagnosticDetails(createDiagnosticDetails(item));
     const now = new Date();
     const pad = (value) => String(value).padStart(2, "0");
     setResultDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`);
@@ -161,7 +170,9 @@ export default function LabAssignedTests() {
     }
     const formData = new FormData();
     formData.append("report", reportFile);
-    formData.append("resultSummary", resultSummary);
+    const diagnosticKind = getDiagnosticKind(uploading.sampleType);
+    const acquisitionSummary = formatDiagnosticDetails(diagnosticKind, diagnosticDetails);
+    formData.append("resultSummary", [acquisitionSummary, resultSummary.trim()].filter(Boolean).join("\n\n"));
     formData.append("resultDate", resultDate);
     const itemIds = uploading.itemIds?.length ? uploading.itemIds : [uploading.id];
     if (itemIds.length > 1) formData.append("itemIds", JSON.stringify(itemIds));
@@ -221,6 +232,11 @@ export default function LabAssignedTests() {
       );
     }
     if (item.status === "Accepted") {
+      const diagnosticKind = getDiagnosticKind(item.sampleType);
+      if (diagnosticKind) {
+        const label = getDiagnosticLabel(diagnosticKind);
+        return actionButton(item, `Start ${label}`, "Processing", "bg-amber-600 text-white hover:bg-amber-700");
+      }
       return (
         <button
           type="button"
@@ -231,12 +247,21 @@ export default function LabAssignedTests() {
         </button>
       );
     }
+    if (item.status === "Sample Collected" && getDiagnosticKind(item.sampleType)) {
+      const label = getDiagnosticLabel(getDiagnosticKind(item.sampleType));
+      return actionButton(item, `Start ${label}`, "Processing", "bg-amber-600 text-white hover:bg-amber-700");
+    }
+    if (item.status === "Processing" && getDiagnosticKind(item.sampleType)) {
+      const label = getDiagnosticLabel(getDiagnosticKind(item.sampleType));
+      return actionButton(item, `Complete ${label}`, "Completed", "bg-indigo-700 text-white hover:bg-indigo-800");
+    }
     if (item.status === "Sample Collected") return actionButton(item, "Start Processing", "Processing", "bg-amber-600 text-white hover:bg-amber-700");
     if (item.status === "Processing") return actionButton(item, "Complete Test", "Completed", "bg-indigo-700 text-white hover:bg-indigo-800");
     if (item.status === "Completed") {
+      const reportLabel = getDiagnosticKind(item.sampleType) ? "Upload Diagnostic Report" : "Upload Lab Report";
       return (
         <button type="button" onClick={() => openUpload(item)} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-violet-700 px-2.5 py-2 text-[10px] font-bold text-white hover:bg-violet-800">
-          <FileUp size={12} aria-hidden="true" /> {item.itemIds?.length > 1 ? "Upload Common Lab Report" : "Upload Lab Report"}
+          <FileUp size={12} aria-hidden="true" /> {item.itemIds?.length > 1 ? "Upload Common Lab Report" : reportLabel}
         </button>
       );
     }
@@ -410,13 +435,22 @@ export default function LabAssignedTests() {
                 />
               </label>
               <label className="block">
-                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Lab report PDF</span>
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {getDiagnosticKind(uploading.sampleType) ? "Diagnostic report or tracing PDF" : "Lab report PDF"}
+                </span>
                 <input required type="file" accept="application/pdf,.pdf" onChange={(event) => setReportFile(event.target.files?.[0] || null)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-teal-700 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white" />
                 <span className="mt-1 block text-[10px] text-slate-500">PDF only · maximum 10 MB</span>
               </label>
+              <DiagnosticAcquisitionFields
+                details={diagnosticDetails}
+                onChange={setDiagnosticDetails}
+                sampleType={uploading.sampleType}
+              />
               <label className="block">
-                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Result summary</span>
-                <textarea rows={4} maxLength={5000} value={resultSummary} onChange={(event) => setResultSummary(event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500" placeholder="Optional result summary for the doctor" />
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {getDiagnosticKind(uploading.sampleType) ? "Additional report summary" : "Result summary"}
+                </span>
+                <textarea rows={4} maxLength={getDiagnosticKind(uploading.sampleType) ? 4000 : 5000} value={resultSummary} onChange={(event) => setResultSummary(event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500" placeholder="Optional result summary for the doctor" />
               </label>
               <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
                 <button type="button" disabled={savingReport} onClick={() => setUploading(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold">Cancel</button>
