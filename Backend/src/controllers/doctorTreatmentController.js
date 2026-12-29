@@ -228,6 +228,16 @@ function normalizeTreatment(body) {
 
 function createDoctorTreatmentController(service) {
   return {
+    async todayAppointments(request, response, next) {
+      try {
+        const result = await service.todayAppointments(request.auth.user_id);
+        if (result.error) return response.status(result.status || 400).json({ message: result.error });
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
     async context(request, response, next) {
       try {
         const result = await service.context(request.auth.user_id, request.params.patientId);

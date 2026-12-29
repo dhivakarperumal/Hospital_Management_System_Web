@@ -723,6 +723,30 @@ function createDoctorTreatmentService(pool) {
   return {
     statuses: TREATMENT_STATUSES,
 
+    async todayAppointments(actorUserId) {
+      const doctor = await getDoctor(pool, actorUserId);
+      if (doctor.error) return doctor;
+      const [appointments] = await pool.execute(
+        `SELECT a.id AS id, a.appointment_code AS appointmentCode,
+                DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointmentDate,
+                TIME_FORMAT(a.appointment_time, '%H:%i') AS appointmentTime,
+                a.status, a.consultation_type AS consultationType,
+                a.reason_for_visit AS reasonForVisit, a.symptoms,
+                p.patient_uuid AS patientId, p.patient_code AS patientCode,
+                p.first_name AS firstName, p.last_name AS lastName,
+                p.mobile_number AS mobileNumber
+         FROM appointments a
+         INNER JOIN patients p
+           ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
+         WHERE a.hospital_id = ? AND a.branch_id = ? AND a.doctor_id = ?
+           AND a.appointment_date = CURRENT_DATE
+           AND a.status NOT IN ('Cancelled', 'No-Show', 'Completed')
+         ORDER BY a.appointment_time, p.first_name, p.last_name`,
+        [doctor.hospital_id, doctor.hospital_id, doctor.user_id],
+      );
+      return { appointments };
+    },
+
     async context(actorUserId, patientId) {
       const doctor = await getDoctor(pool, actorUserId);
       if (doctor.error) return doctor;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Barcode,
@@ -173,6 +173,8 @@ function statusColor(status) {
 export default function DoctorTreatmentPage() {
   const { patientId } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const appointmentId = searchParams.get("appointmentId") || "";
   const [context, setContext] = useState(null);
   const [medicinesCatalog, setMedicinesCatalog] = useState([]);
   const [form, setForm] = useState(null);
@@ -191,11 +193,18 @@ export default function DoctorTreatmentPage() {
         !Array.isArray(medicineResponse.data?.medicines)) {
       throw new TypeError("Treatment workspace response is invalid.");
     }
+    const appointments = contextResponse.data.appointments || [];
+    const appointment = appointmentId
+      ? appointments.find((item) => item.id === appointmentId)
+      : contextResponse.data.appointment;
+    if (appointmentId && !appointment) {
+      throw new Error("The selected appointment is not assigned to this patient and doctor.");
+    }
     return {
-      context: contextResponse.data,
+      context: { ...contextResponse.data, appointment },
       medicines: medicineResponse.data.medicines,
     };
-  }, [patientId]);
+  }, [appointmentId, patientId]);
 
   useEffect(() => {
     const controller = new AbortController();

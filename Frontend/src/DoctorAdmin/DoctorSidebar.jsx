@@ -36,7 +36,7 @@ const NAV_GROUPS = [
         label: "Patient Management",
         icon: Users,
         children: [
-          { path: "/doctor/patients", label: "All Patients", icon: FileText },
+          { path: "/doctor/patients", label: "All Patients", icon: FileText, exact: true },
           ...soonItems(
             [
               "Pending Patients", "Discharge Patients", "Add New Patient",
@@ -56,24 +56,29 @@ const NAV_GROUPS = [
         label: "Doctor Consultation",
         icon: Stethoscope,
         children: [
-          { path: "/doctor/patients", label: "Treatment Management", icon: Stethoscope },
+          {
+            path: "/doctor/treatments",
+            label: "Treatment Management",
+            icon: Stethoscope,
+            exact: true,
+            activePattern: /^\/doctor\/patients\/[^/]+\/treatment$/,
+          },
+          {
+            path: "/doctor/consultations/new",
+            label: "New Consultation",
+            icon: Stethoscope,
+            exact: true,
+          },
           ...soonItems(
             [
-              "New Consultation", "Consultation History", "Patient Vitals", "Clinical Examination",
+              "Consultation History", "Patient Vitals", "Clinical Examination",
               "Diagnosis Management", "Previous Consultation",
             ],
             Stethoscope,
           ),
         ],
       },
-      {
-        label: "Prescription Management",
-        icon: Pill,
-        children: soonItems(
-          ["Create Prescription", "Prescription History", "Medicine Master", "Medicine Categories", "Prescription Templates"],
-          Pill,
-        ),
-      },
+
       {
         label: "Laboratory Management",
         icon: FlaskConical,
@@ -88,18 +93,7 @@ const NAV_GROUPS = [
           ),
         ],
       },
-      {
-        label: "Pharmacy Management",
-        icon: Pill,
-        children: soonItems(
-          [
-            "Pharmacy Dashboard", "Medicine Master", "Medicine Categories", "Medicine Purchase",
-            "Medicine Sales", "Medicine Stock", "Batch Management", "Expiry Management",
-            "Low Stock Medicines", "Stock Adjustment",
-          ],
-          Pill,
-        ),
-      },
+
       {
         label: "Follow-up Management",
         icon: CalendarDays,
@@ -173,6 +167,7 @@ const DoctorSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
 
   const isActiveRoute = (item) => {
     if (!item.path) return false;
+    if (item.activePattern?.test(location.pathname)) return true;
     if (item.exact || item.path === "/" || item.path === "/admin") {
       return location.pathname === item.path;
     }
