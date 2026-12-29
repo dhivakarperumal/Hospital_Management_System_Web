@@ -730,7 +730,7 @@ function createDoctorTreatmentService(pool) {
         `SELECT a.id AS id, a.appointment_code AS appointmentCode,
                 DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS appointmentDate,
                 TIME_FORMAT(a.appointment_time, '%H:%i') AS appointmentTime,
-                a.status, a.consultation_type AS consultationType,
+                a.status, p.clinical_status AS clinicalStatus, a.consultation_type AS consultationType,
                 a.reason_for_visit AS reasonForVisit, a.symptoms,
                 p.patient_uuid AS patientId, p.patient_code AS patientCode,
                 p.first_name AS firstName, p.last_name AS lastName,
@@ -751,7 +751,7 @@ function createDoctorTreatmentService(pool) {
                   '%Y-%m-%d'
                 ) AS appointmentDate,
                 NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentTime')), '') AS appointmentTime,
-                p.clinical_status AS status, NULL AS consultationType,
+                p.clinical_status AS status, p.clinical_status AS clinicalStatus, NULL AS consultationType,
                 NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.chiefComplaint')), '') AS reasonForVisit,
                 NULL AS symptoms,
                 p.patient_uuid AS patientId, p.patient_code AS patientCode,

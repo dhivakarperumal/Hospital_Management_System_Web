@@ -9,7 +9,23 @@ import {
   UserRound,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-hot-toast";
 import api from "../../api";
+
+const PATIENT_STATUSES = [
+  "Registered",
+  "Waiting",
+  "In Consultation",
+  "Diagnosis Completed",
+  "Lab Test Requested",
+  "Lab Results Received",
+  "Treatment Started",
+  "Under Observation",
+  "Referred",
+  "Follow-up Required",
+  "Discharged",
+  "Cancelled",
+];
 
 function formatDate(value) {
   if (!value) return "Today";
@@ -27,6 +43,7 @@ export default function DoctorNewConsultation() {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState("");
+  const [savingStatusIds, setSavingStatusIds] = useState(() => new Set());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -69,6 +86,29 @@ export default function DoctorNewConsultation() {
     const query = new URLSearchParams({ newConsultation: "1" });
     if (appointment.id) query.set("appointmentId", appointment.id);
     navigate(`/doctor/patients/${encodeURIComponent(appointment.patientId)}/treatment?${query.toString()}`);
+  };
+
+  const updatePatientStatus = async (appointment, newStatus) => {
+    const patientId = appointment.patientId;
+    if (!patientId || savingStatusIds.has(patientId)) return;
+
+    setSavingStatusIds((current) => new Set(current).add(patientId));
+    try {
+      await api.put(`/doctor/patients/${encodeURIComponent(patientId)}/status`, { newStatus });
+      setAppointments((current) => current.map((item) => (
+        item.patientId === patientId ? { ...item, clinicalStatus: newStatus } : item
+      )));
+      toast.success("Patient status updated.");
+    } catch (requestError) {
+      const message = requestError.response?.data?.message || "Could not update patient status.";
+      toast.error(message);
+    } finally {
+      setSavingStatusIds((current) => {
+        const next = new Set(current);
+        next.delete(patientId);
+        return next;
+      });
+    }
   };
 
   return (
@@ -164,6 +204,18 @@ export default function DoctorNewConsultation() {
                   )}
                   {appointment.consultationType && <span>{appointment.consultationType}</span>}
                 </div>
+                <label className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                  <span className="superadmin-text-muted font-semibold">Patient status</span>
+                  <select
+                    value={appointment.clinicalStatus || "Registered"}
+                    onChange={(event) => updatePatientStatus(appointment, event.target.value)}
+                    disabled={savingStatusIds.has(appointment.patientId)}
+                    aria-label={`Update patient status for ${[appointment.firstName, appointment.lastName].filter(Boolean).join(" ") || "patient"}`}
+                    className="superadmin-profile-input rounded-lg border px-2.5 py-1.5 text-[10px] disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {PATIENT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                  </select>
+                </label>
                 {appointment.reasonForVisit && (
                   <p className="superadmin-text-muted mt-3 line-clamp-2 text-xs">{appointment.reasonForVisit}</p>
                 )}

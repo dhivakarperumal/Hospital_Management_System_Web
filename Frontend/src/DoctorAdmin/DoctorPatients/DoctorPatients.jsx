@@ -1,23 +1,36 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
+  Clock3,
   Eye,
   FileClock,
   FileText,
   FlaskConical,
   History,
-  Pill,
+  LayoutGrid,
+  List,
+  LoaderCircle,
   Phone,
+  Pill,
   RefreshCw,
+  RotateCcw,
   Search,
+  ShieldAlert,
+  SlidersHorizontal,
   Stethoscope,
   Users,
   X,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
-import api from "../../api";
+import CustomSelect from "../../Components/CustomSelect.jsx";
+import api from "../../api.js";
 import LabTestAssignmentModal from "./LabTestAssignmentModal";
 import LabRequestedPatientModal from "./LabRequestedPatientModal";
 import MedicationPrescriptionModal from "./MedicationPrescriptionModal";
@@ -44,19 +57,22 @@ const PATIENT_LIST_MODE_STATUSES = {
 };
 const NO_PRESET_STATUSES = [];
 
+const WAITING_STATUSES = new Set(["Registered", "Waiting"]);
+const ATTENTION_STATUSES = new Set(["Follow-up Required", "Referred", "Cancelled"]);
+
 const STATUS_BADGES = {
-  Registered: "border-slate-200 bg-slate-50 text-slate-700",
-  Waiting: "border-amber-200 bg-amber-50 text-amber-800",
-  "In Consultation": "border-blue-200 bg-blue-50 text-blue-800",
-  "Diagnosis Completed": "border-cyan-200 bg-cyan-50 text-cyan-800",
-  "Lab Test Requested": "border-violet-200 bg-violet-50 text-violet-800",
-  "Lab Results Received": "border-indigo-200 bg-indigo-50 text-indigo-800",
-  "Treatment Started": "border-teal-200 bg-teal-50 text-teal-800",
-  "Under Observation": "border-orange-200 bg-orange-50 text-orange-800",
-  Referred: "border-rose-200 bg-rose-50 text-rose-800",
-  "Follow-up Required": "border-yellow-200 bg-yellow-50 text-yellow-800",
-  Discharged: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  Cancelled: "border-red-200 bg-red-50 text-red-800",
+  Registered: "superadmin-badge-muted",
+  Waiting: "superadmin-badge-warning",
+  "In Consultation": "border-sky-200 bg-sky-50 text-sky-700",
+  "Diagnosis Completed": "border-cyan-200 bg-cyan-50 text-cyan-700",
+  "Lab Test Requested": "border-violet-200 bg-violet-50 text-violet-700",
+  "Lab Results Received": "border-indigo-200 bg-indigo-50 text-indigo-700",
+  "Treatment Started": "superadmin-table-cell-accent",
+  "Under Observation": "superadmin-badge-orange",
+  Referred: "superadmin-badge-danger",
+  "Follow-up Required": "superadmin-badge-warning",
+  Discharged: "superadmin-badge-success",
+  Cancelled: "superadmin-badge-danger",
 };
 
 function formatDate(value) {
@@ -77,11 +93,180 @@ function formatDateTime(value) {
     : date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 }
 
+function getPatientName(patient) {
+  return [patient?.firstName, patient?.lastName].filter(Boolean).join(" ").trim() || "Patient";
+}
+
+function getInitials(value) {
+  return String(value || "PT")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "PT";
+}
+
 function StatusBadge({ status }) {
+  const label = status || "Registered";
   return (
-    <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold ${STATUS_BADGES[status] || STATUS_BADGES.Registered}`}>
-      {status || "Registered"}
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold ${
+        STATUS_BADGES[label] || STATUS_BADGES.Registered
+      }`}
+    >
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
+      {label}
     </span>
+  );
+}
+
+function StatCard({ label, value, note, icon: Icon, theme }) {
+  const themes = {
+    teal: {
+      card: "superadmin-stat-card-purple",
+      icon: "superadmin-metric-forest",
+      note: "superadmin-stat-note-purple",
+      dot: "superadmin-metric-dot-forest",
+      glow: "superadmin-metric-glow-forest",
+      bar: "superadmin-stat-bar-purple",
+    },
+    amber: {
+      card: "superadmin-stat-card-amber",
+      icon: "superadmin-metric-blue",
+      note: "superadmin-stat-note-amber",
+      dot: "superadmin-metric-dot-blue",
+      glow: "superadmin-metric-glow-blue",
+      bar: "superadmin-stat-bar-amber",
+    },
+    emerald: {
+      card: "superadmin-stat-card-emerald",
+      icon: "superadmin-metric-gold",
+      note: "superadmin-stat-note-emerald",
+      dot: "superadmin-metric-dot-gold",
+      glow: "superadmin-metric-glow-gold",
+      bar: "superadmin-stat-bar-emerald",
+    },
+    rose: {
+      card: "superadmin-stat-card-rose",
+      icon: "superadmin-metric-rust",
+      note: "superadmin-stat-note-rose",
+      dot: "superadmin-metric-dot-rust",
+      glow: "superadmin-metric-glow-rust",
+      bar: "superadmin-stat-bar-rose",
+    },
+  };
+  const colors = themes[theme];
+
+  return (
+    <article
+      className={`group relative isolate flex min-h-36 flex-col justify-between overflow-hidden rounded-2xl border p-5 shadow-[0_10px_28px_color-mix(in_srgb,var(--color-primary-dark)_6%,transparent)] transition duration-200 hover:-translate-y-1 hover:shadow-xl ${colors.card}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl transition duration-300 group-hover:scale-125 ${colors.glow}`}
+      />
+      <div className="relative flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="superadmin-text-subtle truncate text-[11px] font-extrabold uppercase tracking-[0.12em]">
+            {label}
+          </p>
+          <p className="superadmin-heading mt-2 text-3xl font-black leading-none tracking-tight tabular-nums">
+            {Number(value || 0).toLocaleString("en-IN")}
+          </p>
+        </div>
+        <span className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${colors.icon}`}>
+          <Icon size={22} strokeWidth={2} aria-hidden="true" />
+        </span>
+      </div>
+      <div className="relative mt-4 flex items-center justify-between gap-2">
+        <p className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-[11px] font-bold ${colors.note}`}>
+          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
+          <span className="truncate">{note}</span>
+        </p>
+        <span className="flex shrink-0 items-end gap-0.5 opacity-65" aria-hidden="true">
+          <span className={`h-2 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-3.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-2.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-4 w-1 rounded-full ${colors.bar}`} />
+        </span>
+      </div>
+    </article>
+  );
+}
+
+function Modal({
+  title,
+  subtitle,
+  kicker,
+  icon: Icon,
+  onClose,
+  children,
+  footer,
+  className = "max-w-xl",
+  disabled = false,
+}) {
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape" && !disabled) onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [disabled, onClose]);
+
+  return createPortal(
+    <div
+      className="superadmin-modal-backdrop fixed inset-0 z-[115] flex h-screen items-center justify-center overflow-hidden p-0 backdrop-blur-sm sm:p-4 [height:100dvh]"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !disabled) onClose();
+      }}
+      role="presentation"
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`superadmin-modal-shell flex max-h-screen min-h-0 w-full ${className} flex-col overflow-hidden rounded-none sm:max-h-[90vh] sm:rounded-3xl`}
+      >
+        <header className="superadmin-modal-header flex shrink-0 items-center justify-between gap-4 px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {Icon && (
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/12 text-[#8FF3E7]">
+                <Icon size={20} strokeWidth={2} aria-hidden="true" />
+              </span>
+            )}
+            <div className="min-w-0">
+              {kicker && (
+                <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.18em]">
+                  {kicker}
+                </p>
+              )}
+              <h2 className="truncate text-lg font-extrabold text-white">{title}</h2>
+              {subtitle && (
+                <p className="truncate text-xs text-white/75">{subtitle}</p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={disabled}
+            aria-label="Close dialog"
+            className="superadmin-modal-close shrink-0 cursor-pointer rounded-full p-2 transition disabled:opacity-50"
+          >
+            <X size={19} />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          {children}
+        </div>
+        {footer && (
+          <footer className="superadmin-modal-footer flex shrink-0 justify-end gap-2 px-4 py-4 sm:px-6">
+            {footer}
+          </footer>
+        )}
+      </section>
+    </div>,
+    document.body,
   );
 }
 
@@ -113,6 +298,7 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
   const [statusFilter, setStatusFilter] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [viewMode, setViewMode] = useState("table");
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -169,6 +355,26 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
       });
     return () => controller.abort();
   }, [fromDate, page, presetStatuses, refreshKey, search, statusFilter, toDate]);
+
+  const summary = useMemo(() => {
+    let waiting = 0;
+    let activeCare = 0;
+    let attention = 0;
+    for (const patient of patients) {
+      const status = patient.status || "Registered";
+      if (WAITING_STATUSES.has(status)) waiting += 1;
+      else if (ATTENTION_STATUSES.has(status)) attention += 1;
+      else activeCare += 1;
+    }
+    return {
+      total: Number(pagination.total || 0),
+      waiting: patientListMode === "pending" ? Number(pagination.total || 0) : waiting,
+      activeCare: patientListMode === "discharged" ? Number(pagination.total || 0) : activeCare,
+      attention,
+    };
+  }, [pagination.total, patientListMode, patients]);
+
+  const hasFilters = Boolean(search.trim() || statusFilter || fromDate || toDate);
 
   const clearFilters = () => {
     setSearch("");
@@ -228,95 +434,208 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
     }
   };
 
+  const pageTitle = treatmentManagement
+    ? "Treatment Management"
+    : patientListMode === "pending"
+      ? "Pending Patients"
+      : patientListMode === "discharged"
+        ? "Discharge Patients"
+        : "My Assigned Patients";
+
+  const pageSubtitle = treatmentManagement
+    ? "View assigned patients, update their treatment status, and open patient care actions."
+    : patientListMode === "pending"
+      ? "Patients with Registered or Waiting status assigned to your doctor account."
+      : patientListMode === "discharged"
+        ? "Patients with Discharged status assigned to your doctor account."
+        : "Only patients assigned to your doctor account are listed.";
+
+  const totalItems = Number(pagination.total || 0);
+  const firstVisible = patients.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const lastVisible = patients.length ? firstVisible + patients.length - 1 : 0;
+
+  const renderActionButtons = (patient) => {
+    const name = getPatientName(patient);
+    return (
+      <div className="superadmin-shop-view-shell inline-flex flex-wrap items-center gap-0.5 rounded-xl border p-1">
+        <button
+          type="button"
+          title="View patient"
+          aria-label={`View patient ${name}`}
+          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}`)}
+          className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+        >
+          <Eye size={15} />
+        </button>
+        <button
+          type="button"
+          title="Update status"
+          aria-label={`Update status for ${name}`}
+          onClick={() => openStatusEditor(patient)}
+          className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+        >
+          <ClipboardList size={15} />
+        </button>
+        <button
+          type="button"
+          title="Medication prescription"
+          aria-label={`Create prescription for ${name}`}
+          onClick={() => {
+            setPrescriptionPatient(patient);
+            setCreatingPrescription(true);
+          }}
+          className="superadmin-shop-icon-btn-emerald cursor-pointer rounded-lg p-2 transition"
+        >
+          <Pill size={15} />
+        </button>
+        <button
+          type="button"
+          title="Treatment"
+          aria-label={`Open treatment for ${name}`}
+          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}/treatment`)}
+          className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+        >
+          <Stethoscope size={15} />
+        </button>
+        <button
+          type="button"
+          title="Assign lab test"
+          aria-label={`Assign lab test for ${name}`}
+          onClick={() => setAssigningPatient(patient)}
+          className="superadmin-shop-icon-btn-emerald cursor-pointer rounded-lg p-2 transition"
+        >
+          <FlaskConical size={15} />
+        </button>
+        <button
+          type="button"
+          title="View lab reports"
+          aria-label={`View lab reports for ${name}`}
+          onClick={() => navigate(`/doctor/lab-reports?patientId=${encodeURIComponent(patient.id)}`)}
+          className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+        >
+          <FileText size={15} />
+        </button>
+        <button
+          type="button"
+          title="Status history"
+          aria-label={`View status history for ${name}`}
+          onClick={() => void openHistory(patient)}
+          className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+        >
+          <History size={15} />
+        </button>
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-5 pb-8">
-      <section className="superadmin-dashboard-hero flex flex-wrap items-center justify-between gap-5 rounded-3xl border px-6 py-7">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/75">Doctor portal</p>
-          <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
-            {treatmentManagement
-              ? "Treatment Management"
-              : patientListMode === "pending"
-                ? "Pending Patients"
-                : patientListMode === "discharged"
-                  ? "Discharge Patients"
-                  : "My Assigned Patients"}
-          </h1>
-          <p className="mt-2 text-sm text-white/75">
-            {treatmentManagement
-              ? "View assigned patients, update their treatment status, and open patient care actions."
-              : patientListMode === "pending"
-                ? "Patients with Registered or Waiting status assigned to your doctor account."
-                : patientListMode === "discharged"
-                  ? "Patients with Discharged status assigned to your doctor account."
-                  : "Only patients assigned to your doctor account are listed."}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSelectingLabPatient(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-teal-800"
-          >
-            <FlaskConical size={14} aria-hidden="true" />
-            Assign Lab Test
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPrescriptionPatient(null);
-              setCreatingPrescription(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-800"
-          >
-            <Pill size={14} aria-hidden="true" />
-            Medication Prescription
-          </button>
-          <button
-            type="button"
-            onClick={() => void refreshPatients()}
-            disabled={refreshing || loading}
-            className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60"
-          >
-            <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
-            {refreshing ? "Refreshing" : "Refresh"}
-          </button>
-        </div>
-      </section>
-
-      {error && (
-        <div role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
-          {error}
-        </div>
-      )}
-
-      <section className="superadmin-dashboard-panel overflow-hidden rounded-3xl border">
-        <div className="space-y-4 border-b border-[var(--color-border)] px-5 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-            <span className="superadmin-metric-forest flex h-10 w-10 items-center justify-center rounded-xl">
-              <Users size={18} />
+    <main className="space-y-5 pb-6">
+      {/* Hero Banner */}
+      <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="superadmin-profile-hero-ring absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]"
+        />
+        <div
+          aria-hidden="true"
+          className="superadmin-profile-hero-glow-gold absolute -right-2 -top-14 -z-10 h-44 w-44 rounded-full blur-2xl"
+        />
+        <div className="relative flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="superadmin-profile-code-icon mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
+              {treatmentManagement ? <Stethoscope size={23} aria-hidden="true" /> : <Users size={23} aria-hidden="true" />}
             </span>
             <div>
-              <h2 className="superadmin-heading text-base font-black">
-                {patientListMode === "pending"
-                  ? "Pending patient list"
-                  : patientListMode === "discharged"
-                    ? "Discharged patient list"
-                    : "Assigned patient list"}
+              <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">
+                Doctor Portal · Q Techx Hospital
+              </p>
+              <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
+                {pageTitle}
               </h2>
-              <p className="superadmin-text-muted mt-1 text-xs">
-                {pagination.total} {patientListMode === "pending" ? "pending" : patientListMode === "discharged" ? "discharged" : "assigned"} patients
+              <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">
+                {pageSubtitle}
               </p>
             </div>
           </div>
-            <span className="superadmin-text-muted text-[11px]">
-              Showing page {pagination.page} of {pagination.totalPages}
-            </span>
+
+          <div className="flex flex-wrap items-center gap-2.5 xl:justify-end">
+            <button
+              type="button"
+              onClick={() => setSelectingLabPatient(true)}
+              className="superadmin-hero-secondary-button inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold backdrop-blur transition"
+            >
+              <FlaskConical size={15} aria-hidden="true" />
+              Assign Lab Test
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPrescriptionPatient(null);
+                setCreatingPrescription(true);
+              }}
+              className="superadmin-dashboard-accent-button inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition hover:-translate-y-0.5"
+            >
+              <Pill size={15} aria-hidden="true" />
+              Medication Prescription
+            </button>
+            <button
+              type="button"
+              onClick={() => void refreshPatients()}
+              disabled={refreshing || loading}
+              className="superadmin-hero-secondary-button inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold backdrop-blur transition disabled:cursor-wait disabled:opacity-60"
+            >
+              <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
+              {refreshing ? "Refreshing" : "Refresh"}
+            </button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <label className="relative block sm:col-span-2">
-              <Search size={15} aria-hidden="true" className="superadmin-icon-muted pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+        </div>
+      </section>
+
+      {/* Summary Stat Cards */}
+      <section aria-label="Patient summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total Patients"
+          value={summary.total}
+          note={
+            patientListMode === "pending"
+              ? "Pending assigned"
+              : patientListMode === "discharged"
+                ? "Discharged records"
+                : "Assigned patients"
+          }
+          icon={Users}
+          theme="teal"
+        />
+        <StatCard
+          label="Awaiting Care"
+          value={summary.waiting}
+          note={patientListMode === "pending" ? "Registered & waiting" : "On current page"}
+          icon={Clock3}
+          theme="amber"
+        />
+        <StatCard
+          label={patientListMode === "discharged" ? "Discharged" : "Active / Treated"}
+          value={summary.activeCare}
+          note={patientListMode === "discharged" ? "Discharged patients" : "On current page"}
+          icon={CheckCircle2}
+          theme="emerald"
+        />
+        <StatCard
+          label="Follow-up / Alert"
+          value={summary.attention}
+          note="Referred / cancelled (page)"
+          icon={ShieldAlert}
+          theme="rose"
+        />
+      </section>
+
+      {/* Search & Filters Bar */}
+      <section aria-label="Patient search and filters" className="superadmin-dashboard-section rounded-2xl border p-3 sm:p-4">
+        <div className="space-y-3">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+            <label className="relative min-w-0 flex-1">
+              <span className="sr-only">Search assigned patients</span>
+              <Search className="superadmin-icon-muted absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" aria-hidden="true" />
               <input
                 type="search"
                 value={search}
@@ -324,37 +643,100 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
                   setSearch(event.target.value);
                   setPage(1);
                 }}
-                placeholder="Search name, patient ID, or mobile"
-                aria-label="Search assigned patients"
-                className="superadmin-profile-input w-full rounded-xl border py-2.5 pl-9 pr-3 text-xs"
+                placeholder="Search by patient name, patient ID, or mobile..."
+                className={`superadmin-profile-input min-h-11 w-full rounded-xl border pl-10 text-sm outline-none transition ${search ? "pr-9" : "pr-3.5"}`}
               />
-            </label>
-            {presetStatuses.length ? (
-              <div>
-                <span className="superadmin-text-subtle mb-1 block text-[10px] font-bold uppercase tracking-wider">Patient status</span>
-                <p className="superadmin-text-muted rounded-xl border border-[var(--color-border)] px-3 py-2.5 text-xs">
-                  {presetStatuses.join(" + ")}
-                </p>
-              </div>
-            ) : (
-              <label className="block">
-                <span className="superadmin-text-subtle mb-1 block text-[10px] font-bold uppercase tracking-wider">Patient status</span>
-                <select
-                  value={statusFilter}
-                  onChange={(event) => {
-                    setStatusFilter(event.target.value);
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setSearch("");
                     setPage(1);
                   }}
-                  className="superadmin-profile-input w-full rounded-xl border px-3 py-2.5 text-xs"
+                  className="superadmin-icon-muted hover:text-[var(--color-heading)] absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
                 >
-                  <option value="">All statuses</option>
-                  {PATIENT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
-                </select>
-              </label>
-            )}
-            <div className="grid grid-cols-2 gap-2 sm:col-span-2 xl:col-span-1">
-              <label className="block">
-                <span className="superadmin-text-subtle mb-1 block text-[10px] font-bold uppercase tracking-wider">Updated from</span>
+                  <X size={15} />
+                </button>
+              )}
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+              <span className="superadmin-text-subtle inline-flex items-center gap-1.5 pr-1 text-[11px] font-bold uppercase tracking-wide">
+                <SlidersHorizontal size={14} aria-hidden="true" /> Filters
+              </span>
+
+              {presetStatuses.length ? (
+                <span className="superadmin-table-cell-accent inline-flex min-h-10 items-center rounded-xl border px-3 text-xs font-bold">
+                  {presetStatuses.join(" + ")}
+                </span>
+              ) : (
+                <div className="relative">
+                  <CustomSelect
+                    value={statusFilter}
+                    onChange={(event) => {
+                      setStatusFilter(event.target.value);
+                      setPage(1);
+                    }}
+                    aria-label="Filter by patient status"
+                    className="superadmin-profile-input min-h-10 min-w-[165px] cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none transition"
+                  >
+                    <option value="">All statuses</option>
+                    {PATIENT_STATUSES.map((status) => (
+                      <option key={status} value={status}>{status}</option>
+                    ))}
+                  </CustomSelect>
+                  <ChevronDown size={14} aria-hidden="true" className="superadmin-icon-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                </div>
+              )}
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="superadmin-shop-btn-reject inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition"
+                >
+                  <RotateCcw size={14} aria-hidden="true" /> Reset
+                </button>
+              )}
+
+              <div className="superadmin-shop-view-shell ml-auto inline-flex rounded-xl border p-1">
+                <button
+                  type="button"
+                  title="Table view"
+                  aria-label="Table view"
+                  aria-pressed={viewMode === "table"}
+                  onClick={() => setViewMode("table")}
+                  className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition ${
+                    viewMode === "table"
+                      ? "superadmin-shop-view-active"
+                      : "superadmin-text-subtle hover:text-[var(--color-primary)]"
+                  }`}
+                >
+                  <List size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  title="Grid view"
+                  aria-label="Grid view"
+                  aria-pressed={viewMode === "grid"}
+                  onClick={() => setViewMode("grid")}
+                  className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition ${
+                    viewMode === "grid"
+                      ? "superadmin-shop-view-active"
+                      : "superadmin-text-subtle hover:text-[var(--color-primary)]"
+                  }`}
+                >
+                  <LayoutGrid size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="superadmin-divider flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="superadmin-text-subtle inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide">
+                Updated from
                 <input
                   type="date"
                   value={fromDate}
@@ -363,11 +745,11 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
                     setFromDate(event.target.value);
                     setPage(1);
                   }}
-                  className="superadmin-profile-input w-full rounded-xl border px-2.5 py-2.5 text-xs"
+                  className="superadmin-profile-input h-9 rounded-xl border px-2.5 text-xs font-semibold normal-case tracking-normal outline-none transition"
                 />
               </label>
-              <label className="block">
-                <span className="superadmin-text-subtle mb-1 block text-[10px] font-bold uppercase tracking-wider">Updated to</span>
+              <label className="superadmin-text-subtle inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide">
+                To
                 <input
                   type="date"
                   value={toDate}
@@ -376,189 +758,282 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
                     setToDate(event.target.value);
                     setPage(1);
                   }}
-                  className="superadmin-profile-input w-full rounded-xl border px-2.5 py-2.5 text-xs"
+                  className="superadmin-profile-input h-9 rounded-xl border px-2.5 text-xs font-semibold normal-case tracking-normal outline-none transition"
                 />
               </label>
             </div>
-            {(search || statusFilter || fromDate || toDate) && (
+            <p className="superadmin-text-muted text-xs font-semibold">
+              <span className="superadmin-heading font-bold">{totalItems.toLocaleString("en-IN")}</span>{" "}
+              {patientListMode === "pending" ? "pending" : patientListMode === "discharged" ? "discharged" : "assigned"}{" "}
+              {totalItems === 1 ? "patient" : "patients"}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Patient Table / Grid Container */}
+      <section className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.22)]">
+        {loading ? (
+          <div className="space-y-3 p-5" role="status" aria-label="Loading patients">
+            {[1, 2, 3, 4].map((row) => (
+              <div key={row} className="superadmin-skeleton h-14 animate-pulse rounded-xl" />
+            ))}
+          </div>
+        ) : error ? (
+          <div role="alert" className="flex flex-col items-center gap-3 p-10 text-center">
+            <span className="superadmin-profile-error-icon flex h-12 w-12 items-center justify-center rounded-2xl">
+              <ShieldAlert size={22} aria-hidden="true" />
+            </span>
+            <p className="superadmin-profile-error-text max-w-md text-sm font-semibold">{error}</p>
+            <button
+              type="button"
+              onClick={() => void refreshPatients()}
+              className="superadmin-profile-primary-btn cursor-pointer rounded-xl px-4 py-2 text-xs font-bold transition"
+            >
+              Try again
+            </button>
+          </div>
+        ) : !patients.length ? (
+          <div className="flex min-h-64 flex-col items-center justify-center px-5 py-12 text-center">
+            <span className="superadmin-empty-icon flex h-14 w-14 items-center justify-center rounded-2xl">
+              <Users size={25} aria-hidden="true" />
+            </span>
+            <h3 className="superadmin-heading mt-4 text-sm font-extrabold">
+              {hasFilters ? "No patients match these filters" : "No patients assigned yet"}
+            </h3>
+            <p className="superadmin-text-muted mt-1 max-w-sm text-xs leading-5">
+              {patientListMode === "pending"
+                ? hasFilters
+                  ? "No pending patients match these filters."
+                  : "No Registered or Waiting patients are currently assigned to you."
+                : patientListMode === "discharged"
+                  ? hasFilters
+                    ? "No discharged patients match these filters."
+                    : "No discharged patients are currently assigned to you."
+                  : hasFilters
+                    ? "No assigned patients match these filters."
+                    : "No patients are currently assigned to you."}
+            </p>
+            {hasFilters && (
               <button
                 type="button"
                 onClick={clearFilters}
-                className="superadmin-action-pill rounded-xl border px-3 py-2 text-xs font-bold sm:col-span-2 xl:col-span-4"
+                className="superadmin-action-pill mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-bold transition"
               >
-                Clear filters
+                <RotateCcw size={14} aria-hidden="true" /> Clear filters
               </button>
             )}
           </div>
-        </div>
+        ) : viewMode === "grid" ? (
+          <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {patients.map((patient) => {
+              const name = getPatientName(patient);
+              return (
+                <article
+                  key={patient.id}
+                  className="superadmin-shop-grid-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 transition duration-200 hover:-translate-y-0.5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="superadmin-metric-forest flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs font-black tracking-wide">
+                          {getInitials(name)}
+                        </span>
+                        <div className="min-w-0">
+                          <span className="superadmin-table-cell-accent inline-flex rounded-md border px-2 py-0.5 font-mono text-[10px] font-black tracking-wide">
+                            {patient.patientCode || "—"}
+                          </span>
+                          <h3 className="superadmin-heading mt-1 truncate font-bold">{name}</h3>
+                          <p className="superadmin-text-muted truncate text-xs">{patient.department || "General"}</p>
+                        </div>
+                      </div>
+                      <StatusBadge status={patient.status} />
+                    </div>
 
-        {loading ? (
-          <div className="space-y-3 p-5" role="status" aria-label="Loading patients">
-            <div className="superadmin-skeleton h-12 animate-pulse rounded-xl" />
-            <div className="superadmin-skeleton h-12 animate-pulse rounded-xl" />
-            <div className="superadmin-skeleton h-12 animate-pulse rounded-xl" />
+                    <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Mobile</dt>
+                        <dd className="superadmin-heading mt-1 truncate font-semibold">
+                          {patient.mobileNumber ? (
+                            <a href={`tel:${patient.mobileNumber}`} className="hover:text-[var(--color-primary-dark)] hover:underline">
+                              {patient.mobileNumber}
+                            </a>
+                          ) : "—"}
+                        </dd>
+                      </div>
+                      <div className="superadmin-shop-info-card rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Visit Date</dt>
+                        <dd className="superadmin-heading mt-1 truncate font-semibold">{formatDate(patient.statusUpdatedAt)}</dd>
+                      </div>
+                      <div className="superadmin-shop-info-card col-span-2 rounded-xl border p-3">
+                        <dt className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wide">Lab Tests</dt>
+                        <dd className="mt-1.5">
+                          {patient.labAssignments?.length ? (
+                            <div className="space-y-1.5">
+                              {groupLabAssignmentsByTechnician(patient.labAssignments).map((technician, index) => (
+                                <div key={`${technician.employeeName || "lab"}-${index}`} className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="superadmin-heading text-[11px] font-bold">
+                                    {technician.employeeName || "Name unavailable"}
+                                  </span>
+                                  <div className="flex flex-wrap gap-1">
+                                    {technician.statuses.map(({ label, status }) => (
+                                      <span key={label} className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold ${getLabTestStatusClass(status)}`}>
+                                        {label}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="superadmin-text-muted text-[11px]">No lab tests assigned</span>
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <div className="superadmin-divider mt-4 flex items-center justify-between gap-2 border-t pt-3">
+                    {renderActionButtons(patient)}
+                  </div>
+                </article>
+              );
+            })}
           </div>
-        ) : patients.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1500px] text-left text-xs">
-              <thead className="superadmin-text-subtle bg-[var(--color-background)] text-[10px] font-bold uppercase tracking-wider">
+        ) : (
+          <div className="overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[1040px] table-auto border-separate border-spacing-0 text-left text-sm">
+              <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
                 <tr>
-                  <th scope="col" className="px-5 py-3">Patient</th>
-                  <th scope="col" className="px-4 py-3">Patient ID</th>
-                  <th scope="col" className="px-4 py-3">Department</th>
-                  <th scope="col" className="px-4 py-3">Mobile</th>
-                  <th scope="col" className="px-4 py-3">Visit date</th>
-                  <th scope="col" className="px-4 py-3">Patient status</th>
-                  <th scope="col" className="px-4 py-3">Lab tests</th>
-                  <th scope="col" className="px-4 py-3">Actions</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-4">Patient ID</th>
+                  <th scope="col" className="px-4 py-4">Patient</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-4">Mobile</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-4">Visit Date</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-4">Status</th>
+                  <th scope="col" className="px-4 py-4">Lab Tests</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-4">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {patients.map((patient) => (
-                  <tr key={patient.id} className="superadmin-table-row">
-                    <td className="px-5 py-3">
-                      <span className="superadmin-heading font-bold">
-                        {[patient.firstName, patient.lastName].filter(Boolean).join(" ") || "Patient"}
-                      </span>
-                    </td>
-                    <td className="superadmin-text-muted px-4 py-3">{patient.patientCode || "—"}</td>
-                    <td className="superadmin-text-muted px-4 py-3">{patient.department || "—"}</td>
-                    <td className="px-4 py-3">
-                      {patient.mobileNumber ? (
-                        <a className="superadmin-text-muted inline-flex items-center gap-1.5 hover:text-[var(--color-primary)]" href={`tel:${patient.mobileNumber}`}>
-                          <Phone size={12} aria-hidden="true" />
-                          {patient.mobileNumber}
-                        </a>
-                      ) : "—"}
-                    </td>
-                    <td className="superadmin-text-muted px-4 py-3">
-                      <span className="inline-flex items-center gap-1.5">
-                        <CalendarDays size={12} aria-hidden="true" />
-                        {formatDate(patient.statusUpdatedAt)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3"><StatusBadge status={patient.status} /></td>
-                    <td className="px-4 py-3">
-                      {patient.labAssignments?.length ? (
-                        <div className="min-w-52 space-y-2">
-                          {groupLabAssignmentsByTechnician(patient.labAssignments).map((technician, index) => (
-                            <div key={`${technician.employeeName || "lab-technician"}-${index}`} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] p-2.5">
-                              <p className="superadmin-text-subtle text-[9px] font-bold uppercase tracking-wide">Lab technician</p>
-                              <p className="superadmin-heading mt-0.5 text-[11px] font-bold">
-                                {technician.employeeName || "Name unavailable"}
-                              </p>
-                              <div className="mt-1 flex flex-wrap gap-1">
-                                {technician.statuses.map(({ label, status }) => (
-                                  <span key={label} className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold ${getLabTestStatusClass(status)}`}>
-                                    {label}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          ))}
+              <tbody>
+                {patients.map((patient) => {
+                  const name = getPatientName(patient);
+                  return (
+                    <tr key={patient.id} className="superadmin-table-row group/row transition-colors">
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <span className="superadmin-table-cell-accent inline-flex rounded-md border px-2 py-1 font-mono text-[11px] font-black">
+                          {patient.patientCode || "—"}
+                        </span>
+                      </td>
+
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="superadmin-metric-forest flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-black tracking-wide">
+                            {getInitials(name)}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="superadmin-heading truncate font-extrabold uppercase tracking-tight">{name}</p>
+                            <p className="superadmin-text-muted mt-0.5 truncate text-xs">{patient.department || "—"}</p>
+                          </div>
                         </div>
-                      ) : (
-                        <span className="superadmin-text-muted text-[10px]">No lab tests assigned</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}`)}
-                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold"
-                        >
-                          <Eye size={12} aria-hidden="true" /> View Patient
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openStatusEditor(patient)}
-                          className="superadmin-profile-primary-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-bold"
-                        >
-                          <ClipboardList size={12} aria-hidden="true" /> Update Status
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPrescriptionPatient(patient);
-                            setCreatingPrescription(true);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-indigo-800"
-                        >
-                          <Pill size={12} aria-hidden="true" /> Prescription
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}/treatment`)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-cyan-800"
-                        >
-                          <Stethoscope size={12} aria-hidden="true" /> Treatment
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAssigningPatient(patient)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-teal-800"
-                        >
-                          <FlaskConical size={12} aria-hidden="true" /> Assign Lab Test
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/doctor/lab-reports?patientId=${encodeURIComponent(patient.id)}`)}
-                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold"
-                        >
-                          <FileText size={12} aria-hidden="true" /> View Lab Reports
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void openHistory(patient)}
-                          aria-label={`View status history for ${patient.firstName} ${patient.lastName}`}
-                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold"
-                        >
-                          <History size={12} aria-hidden="true" /> History
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        {patient.mobileNumber ? (
+                          <a
+                            href={`tel:${patient.mobileNumber}`}
+                            className="inline-flex items-center gap-2 hover:text-[var(--color-primary-dark)]"
+                          >
+                            <span className="superadmin-table-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full border">
+                              <Phone size={13} aria-hidden="true" />
+                            </span>
+                            <span className="superadmin-text-body text-xs font-semibold">{patient.mobileNumber}</span>
+                          </a>
+                        ) : (
+                          <span className="superadmin-text-muted text-xs">—</span>
+                        )}
+                      </td>
+
+                      <td className="superadmin-text-body whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 text-xs font-semibold tabular-nums group-last/row:border-b-0">
+                        <span className="inline-flex items-center gap-1.5">
+                          <CalendarDays size={13} className="superadmin-icon-muted" aria-hidden="true" />
+                          {formatDate(patient.statusUpdatedAt)}
+                        </span>
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <StatusBadge status={patient.status} />
+                      </td>
+
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        {patient.labAssignments?.length ? (
+                          <div className="min-w-44 space-y-1.5">
+                            {groupLabAssignmentsByTechnician(patient.labAssignments).map((technician, index) => (
+                              <div
+                                key={`${technician.employeeName || "lab-technician"}-${index}`}
+                                className="superadmin-shop-info-card rounded-xl border px-2.5 py-2"
+                              >
+                                <p className="superadmin-heading text-[11px] font-bold">
+                                  {technician.employeeName || "Name unavailable"}
+                                </p>
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {technician.statuses.map(({ label, status }) => (
+                                    <span
+                                      key={label}
+                                      className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold ${getLabTestStatusClass(status)}`}
+                                    >
+                                      {label}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="superadmin-text-muted text-xs">No lab tests</span>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        {renderActionButtons(patient)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        ) : (
-          <p className="superadmin-text-muted px-5 py-10 text-center text-sm">
-            {patientListMode === "pending"
-              ? search || fromDate || toDate
-                ? "No pending patients match these filters."
-                : "No Registered or Waiting patients are currently assigned to you."
-              : patientListMode === "discharged"
-                ? search || fromDate || toDate
-                  ? "No discharged patients match these filters."
-                  : "No discharged patients are currently assigned to you."
-                : search || statusFilter || fromDate || toDate
-                  ? "No assigned patients match these filters."
-                  : "No patients are currently assigned to you."}
-          </p>
         )}
-        {!loading && pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-[var(--color-border)] px-5 py-3">
+
+        <footer className="superadmin-table-toolbar flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p className="superadmin-text-muted text-xs">
+            Showing <span className="superadmin-heading font-bold">{firstVisible}–{lastVisible}</span> of{" "}
+            <span className="superadmin-heading font-bold">{totalItems.toLocaleString("en-IN")}</span>{" "}
+            {totalItems === 1 ? "patient" : "patients"}
+          </p>
+          <div className="flex items-center gap-2">
+            <span className="superadmin-text-muted mr-1 text-xs font-semibold">
+              Page {pagination.page} of {Math.max(Number(pagination.totalPages || 1), 1)}
+            </span>
             <button
               type="button"
-              disabled={page <= 1}
+              aria-label="Previous page"
+              disabled={page <= 1 || loading}
               onClick={() => setPage((current) => Math.max(1, current - 1))}
-              className="superadmin-action-pill rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"
+              className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Previous
+              <ChevronLeft size={17} />
             </button>
-            <span className="superadmin-text-muted text-xs">Page {page} of {pagination.totalPages}</span>
             <button
               type="button"
-              disabled={page >= pagination.totalPages}
+              aria-label="Next page"
+              disabled={page >= pagination.totalPages || loading}
               onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
-              className="superadmin-action-pill rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"
+              className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Next
+              <ChevronRight size={17} />
             </button>
           </div>
-        )}
+        </footer>
       </section>
 
       {selectingLabPatient && (
@@ -590,156 +1065,162 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
         />
       )}
 
+      {/* Update Patient Status Modal */}
       {editingPatient && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#031326]/70 p-4 backdrop-blur-sm">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="patient-status-dialog-title"
-            className="superadmin-dashboard-panel my-auto w-full max-w-xl rounded-3xl border p-5 shadow-2xl sm:p-6"
-          >
-            <div className="mb-5 flex items-start justify-between gap-3">
-              <div>
-                <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">Patient status</p>
-                <h2 id="patient-status-dialog-title" className="superadmin-heading mt-1 text-xl font-black">
-                  Update {[editingPatient.firstName, editingPatient.lastName].filter(Boolean).join(" ")}
-                </h2>
-                <p className="superadmin-text-muted mt-1 text-xs">{editingPatient.patientCode || "Patient record"}</p>
-              </div>
+        <Modal
+          className="max-w-xl"
+          disabled={savingStatus}
+          icon={ClipboardList}
+          kicker="Patient Status"
+          title={`Update ${getPatientName(editingPatient)}`}
+          subtitle={editingPatient.patientCode || "Patient record"}
+          onClose={() => {
+            if (!savingStatus) setEditingPatient(null);
+          }}
+          footer={(
+            <>
               <button
                 type="button"
+                disabled={savingStatus}
                 onClick={() => setEditingPatient(null)}
-                aria-label="Close status update"
-                className="superadmin-action-pill rounded-lg border p-2"
+                className="cursor-pointer rounded-xl border border-[var(--color-border)] bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               >
-                <X size={16} aria-hidden="true" />
+                Cancel
               </button>
-            </div>
-            <div className="mb-4 flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 py-3">
+              <button
+                type="submit"
+                form="doctor-patient-status-form"
+                disabled={savingStatus}
+                className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-extrabold transition disabled:cursor-wait disabled:opacity-60"
+              >
+                {savingStatus ? <LoaderCircle size={15} className="animate-spin" /> : <ClipboardList size={14} aria-hidden="true" />}
+                {savingStatus ? "Saving…" : "Save Status"}
+              </button>
+            </>
+          )}
+        >
+          <div className="space-y-4">
+            <div className="superadmin-shop-info-card flex items-center justify-between rounded-xl border px-4 py-3">
               <span className="superadmin-text-muted text-xs font-semibold">Current status</span>
               <StatusBadge status={editingPatient.status} />
             </div>
+
             {statusError && (
-              <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+              <p role="alert" className="superadmin-badge-danger rounded-xl border px-3.5 py-2.5 text-xs font-semibold">
                 {statusError}
               </p>
             )}
-            <form onSubmit={saveStatus} className="space-y-4">
-              <label className="block">
-                <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">New status</span>
-                <select
-                  required
-                  value={newStatus}
-                  onChange={(event) => setNewStatus(event.target.value)}
-                  className="superadmin-profile-input w-full rounded-xl border px-3 py-3 text-sm"
-                >
-                  {PATIENT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
-                </select>
+
+            <form id="doctor-patient-status-form" onSubmit={saveStatus} className="space-y-4">
+              <label className="superadmin-profile-label block text-xs font-bold">
+                New Status<span className="ml-1 text-[var(--color-primary-dark)]">*</span>
+                <span className="relative mt-1.5 block">
+                  <CustomSelect
+                    required
+                    value={newStatus}
+                    onChange={(event) => setNewStatus(event.target.value)}
+                    className="superadmin-profile-input min-h-11 w-full cursor-pointer appearance-none rounded-xl border pl-3.5 pr-9 text-sm font-medium outline-none transition"
+                  >
+                    {PATIENT_STATUSES.map((status) => (
+                      <option key={status} value={status}>{status}</option>
+                    ))}
+                  </CustomSelect>
+                  <ChevronDown size={15} aria-hidden="true" className="superadmin-icon-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                </span>
               </label>
-              <label className="block">
-                <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">Doctor notes</span>
+
+              <label className="superadmin-profile-label block text-xs font-bold">
+                Doctor Notes
                 <textarea
                   value={doctorNotes}
                   onChange={(event) => setDoctorNotes(event.target.value)}
                   maxLength={5000}
                   rows={4}
                   placeholder="Add clinical notes for this status update"
-                  className="superadmin-profile-input w-full resize-y rounded-xl border px-3 py-3 text-sm"
+                  className="superadmin-profile-input mt-1.5 w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition"
                 />
-                <span className="superadmin-text-muted mt-1 block text-right text-[10px]">{doctorNotes.length}/5000</span>
+                <span className="superadmin-text-muted mt-1 block text-right text-[10px] font-normal">
+                  {doctorNotes.length}/5000
+                </span>
               </label>
-              <label className="block">
-                <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">Follow-up date</span>
+
+              <label className="superadmin-profile-label block text-xs font-bold">
+                Follow-up Date
                 <input
                   type="date"
                   value={followUpDate}
                   onChange={(event) => setFollowUpDate(event.target.value)}
-                  className="superadmin-profile-input w-full rounded-xl border px-3 py-3 text-sm"
+                  className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
                 />
               </label>
-              <div className="flex justify-end gap-2 border-t border-[var(--color-border)] pt-4">
-                <button
-                  type="button"
-                  disabled={savingStatus}
-                  onClick={() => setEditingPatient(null)}
-                  className="superadmin-action-pill rounded-xl border px-4 py-2.5 text-xs font-bold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingStatus}
-                  className="superadmin-profile-primary-btn inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold disabled:cursor-wait disabled:opacity-60"
-                >
-                  <ClipboardList size={14} aria-hidden="true" />
-                  {savingStatus ? "Saving..." : "Save status"}
-                </button>
-              </div>
             </form>
-          </section>
-        </div>
+          </div>
+        </Modal>
       )}
 
+      {/* Status History Modal */}
       {historyPatient && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#031326]/70 p-4 backdrop-blur-sm">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="patient-history-dialog-title"
-            className="superadmin-dashboard-panel my-auto max-h-[85vh] w-full max-w-2xl overflow-hidden rounded-3xl border shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] p-5">
-              <div>
-                <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">Audit timeline</p>
-                <h2 id="patient-history-dialog-title" className="superadmin-heading mt-1 text-xl font-black">
-                  Status history
-                </h2>
-                <p className="superadmin-text-muted mt-1 text-xs">
-                  {[historyPatient.firstName, historyPatient.lastName].filter(Boolean).join(" ")}
-                  {historyPatient.patientCode ? ` · ${historyPatient.patientCode}` : ""}
-                </p>
+        <Modal
+          className="max-w-2xl"
+          icon={History}
+          kicker="Audit Timeline"
+          title="Status History"
+          subtitle={`${getPatientName(historyPatient)}${historyPatient.patientCode ? ` · ${historyPatient.patientCode}` : ""}`}
+          onClose={() => setHistoryPatient(null)}
+          footer={(
+            <button
+              type="button"
+              onClick={() => setHistoryPatient(null)}
+              className="superadmin-action-pill cursor-pointer rounded-xl border px-5 py-2.5 text-xs font-bold transition"
+            >
+              Close
+            </button>
+          )}
+        >
+          <div className="space-y-3">
+            {historyError && (
+              <p role="alert" className="superadmin-badge-danger rounded-xl border px-3.5 py-2.5 text-xs font-semibold">
+                {historyError}
+              </p>
+            )}
+            {historyLoading ? (
+              <div className="space-y-3" role="status" aria-label="Loading status history">
+                <div className="superadmin-skeleton h-20 animate-pulse rounded-xl" />
+                <div className="superadmin-skeleton h-20 animate-pulse rounded-xl" />
               </div>
-              <button
-                type="button"
-                onClick={() => setHistoryPatient(null)}
-                aria-label="Close status history"
-                className="superadmin-action-pill rounded-lg border p-2"
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
-            {historyError && <p role="alert" className="m-4 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{historyError}</p>}
-            <div className="max-h-[65vh] space-y-3 overflow-y-auto p-5">
-              {historyLoading ? (
-                <div className="space-y-3" role="status" aria-label="Loading status history">
-                  <div className="superadmin-skeleton h-20 animate-pulse rounded-xl" />
-                  <div className="superadmin-skeleton h-20 animate-pulse rounded-xl" />
+            ) : statusHistory.length ? statusHistory.map((entry, index) => (
+              <article key={`${entry.createdAt}-${index}`} className="superadmin-shop-info-card rounded-2xl border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {entry.oldStatus ? (
+                      <StatusBadge status={entry.oldStatus} />
+                    ) : (
+                      <span className="superadmin-text-muted text-xs font-semibold">Initial status</span>
+                    )}
+                    <span className="superadmin-text-muted">→</span>
+                    <StatusBadge status={entry.newStatus} />
+                  </div>
+                  <span className="superadmin-text-muted inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                    <FileClock size={12} aria-hidden="true" /> {formatDateTime(entry.createdAt)}
+                  </span>
                 </div>
-              ) : statusHistory.length ? statusHistory.map((entry, index) => (
-                <article key={`${entry.createdAt}-${index}`} className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {entry.oldStatus ? <StatusBadge status={entry.oldStatus} /> : <span className="superadmin-text-muted text-xs">Initial status</span>}
-                      <span className="superadmin-text-muted">→</span>
-                      <StatusBadge status={entry.newStatus} />
-                    </div>
-                    <span className="superadmin-text-muted inline-flex items-center gap-1.5 text-[10px]">
-                      <FileClock size={12} aria-hidden="true" /> {formatDateTime(entry.createdAt)}
-                    </span>
-                  </div>
-                  {entry.doctorNotes && <p className="superadmin-text-muted mt-3 whitespace-pre-wrap text-xs">{entry.doctorNotes}</p>}
-                  <div className="superadmin-text-subtle mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10px]">
-                    <span>Updated by: {entry.updatedByRole} ({entry.updatedBy})</span>
-                    {entry.followUpDate && <span>Follow-up: {formatDate(entry.followUpDate)}</span>}
-                  </div>
-                </article>
-              )) : !historyError && (
-                <p className="superadmin-text-muted py-8 text-center text-sm">No status updates have been recorded.</p>
-              )}
-            </div>
-          </section>
-        </div>
+                {entry.doctorNotes && (
+                  <p className="superadmin-text-body mt-3 whitespace-pre-wrap text-xs leading-5">{entry.doctorNotes}</p>
+                )}
+                <div className="superadmin-text-subtle mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-semibold">
+                  <span>Updated by: {entry.updatedByRole} ({entry.updatedBy})</span>
+                  {entry.followUpDate && <span>Follow-up: {formatDate(entry.followUpDate)}</span>}
+                </div>
+              </article>
+            )) : !historyError && (
+              <div className="superadmin-shop-info-card rounded-2xl border px-4 py-10 text-center">
+                <History className="superadmin-icon-muted mx-auto mb-2 h-6 w-6 opacity-60" aria-hidden="true" />
+                <p className="superadmin-text-muted text-xs font-medium">No status updates have been recorded.</p>
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
-    </div>
+    </main>
   );
 }
