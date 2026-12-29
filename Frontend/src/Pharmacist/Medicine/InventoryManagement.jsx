@@ -23,6 +23,7 @@ import {
   PageSizePicker,
   RecordThumbnail,
 } from "./CatalogueUI";
+import { formatUnitCount, pluralizeUnit } from "../Utils/medicineUnits";
 
 const MAX_STOCK = 4294967295;
 const LOW_STOCK_THRESHOLD = 20;
@@ -118,7 +119,7 @@ export default function InventoryManagement() {
         item.id === data.medicine.id ? data.medicine : item
       )));
       setQuantities((current) => ({ ...current, [medicine.id]: "" }));
-      setNotice(`${data.medicine.name} stock updated to ${data.medicine.stockQuantity} units.`);
+      setNotice(`${data.medicine.name} stock updated to ${formatUnitCount(data.medicine.stockQuantity, data.medicine.unitLabel || "unit")}.`);
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Could not update stock.");
     } finally {
@@ -258,7 +259,7 @@ export default function InventoryManagement() {
             </div>
             <p className="inline-flex items-center gap-1.5 rounded-full border border-[#087EBD]/20 bg-[#e9f5fc]/90 px-3.5 py-2 text-[11px] font-medium text-[#082B59]">
               <Package className="h-3.5 w-3.5 text-[#087EBD]" />
-              Stock counted in individual units (5 packs × 10 = 50)
+              Stock tracked per sellable unit (tablets, bottles, tubes, pieces)
             </p>
           </div>
         </div>
@@ -311,7 +312,7 @@ export default function InventoryManagement() {
                         { label: "Medicine", sortable: true },
                         { label: "Code", sortable: false },
                         { label: "Category", sortable: true },
-                        { label: "Current stock (units)", sortable: true },
+                        { label: "Current stock", sortable: true },
                         { label: "Add stock", sortable: false },
                       ].map(({ label, sortable }) => (
                         <th
@@ -363,7 +364,7 @@ export default function InventoryManagement() {
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
                             <span className={`inline-flex items-center gap-2 text-xs font-bold ${isLowStock ? "text-[#087EBD]" : "text-[#082B59]"}`}>
                               <Package className="h-3.5 w-3.5" />
-                              {stock.toLocaleString()} units
+                              {formatUnitCount(stock, medicine.unitLabel || "unit")}
                               {isOut ? (
                                 <span className="rounded-full bg-[#eaf1fa] px-2.5 py-0.5 text-[10px] font-semibold text-[#082B59]">
                                   Out of stock
@@ -382,12 +383,12 @@ export default function InventoryManagement() {
                           <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
                             <form className="flex items-center gap-2" onSubmit={(event) => addStock(event, medicine)}>
                               <input
-                                aria-label={`Units to add for ${medicine.name}`}
+                                aria-label={`${pluralizeUnit(medicine.unitLabel || "unit", 2)} to add for ${medicine.name}`}
                                 className="h-9 w-24 rounded-full border border-slate-200/90 bg-white px-3 text-xs font-semibold text-[#082B59] outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
                                 max={MAX_STOCK - stock}
                                 min="1"
                                 onChange={(event) => setQuantities((current) => ({ ...current, [medicine.id]: event.target.value }))}
-                                placeholder="Units"
+                                placeholder={pluralizeUnit(medicine.unitLabel || "unit", 2)}
                                 required
                                 step="1"
                                 type="number"

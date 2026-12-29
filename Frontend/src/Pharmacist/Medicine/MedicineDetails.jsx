@@ -13,6 +13,11 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../../api";
 import { resolveMediaUrl } from "../../utils/media";
 import { MedicineDeleteModal } from "./MedicineModals";
+import {
+  effectiveUnitPrice,
+  formatUnitCount,
+  pluralizeUnit,
+} from "../Utils/medicineUnits";
 
 const statusStyles = {
   Active: "bg-[#e0f7ee] text-[#0f7a4f]",
@@ -239,13 +244,17 @@ export default function MedicineDetails() {
           </div>
           <div className="grid grid-cols-2 gap-3 sm:shrink-0">
             <div className="rounded-2xl border border-white/90 bg-white/80 px-4 py-3 text-center shadow-xs">
-              <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate-400">Stock Units</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate-400">
+                Stock ({pluralizeUnit(medicine.unitLabel || "unit", stock)})
+              </p>
               <p className={`mt-1 text-2xl font-extrabold ${stock < 20 ? "text-[#d97706]" : "text-[#0f1f3d]"}`}>{stock}</p>
             </div>
             <div className="rounded-2xl border border-white/90 bg-white/80 px-4 py-3 text-center shadow-xs">
-              <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate-400">Selling Price</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate-400">
+                Price / {medicine.unitLabel || "unit"}
+              </p>
               <p className="mt-1 text-2xl font-extrabold text-[#007a73]">
-                {formatMoney(medicine.sellingPrice ?? medicine.packPrice)}
+                {formatMoney(effectiveUnitPrice(medicine))}
               </p>
             </div>
           </div>
@@ -262,7 +271,11 @@ export default function MedicineDetails() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <DetailTile label="Medicine Code" value={medicine.code} />
-            <DetailTile label="Units per Pack" value={medicine.packSize ? `${medicine.packSize} units` : "—"} />
+            <DetailTile
+              label="Unit / Size"
+              value={medicine.unitMeasure ? `${medicine.unitMeasure} / ${medicine.unitLabel || "unit"}` : (medicine.unitLabel || "unit")}
+            />
+            <DetailTile label="Available Stock" value={formatUnitCount(stock, medicine.unitLabel || "unit")} />
             <DetailTile label="Category" value={medicine.category} />
             <DetailTile label="Medicine Type" value={medicine.medicineType} />
             <DetailTile label="Brand Name" value={medicine.brandName} />
@@ -280,15 +293,15 @@ export default function MedicineDetails() {
             <h3 className="text-sm font-bold text-[#0f1f3d]">Pricing & Dates</h3>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <DetailTile label="Pack Price" value={formatMoney(medicine.packPrice)} />
-            <DetailTile label="MRP" value={formatMoney(medicine.mrp)} />
+            <DetailTile label={`Unit Price (per ${medicine.unitLabel || "unit"})`} value={formatMoney(medicine.unitPrice ?? medicine.packPrice)} />
+            <DetailTile label={`MRP (per ${medicine.unitLabel || "unit"})`} value={formatMoney(medicine.mrp)} />
             <DetailTile
               label="Offer Percentage"
               value={medicine.offerPercentage != null && medicine.offerPercentage !== "" ? `${Number(medicine.offerPercentage)}%` : "—"}
             />
             <DetailTile
               accentClass="text-[#007a73]"
-              label="Selling Price"
+              label={`Selling Price (per ${medicine.unitLabel || "unit"})`}
               value={formatMoney(medicine.sellingPrice)}
             />
             <DetailTile label="Manufacturing Date" value={formatDisplayDate(medicine.manufacturingDate)} />

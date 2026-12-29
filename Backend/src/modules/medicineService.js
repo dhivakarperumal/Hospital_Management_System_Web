@@ -50,11 +50,11 @@ function createMedicineService(pool) {
         await connection.execute(
           `INSERT INTO medicines (
             id, code, name, generic_name, status, hospital_id, hospital_name, brand_name,
-            category, medicine_type, pack_size, pack_price, stock_quantity, description,
+            category, medicine_type, unit_label, unit_measure, unit_price, pack_size, pack_price, stock_quantity, description,
             manufacturing_date, expiry_date, purchase_date, supplier_name, prescription_required,
             side_effects, dosage_instruction, images, mrp, offer_percentage, selling_price,
             created_by, updated_by, superadmin_id
-          ) VALUES (${Array(28).fill("?").join(", ")})`,
+          ) VALUES (${Array(31).fill("?").join(", ")})`,
           [
             id,
             code,
@@ -66,6 +66,9 @@ function createMedicineService(pool) {
             medicine.brandName,
             medicine.category,
             medicine.medicineType,
+            medicine.unitLabel,
+            medicine.unitMeasure,
+            medicine.unitPrice,
             medicine.packSize,
             medicine.packPrice,
             medicine.stockQuantity,
@@ -142,7 +145,7 @@ function createMedicineService(pool) {
         await connection.execute(
           `UPDATE medicines SET
             name = ?, generic_name = ?, status = ?, hospital_id = ?, hospital_name = ?, brand_name = ?,
-            category = ?, medicine_type = ?, pack_size = ?, pack_price = ?, stock_quantity = ?, description = ?,
+            category = ?, medicine_type = ?, unit_label = ?, unit_measure = ?, unit_price = ?, pack_size = ?, pack_price = ?, stock_quantity = ?, description = ?,
             manufacturing_date = ?, expiry_date = ?, purchase_date = ?, supplier_name = ?, prescription_required = ?,
             side_effects = ?, dosage_instruction = ?, images = ?, mrp = ?, offer_percentage = ?, selling_price = ?,
             updated_by = ?
@@ -156,6 +159,9 @@ function createMedicineService(pool) {
             medicine.brandName,
             medicine.category,
             medicine.medicineType,
+            medicine.unitLabel,
+            medicine.unitMeasure,
+            medicine.unitPrice,
             medicine.packSize,
             medicine.packPrice,
             medicine.stockQuantity,

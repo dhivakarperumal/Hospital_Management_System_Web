@@ -23,6 +23,11 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "../../api";
+import {
+  effectiveUnitPrice,
+  formatUnitCount,
+  pluralizeUnit,
+} from "../Utils/medicineUnits";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import { resolveMediaUrl } from "../../utils/media";
 import FormModal from "../FormModal";
@@ -62,25 +67,12 @@ function offsetDate(dateString, offsetDays) {
   return date.toISOString().slice(0, 10);
 }
 
-function unitsPerPack(packSize) {
-  const match = String(packSize || "").trim().match(
-    /^(\d+)(?:\s*(?:tablets?|tabs?|capsules?|units?))?(?:\s*(?:per|\/)\s*[\w -]+)?$/i,
-  );
-  const units = match ? Number(match[1]) : 0;
-  return Number.isInteger(units) && units > 0 ? units : 0;
-}
-
-function packSellingPrice(medicine) {
-  return medicine?.sellingPrice !== null && medicine?.sellingPrice !== undefined && medicine?.sellingPrice !== ""
-    ? medicine.sellingPrice
-    : medicine?.packPrice;
-}
-
 function pricePerUnit(medicine) {
-  const unitCount = unitsPerPack(medicine?.packSize);
-  const packPrice = Number(packSellingPrice(medicine));
-  if (!unitCount || !Number.isFinite(packPrice)) return "";
-  return (packPrice / unitCount).toFixed(2);
+  const unitPrice = effectiveUnitPrice(medicine);
+  if (!unitPrice && medicine?.sellingPrice !== 0 && medicine?.mrp !== 0 && medicine?.unitPrice !== 0) {
+    return "";
+  }
+  return Number.isFinite(unitPrice) ? unitPrice.toFixed(2) : "";
 }
 
 function createMedicineRow() {
@@ -724,16 +716,26 @@ export default function Prescriptions() {
                       <Field label="Dosage" onChange={(event) => updateRow(row.key, { dosage: event.target.value })} placeholder="e.g. 1 tablet" required value={row.dosage} />
                       <Field label="Route of administration" onChange={(event) => updateRow(row.key, { route: event.target.value })} placeholder="e.g. Oral" value={row.route} />
                       <Field label="Duration (days)" min="1" onChange={(event) => updateRow(row.key, { duration: event.target.value })} placeholder="Enter number of days" required step="1" type="number" value={row.duration} />
-                      <Field label="Quantity to dispense (units)" min="1" onChange={(event) => updateRow(row.key, { quantity: event.target.value })} placeholder="Enter tablets/units to dispense" required step="1" type="number" value={row.quantity} />
-                      <Field label="Tablets per dose" min="1" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} placeholder="Enter tablets per dose" required step="1" type="number" value={row.tabletsPerDose} />
-                      <Field label="Price per unit (₹)" min="0.01" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} placeholder="Calculated from pack price; editable" required type="number" value={row.pricePerTablet} />
+                      <Field
+                        label={`Quantity to dispense (${pluralizeUnit(selectedMedicine?.unitLabel || "unit", 2)})`}
+                        min="1"
+                        onChange={(event) => updateRow(row.key, { quantity: event.target.value })}
+                        placeholder={`Enter ${pluralizeUnit(selectedMedicine?.unitLabel || "unit", 2)} to dispense`}
+                        required
+                        step="1"
+                        type="number"
+                        value={row.quantity}
+                      />
+                      <Field label={`Dose qty (${selectedMedicine?.unitLabel || "unit"})`} min="1" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} placeholder="Qty per dose" required step="1" type="number" value={row.tabletsPerDose} />
+                      <Field label={`Price per ${selectedMedicine?.unitLabel || "unit"} (₹)`} min="0.01" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} placeholder="Auto-filled from medicine selling price" required type="number" value={row.pricePerTablet} />
                       <Field label="Timing" onChange={(event) => updateRow(row.key, { timing: event.target.value })} placeholder="e.g. After meals" value={row.timing} />
                     </div>
                     {selectedMedicine && (
-                      <p className={`mt-3 rounded-xl px-3 py-2 text-[11px] font-medium ${unitsPerPack(selectedMedicine.packSize) ? "bg-[#e9f5fc] text-[#082B59]" : "bg-[#eaf1fa] text-[#082B59]"}`}>
-                        {unitsPerPack(selectedMedicine.packSize)
-                          ? `Pack price used ${money(packSellingPrice(selectedMedicine))} ÷ ${unitsPerPack(selectedMedicine.packSize)} units = ${money(row.pricePerTablet)} per unit. Inventory is also counted in individual units.`
-                          : "Pack size is not a recognized unit count; enter the selling price per unit manually."}
+                      <p className="mt-3 rounded-xl bg-[#e9f5fc] px-3 py-2 text-[11px] font-medium text-[#082B59]">
+                        {`Unit price: ${money(row.pricePerTablet || effectiveUnitPrice(selectedMedicine))} per ${selectedMedicine.unitLabel || "unit"}`}
+                        {selectedMedicine.unitMeasure ? ` (${selectedMedicine.unitMeasure})` : ""}
+                        {Number(row.quantity) > 0 ? ` × ${formatUnitCount(row.quantity, selectedMedicine.unitLabel || "unit")} = ${money(Number(row.quantity) * Number(row.pricePerTablet || 0))}` : ""}
+                        {` · Available stock: ${formatUnitCount(selectedMedicine.stockQuantity || 0, selectedMedicine.unitLabel || "unit")}.`}
                       </p>
                     )}
 
