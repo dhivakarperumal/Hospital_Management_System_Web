@@ -66,6 +66,7 @@ const pageTitles = {
   "/admin/equipment/add": "Add Equipment",
   "/admin/equipment/categories": "Equipment Categories",
   "/admin/equipment": "Equipment Management",
+  "/admin/equipment-requests": "Equipment Requests",
   "/admin/room-bed-management": "Room & Bed Management",
   "/admin/products/all": "All Products",
   "/admin/products/add": "Add Product",

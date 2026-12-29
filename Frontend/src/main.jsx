@@ -87,6 +87,9 @@ const AllEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AllEqu
 const AddEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AddEquipment.jsx"));
 const EquipmentDetails = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentDetails.jsx"));
 const EquipmentCategories = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentCategories.jsx"));
+const EquipmentRequests = React.lazy(() => import("./DoctorAdmin/EquipmentRequestManagement/EquipmentRequests.jsx"));
+const AddEquipmentRequest = React.lazy(() => import("./DoctorAdmin/EquipmentRequestManagement/AddEquipmentRequest.jsx"));
+const EquipmentRequestDetails = React.lazy(() => import("./DoctorAdmin/EquipmentRequestManagement/EquipmentRequestDetails.jsx"));
 const RoomBedManagement = React.lazy(() => import("./Admin/RoomBedmanagement/RoomBedManagement.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
@@ -138,6 +141,10 @@ const router = createHashRouter([
     children: [
       { index: true, element: <DoctorDashboard /> },
       { path: "patients", element: <DoctorPatients /> },
+      { path: "equipment-requests", element: <EquipmentRequests /> },
+      { path: "equipment-requests/new", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id/edit", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id", element: <EquipmentRequestDetails /> },
     ],
    },
 
@@ -192,6 +199,10 @@ const router = createHashRouter([
       { path: "equipment/categories", element: <EquipmentCategories /> },
       { path: "equipment/:id/edit", element: <AddEquipment /> },
       { path: "equipment/:id", element: <EquipmentDetails /> },
+      { path: "equipment-requests", element: <EquipmentRequests /> },
+      { path: "equipment-requests/new", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id/edit", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id", element: <EquipmentRequestDetails /> },
       { path: "room-bed-management", element: <RoomBedManagement /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },
@@ -225,6 +236,10 @@ const router = createHashRouter([
       { path: "equipment/categories", element: <EquipmentCategories basePath="/superadmin/equipment" /> },
       { path: "equipment/:id/edit", element: <AddEquipment basePath="/superadmin/equipment" /> },
       { path: "equipment/:id", element: <EquipmentDetails basePath="/superadmin/equipment" /> },
+      { path: "equipment-requests", element: <EquipmentRequests /> },
+      { path: "equipment-requests/new", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id/edit", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id", element: <EquipmentRequestDetails /> },
       { path: "users", element: <UsersManagements /> },
       { path: "users/:id", element: <Usermanagementdetails /> },
       { path: "subscription-plans", element: <AllSubscriptionPlan /> },

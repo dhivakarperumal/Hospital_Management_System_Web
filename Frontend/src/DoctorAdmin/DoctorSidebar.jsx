@@ -10,13 +10,10 @@ import {
   Clock3,
   FlaskConical,
   FileText,
-  FolderHeart,
   HeartPulse,
   Home,
   LayoutDashboard,
   LogOut,
-  Pill,
-  Receipt,
   Stethoscope,
   Users,
   UserPlus,
@@ -107,15 +104,19 @@ const NAV_GROUPS = [
       {
         label: "Equipment Management",
         icon: Wrench,
-        children: soonItems(
-          [
-            "Equipment List", "Add Equipment", "Equipment Categories", "Equipment Maintenance",
-            "Service History", "Warranty Tracking",
-          ],
-          Wrench,
-        ),
+        children: [
+          {
+            path: "/doctor/equipment-requests",
+            label: "Request History",
+            icon: ClipboardList,
+            exact: true,
+            activePattern: /^\/doctor\/equipment-requests\/[0-9a-f-]{36}(?:\/edit)?$/i,
+          },
+          { path: "/doctor/equipment-requests/new", label: "Request Equipment", icon: UserPlus, exact: true },
+
+        ],
       },
-      
+
       {
         label: "Reports & Analytics",
         icon: BarChart3,

@@ -72,6 +72,9 @@ const { createEquipmentService } = require("./src/modules/equipmentService");
 const { createEquipmentController } = require("./src/controllers/equipmentController");
 const createEquipmentRouter = require("./src/routers/equipmentRouter");
 const { createEquipmentAccess } = require("./src/routers/equipmentAccess");
+const { createEquipmentRequestService } = require("./src/modules/equipmentRequestService");
+const { createEquipmentRequestController } = require("./src/controllers/equipmentRequestController");
+const createEquipmentRequestRouter = require("./src/routers/equipmentRequestRouter");
 const { createRoomBedService } = require("./src/modules/roomBedService");
 const { createRoomBedController } = require("./src/controllers/roomBedController");
 const createRoomBedRouter = require("./src/routers/roomBedRouter");
@@ -126,6 +129,8 @@ const appointmentAccess = createAppointmentAccess(pool);
 const equipmentService = createEquipmentService(pool);
 const equipmentController = createEquipmentController(equipmentService);
 const equipmentAccess = createEquipmentAccess(pool);
+const equipmentRequestService = createEquipmentRequestService(pool);
+const equipmentRequestController = createEquipmentRequestController(equipmentRequestService);
 const roomBedService = createRoomBedService(pool);
 const roomBedController = createRoomBedController(roomBedService);
 
@@ -167,6 +172,7 @@ app.use("/api", createFinanceRouter(financeController));
 app.use("/api", createSalaryRouter(salaryController));
 app.use("/api", createAttendanceRouter(attendanceController));
 app.use("/api", createEquipmentRouter(equipmentController, equipmentAccess));
+app.use("/api", createEquipmentRequestRouter(equipmentRequestController, equipmentAccess));
 app.use("/api", createRoomBedRouter(roomBedController, equipmentAccess));
 
 const DEFAULT_CODE_SETTINGS = {

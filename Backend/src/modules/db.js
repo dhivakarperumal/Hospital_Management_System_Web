@@ -1647,6 +1647,109 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_requests (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      employee_id BIGINT UNSIGNED NOT NULL,
+      requested_by_user_id BIGINT UNSIGNED NOT NULL,
+      department VARCHAR(120) NOT NULL,
+      priority ENUM('low','normal','high','urgent') NOT NULL DEFAULT 'normal',
+      reason VARCHAR(120) NOT NULL,
+      description TEXT NOT NULL,
+      required_date DATE NOT NULL,
+      status ENUM('pending','info_requested','approved','partially_approved','ready_to_issue','partially_issued','issued','confirmed','rejected','cancelled') NOT NULL DEFAULT 'pending',
+      admin_remarks TEXT NULL,
+      supporting_documents JSON NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_request_hospital_status (hospital_id, status, created_at),
+      KEY equipment_request_employee_status (employee_id, status, created_at),
+      KEY equipment_request_date (hospital_id, required_date),
+      CONSTRAINT equipment_request_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_employee_fk FOREIGN KEY (employee_id) REFERENCES hospital_employees(id) ON DELETE RESTRICT,
+      CONSTRAINT equipment_request_user_fk FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_request_items (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      request_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      requested_quantity INT UNSIGNED NOT NULL,
+      approved_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+      issued_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY equipment_request_item_equipment (request_id, equipment_id),
+      KEY equipment_request_item_equipment_idx (equipment_id),
+      CONSTRAINT equipment_request_item_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_item_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_request_history (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      request_id CHAR(36) NOT NULL,
+      hospital_id CHAR(36) NOT NULL,
+      actor_user_id BIGINT UNSIGNED NULL,
+      actor_role VARCHAR(32) NOT NULL,
+      action VARCHAR(40) NOT NULL,
+      old_status VARCHAR(32) NULL,
+      new_status VARCHAR(32) NULL,
+      remarks TEXT NULL,
+      details JSON NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY equipment_request_history_request (request_id, created_at),
+      CONSTRAINT equipment_request_history_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_history_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_history_user_fk FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_issues (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      request_id CHAR(36) NOT NULL,
+      request_item_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      hospital_id CHAR(36) NOT NULL,
+      quantity INT UNSIGNED NOT NULL,
+      issued_by_user_id BIGINT UNSIGNED NOT NULL,
+      confirmed_by_user_id BIGINT UNSIGNED NULL,
+      issued_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      confirmed_at TIMESTAMP NULL,
+      KEY equipment_issue_request (request_id, issued_at),
+      KEY equipment_issue_equipment (equipment_id, issued_at),
+      CONSTRAINT equipment_issue_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
+      CONSTRAINT equipment_issue_item_fk FOREIGN KEY (request_item_id) REFERENCES equipment_request_items(id) ON DELETE RESTRICT,
+      CONSTRAINT equipment_issue_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE RESTRICT,
+      CONSTRAINT equipment_issue_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_issue_issuer_fk FOREIGN KEY (issued_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+      CONSTRAINT equipment_issue_confirmer_fk FOREIGN KEY (confirmed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_request_notifications (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      request_id CHAR(36) NOT NULL,
+      hospital_id CHAR(36) NOT NULL,
+      recipient_user_id BIGINT UNSIGNED NOT NULL,
+      notification_type VARCHAR(32) NOT NULL,
+      message VARCHAR(500) NOT NULL,
+      read_at TIMESTAMP NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY equipment_request_notification_recipient (recipient_user_id, read_at, created_at),
+      KEY equipment_request_notification_request (request_id, created_at),
+      CONSTRAINT equipment_request_notification_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_notification_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_notification_user_fk FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS patients (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       patient_uuid CHAR(36) NOT NULL UNIQUE,

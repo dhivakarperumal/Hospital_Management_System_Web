@@ -182,6 +182,13 @@ function createUploadRouter(authService, appointmentAccess, equipmentAccess) {
     appointmentAccess,
     createUploadHandler({ field: "documents", maxCount: 10, category: "documents", allowPdf: true }),
   );
+  if (equipmentAccess) {
+    router.post(
+      "/equipment-requests/uploads",
+      equipmentAccess,
+      createUploadHandler({ field: "documents", maxCount: 10, category: "equipment-requests", allowPdf: true }),
+    );
+  }
   router.post(
     "/uploads/doctor-patient-photo",
     requireDoctor,
@@ -201,6 +208,12 @@ function createUploadRouter(authService, appointmentAccess, equipmentAccess) {
     router.post(
       "/equipment/upload",
       equipmentAccess,
+      (request, response, next) => {
+        if (request.equipmentAccess?.role === "employee") {
+          return response.status(403).json({ message: "Employees can request existing equipment but cannot upload Equipment Master files." });
+        }
+        return next();
+      },
       createUploadHandler({ field: "documents", maxCount: 10, category: "equipment", allowPdf: true }),
     );
   }
