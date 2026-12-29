@@ -80,7 +80,7 @@ const glassBlueCardStyle = {
   boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.2), 0 6px 18px -10px rgba(0, 135, 127, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.98)",
 };
 
-export default function Dashboard() {
+export default function PharmacistDashboard() {
   const { user } = useAuth();
   const { name } = getPharmacistIdentity(user);
   const [dashboardData, setDashboardData] = useState(null);

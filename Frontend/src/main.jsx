@@ -30,7 +30,7 @@ const ReceptionistAllPatient = React.lazy(() => import("./ReceptionistAdmin/Pati
 const ReceptionistAddPatient = React.lazy(() => import("./ReceptionistAdmin/Patients/AddPatient.jsx"));
 const ReceptionistPatientDetails = React.lazy(() => import("./ReceptionistAdmin/Patients/PatientDetails.jsx"));
 const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
-const PharmacistDashboard = React.lazy(() => import("./Pharmacist/Dashboard.jsx"));
+const PharmacistDashboard = React.lazy(() => import("./Pharmacist/PharmacistDashboard.jsx"));
 const MedicineTypeForm = React.lazy(() => import("./Pharmacist/Medicine/MedicineTypeForm.jsx"));
 const CategoryForm = React.lazy(() => import("./Pharmacist/Medicine/CategoryForm.jsx"));
 const AddMedicine = React.lazy(() => import("./Pharmacist/Medicine/AddMedicine.jsx"));
@@ -45,7 +45,7 @@ const PharmacistSettings = React.lazy(() => import("./Pharmacist/PharmacistSetti
 const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfile/PharmacistProfile.jsx"));
 // Lazy Load Lab Technician Components
 const LabTechnicianPanel = React.lazy(() => import("./LabTechnician/LabTechnicianPanel.jsx"));
-const LabTechnicianDashboard = React.lazy(() => import("./LabTechnician/Dashboard.jsx"));
+const LabTechnicianDashboard = React.lazy(() => import("./LabTechnician/LabTechnicianDashboard.jsx"));
 const LabBloodTest = React.lazy(() => import("./LabTechnician/Laboratory/BloodTest.jsx"));
 const LabUrineTest = React.lazy(() => import("./LabTechnician/Laboratory/UrineTest.jsx"));
 const DiagnosticsScan = React.lazy(() => import("./LabTechnician/Diagnostics/Scan.jsx"));

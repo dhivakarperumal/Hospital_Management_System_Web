@@ -62,7 +62,7 @@ const DIAGNOSTICS_LINKS = [
   },
 ];
 
-export default function Dashboard() {
+export default function LabTechnicianDashboard() {
   const { user } = useAuth();
   const { name } = getLabTechnicianIdentity(user);
 
