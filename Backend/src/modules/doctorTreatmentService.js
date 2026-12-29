@@ -25,6 +25,38 @@ function parseJson(value, fallback = {}) {
   }
 }
 
+function parseJsonArray(value, label) {
+  let result = value;
+  if (Buffer.isBuffer(result)) result = result.toString("utf8");
+  if (typeof result === "string") {
+    try {
+      result = JSON.parse(result);
+    } catch {
+      throw new Error(`Treatment ${label} contains invalid JSON.`);
+    }
+  }
+  if (result === null || result === undefined) return [];
+  if (!Array.isArray(result)) throw new Error(`Treatment ${label} must be a JSON array.`);
+  return result;
+}
+
+function parseJsonObject(value, label) {
+  let result = value;
+  if (Buffer.isBuffer(result)) result = result.toString("utf8");
+  if (typeof result === "string") {
+    try {
+      result = JSON.parse(result);
+    } catch {
+      throw new Error(`Treatment ${label} contains invalid JSON.`);
+    }
+  }
+  if (result === null || result === undefined) return null;
+  if (typeof result !== "object" || Array.isArray(result)) {
+    throw new Error(`Treatment ${label} must be a JSON object.`);
+  }
+  return result;
+}
+
 function asDate(value) {
   if (!value) return null;
   if (value instanceof Date) {
@@ -105,7 +137,7 @@ function createDoctorTreatmentService(pool) {
     return rows[0] || null;
   }
 
-  async function writeVitals(executor, treatmentId, hospitalId, actorUserId, vitals) {
+  function writeVitals(treatmentId, hospitalId, actorUserId, vitals, existingVitals = null) {
     const values = [
       vitals.systolicPressure,
       vitals.diastolicPressure,
@@ -116,62 +148,38 @@ function createDoctorTreatmentService(pool) {
       vitals.heightCm,
       vitals.weightKg,
     ];
-    if (values.every((value) => value === null)) {
-      await executor.execute(
-        "DELETE FROM treatment_vitals WHERE treatment_id = ? AND hospital_id = ?",
-        [treatmentId, hospitalId],
-      );
-      return;
-    }
-    const [existing] = await executor.execute(
-      "SELECT id FROM treatment_vitals WHERE treatment_id = ? AND hospital_id = ? LIMIT 1",
-      [treatmentId, hospitalId],
-    );
-    if (existing[0]) {
-      await executor.execute(
-        `UPDATE treatment_vitals
-         SET systolic_pressure = ?, diastolic_pressure = ?, pulse = ?, temperature_c = ?,
-             respiratory_rate = ?, oxygen_saturation = ?, height_cm = ?, weight_kg = ?,
-             recorded_at = CURRENT_TIMESTAMP
-         WHERE treatment_id = ? AND hospital_id = ?`,
-        [...values, treatmentId, hospitalId],
-      );
-      return;
-    }
-    await executor.execute(
-      `INSERT INTO treatment_vitals (
-        id, treatment_id, hospital_id, systolic_pressure, diastolic_pressure, pulse,
-        temperature_c, respiratory_rate, oxygen_saturation, height_cm, weight_kg, created_by_user_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [randomUUID(), treatmentId, hospitalId, ...values, actorUserId],
-    );
+    if (values.every((value) => value === null)) return null;
+    return {
+      id: existingVitals?.id || randomUUID(),
+      treatment_id: treatmentId,
+      hospital_id: hospitalId,
+      systolic_pressure: values[0],
+      diastolic_pressure: values[1],
+      pulse: values[2],
+      temperature_c: values[3],
+      respiratory_rate: values[4],
+      oxygen_saturation: values[5],
+      height_cm: values[6],
+      weight_kg: values[7],
+      recorded_at: new Date(),
+      created_by_user_id: existingVitals?.created_by_user_id || actorUserId,
+    };
   }
 
-  async function writeDiagnoses(executor, treatmentId, hospitalId, actorUserId, diagnoses) {
-    await executor.execute(
-      "DELETE FROM treatment_diagnoses WHERE treatment_id = ? AND hospital_id = ?",
-      [treatmentId, hospitalId],
-    );
+  function writeDiagnoses(treatmentId, hospitalId, actorUserId, diagnoses) {
     const values = [diagnoses.primary, ...diagnoses.secondary].filter(Boolean);
-    for (const [index, diagnosis] of values.entries()) {
-      await executor.execute(
-        `INSERT INTO treatment_diagnoses (
-          id, treatment_id, hospital_id, diagnosis_type, diagnosis_name,
-          diagnosis_code, notes, sort_order, created_by_user_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          randomUUID(),
-          treatmentId,
-          hospitalId,
-          index === 0 ? "primary" : "secondary",
-          diagnosis.name,
-          diagnosis.code,
-          diagnosis.notes,
-          index,
-          actorUserId,
-        ],
-      );
-    }
+    return values.map((diagnosis, index) => ({
+      id: randomUUID(),
+      treatment_id: treatmentId,
+      hospital_id: hospitalId,
+      diagnosis_type: index === 0 ? "primary" : "secondary",
+      diagnosis_name: diagnosis.name,
+      diagnosis_code: diagnosis.code,
+      notes: diagnosis.notes,
+      sort_order: index,
+      created_by_user_id: actorUserId,
+      created_at: new Date(),
+    }));
   }
 
   async function writePrescription(executor, doctor, actorUserId, patientId, treatmentId, prescription, isDraft) {
@@ -320,56 +328,49 @@ function createDoctorTreatmentService(pool) {
     return { id: prescriptionId };
   }
 
-  async function writeFollowup(executor, doctor, actorUserId, patientId, treatmentId, followUp) {
-    const [rows] = await executor.execute(
-      `SELECT id, follow_up_date FROM treatment_followups
-       WHERE treatment_id = ? AND hospital_id = ? AND follow_up_status = 'scheduled'
-       ORDER BY follow_up_date DESC, id DESC LIMIT 1 FOR UPDATE`,
-      [treatmentId, doctor.hospital_id],
-    );
-    const activeFollowup = rows[0];
+  function writeFollowup(existingFollowups, doctor, actorUserId, patientId, treatmentId, followUp) {
+    const followups = existingFollowups;
+    const activeFollowup = followups
+      .filter((entry) => entry.follow_up_status === "scheduled")
+      .sort((left, right) =>
+        String(right.follow_up_date).localeCompare(String(left.follow_up_date)) ||
+        String(right.id).localeCompare(String(left.id)))[0];
     if (!followUp?.date) {
       if (activeFollowup) {
-        await executor.execute(
-          `UPDATE treatment_followups SET follow_up_status = 'cancelled', updated_by_user_id = ?
-           WHERE id = ? AND hospital_id = ?`,
-          [actorUserId, activeFollowup.id, doctor.hospital_id],
-        );
+        activeFollowup.follow_up_status = "cancelled";
+        activeFollowup.updated_by_user_id = actorUserId;
+        activeFollowup.updated_at = new Date();
       }
-      return;
+      return followups;
     }
     if (activeFollowup && asDate(activeFollowup.follow_up_date) === followUp.date) {
-      await executor.execute(
-        `UPDATE treatment_followups
-         SET follow_up_date = ?, instructions = ?, follow_up_status = 'scheduled', updated_by_user_id = ?
-         WHERE id = ? AND hospital_id = ?`,
-        [followUp.date, followUp.instructions, actorUserId, activeFollowup.id, doctor.hospital_id],
-      );
-      return;
+      activeFollowup.follow_up_date = followUp.date;
+      activeFollowup.instructions = followUp.instructions;
+      activeFollowup.follow_up_status = "scheduled";
+      activeFollowup.updated_by_user_id = actorUserId;
+      activeFollowup.updated_at = new Date();
+      return followups;
     }
     if (activeFollowup) {
-      await executor.execute(
-        `UPDATE treatment_followups SET follow_up_status = 'cancelled', updated_by_user_id = ?
-         WHERE id = ? AND hospital_id = ?`,
-        [actorUserId, activeFollowup.id, doctor.hospital_id],
-      );
+      activeFollowup.follow_up_status = "cancelled";
+      activeFollowup.updated_by_user_id = actorUserId;
+      activeFollowup.updated_at = new Date();
     }
-    await executor.execute(
-      `INSERT INTO treatment_followups (
-        id, treatment_id, hospital_id, patient_id, follow_up_date, instructions,
-        created_by_user_id, updated_by_user_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        randomUUID(),
-        treatmentId,
-        doctor.hospital_id,
-        patientId,
-        followUp.date,
-        followUp.instructions,
-        actorUserId,
-        actorUserId,
-      ],
-    );
+    const now = new Date();
+    followups.push({
+      id: randomUUID(),
+      treatment_id: treatmentId,
+      hospital_id: doctor.hospital_id,
+      patient_id: patientId,
+      follow_up_date: followUp.date,
+      instructions: followUp.instructions,
+      follow_up_status: "scheduled",
+      created_by_user_id: actorUserId,
+      updated_by_user_id: actorUserId,
+      created_at: now,
+      updated_at: now,
+    });
+    return followups;
   }
 
   async function writeTreatment(executor, doctor, actorUserId, data, existing = null) {
@@ -434,8 +435,52 @@ function createDoctorTreatmentService(pool) {
       treatmentId = result.insertId;
     }
 
-    await writeVitals(executor, treatmentId, doctor.hospital_id, actorUserId, data.vitals);
-    await writeDiagnoses(executor, treatmentId, doctor.hospital_id, actorUserId, data.diagnoses);
+    const vitals = writeVitals(
+      treatmentId,
+      doctor.hospital_id,
+      actorUserId,
+      data.vitals,
+      existing ? parseJsonObject(existing.vitals, "vitals") : null,
+    );
+    const diagnoses = writeDiagnoses(treatmentId, doctor.hospital_id, actorUserId, data.diagnoses);
+    const statusHistory = existing
+      ? parseJsonArray(existing.status_history, "status history")
+      : [];
+    if (previousStatus !== data.status) {
+      statusHistory.push({
+        id: randomUUID(),
+        treatment_id: treatmentId,
+        hospital_id: doctor.hospital_id,
+        patient_id: data.patientId,
+        old_status: previousStatus,
+        new_status: data.status,
+        updated_by_user_id: actorUserId,
+        notes: data.instructions,
+        created_at: new Date(),
+      });
+    }
+    const followups = writeFollowup(
+      existing ? parseJsonArray(existing.followups, "follow-ups") : [],
+      doctor,
+      actorUserId,
+      data.patientId,
+      treatmentId,
+      data.followUp,
+    );
+    await executor.execute(
+      `UPDATE treatments
+       SET vitals = ?, diagnoses = ?, status_history = ?, followups = ?
+       WHERE id = ? AND hospital_id = ?`,
+      [
+        vitals ? JSON.stringify(vitals) : null,
+        JSON.stringify(diagnoses),
+        JSON.stringify(statusHistory),
+        JSON.stringify(followups),
+        treatmentId,
+        doctor.hospital_id,
+      ],
+    );
+
     const prescriptionResult = await writePrescription(
       executor,
       doctor,
@@ -446,31 +491,6 @@ function createDoctorTreatmentService(pool) {
       data.isDraft,
     );
     if (prescriptionResult?.error) return prescriptionResult;
-    await writeFollowup(
-      executor,
-      doctor,
-      actorUserId,
-      data.patientId,
-      treatmentId,
-      data.followUp,
-    );
-    if (previousStatus !== data.status) {
-      await executor.execute(
-        `INSERT INTO treatment_status_history (
-          id, treatment_id, hospital_id, patient_id, old_status, new_status, updated_by_user_id, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          randomUUID(),
-          treatmentId,
-          doctor.hospital_id,
-          data.patientId,
-          previousStatus,
-          data.status,
-          actorUserId,
-          data.instructions,
-        ],
-      );
-    }
     return { id: treatmentId, patientId: patient.patient_uuid, appointmentId: appointment?.id || null };
   }
 
@@ -486,53 +506,72 @@ function createDoctorTreatmentService(pool) {
        ORDER BY appointment_date DESC, appointment_time DESC`,
       [doctor.hospital_id, patientId, doctor.user_id],
     );
-    const [treatments] = await executor.execute(
+    const [treatmentRows] = await executor.execute(
       `SELECT id, appointment_id AS appointmentId, chief_complaints AS chiefComplaints,
               symptoms, medical_history AS medicalHistory, allergies,
               examination_findings AS examinationFindings, treatment_plan AS treatmentPlan,
-              instructions, treatment_status AS status, is_draft AS isDraft, created_at AS createdAt
+              instructions, treatment_status AS status, is_draft AS isDraft, created_at AS createdAt,
+              vitals, diagnoses, status_history AS statusHistory, followups
        FROM treatments
        WHERE hospital_id = ? AND patient_id = ?
        ORDER BY created_at DESC`,
       [doctor.hospital_id, patientId],
     );
-    const treatmentIds = treatments.map((item) => item.id);
-    let vitals = [];
-    let diagnoses = [];
-    let statusHistory = [];
-    let followups = [];
-    if (treatmentIds.length) {
-      const ids = treatmentIds.map(() => "?").join(", ");
-      [vitals] = await executor.execute(
-        `SELECT treatment_id AS treatmentId, systolic_pressure AS systolicPressure,
-                diastolic_pressure AS diastolicPressure, pulse, temperature_c AS temperatureC,
-                respiratory_rate AS respiratoryRate, oxygen_saturation AS oxygenSaturation,
-                height_cm AS heightCm, weight_kg AS weightKg
-         FROM treatment_vitals WHERE hospital_id = ? AND treatment_id IN (${ids})`,
-        [doctor.hospital_id, ...treatmentIds],
-      );
-      [diagnoses] = await executor.execute(
-        `SELECT treatment_id AS treatmentId, diagnosis_type AS type, diagnosis_name AS name,
-                diagnosis_code AS code, notes, sort_order AS sortOrder
-         FROM treatment_diagnoses WHERE hospital_id = ? AND treatment_id IN (${ids})
-         ORDER BY sort_order`,
-        [doctor.hospital_id, ...treatmentIds],
-      );
-      [statusHistory] = await executor.execute(
-        `SELECT treatment_id AS treatmentId, old_status AS oldStatus, new_status AS newStatus,
-                updated_by_user_id AS updatedByUserId, notes, created_at AS createdAt
-         FROM treatment_status_history WHERE hospital_id = ? AND treatment_id IN (${ids})
-         ORDER BY created_at DESC`,
-        [doctor.hospital_id, ...treatmentIds],
-      );
-      [followups] = await executor.execute(
-        `SELECT id, treatment_id AS treatmentId, follow_up_date AS followUpDate,
-                instructions, follow_up_status AS status
-         FROM treatment_followups WHERE hospital_id = ? AND treatment_id IN (${ids})
-         ORDER BY follow_up_date DESC`,
-        [doctor.hospital_id, ...treatmentIds],
-      );
-    }
+    const treatments = treatmentRows.map((treatment) => {
+      const vitalValues = parseJsonObject(treatment.vitals, "vitals");
+      const diagnoses = parseJsonArray(treatment.diagnoses, "diagnoses")
+        .sort((left, right) => Number(left.sort_order) - Number(right.sort_order))
+        .map((diagnosis) => ({
+          treatmentId: diagnosis.treatment_id,
+          type: diagnosis.diagnosis_type,
+          name: diagnosis.diagnosis_name,
+          code: diagnosis.diagnosis_code,
+          notes: diagnosis.notes,
+          sortOrder: diagnosis.sort_order,
+        }));
+      const statusHistory = parseJsonArray(treatment.statusHistory, "status history")
+        .sort((left, right) =>
+          new Date(right.created_at).getTime() - new Date(left.created_at).getTime() ||
+          String(right.id).localeCompare(String(left.id)))
+        .map((entry) => ({
+          treatmentId: entry.treatment_id,
+          oldStatus: entry.old_status,
+          newStatus: entry.new_status,
+          updatedByUserId: entry.updated_by_user_id,
+          notes: entry.notes,
+          createdAt: entry.created_at,
+        }));
+      const followups = parseJsonArray(treatment.followups, "follow-ups")
+        .sort((left, right) =>
+          String(right.follow_up_date).localeCompare(String(left.follow_up_date)) ||
+          String(right.id).localeCompare(String(left.id)))
+        .map((followup) => ({
+          id: followup.id,
+          treatmentId: followup.treatment_id,
+          followUpDate: asDate(followup.follow_up_date),
+          instructions: followup.instructions,
+          status: followup.follow_up_status,
+        }));
+      const vitals = vitalValues ? {
+        treatmentId: vitalValues.treatment_id,
+        systolicPressure: vitalValues.systolic_pressure,
+        diastolicPressure: vitalValues.diastolic_pressure,
+        pulse: vitalValues.pulse,
+        temperatureC: vitalValues.temperature_c,
+        respiratoryRate: vitalValues.respiratory_rate,
+        oxygenSaturation: vitalValues.oxygen_saturation,
+        heightCm: vitalValues.height_cm,
+        weightKg: vitalValues.weight_kg,
+      } : null;
+      return {
+        ...treatment,
+        isDraft: Boolean(treatment.isDraft),
+        vitals,
+        diagnoses,
+        statusHistory,
+        followups,
+      };
+    });
     const [prescriptionRows] = await executor.execute(
       `SELECT id, prescription_code AS prescriptionCode, treatment_id AS treatmentId,
               prescription_date AS date, prescription_status AS status, notes, signature_name AS signatureName,
@@ -602,36 +641,7 @@ function createDoctorTreatmentService(pool) {
       [doctor.hospital_id, patientId, doctor.user_id],
     );
 
-    const vitalsByTreatment = new Map(vitals.map((item) => [String(item.treatmentId), item]));
-    const diagnosesByTreatment = new Map();
-    for (const diagnosis of diagnoses) {
-      const key = String(diagnosis.treatmentId);
-      const list = diagnosesByTreatment.get(key) || [];
-      list.push(diagnosis);
-      diagnosesByTreatment.set(key, list);
-    }
-    const statusByTreatment = new Map();
-    for (const item of statusHistory) {
-      const key = String(item.treatmentId);
-      const list = statusByTreatment.get(key) || [];
-      list.push(item);
-      statusByTreatment.set(key, list);
-    }
-    const followupsByTreatment = new Map();
-    for (const item of followups) {
-      const key = String(item.treatmentId);
-      const list = followupsByTreatment.get(key) || [];
-      list.push({ ...item, followUpDate: asDate(item.followUpDate) });
-      followupsByTreatment.set(key, list);
-    }
-    const treatmentHistory = treatments.map((treatment) => ({
-      ...treatment,
-      isDraft: Boolean(treatment.isDraft),
-      vitals: vitalsByTreatment.get(String(treatment.id)) || null,
-      diagnoses: diagnosesByTreatment.get(String(treatment.id)) || [],
-      statusHistory: statusByTreatment.get(String(treatment.id)) || [],
-      followups: followupsByTreatment.get(String(treatment.id)) || [],
-    }));
+    const treatmentHistory = treatments;
 
     return {
       patient: {
@@ -693,7 +703,7 @@ function createDoctorTreatmentService(pool) {
       let existing = null;
       if (treatmentId) {
         const [rows] = await connection.execute(
-          `SELECT id, patient_id, treatment_status
+          `SELECT id, patient_id, treatment_status, vitals, diagnoses, status_history, followups
            FROM treatments
            WHERE id = ? AND hospital_id = ? AND doctor_id = ?
            LIMIT 1 FOR UPDATE`,

@@ -161,16 +161,23 @@ function createPatientService(pool) {
           [patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
         );
         await connection.execute(
-          `INSERT INTO patient_status_history (
-            id, patient_id, hospital_id, old_status, new_status, doctor_notes, follow_up_date,
-            updated_by, updated_by_role
-          ) VALUES (?, ?, ?, NULL, 'Registered', NULL, NULL, ?, ?)`,
+          `UPDATE patients SET status_history = ?
+           WHERE patient_uuid = ? AND hospital_id = ?`,
           [
-            randomUUID(),
+            JSON.stringify([{
+              id: randomUUID(),
+              patient_id: patientData.patientUuid,
+              hospital_id: users[0].hospital_id,
+              old_status: null,
+              new_status: "Registered",
+              doctor_notes: null,
+              follow_up_date: null,
+              updated_by: actorUserId,
+              updated_by_role: String(users[0].role || "receptionist").trim().toLowerCase(),
+              created_at: new Date(),
+            }]),
             patientData.patientUuid,
             users[0].hospital_id,
-            actorUserId,
-            String(users[0].role || "receptionist").trim().toLowerCase(),
           ],
         );
         if (needsBed) {

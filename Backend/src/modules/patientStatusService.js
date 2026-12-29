@@ -16,11 +16,33 @@ const PATIENT_STATUSES = [
   "Cancelled",
 ];
 
-const LATEST_STATUS_HISTORY = `LEFT JOIN patient_status_history h ON h.id = (
-  SELECT h2.id FROM patient_status_history h2
-  WHERE h2.hospital_id = p.hospital_id AND h2.patient_id = p.patient_uuid
-  ORDER BY h2.created_at DESC, h2.id DESC LIMIT 1
+const latestHistoryField = (field) =>
+  `JSON_UNQUOTE(JSON_EXTRACT(p.status_history, CONCAT('$[', GREATEST(JSON_LENGTH(p.status_history) - 1, 0), '].${field}')))`;
+const latestHistoryCreatedAt = `COALESCE(
+  STR_TO_DATE(LEFT(${latestHistoryField("created_at")}, 19), '%Y-%m-%dT%H:%i:%s'),
+  STR_TO_DATE(LEFT(${latestHistoryField("created_at")}, 19), '%Y-%m-%d %H:%i:%s'),
+  p.created_at
 )`;
+
+function parseStatusHistory(value) {
+  let history = value;
+  if (Buffer.isBuffer(history)) history = history.toString("utf8");
+  if (typeof history === "string") {
+    try {
+      history = JSON.parse(history);
+    } catch {
+      throw new Error("Patient status history contains invalid JSON.");
+    }
+  }
+  if (history === null || history === undefined) return [];
+  if (!Array.isArray(history)) throw new Error("Patient status history must be a JSON array.");
+  return history;
+}
+
+function compareHistoryNewestFirst(left, right) {
+  return new Date(right.created_at).getTime() - new Date(left.created_at).getTime()
+    || String(right.id).localeCompare(String(left.id));
+}
 
 function isValidDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return false;
@@ -47,7 +69,7 @@ function createPatientStatusService(pool) {
 
   async function findAssignedPatient(executor, doctor, patientId, lockRow = false) {
     const [rows] = await executor.execute(
-      `SELECT p.patient_uuid, p.hospital_id, p.clinical_status
+      `SELECT p.patient_uuid, p.hospital_id, p.clinical_status, p.status_history
        FROM patients p
        WHERE p.patient_uuid = ? AND p.hospital_id = ? AND ${ASSIGNED_TO_DOCTOR}
        LIMIT 1${lockRow ? " FOR UPDATE" : ""}`,
@@ -113,11 +135,11 @@ function createPatientStatusService(pool) {
         values.push(pattern, pattern, pattern, pattern, pattern);
       }
       if (fromDate) {
-        clauses.push("DATE(COALESCE(h.created_at, p.created_at)) >= ?");
+        clauses.push(`DATE(${latestHistoryCreatedAt}) >= ?`);
         values.push(fromDate);
       }
       if (toDate) {
-        clauses.push("DATE(COALESCE(h.created_at, p.created_at)) <= ?");
+        clauses.push(`DATE(${latestHistoryCreatedAt}) <= ?`);
         values.push(toDate);
       }
 
@@ -125,7 +147,6 @@ function createPatientStatusService(pool) {
       const [[countRow]] = await pool.execute(
         `SELECT COUNT(*) AS total
          FROM patients p
-         ${LATEST_STATUS_HISTORY}
          WHERE ${where}`,
         values,
       );
@@ -136,13 +157,12 @@ function createPatientStatusService(pool) {
                 p.mobile_number AS mobileNumber,
                 JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.department')) AS department,
                 p.clinical_status AS status,
-                h.doctor_notes AS doctorNotes,
-                DATE_FORMAT(h.follow_up_date, '%Y-%m-%d') AS followUpDate,
-                DATE_FORMAT(COALESCE(h.created_at, p.created_at), '%Y-%m-%d') AS statusUpdatedAt
+                ${latestHistoryField("doctor_notes")} AS doctorNotes,
+                LEFT(${latestHistoryField("follow_up_date")}, 10) AS followUpDate,
+                DATE_FORMAT(${latestHistoryCreatedAt}, '%Y-%m-%d') AS statusUpdatedAt
          FROM patients p
-         ${LATEST_STATUS_HISTORY}
          WHERE ${where}
-         ORDER BY COALESCE(h.created_at, p.created_at) DESC, p.patient_uuid
+         ORDER BY ${latestHistoryCreatedAt} DESC, p.patient_uuid
          LIMIT ? OFFSET ?`,
         [...values, pageSize, (page - 1) * pageSize],
       );
@@ -194,19 +214,19 @@ function createPatientStatusService(pool) {
       if (doctor.error) return doctor;
       const patient = await findAssignedPatient(pool, doctor, patientId);
       if (!patient) return null;
-
-      const [history] = await pool.execute(
-        `SELECT h.old_status AS oldStatus, h.new_status AS newStatus,
-                h.doctor_notes AS doctorNotes,
-                DATE_FORMAT(h.follow_up_date, '%Y-%m-%d') AS followUpDate,
-                h.updated_by AS updatedBy,
-                h.updated_by_role AS updatedByRole,
-                h.created_at AS createdAt
-         FROM patient_status_history h
-         WHERE h.patient_id = ? AND h.hospital_id = ?
-         ORDER BY h.created_at DESC, h.id DESC`,
-        [patient.patient_uuid, doctor.hospital_id],
-      );
+      const history = parseStatusHistory(patient.status_history)
+        .sort(compareHistoryNewestFirst)
+        .map((entry) => ({
+          oldStatus: entry.old_status,
+          newStatus: entry.new_status,
+          doctorNotes: entry.doctor_notes,
+          followUpDate: entry.follow_up_date
+            ? String(entry.follow_up_date).slice(0, 10)
+            : null,
+          updatedBy: entry.updated_by,
+          updatedByRole: entry.updated_by_role,
+          createdAt: entry.created_at,
+        }));
       return { history };
     },
 
@@ -235,7 +255,7 @@ function createPatientStatusService(pool) {
         await connection.beginTransaction();
         transactionStarted = true;
         const [patients] = await connection.execute(
-          `SELECT patient_uuid, clinical_status FROM patients
+          `SELECT patient_uuid, clinical_status, status_history FROM patients
            WHERE id = ? AND hospital_id = ? LIMIT 1 FOR UPDATE`,
           [id, users[0].hospital_id],
         );
@@ -247,25 +267,23 @@ function createPatientStatusService(pool) {
         }
 
         const oldStatus = patient.clinical_status || "Registered";
+        const statusHistory = parseStatusHistory(patient.status_history);
+        statusHistory.push({
+          id: randomUUID(),
+          patient_id: patient.patient_uuid,
+          hospital_id: users[0].hospital_id,
+          old_status: oldStatus,
+          new_status: newStatus,
+          doctor_notes: null,
+          follow_up_date: null,
+          updated_by: actorUserId,
+          updated_by_role: String(actorRole || "receptionist").trim().toLowerCase().slice(0, 32),
+          created_at: new Date(),
+        });
         await connection.execute(
-          `UPDATE patients SET clinical_status = ?, updated_by = ?
+          `UPDATE patients SET clinical_status = ?, status_history = ?, updated_by = ?
            WHERE id = ? AND hospital_id = ?`,
-          [newStatus, actorUserId, id, users[0].hospital_id],
-        );
-        await connection.execute(
-          `INSERT INTO patient_status_history (
-            id, patient_id, hospital_id, old_status, new_status, doctor_notes, follow_up_date,
-            updated_by, updated_by_role
-          ) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
-          [
-            randomUUID(),
-            patient.patient_uuid,
-            users[0].hospital_id,
-            oldStatus,
-            newStatus,
-            actorUserId,
-            String(actorRole || "receptionist").trim().toLowerCase().slice(0, 32),
-          ],
+          [newStatus, JSON.stringify(statusHistory), actorUserId, id, users[0].hospital_id],
         );
         await connection.commit();
         transactionStarted = false;
@@ -315,26 +333,23 @@ function createPatientStatusService(pool) {
         }
 
         const oldStatus = patient.clinical_status || "Registered";
+        const statusHistory = parseStatusHistory(patient.status_history);
+        statusHistory.push({
+          id: randomUUID(),
+          patient_id: patient.patient_uuid,
+          hospital_id: doctor.hospital_id,
+          old_status: oldStatus,
+          new_status: newStatus,
+          doctor_notes: doctorNotes || null,
+          follow_up_date: followUpDate,
+          updated_by: actorUserId,
+          updated_by_role: "doctor",
+          created_at: new Date(),
+        });
         await connection.execute(
-          `UPDATE patients SET clinical_status = ?, updated_by = ?
+          `UPDATE patients SET clinical_status = ?, status_history = ?, updated_by = ?
            WHERE patient_uuid = ? AND hospital_id = ?`,
-          [newStatus, actorUserId, patient.patient_uuid, doctor.hospital_id],
-        );
-        await connection.execute(
-          `INSERT INTO patient_status_history (
-            id, patient_id, hospital_id, old_status, new_status, doctor_notes, follow_up_date,
-            updated_by, updated_by_role
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'doctor')`,
-          [
-            randomUUID(),
-            patient.patient_uuid,
-            doctor.hospital_id,
-            oldStatus,
-            newStatus,
-            doctorNotes || null,
-            followUpDate,
-            actorUserId,
-          ],
+          [newStatus, JSON.stringify(statusHistory), actorUserId, patient.patient_uuid, doctor.hospital_id],
         );
         await connection.commit();
         transactionStarted = false;

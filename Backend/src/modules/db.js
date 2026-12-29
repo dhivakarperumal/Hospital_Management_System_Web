@@ -453,6 +453,286 @@ async function migrateTreatmentIdsToNumeric(pool) {
   }
 }
 
+async function migrateTreatmentDataToJson(pool) {
+  const tables = [
+    {
+      table: "treatment_vitals",
+      field: "vitals",
+      isSingleRecord: true,
+      orderBy: "treatment_id, recorded_at, id",
+      mapRecord: (row) => ({
+        id: row.id,
+        treatment_id: row.treatment_id,
+        hospital_id: row.hospital_id,
+        systolic_pressure: row.systolic_pressure,
+        diastolic_pressure: row.diastolic_pressure,
+        pulse: row.pulse,
+        temperature_c: row.temperature_c,
+        respiratory_rate: row.respiratory_rate,
+        oxygen_saturation: row.oxygen_saturation,
+        height_cm: row.height_cm,
+        weight_kg: row.weight_kg,
+        recorded_at: row.recorded_at,
+        created_by_user_id: row.created_by_user_id,
+      }),
+    },
+    {
+      table: "treatment_diagnoses",
+      field: "diagnoses",
+      orderBy: "treatment_id, sort_order, created_at, id",
+      mapRecord: (row) => ({
+        id: row.id,
+        treatment_id: row.treatment_id,
+        hospital_id: row.hospital_id,
+        diagnosis_type: row.diagnosis_type,
+        diagnosis_name: row.diagnosis_name,
+        diagnosis_code: row.diagnosis_code,
+        notes: row.notes,
+        sort_order: row.sort_order,
+        created_by_user_id: row.created_by_user_id,
+        created_at: row.created_at,
+      }),
+    },
+    {
+      table: "treatment_status_history",
+      field: "status_history",
+      orderBy: "treatment_id, created_at, id",
+      mapRecord: (row) => ({
+        id: row.id,
+        treatment_id: row.treatment_id,
+        hospital_id: row.hospital_id,
+        patient_id: row.patient_id,
+        old_status: row.old_status,
+        new_status: row.new_status,
+        updated_by_user_id: row.updated_by_user_id,
+        notes: row.notes,
+        created_at: row.created_at,
+      }),
+    },
+    {
+      table: "treatment_followups",
+      field: "followups",
+      orderBy: "treatment_id, follow_up_date DESC, id DESC",
+      mapRecord: (row) => ({
+        id: row.id,
+        treatment_id: row.treatment_id,
+        hospital_id: row.hospital_id,
+        patient_id: row.patient_id,
+        follow_up_date: row.follow_up_date,
+        instructions: row.instructions,
+        follow_up_status: row.follow_up_status,
+        created_by_user_id: row.created_by_user_id,
+        updated_by_user_id: row.updated_by_user_id,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      }),
+    },
+  ];
+  const [columns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatments'`,
+  );
+  const existingColumns = new Set(columns.map((column) => column.COLUMN_NAME));
+  const fields = [
+    ["vitals", "JSON NULL"],
+    ["diagnoses", "JSON NULL"],
+    ["status_history", "JSON NULL"],
+    ["followups", "JSON NULL"],
+  ];
+  for (const [column, definition] of fields) {
+    if (!existingColumns.has(column)) {
+      await pool.query(`ALTER TABLE treatments ADD COLUMN ${column} ${definition}`);
+    }
+  }
+
+  const existingTables = new Set();
+  for (const { table } of tables) {
+    if (await equipmentTableExists(pool, table)) existingTables.add(table);
+  }
+  if (existingTables.size) {
+    const [foreignKeys] = await pool.execute(
+      `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+         AND REFERENCED_TABLE_NAME IN (${[...existingTables].map(() => "?").join(", ")})`,
+      [...existingTables],
+    );
+    if (foreignKeys.length) {
+      throw new Error(
+        `Cannot consolidate treatment detail tables while ${foreignKeys.map((row) => row.TABLE_NAME).join(", ")} references treatment data.`,
+      );
+    }
+
+    for (const table of existingTables) {
+      const [[orphaned]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM ${table} detail
+         LEFT JOIN treatments treatment
+           ON treatment.id = detail.treatment_id AND treatment.hospital_id = detail.hospital_id
+         WHERE detail.treatment_id IS NULL OR treatment.id IS NULL`,
+      );
+      if (Number(orphaned.total) > 0) {
+        throw new Error(
+          `Cannot consolidate treatment detail tables: ${table} contains records without a matching treatment.`,
+        );
+      }
+    }
+    if (existingTables.has("treatment_vitals")) {
+      const [[duplicateVitals]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM (
+           SELECT treatment_id, hospital_id FROM treatment_vitals
+           GROUP BY treatment_id, hospital_id HAVING COUNT(*) > 1
+         ) duplicates`,
+      );
+      if (Number(duplicateVitals.total) > 0) {
+        throw new Error("Cannot consolidate treatment vitals: multiple vital records exist for a treatment.");
+      }
+    }
+
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const recordsByTreatment = new Map();
+      for (const definition of tables) {
+        if (!existingTables.has(definition.table)) continue;
+        const [rows] = await connection.execute(
+          `SELECT * FROM ${definition.table} ORDER BY ${definition.orderBy}`,
+        );
+        for (const row of rows) {
+          const key = String(row.treatment_id);
+          const records = recordsByTreatment.get(key) || {};
+          const record = definition.mapRecord(row);
+          if (definition.isSingleRecord) {
+            if (records[definition.field]) {
+              throw new Error("Cannot consolidate treatment vitals: duplicate records exist.");
+            }
+            records[definition.field] = record;
+          } else {
+            records[definition.field] = records[definition.field] || [];
+            records[definition.field].push(record);
+          }
+          recordsByTreatment.set(key, records);
+        }
+      }
+      for (const [treatmentId, record] of recordsByTreatment) {
+        for (const [column, value] of Object.entries(record)) {
+          await connection.execute(
+            `UPDATE treatments SET ${column} = ? WHERE id = ? AND ${column} IS NULL`,
+            [JSON.stringify(value), treatmentId],
+          );
+        }
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  await pool.query(
+    `UPDATE treatments SET
+       diagnoses = COALESCE(diagnoses, JSON_ARRAY()),
+       status_history = COALESCE(status_history, JSON_ARRAY()),
+       followups = COALESCE(followups, JSON_ARRAY())
+     WHERE diagnoses IS NULL OR status_history IS NULL OR followups IS NULL`,
+  );
+
+  for (const table of [
+    "treatment_followups",
+    "treatment_status_history",
+    "treatment_diagnoses",
+    "treatment_vitals",
+  ]) {
+    if (existingTables.has(table)) await pool.query(`DROP TABLE ${table}`);
+  }
+}
+
+async function migratePatientStatusHistoryToJson(pool) {
+  const [columns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients'`,
+  );
+  const existingColumns = new Set(columns.map((column) => column.COLUMN_NAME));
+  if (!existingColumns.has("status_history")) {
+    await pool.query("ALTER TABLE patients ADD COLUMN status_history JSON NULL");
+  }
+
+  const historyTableExists = await equipmentTableExists(pool, "patient_status_history");
+  if (historyTableExists) {
+    const [foreignKeys] = await pool.execute(
+      `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+         AND REFERENCED_TABLE_NAME = 'patient_status_history'`,
+    );
+    if (foreignKeys.length) {
+      throw new Error(
+        `Cannot consolidate patient status history while ${foreignKeys.map((row) => row.TABLE_NAME).join(", ")} references it.`,
+      );
+    }
+
+    const [[orphaned]] = await pool.execute(
+      `SELECT COUNT(*) AS total FROM patient_status_history history
+       LEFT JOIN patients patient ON patient.patient_uuid = history.patient_id
+         AND patient.hospital_id = history.hospital_id
+       WHERE history.patient_id IS NULL OR patient.patient_uuid IS NULL`,
+    );
+    if (Number(orphaned.total) > 0) {
+      throw new Error(
+        "Cannot consolidate patient status history: records without a matching patient exist.",
+      );
+    }
+
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute(
+        `SELECT id, patient_id, hospital_id, old_status, new_status, doctor_notes,
+                follow_up_date, updated_by, updated_by_role, created_at
+         FROM patient_status_history
+         ORDER BY patient_id, created_at, id`,
+      );
+      const historiesByPatient = new Map();
+      for (const row of rows) {
+        const key = String(row.patient_id);
+        const history = historiesByPatient.get(key) || [];
+        history.push({
+          id: row.id,
+          patient_id: row.patient_id,
+          hospital_id: row.hospital_id,
+          old_status: row.old_status,
+          new_status: row.new_status,
+          doctor_notes: row.doctor_notes,
+          follow_up_date: row.follow_up_date,
+          updated_by: row.updated_by,
+          updated_by_role: row.updated_by_role,
+          created_at: row.created_at,
+        });
+        historiesByPatient.set(key, history);
+      }
+      for (const [patientId, history] of historiesByPatient) {
+        await connection.execute(
+          `UPDATE patients SET status_history = ?
+           WHERE patient_uuid = ? AND status_history IS NULL`,
+          [JSON.stringify(history), patientId],
+        );
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  await pool.query(
+    "UPDATE patients SET status_history = JSON_ARRAY() WHERE status_history IS NULL",
+  );
+  if (historyTableExists) {
+    await pool.query("DROP TABLE patient_status_history");
+  }
+}
+
 async function migrateBillingBillIdsToNumeric(pool) {
   const references = [
     {
@@ -3118,6 +3398,7 @@ async function initializeDatabase(pool) {
       email VARCHAR(191) NULL,
       patient_data JSON NOT NULL,
       clinical_status VARCHAR(64) NOT NULL DEFAULT 'Registered',
+      status_history JSON NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       KEY patients_hospital_created (hospital_id, created_at),
@@ -3183,23 +3464,7 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS patient_status_history (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      patient_id CHAR(36) NOT NULL,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      old_status VARCHAR(64) NULL,
-      new_status VARCHAR(64) NOT NULL,
-      doctor_notes TEXT NULL,
-      follow_up_date DATE NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      updated_by_role VARCHAR(32) NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY patient_status_history_scope (hospital_id, patient_id, created_at),
-      CONSTRAINT patient_status_history_patient_fk
-        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  await migratePatientStatusHistoryToJson(pool);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS lab_test_departments (
@@ -4242,6 +4507,10 @@ async function initializeDatabase(pool) {
       updated_by_user_id VARCHAR(255) NOT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      vitals JSON NULL,
+      diagnoses JSON NULL,
+      status_history JSON NULL,
+      followups JSON NULL,
       UNIQUE KEY treatment_id_hospital (id, hospital_id),
       KEY treatment_patient_history (hospital_id, patient_id, created_at),
       KEY treatment_doctor_history (hospital_id, doctor_id, created_at),
@@ -4252,45 +4521,6 @@ async function initializeDatabase(pool) {
         FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE,
       CONSTRAINT treatment_appointment_fk
         FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE SET NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS treatment_vitals (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      treatment_id BIGINT UNSIGNED NOT NULL,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      systolic_pressure SMALLINT UNSIGNED NULL,
-      diastolic_pressure SMALLINT UNSIGNED NULL,
-      pulse SMALLINT UNSIGNED NULL,
-      temperature_c DECIMAL(4,1) NULL,
-      respiratory_rate SMALLINT UNSIGNED NULL,
-      oxygen_saturation DECIMAL(5,2) NULL,
-      height_cm DECIMAL(6,2) NULL,
-      weight_kg DECIMAL(6,2) NULL,
-      recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      created_by_user_id VARCHAR(255) NOT NULL,
-      UNIQUE KEY treatment_vitals_unique (treatment_id),
-      CONSTRAINT treatment_vitals_parent_fk
-        FOREIGN KEY (treatment_id, hospital_id) REFERENCES treatments(id, hospital_id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS treatment_diagnoses (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      treatment_id BIGINT UNSIGNED NOT NULL,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      diagnosis_type ENUM('primary', 'secondary') NOT NULL,
-      diagnosis_name VARCHAR(191) NOT NULL,
-      diagnosis_code VARCHAR(64) NULL,
-      notes TEXT NULL,
-      sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-      created_by_user_id VARCHAR(255) NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY treatment_diagnosis_parent (treatment_id, hospital_id, sort_order),
-      CONSTRAINT treatment_diagnosis_parent_fk
-        FOREIGN KEY (treatment_id, hospital_id) REFERENCES treatments(id, hospital_id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
@@ -4367,57 +4597,8 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS treatment_status_history (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      treatment_id BIGINT UNSIGNED NOT NULL,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      patient_id CHAR(36) NOT NULL,
-      old_status VARCHAR(64) NULL,
-      new_status VARCHAR(64) NOT NULL,
-      updated_by_user_id VARCHAR(255) NOT NULL,
-      notes VARCHAR(1000) NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY treatment_status_timeline (hospital_id, treatment_id, created_at),
-      KEY treatment_status_patient (hospital_id, patient_id, created_at),
-      CONSTRAINT treatment_status_parent_fk
-        FOREIGN KEY (treatment_id, hospital_id) REFERENCES treatments(id, hospital_id) ON DELETE CASCADE,
-      CONSTRAINT treatment_status_patient_fk
-        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS treatment_followups (
-      id CHAR(36) NOT NULL PRIMARY KEY,
-      treatment_id BIGINT UNSIGNED NOT NULL,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      patient_id CHAR(36) NOT NULL,
-      follow_up_date DATE NOT NULL,
-      instructions TEXT NULL,
-      follow_up_status ENUM('scheduled','completed','cancelled') NOT NULL DEFAULT 'scheduled',
-      created_by_user_id VARCHAR(255) NOT NULL,
-      updated_by_user_id VARCHAR(255) NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      KEY treatment_followup_schedule (hospital_id, follow_up_date, follow_up_status),
-      KEY treatment_followup_patient (hospital_id, patient_id, follow_up_date),
-      CONSTRAINT treatment_followup_parent_fk
-        FOREIGN KEY (treatment_id, hospital_id) REFERENCES treatments(id, hospital_id) ON DELETE CASCADE,
-      CONSTRAINT treatment_followup_patient_fk
-        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-  const [treatmentFollowupUnique] = await pool.execute(
-    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatment_followups'
-       AND INDEX_NAME = 'treatment_followup_unique'`,
-  );
-  if (treatmentFollowupUnique.length) {
-    await pool.query("ALTER TABLE treatment_followups DROP INDEX treatment_followup_unique");
-  }
-
   await migrateTreatmentIdsToNumeric(pool);
+  await migrateTreatmentDataToJson(pool);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billing_sequences (
