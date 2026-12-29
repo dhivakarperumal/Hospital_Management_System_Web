@@ -278,16 +278,32 @@ function createAttendanceService(pool) {
     };
   }
 
-  async function assertGeofence(context, payload) {
+  async function assertGeofence(context, payload, existing = null) {
     if (context.isAdmin) return;
     const location = await getBranchLocation(context.hospitalId);
-    if (!location.geofenceConfigured) return;
+    const hasLatLng =
+      payload?.latitude !== null &&
+      payload?.latitude !== undefined &&
+      payload?.latitude !== "" &&
+      payload?.longitude !== null &&
+      payload?.longitude !== undefined &&
+      payload?.longitude !== "";
+    const lat = hasLatLng ? Number(payload.latitude) : NaN;
+    const lng = hasLatLng ? Number(payload.longitude) : NaN;
 
-    const lat = Number(payload?.latitude);
-    const lng = Number(payload?.longitude);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      throw createHttpError(400, "Please enable GPS location to verify you are within the hospital premises.");
+      // Allow subsequent same-day updates if GPS was already verified on today's record
+      if (!location.geofenceConfigured && existing?.location) return;
+      if (location.geofenceConfigured && existing?.check_in_time && existing?.location) return;
+      throw createHttpError(
+        400,
+        location.geofenceConfigured
+          ? "Please fetch your GPS location to verify you are within the hospital premises."
+          : "Please fetch your GPS location before marking attendance.",
+      );
     }
+
+    if (!location.geofenceConfigured) return;
 
     const distance = getDistanceInMeters(lat, lng, location.latitude, location.longitude);
     if (distance > location.allowedRadiusMeters) {
@@ -426,12 +442,12 @@ function createAttendanceService(pool) {
       const attendanceDate = context.isAdmin && isValidDateString(payload.date) ? payload.date : todayIST;
       const timeStr = context.isAdmin ? (payload.check_in_time || getLocalTimeString()) : getLocalTimeString();
 
-      await assertGeofence(context, payload);
-
       const existing = await findByEmployeeDate(context.adminId, target.employee_id, attendanceDate);
       if (existing?.check_in_time) {
         throw createHttpError(409, "Already clocked in for this date.");
       }
+
+      await assertGeofence(context, payload, existing);
 
       const result = await upsertAttendanceRow(context, target, attendanceDate, {
         check_in_time: timeStr,
@@ -615,7 +631,7 @@ function createAttendanceService(pool) {
         }
 
         if (resolvedTimes.check_in_time) {
-          await assertGeofence(context, payload);
+          await assertGeofence(context, payload, existing);
         }
 
         return upsertAttendanceRow(context, target, attendanceDate, {

@@ -280,14 +280,19 @@ export default function EmployeeAttendanceSummary() {
     );
   };
 
+  const hasLiveGps = geoState.latitude !== null && geoState.longitude !== null;
+  const isGeoVerified = hasLiveGps && (!hospitalLocation?.geofenceConfigured || geoState.withinRadius);
+  const hasSavedTodayLocation = Boolean(todayRecord?.check_in_time && todayRecord?.location);
+  const canSubmitWithLocation = isGeoVerified || hasSavedTodayLocation;
+
   const runLiveAction = async (endpoint, method = "put") => {
     const liveToday = getLocalDateStr();
-    if (endpoint === "/attendance/clock-in" && hospitalLocation?.geofenceConfigured) {
-      if (geoState.latitude === null || geoState.longitude === null) {
+    if (endpoint === "/attendance/clock-in") {
+      if (!hasLiveGps) {
         setError("Please click Verify GPS Location before clocking in.");
         return;
       }
-      if (!geoState.withinRadius) {
+      if (hospitalLocation?.geofenceConfigured && !geoState.withinRadius) {
         setError(geoState.error || "You are outside the hospital geofence radius.");
         return;
       }
@@ -326,6 +331,10 @@ export default function EmployeeAttendanceSummary() {
     });
     setSelfError("");
     setIsSelfModalOpen(true);
+    // Auto-fetch GPS when opening the modal if not yet verified (matching QTECHX UX)
+    if (!isGeoVerified && !hasSavedTodayLocation && !geoState.loading) {
+      fetchLocation();
+    }
   };
 
   const stampCurrentTime = (field) => {
@@ -346,15 +355,12 @@ export default function EmployeeAttendanceSummary() {
       setSelfError("Please end your break before checking out.");
       return;
     }
-    if (hospitalLocation?.geofenceConfigured && selfForm.check_in_time) {
-      if (geoState.latitude === null || geoState.longitude === null) {
-        setSelfError("Please verify your GPS location first to submit today's attendance.");
-        return;
-      }
-      if (!geoState.withinRadius) {
-        setSelfError(geoState.error || "You are outside the hospital geofence radius.");
-        return;
-      }
+    if (!canSubmitWithLocation) {
+      setSelfError(
+        geoState.error ||
+          "Please fetch your GPS location first before marking attendance.",
+      );
+      return;
     }
     setIsSubmittingSelf(true);
     setSelfError("");
@@ -531,7 +537,7 @@ export default function EmployeeAttendanceSummary() {
                     ? `GPS verified: ${geoState.address}`
                     : hospitalLocation?.geofenceConfigured
                       ? `Geofence active (${hospitalLocation.allowedRadiusMeters}m radius around ${hospitalLocation.hospitalName || "hospital"}). Verify GPS to clock in.`
-                      : "Hospital geofence coordinates not set yet — you can verify GPS optionally and clock in."}
+                      : "GPS location verification is required before clocking in. Click Verify GPS Location."}
               </span>
             </div>
             {geoState.distance !== null && (
@@ -549,8 +555,9 @@ export default function EmployeeAttendanceSummary() {
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[#00A99D] px-5 text-xs font-bold text-white shadow-md transition hover:bg-[#00877F] disabled:cursor-not-allowed disabled:opacity-45"
-              disabled={!canClockIn || isActing}
+              disabled={!canClockIn || !isGeoVerified || isActing}
               onClick={() => runLiveAction("/attendance/clock-in", "post")}
+              title={!isGeoVerified ? "Fetch GPS location first to clock in" : undefined}
               type="button"
             >
               <LogIn className="h-4 w-4" />
@@ -858,7 +865,7 @@ export default function EmployeeAttendanceSummary() {
       {/* Self-Entry Modal (Today & Current Time Only) */}
       {isSelfModalOpen && (
         <FormModal
-          className="max-w-lg"
+          className="max-w-2xl"
           footer={(
             <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
               <button
@@ -871,8 +878,9 @@ export default function EmployeeAttendanceSummary() {
               </button>
               <button
                 className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={isSubmittingSelf || Boolean(todayRecord?.check_out_time)}
+                disabled={isSubmittingSelf || Boolean(todayRecord?.check_out_time) || !canSubmitWithLocation}
                 form="self-attendance-form"
+                title={!canSubmitWithLocation ? "Fetch GPS location first to mark attendance" : undefined}
                 type="submit"
               >
                 {isSubmittingSelf ? "Saving…" : todayRecord?.check_out_time ? "Completed" : "Save Attendance"}
@@ -910,22 +918,13 @@ export default function EmployeeAttendanceSummary() {
                 {
                   field: "check_in_time",
                   label: "Check In Time",
-                  btnLabel: "Now",
+                  btnLabel: "Check In",
                   disabled: Boolean(todayRecord?.check_in_time) || Boolean(todayRecord?.check_out_time),
-                },
-                {
-                  field: "check_out_time",
-                  label: "Check Out Time",
-                  btnLabel: "Now",
-                  disabled:
-                    Boolean(todayRecord?.check_out_time) ||
-                    !selfForm.check_in_time ||
-                    Boolean(selfForm.break_start_time && !selfForm.break_end_time),
                 },
                 {
                   field: "break_start_time",
                   label: "Break Start",
-                  btnLabel: "Now",
+                  btnLabel: "Start Break",
                   disabled:
                     Boolean(todayRecord?.break_start_time) ||
                     Boolean(todayRecord?.check_out_time) ||
@@ -934,11 +933,20 @@ export default function EmployeeAttendanceSummary() {
                 {
                   field: "break_end_time",
                   label: "Break End",
-                  btnLabel: "Now",
+                  btnLabel: "End Break",
                   disabled:
                     Boolean(todayRecord?.break_end_time) ||
                     Boolean(todayRecord?.check_out_time) ||
                     !selfForm.break_start_time,
+                },
+                {
+                  field: "check_out_time",
+                  label: "Check Out Time",
+                  btnLabel: "Check Out",
+                  disabled:
+                    Boolean(todayRecord?.check_out_time) ||
+                    !selfForm.check_in_time ||
+                    Boolean(selfForm.break_start_time && !selfForm.break_end_time),
                 },
               ].map(({ field, label, btnLabel, disabled }) => {
                 const isLocked = Boolean(todayRecord?.[field]);
@@ -991,13 +999,13 @@ export default function EmployeeAttendanceSummary() {
 
             <div>
               <span className="block text-xs font-semibold text-[#082B59]">
-                Hospital Location Verification {hospitalLocation?.geofenceConfigured ? <span className="text-[#00877F]">*</span> : null}
+                Hospital Location Verification <span className="text-[#00877F]">*</span>
               </span>
               <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
                 <input
                   className="h-10 min-w-0 flex-1 cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-sm text-slate-600 outline-none"
                   disabled
-                  placeholder="Click Verify GPS to capture current location"
+                  placeholder="Click Fetch Location to verify GPS before marking attendance"
                   readOnly
                   value={selfForm.location}
                 />
@@ -1008,12 +1016,20 @@ export default function EmployeeAttendanceSummary() {
                   type="button"
                 >
                   {geoState.loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MapPin className="h-3.5 w-3.5" />}
-                  {geoState.loading ? "Checking…" : "Verify GPS"}
+                  {geoState.loading ? "Fetching…" : "Fetch Location"}
                 </button>
               </div>
-              {geoState.error && (
+              {geoState.error ? (
                 <p className="mt-1.5 text-[11px] font-medium text-rose-600">{geoState.error}</p>
-              )}
+              ) : isGeoVerified ? (
+                <p className="mt-1.5 text-[11px] font-medium text-[#00877F]">
+                  GPS location verified{geoState.distance !== null ? ` (${Math.round(geoState.distance)}m from hospital)` : ""}. You can now mark attendance.
+                </p>
+              ) : !canSubmitWithLocation ? (
+                <p className="mt-1.5 text-[11px] font-medium text-amber-700">
+                  Fetch your GPS location first to enable Save Attendance.
+                </p>
+              ) : null}
             </div>
 
             <label className="block text-xs font-semibold text-[#082B59]">

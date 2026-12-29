@@ -859,9 +859,9 @@ export default function AttendancePage() {
             <div className="grid gap-3.5 sm:grid-cols-2">
               {[
                 ["check_in_time", "Check In Time"],
-                ["check_out_time", "Check Out Time"],
                 ["break_start_time", "Break Start"],
                 ["break_end_time", "Break End"],
+                ["check_out_time", "Check Out Time"],
               ].map(([field, label]) => (
                 <label className="block text-xs font-semibold text-[#082B59]" key={field}>
                   <span className="flex items-center justify-between">
