@@ -151,7 +151,7 @@ export default function PatientDeliveryPortal() {
                     </span>
                   </td>
                   <td className="border-b border-slate-100 px-4 py-3.5 text-[11px] text-slate-600">
-                    <p>{item.sampleVolumeMl ? `${item.sampleVolumeMl} mL` : "—"} · Col: {formatDate(item.collectedAt)}</p>
+                    <p>Col: {formatDate(item.collectedAt)}</p>
                     <p className="font-semibold text-[#087EBD]">Res: {formatDate(item.resultDate)}</p>
                   </td>
                   <td className="border-b border-slate-100 px-4 py-3.5 text-xs text-slate-700">

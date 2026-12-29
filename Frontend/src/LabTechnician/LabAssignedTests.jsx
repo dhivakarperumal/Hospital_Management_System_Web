@@ -61,6 +61,7 @@ export default function LabAssignedTests() {
   const [uploading, setUploading] = useState(null);
   const [reportFile, setReportFile] = useState(null);
   const [resultSummary, setResultSummary] = useState("");
+  const [resultDate, setResultDate] = useState("");
   const [savingReport, setSavingReport] = useState(false);
 
   useEffect(() => {
@@ -112,6 +113,9 @@ export default function LabAssignedTests() {
     setUploading(item);
     setReportFile(null);
     setResultSummary("");
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    setResultDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`);
   };
 
   const uploadReport = async (event) => {
@@ -123,6 +127,7 @@ export default function LabAssignedTests() {
     const formData = new FormData();
     formData.append("report", reportFile);
     formData.append("resultSummary", resultSummary);
+    formData.append("resultDate", resultDate);
     setSavingReport(true);
     try {
       await api.post(`/lab-tests/${uploading.id}/report`, formData);
@@ -321,6 +326,16 @@ export default function LabAssignedTests() {
               <button type="button" onClick={() => setUploading(null)} aria-label="Close report upload" className="rounded-lg border border-slate-200 p-2 text-slate-500"><X size={15} /></button>
             </div>
             <form onSubmit={uploadReport} className="space-y-4 p-5">
+              <label className="block">
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Result date &amp; time</span>
+                <input
+                  required
+                  type="datetime-local"
+                  value={resultDate}
+                  onChange={(event) => setResultDate(event.target.value)}
+                  className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-teal-500"
+                />
+              </label>
               <label className="block">
                 <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Lab report PDF</span>
                 <input required type="file" accept="application/pdf,.pdf" onChange={(event) => setReportFile(event.target.files?.[0] || null)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-teal-700 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white" />

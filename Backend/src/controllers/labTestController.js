@@ -134,6 +134,7 @@ function createLabTestController(service) {
           request.params.id,
           request.file,
           request.body?.resultSummary,
+          request.body?.resultDate,
         );
         if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
         return response.status(201).json({ message: "Lab report uploaded.", ...result });
@@ -155,6 +156,7 @@ function createLabTestController(service) {
           itemIds,
           request.file,
           request.body?.resultSummary,
+          request.body?.resultDate,
         );
         if (sendServiceResult(response, result, "Assigned lab tests not found.")) return;
         return response.status(201).json({ message: "PDF report uploaded.", ...result });

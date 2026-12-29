@@ -33,16 +33,6 @@ function nowLocalInput() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
-function suggestContainerId(sampleType, itemId) {
-  const year = new Date().getFullYear();
-  const prefix = String(sampleType || "LAB").toUpperCase().startsWith("URI")
-    ? "URN"
-    : String(sampleType || "LAB").toUpperCase().startsWith("BLO")
-      ? "BLD"
-      : String(sampleType || "LAB").replace(/[^A-Z]/gi, "").slice(0, 3).toUpperCase() || "LAB";
-  return `${prefix}-${year}-${String(itemId || 1).padStart(4, "0")}`;
-}
-
 function toLocalDateTimeInput(value) {
   if (!value) return nowLocalInput();
   const raw = String(value).replace(" ", "T");
@@ -62,11 +52,9 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
       : DIAGNOSTIC_CONTAINERS;
 
   const [form, setForm] = useState({
-    sampleVolumeMl: item?.sampleVolumeMl ? String(item.sampleVolumeMl) : (typeLower.includes("urine") ? "30" : "5"),
-    containerId: item?.containerId || "AUTO",
+    containerId: item?.containerId || "",
     containerType: item?.containerType || containerOptions[0],
     collectedAt: item?.collectedAt ? toLocalDateTimeInput(item.collectedAt) : nowLocalInput(),
-    fastingStatus: item?.fastingStatus || (typeLower.includes("blood") ? "Random" : "N/A"),
     sampleQuality: item?.sampleQuality || "Adequate",
     storageLocation: item?.storageLocation || "",
     collectionSite: item?.collectionSite || (typeLower.includes("urine") ? "Mid-stream clean catch" : "Antecubital vein"),
@@ -86,8 +74,8 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
     try {
       const payload = {
         ...form,
-        containerId: form.containerId.trim() || "AUTO",
-        sampleVolumeMl: Number(form.sampleVolumeMl),
+        containerId: form.containerId.trim(),
+        sampleVolumeMl: 0,
         reportAmount: form.reportAmount === "" ? null : Number(form.reportAmount),
         amountPaid: form.amountPaid === "" ? 0 : Number(form.amountPaid),
       };
@@ -148,41 +136,15 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={labelClass}>
-            Sample Volume Collected (mL) <span className="text-rose-500">*</span>
+            Stored Container / Tube ID <span className="text-rose-500">*</span>
             <input
-              type="number"
-              min="0.1"
-              step="0.1"
+              type="text"
               required
-              value={form.sampleVolumeMl}
-              onChange={(e) => setForm((f) => ({ ...f, sampleVolumeMl: e.target.value }))}
-              placeholder="e.g. 5.0"
-              className={fieldClass}
+              value={form.containerId}
+              onChange={(e) => setForm((f) => ({ ...f, containerId: e.target.value.toUpperCase() }))}
+              placeholder="Enter container or tube ID"
+              className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 font-mono text-sm uppercase text-[#082B59] outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
             />
-          </label>
-
-          <label className={labelClass}>
-            Stored Container / Tube ID <span className="font-normal text-slate-400">(AUTO uses Lab Code Settings)</span>
-            <div className="mt-1.5 flex gap-2">
-              <input
-                type="text"
-                value={form.containerId}
-                onChange={(e) => setForm((f) => ({ ...f, containerId: e.target.value.toUpperCase() }))}
-                placeholder="AUTO or custom ID"
-                className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200/90 bg-white/95 px-3.5 font-mono text-sm uppercase text-[#082B59] outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-              />
-              <button
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, containerId: "AUTO" }))}
-                title="Auto-generate using Lab Code Settings (BLD / URN / SCN / XRY / ECG)"
-                className="h-10 cursor-pointer rounded-xl border border-[#00877F]/35 bg-[#e6f9f5] px-3 text-[11px] font-bold text-[#007a73] hover:bg-[#00877F] hover:text-white"
-              >
-                Auto
-              </button>
-            </div>
-            <span className="mt-1 block text-[10px] font-normal text-slate-400">
-              Preview fallback: {suggestContainerId(item?.sampleType, item?.id)}
-            </span>
           </label>
 
           <label className={labelClass}>
@@ -207,19 +169,6 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
               onChange={(e) => setForm((f) => ({ ...f, collectedAt: e.target.value }))}
               className={fieldClass}
             />
-          </label>
-
-          <label className={labelClass}>
-            Fasting Status
-            <select
-              value={form.fastingStatus}
-              onChange={(e) => setForm((f) => ({ ...f, fastingStatus: e.target.value }))}
-              className={fieldClass}
-            >
-              {["Fasting", "Non-Fasting", "Post-Prandial", "Random", "N/A"].map((opt) => (
-                <option key={opt} value={opt}>{opt}</option>
-              ))}
-            </select>
           </label>
 
           <label className={labelClass}>
@@ -528,7 +477,7 @@ export function EnterResultModal({ item, onClose, onSaved }) {
         </div>
       )}
       icon={FlaskConical}
-      kicker={`Container: ${item.containerId || "—"} · ${item.sampleVolumeMl || 0} mL`}
+      kicker={`Container: ${item.containerId || "—"}`}
       onClose={onClose}
       subtitle="Record test values, result date, and optional report fee (auto-posted to Admin Expenses & Ledger)."
       title={`Enter Result — ${item.testName}`}

@@ -176,10 +176,9 @@ export function printLabReport(record) {
       </div>
       <div class="card">
         <div class="card-title">Specimen Details</div>
-        <div class="line">Volume Collected: <strong>${record.sampleVolumeMl ? `${escapeHtml(record.sampleVolumeMl)} mL` : "—"}</strong>${record.containerType ? ` · ${escapeHtml(record.containerType)}` : ""}</div>
+        ${record.containerType ? `<div class="line">Container Type: <strong>${escapeHtml(record.containerType)}</strong></div>` : ""}
         <div class="line">Collected Date: <strong>${escapeHtml(formatDateTime(record.collectedAt))}</strong></div>
         <div class="line">Result Date: <strong>${escapeHtml(formatDateTime(record.resultDate))}</strong></div>
-        ${record.fastingStatus ? `<div class="line">Fasting Status: <strong>${escapeHtml(record.fastingStatus)}</strong> · Quality: ${escapeHtml(record.sampleQuality || "Adequate")}</div>` : ""}
       </div>
     </div>
 

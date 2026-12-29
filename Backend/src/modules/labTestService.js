@@ -978,7 +978,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       }
     },
 
-    async uploadReport(actorUserId, itemIdValue, file, resultSummary = "") {
+    async uploadReport(actorUserId, itemIdValue, file, resultSummary = "", resultDateValue = "") {
       const itemId = numericId(itemIdValue);
       if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };
       if (!file?.buffer?.length || file.buffer.length > LAB_REPORT_MAX_BYTES) {
@@ -989,6 +989,8 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       }
       const summary = String(resultSummary || "").trim();
       if (summary.length > 5000) return { error: "Result summary must be 5,000 characters or fewer.", status: 400 };
+      const resultDate = normalizeDateTime(resultDateValue);
+      if (!resultDate) return { error: "Enter a valid result date and time.", status: 400 };
 
       const connection = await pool.getConnection();
       let transactionStarted = false;
@@ -1029,15 +1031,16 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         await fs.writeFile(reportPath, file.buffer, { flag: "wx" });
         await connection.execute(
           `INSERT INTO lab_test_reports
-            (hospital_id, assignment_item_id, patient_id, report_file, result_summary,
+            (hospital_id, assignment_item_id, patient_id, report_file, result_summary, result_date,
              uploaded_by, uploaded_by_employee_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             employee.hospital_id,
             itemId,
             item.patient_id,
             filename,
             summary || null,
+            resultDate,
             actorUserId,
             employee.employee_id,
           ],
@@ -1060,9 +1063,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         await connection.execute(
           `UPDATE lab_sample_records
            SET handover_status = IF(handover_status = 'Handed Over', 'Handed Over', 'Ready'),
+               result_date = ?,
                updated_by = ?
            WHERE assignment_item_id = ?`,
-          [actorUserId, itemId],
+          [resultDate, actorUserId, itemId],
         );
         const assignmentStatus = await updateAssignmentStatus(
           connection,
@@ -1084,7 +1088,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       }
     },
 
-    async uploadGroupReport(actorUserId, itemIdValues, file, resultSummary = "") {
+    async uploadGroupReport(actorUserId, itemIdValues, file, resultSummary = "", resultDateValue = "") {
       const itemIds = Array.isArray(itemIdValues)
         ? [...new Set(itemIdValues.map(numericId).filter(Boolean))]
         : [];
@@ -1097,6 +1101,8 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       }
       const summary = String(resultSummary || "").trim();
       if (summary.length > 5000) return { error: "Result summary must be 5,000 characters or fewer.", status: 400 };
+      const resultDate = normalizeDateTime(resultDateValue);
+      if (!resultDate) return { error: "Enter a valid result date and time.", status: 400 };
 
       const connection = await pool.getConnection();
       let transactionStarted = false;
@@ -1148,15 +1154,16 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         const representative = items[0];
         await connection.execute(
           `INSERT INTO lab_test_reports
-            (hospital_id, assignment_item_id, patient_id, report_file, result_summary,
+            (hospital_id, assignment_item_id, patient_id, report_file, result_summary, result_date,
              uploaded_by, uploaded_by_employee_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             employee.hospital_id,
             representative.id,
             representative.patient_id,
             filename,
             summary || null,
+            resultDate,
             actorUserId,
             employee.employee_id,
           ],
@@ -1181,9 +1188,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           await connection.execute(
             `UPDATE lab_sample_records
              SET handover_status = IF(handover_status = 'Handed Over', 'Handed Over', 'Ready'),
+                 result_date = ?,
                  updated_by = ?
              WHERE assignment_item_id = ?`,
-            [actorUserId, item.id],
+            [resultDate, actorUserId, item.id],
           );
         }
         const assignmentIds = [...new Set(items.map((item) => item.assignment_id))];
@@ -1223,6 +1231,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           patientId: report.patient_code,
           patientName: [report.first_name, report.last_name].filter(Boolean).join(" "),
           resultSummary: report.result_summary,
+          resultDate: report.result_date,
           uploadedAt: report.uploaded_at,
           doctorReviewStatus: report.doctor_review_status,
           doctorComments: report.doctor_comments,
@@ -1322,7 +1331,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };
       let containerId = String(body.containerId || "").trim().toUpperCase().slice(0, 64);
       const containerType = String(body.containerType || "").trim().slice(0, 64);
-      const sampleVolumeMl = Number(body.sampleVolumeMl);
+      const sampleVolumeMl = 0;
       const collectedAt = normalizeDateTime(body.collectedAt) || nowDateTime();
       const fastingStatus = String(body.fastingStatus || "").trim().slice(0, 32);
       const sampleQuality = String(body.sampleQuality || "Adequate").trim().slice(0, 32);
@@ -1347,9 +1356,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           : (amountPaid > 0 ? "Paid" : "Unpaid")
       );
 
-      if (!Number.isFinite(sampleVolumeMl) || sampleVolumeMl <= 0 || sampleVolumeMl > 5000) {
-        return { error: "Enter a valid sample volume in mL (greater than 0).", status: 400 };
-      }
+      if (!containerId) return { error: "Enter a stored container or tube ID.", status: 400 };
 
       const connection = await pool.getConnection();
       let transactionStarted = false;
@@ -1402,22 +1409,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           "SELECT id, container_id, finance_posted FROM lab_sample_records WHERE assignment_item_id = ? LIMIT 1 FOR UPDATE",
           [itemId],
         );
-
-        if (!containerId || containerId === "AUTO") {
-          if (existingSample[0]?.container_id) {
-            containerId = existingSample[0].container_id;
-          } else if (labCodeSettingsService) {
-            containerId = await labCodeSettingsService.generateNextContainerCode(
-              connection,
-              { id: employee.user_db_id, user_id: actorUserId },
-              item.sample_type,
-              employee.hospital_id,
-            );
-          } else {
-            const pfx = String(item.sample_type || "LAB").toUpperCase().startsWith("URI") ? "URN" : "BLD";
-            containerId = `${pfx}-${String(itemId).padStart(4, "0")}`;
-          }
-        }
 
         const effectivePaid = paymentStatus === "Paid" && reportAmount !== null && amountPaid <= 0
           ? reportAmount
@@ -1561,7 +1552,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             userId: actorUserId,
             role: "lab technician",
             employeeId: employee.employee_id,
-            remarks: `Sample collected (${sampleVolumeMl} mL, Container: ${containerId}).`,
+            remarks: `Sample collected (Container: ${containerId}).`,
           });
           await updateAssignmentStatus(connection, item.assignment_id, employee.hospital_id);
         }

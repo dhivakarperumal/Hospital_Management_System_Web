@@ -65,6 +65,12 @@ function formatDate(value) {
   return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+function nowLocalInput() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
 export default function LabTestWorkspace({
   sectionLabel,
   title,
@@ -101,6 +107,7 @@ export default function LabTestWorkspace({
   const [uploadingRecord, setUploadingRecord] = useState(null);
   const [reportFile, setReportFile] = useState(null);
   const [reportSummary, setReportSummary] = useState("");
+  const [resultDate, setResultDate] = useState(nowLocalInput());
   const [savingReport, setSavingReport] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [form, setForm] = useState({
@@ -284,6 +291,7 @@ export default function LabTestWorkspace({
     setUploadingRecord(record);
     setReportFile(null);
     setReportSummary("");
+    setResultDate(nowLocalInput());
   };
 
   const uploadPdfReport = async (event) => {
@@ -295,6 +303,7 @@ export default function LabTestWorkspace({
     const formData = new FormData();
     formData.append("report", reportFile);
     formData.append("resultSummary", reportSummary);
+    formData.append("resultDate", resultDate);
     formData.append("itemIds", JSON.stringify(uploadingRecord.itemIds?.length
       ? uploadingRecord.itemIds
       : [uploadingRecord.itemId]));
@@ -886,6 +895,16 @@ export default function LabTestWorkspace({
           title={uploadingRecord.parameter}
         >
           <form className="space-y-4 p-5 sm:p-6" id="lab-pdf-report-form" onSubmit={uploadPdfReport}>
+            <label className="block text-xs font-semibold text-[#082B59]">
+              Result Date &amp; Time <span className="text-rose-500">*</span>
+              <input
+                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm text-[#082B59] outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                onChange={(event) => setResultDate(event.target.value)}
+                required
+                type="datetime-local"
+                value={resultDate}
+              />
+            </label>
             <label className="block text-xs font-semibold text-[#082B59]">
               Lab Report PDF <span className="text-rose-500">*</span>
               <input

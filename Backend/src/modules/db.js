@@ -2082,6 +2082,7 @@ async function initializeDatabase(pool) {
       patient_id CHAR(36) NOT NULL,
       report_file VARCHAR(512) NOT NULL,
       result_summary TEXT NULL,
+      result_date DATETIME NULL,
       uploaded_by VARCHAR(255) NOT NULL,
       uploaded_by_employee_id BIGINT UNSIGNED NOT NULL,
       uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2182,6 +2183,15 @@ async function initializeDatabase(pool) {
     if (!existingSampleCols.has(col)) {
       await pool.query(`ALTER TABLE lab_sample_records ADD COLUMN ${col} ${def}`);
     }
+  }
+
+  const [reportCols] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_test_reports'`,
+  );
+  if (!reportCols.some((column) => column.COLUMN_NAME === "result_date")) {
+    await pool.query("ALTER TABLE lab_test_reports ADD COLUMN result_date DATETIME NULL AFTER result_summary");
   }
 
   await pool.query(`
