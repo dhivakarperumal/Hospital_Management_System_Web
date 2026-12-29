@@ -226,6 +226,453 @@ async function migrateAppointmentIdsToNumeric(pool) {
   await ensureTreatmentAppointmentForeignKey();
 }
 
+async function migrateBillingBillIdsToNumeric(pool) {
+  const references = [
+    {
+      table: "billing_items",
+      column: "bill_id",
+      temporaryColumn: "bill_id_numeric",
+      index: "billing_item_bill",
+      indexColumns: "bill_id, created_at",
+      constraint: "billing_item_bill_fk",
+      nullable: false,
+    },
+    {
+      table: "billing_payments",
+      column: "bill_id",
+      temporaryColumn: "bill_id_numeric",
+      index: "billing_payment_bill",
+      indexColumns: "bill_id, created_at",
+      constraint: "billing_payment_bill_fk",
+      nullable: false,
+    },
+    {
+      table: "billing_refunds",
+      column: "bill_id",
+      temporaryColumn: "bill_id_numeric",
+      index: "billing_refund_bill",
+      indexColumns: "bill_id, created_at",
+      constraint: "billing_refund_bill_fk",
+      nullable: false,
+    },
+    {
+      table: "pharmacy_orders",
+      column: "billing_bill_id",
+      temporaryColumn: "billing_bill_id_numeric",
+      index: "pharmacy_orders_billing_bill",
+      indexColumns: "billing_bill_id",
+      constraint: "pharmacy_orders_billing_bill_fk",
+      nullable: true,
+    },
+  ];
+  const allowedReferenceTables = new Set(references.map((reference) => reference.table));
+  const quoteIdentifier = (value) => `\`${String(value).replace(/`/g, "``")}\``;
+  const [billColumns] = await pool.execute(
+    `SELECT COLUMN_NAME, COLUMN_TYPE, EXTRA FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'billing_bills'
+       AND COLUMN_NAME IN ('id', 'billing_bill_id_numeric')`,
+  );
+  const billIdColumn = billColumns.find((column) => column.COLUMN_NAME === "id");
+  if (!billIdColumn) throw new Error("Cannot migrate billing IDs: billing_bills.id is missing.");
+
+  const [billReferences] = await pool.execute(
+    `SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'billing_bills'
+       AND REFERENCED_COLUMN_NAME = 'id'`,
+  );
+  const unsupportedReferences = billReferences.filter((reference) =>
+    !allowedReferenceTables.has(reference.TABLE_NAME),
+  );
+  if (unsupportedReferences.length) {
+    throw new Error(
+      `Cannot migrate billing IDs while ${unsupportedReferences.map((item) => item.TABLE_NAME).join(", ")} still references billing_bills.id.`,
+    );
+  }
+
+  const tableColumns = new Map();
+  for (const reference of references) {
+    const [tableRows] = await pool.execute(
+      `SELECT COLUMN_NAME, COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+      [reference.table],
+    );
+    tableColumns.set(reference.table, new Map(tableRows.map((column) => [column.COLUMN_NAME, column])));
+  }
+
+  const dropBillForeignKeys = async () => {
+    const [foreignKeys] = await pool.execute(
+      `SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'billing_bills'
+         AND REFERENCED_COLUMN_NAME = 'id'`,
+    );
+    for (const foreignKey of foreignKeys) {
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(foreignKey.TABLE_NAME)}
+         DROP FOREIGN KEY ${quoteIdentifier(foreignKey.CONSTRAINT_NAME)}`,
+      );
+    }
+  };
+  const dropReferenceIndexes = async (table, column) => {
+    const [indexes] = await pool.execute(
+      `SELECT DISTINCT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+         AND INDEX_NAME <> 'PRIMARY'`,
+      [table, column],
+    );
+    for (const index of indexes) {
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(table)} DROP INDEX ${quoteIdentifier(index.INDEX_NAME)}`,
+      );
+    }
+  };
+  const ensureBillForeignKey = async (reference) => {
+    const columns = tableColumns.get(reference.table);
+    if (!columns?.has(reference.column)) return;
+    const [foreignKeys] = await pool.execute(
+      `SELECT 1 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+         AND REFERENCED_TABLE_NAME = 'billing_bills' AND REFERENCED_COLUMN_NAME = 'id'
+       LIMIT 1`,
+      [reference.table, reference.column],
+    );
+    if (foreignKeys.length) return;
+    if (reference.table === "pharmacy_orders") {
+      await pool.query(
+        `ALTER TABLE pharmacy_orders
+         ADD CONSTRAINT ${quoteIdentifier(reference.constraint)}
+         FOREIGN KEY (billing_bill_id) REFERENCES billing_bills(id) ON DELETE SET NULL`,
+      );
+    } else {
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(reference.table)}
+         ADD CONSTRAINT ${quoteIdentifier(reference.constraint)}
+         FOREIGN KEY (bill_id, hospital_id) REFERENCES billing_bills(id, hospital_id) ON DELETE RESTRICT`,
+      );
+    }
+  };
+
+  const isNumericAutoIncrementId =
+    billIdColumn.COLUMN_TYPE.toLowerCase().startsWith("bigint") &&
+    billIdColumn.EXTRA.toLowerCase().includes("auto_increment");
+
+  if (!isNumericAutoIncrementId) {
+    if (!/^char\s*\(/i.test(billIdColumn.COLUMN_TYPE)) {
+      throw new Error(`Cannot migrate billing_bills.id from unsupported type ${billIdColumn.COLUMN_TYPE}.`);
+    }
+
+    for (const reference of references) {
+      const columns = tableColumns.get(reference.table);
+      if (columns.size && reference.table !== "pharmacy_orders" && !columns.has(reference.column)) {
+        throw new Error(`Cannot migrate billing IDs: ${reference.table}.${reference.column} is missing.`);
+      }
+    }
+
+    if (!billColumns.some((column) => column.COLUMN_NAME === "billing_bill_id_numeric")) {
+      await pool.query(
+        `ALTER TABLE billing_bills
+         ADD COLUMN billing_bill_id_numeric BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+         ADD UNIQUE KEY billing_bill_id_numeric_unique (billing_bill_id_numeric)`,
+      );
+    }
+
+    for (const reference of references) {
+      const columns = tableColumns.get(reference.table);
+      if (!columns.has(reference.column)) continue;
+      if (!columns.has(reference.temporaryColumn)) {
+        await pool.query(
+          `ALTER TABLE ${quoteIdentifier(reference.table)}
+           ADD COLUMN ${quoteIdentifier(reference.temporaryColumn)} BIGINT UNSIGNED NULL
+           AFTER ${quoteIdentifier(reference.column)}`,
+        );
+        columns.set(reference.temporaryColumn, {
+          COLUMN_NAME: reference.temporaryColumn,
+          COLUMN_TYPE: "bigint unsigned",
+        });
+      }
+      await pool.query(
+        `UPDATE ${quoteIdentifier(reference.table)} child
+         INNER JOIN billing_bills b ON b.id = child.${quoteIdentifier(reference.column)}
+         SET child.${quoteIdentifier(reference.temporaryColumn)} = b.billing_bill_id_numeric`,
+      );
+      const [[unmapped]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM ${quoteIdentifier(reference.table)}
+         WHERE ${quoteIdentifier(reference.column)} IS NOT NULL
+           AND ${quoteIdentifier(reference.temporaryColumn)} IS NULL`,
+      );
+      if (Number(unmapped.total) > 0) {
+        throw new Error(
+          `Cannot migrate billing IDs: ${reference.table} contains links to missing bills.`,
+        );
+      }
+    }
+
+    const [auditTables] = await pool.execute(
+      `SELECT 1 FROM INFORMATION_SCHEMA.TABLES
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'billing_audit_logs' LIMIT 1`,
+    );
+    if (auditTables.length) {
+      await pool.execute(
+        `UPDATE billing_audit_logs bal
+         INNER JOIN billing_bills b ON bal.entity_type = 'bill' AND bal.entity_id = b.id
+         SET bal.entity_id = CAST(b.billing_bill_id_numeric AS CHAR)`,
+      );
+    }
+
+    await dropBillForeignKeys();
+    for (const reference of references) {
+      const columns = tableColumns.get(reference.table);
+      if (columns.has(reference.column)) {
+        await dropReferenceIndexes(reference.table, reference.column);
+      }
+    }
+    await pool.query(
+      `ALTER TABLE billing_bills
+       DROP PRIMARY KEY,
+       DROP INDEX billing_bill_id_scope,
+       DROP INDEX billing_bill_id_numeric_unique,
+       DROP COLUMN id,
+       CHANGE COLUMN billing_bill_id_numeric id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+       ADD PRIMARY KEY (id),
+       ADD UNIQUE KEY billing_bill_id_scope (id, hospital_id)`,
+    );
+  }
+
+  for (const reference of references) {
+    const columns = tableColumns.get(reference.table);
+    const column = columns.get(reference.column);
+    if (!column) continue;
+    const temporaryColumn = columns.get(reference.temporaryColumn);
+    if (column.COLUMN_TYPE.toLowerCase().startsWith("char")) {
+      if (!temporaryColumn) {
+        throw new Error(
+          `Cannot finish billing ID migration: ${reference.table}.${reference.temporaryColumn} mapping is missing.`,
+        );
+      }
+      await dropBillForeignKeys();
+      await dropReferenceIndexes(reference.table, reference.column);
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(reference.table)}
+         DROP COLUMN ${quoteIdentifier(reference.column)},
+         CHANGE COLUMN ${quoteIdentifier(reference.temporaryColumn)} ${quoteIdentifier(reference.column)}
+           BIGINT UNSIGNED ${reference.nullable ? "NULL" : "NOT NULL"},
+         ADD KEY ${quoteIdentifier(reference.index)} (${reference.indexColumns})`,
+      );
+      columns.set(reference.column, { COLUMN_NAME: reference.column, COLUMN_TYPE: "bigint unsigned" });
+      columns.delete(reference.temporaryColumn);
+    }
+  }
+
+  for (const reference of references) {
+    await ensureBillForeignKey(reference);
+  }
+}
+
+async function migrateEquipmentRequestIdsToNumeric(pool) {
+  const references = [
+    {
+      table: "equipment_request_items",
+      index: "equipment_request_item_equipment",
+      indexColumns: "request_id, equipment_id",
+      constraint: "equipment_request_item_request_fk",
+      unique: true,
+    },
+    {
+      table: "equipment_request_history",
+      index: "equipment_request_history_request",
+      indexColumns: "request_id, created_at",
+      constraint: "equipment_request_history_request_fk",
+    },
+    {
+      table: "equipment_issues",
+      index: "equipment_issue_request",
+      indexColumns: "request_id, issued_at",
+      constraint: "equipment_issue_request_fk",
+    },
+    {
+      table: "equipment_request_notifications",
+      index: "equipment_request_notification_request",
+      indexColumns: "request_id, created_at",
+      constraint: "equipment_request_notification_request_fk",
+    },
+  ];
+  const allowedReferenceTables = new Set(references.map((reference) => reference.table));
+  const quoteIdentifier = (value) => `\`${String(value).replace(/`/g, "``")}\``;
+  const [requestColumns] = await pool.execute(
+    `SELECT COLUMN_NAME, COLUMN_TYPE, EXTRA FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_requests'
+       AND COLUMN_NAME IN ('id', 'request_id_numeric')`,
+  );
+  const requestIdColumn = requestColumns.find((column) => column.COLUMN_NAME === "id");
+  if (!requestIdColumn) throw new Error("Cannot migrate equipment request IDs: equipment_requests.id is missing.");
+
+  const [requestReferences] = await pool.execute(
+    `SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'equipment_requests'
+       AND REFERENCED_COLUMN_NAME = 'id'`,
+  );
+  const unsupportedReferences = requestReferences.filter((reference) =>
+    !allowedReferenceTables.has(reference.TABLE_NAME),
+  );
+  if (unsupportedReferences.length) {
+    throw new Error(
+      `Cannot migrate equipment request IDs while ${unsupportedReferences.map((item) => item.TABLE_NAME).join(", ")} still references equipment_requests.id.`,
+    );
+  }
+
+  const tableColumns = new Map();
+  for (const reference of references) {
+    const [tableRows] = await pool.execute(
+      `SELECT COLUMN_NAME, COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+      [reference.table],
+    );
+    tableColumns.set(reference.table, new Map(tableRows.map((column) => [column.COLUMN_NAME, column])));
+  }
+
+  const dropRequestForeignKeys = async () => {
+    const [foreignKeys] = await pool.execute(
+      `SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'equipment_requests'
+         AND REFERENCED_COLUMN_NAME = 'id'`,
+    );
+    for (const foreignKey of foreignKeys) {
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(foreignKey.TABLE_NAME)}
+         DROP FOREIGN KEY ${quoteIdentifier(foreignKey.CONSTRAINT_NAME)}`,
+      );
+    }
+  };
+  const dropRequestIndexes = async (table) => {
+    const [indexes] = await pool.execute(
+      `SELECT DISTINCT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'request_id'
+         AND INDEX_NAME <> 'PRIMARY'`,
+      [table],
+    );
+    for (const index of indexes) {
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(table)} DROP INDEX ${quoteIdentifier(index.INDEX_NAME)}`,
+      );
+    }
+  };
+
+  const isNumericAutoIncrementId =
+    requestIdColumn.COLUMN_TYPE.toLowerCase().startsWith("bigint") &&
+    requestIdColumn.EXTRA.toLowerCase().includes("auto_increment");
+
+  if (!isNumericAutoIncrementId) {
+    if (!/^char\s*\(/i.test(requestIdColumn.COLUMN_TYPE)) {
+      throw new Error(
+        `Cannot migrate equipment_requests.id from unsupported type ${requestIdColumn.COLUMN_TYPE}.`,
+      );
+    }
+    for (const reference of references) {
+      const columns = tableColumns.get(reference.table);
+      if (columns.size && !columns.has("request_id")) {
+        throw new Error(`Cannot migrate equipment request IDs: ${reference.table}.request_id is missing.`);
+      }
+    }
+
+    if (!requestColumns.some((column) => column.COLUMN_NAME === "request_id_numeric")) {
+      await pool.query(
+        `ALTER TABLE equipment_requests
+         ADD COLUMN request_id_numeric BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+         ADD UNIQUE KEY equipment_request_id_numeric_unique (request_id_numeric)`,
+      );
+    }
+
+    for (const reference of references) {
+      const columns = tableColumns.get(reference.table);
+      if (!columns.has("request_id")) continue;
+      if (!columns.has("request_id_numeric")) {
+        await pool.query(
+          `ALTER TABLE ${quoteIdentifier(reference.table)}
+           ADD COLUMN request_id_numeric BIGINT UNSIGNED NULL AFTER request_id`,
+        );
+        columns.set("request_id_numeric", {
+          COLUMN_NAME: "request_id_numeric",
+          COLUMN_TYPE: "bigint unsigned",
+        });
+      }
+      await pool.query(
+        `UPDATE ${quoteIdentifier(reference.table)} child
+         INNER JOIN equipment_requests request ON request.id = child.request_id
+         SET child.request_id_numeric = request.request_id_numeric`,
+      );
+      const [[unmapped]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM ${quoteIdentifier(reference.table)}
+         WHERE request_id IS NOT NULL AND request_id_numeric IS NULL`,
+      );
+      if (Number(unmapped.total) > 0) {
+        throw new Error(
+          `Cannot migrate equipment request IDs: ${reference.table} contains links to missing requests.`,
+        );
+      }
+    }
+
+    await dropRequestForeignKeys();
+    for (const reference of references) {
+      if (tableColumns.get(reference.table).has("request_id")) {
+        await dropRequestIndexes(reference.table);
+      }
+    }
+    await pool.query(
+      `ALTER TABLE equipment_requests
+       DROP PRIMARY KEY,
+       DROP INDEX equipment_request_id_numeric_unique,
+       DROP COLUMN id,
+       CHANGE COLUMN request_id_numeric id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+       ADD PRIMARY KEY (id)`,
+    );
+  }
+
+  for (const reference of references) {
+    const columns = tableColumns.get(reference.table);
+    const column = columns.get("request_id");
+    if (!column) continue;
+    if (column.COLUMN_TYPE.toLowerCase().startsWith("char")) {
+      if (!columns.has("request_id_numeric")) {
+        throw new Error(
+          `Cannot finish equipment request ID migration: ${reference.table}.request_id_numeric mapping is missing.`,
+        );
+      }
+      await dropRequestForeignKeys();
+      await dropRequestIndexes(reference.table);
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(reference.table)}
+         DROP COLUMN request_id,
+         CHANGE COLUMN request_id_numeric request_id BIGINT UNSIGNED NOT NULL,
+         ADD ${reference.unique ? "UNIQUE " : ""}KEY ${quoteIdentifier(reference.index)}
+           (${reference.indexColumns})`,
+      );
+      columns.set("request_id", { COLUMN_NAME: "request_id", COLUMN_TYPE: "bigint unsigned" });
+      columns.delete("request_id_numeric");
+    }
+  }
+
+  for (const reference of references) {
+    if (!tableColumns.get(reference.table).has("request_id")) continue;
+    const [foreignKeys] = await pool.execute(
+      `SELECT 1 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+         AND COLUMN_NAME = 'request_id' AND REFERENCED_TABLE_NAME = 'equipment_requests'
+         AND REFERENCED_COLUMN_NAME = 'id' LIMIT 1`,
+      [reference.table],
+    );
+    if (!foreignKeys.length) {
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(reference.table)}
+         ADD CONSTRAINT ${quoteIdentifier(reference.constraint)}
+         FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE`,
+      );
+    }
+  }
+}
+
 async function ensureEquipmentCategoriesTable(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_categories (
@@ -1901,7 +2348,7 @@ async function initializeDatabase(pool) {
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_requests (
-      id CHAR(36) NOT NULL PRIMARY KEY,
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       hospital_id CHAR(36) NOT NULL,
       employee_id BIGINT UNSIGNED NOT NULL,
       requested_by_user_id BIGINT UNSIGNED NOT NULL,
@@ -1924,10 +2371,12 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await migrateEquipmentRequestIdsToNumeric(pool);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_request_items (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      request_id CHAR(36) NOT NULL,
+      request_id BIGINT UNSIGNED NOT NULL,
       equipment_id CHAR(36) NULL,
       equipment_name VARCHAR(255) NOT NULL,
       equipment_category VARCHAR(255) NULL,
@@ -1973,7 +2422,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_request_history (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      request_id CHAR(36) NOT NULL,
+      request_id BIGINT UNSIGNED NOT NULL,
       hospital_id CHAR(36) NOT NULL,
       actor_user_id BIGINT UNSIGNED NULL,
       actor_role VARCHAR(32) NOT NULL,
@@ -1993,7 +2442,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_issues (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      request_id CHAR(36) NOT NULL,
+      request_id BIGINT UNSIGNED NOT NULL,
       request_item_id CHAR(36) NOT NULL,
       equipment_id CHAR(36) NOT NULL,
       hospital_id CHAR(36) NOT NULL,
@@ -2016,7 +2465,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_request_notifications (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      request_id CHAR(36) NOT NULL,
+      request_id BIGINT UNSIGNED NOT NULL,
       hospital_id CHAR(36) NOT NULL,
       recipient_user_id BIGINT UNSIGNED NOT NULL,
       notification_type VARCHAR(32) NOT NULL,
@@ -3361,7 +3810,7 @@ async function initializeDatabase(pool) {
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billing_bills (
-      id CHAR(36) NOT NULL PRIMARY KEY,
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       invoice_number VARCHAR(64) NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       branch_id BIGINT UNSIGNED NOT NULL,
@@ -3398,10 +3847,12 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await migrateBillingBillIdsToNumeric(pool);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billing_items (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      bill_id CHAR(36) NOT NULL,
+      bill_id BIGINT UNSIGNED NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       branch_id BIGINT UNSIGNED NOT NULL,
       patient_id CHAR(36) NOT NULL,
@@ -3433,7 +3884,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billing_payments (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      bill_id CHAR(36) NOT NULL,
+      bill_id BIGINT UNSIGNED NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       branch_id BIGINT UNSIGNED NOT NULL,
       patient_id CHAR(36) NOT NULL,
@@ -3459,7 +3910,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billing_refunds (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      bill_id CHAR(36) NOT NULL,
+      bill_id BIGINT UNSIGNED NOT NULL,
       payment_id CHAR(36) NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       branch_id BIGINT UNSIGNED NOT NULL,
@@ -3514,7 +3965,7 @@ async function initializeDatabase(pool) {
        AND COLUMN_NAME = 'billing_bill_id'`,
   );
   if (!pharmacyBillingLinkColumns.length) {
-    await pool.query("ALTER TABLE pharmacy_orders ADD COLUMN billing_bill_id CHAR(36) NULL AFTER balance_due");
+    await pool.query("ALTER TABLE pharmacy_orders ADD COLUMN billing_bill_id BIGINT UNSIGNED NULL AFTER balance_due");
   }
   const [pharmacyPaymentStatusColumns] = await pool.execute(
     `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS

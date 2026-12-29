@@ -40,6 +40,11 @@ function requestError(message, status = 400) {
   return error;
 }
 
+function isNumericRequestId(value) {
+  const requestId = String(value || "");
+  return /^[1-9]\d*$/.test(requestId) && Number.isSafeInteger(Number(requestId));
+}
+
 function parseJson(value, fallback) {
   if (Buffer.isBuffer(value)) value = value.toString("utf8");
   if (value && typeof value === "object") return value;
@@ -260,7 +265,7 @@ function createEquipmentRequestService(pool) {
   }
 
   async function loadRequest(access, requestId, executor = pool) {
-    if (!UUID_PATTERN.test(String(requestId || ""))) return null;
+    if (!isNumericRequestId(requestId)) return null;
     const requester = isAdmin(access) ? null : await getRequester(access, executor);
     const scope = getHospitalScope(access, null);
     const where = ["r.id = ?"];
@@ -646,18 +651,17 @@ function createEquipmentRequestService(pool) {
       const payload = normalizePayload(body);
       await assertDepartment(pool, access.hospitalId, payload.department, employee.department);
       const connection = await pool.getConnection();
-      const requestId = randomUUID();
+      let requestId;
       try {
         await connection.beginTransaction();
       const items = await resolveItems(connection, access.hospitalId, payload.items);
       await validateItemStock(connection, access.hospitalId, items);
-        await connection.execute(
+        const [requestResult] = await connection.execute(
           `INSERT INTO equipment_requests
-            (id, hospital_id, employee_id, requested_by_user_id, department, priority, reason,
+            (hospital_id, employee_id, requested_by_user_id, department, priority, reason,
              description, required_date, status, supporting_documents)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
           [
-            requestId,
             access.hospitalId,
             employee.id,
             access.userDbId,
@@ -669,6 +673,7 @@ function createEquipmentRequestService(pool) {
             JSON.stringify(payload.supportingDocuments),
           ],
         );
+        requestId = requestResult.insertId;
         await insertItems(connection, requestId, items);
         const request = { id: requestId, hospital_id: access.hospitalId };
         await writeHistory(connection, access, request, "submitted", null, "pending");

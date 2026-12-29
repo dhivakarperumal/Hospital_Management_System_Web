@@ -541,7 +541,7 @@ export default function EquipmentRequestDetails() {
     );
   }
 
-  const shortId = request.id.slice(0, 8).toUpperCase();
+  const shortId = String(request.id || "").slice(0, 8).toUpperCase();
   const canEdit = !isAdmin && ["pending", "info_requested"].includes(request.status);
   const canReview = isAdmin && request.status === "pending";
   const canPrepare = isAdmin && ["approved", "partially_approved"].includes(request.status);

@@ -685,15 +685,14 @@ function createBillingService(pool) {
           }
         }
         const invoiceNumber = await allocateInvoiceNumber(connection, branchId);
-        const billId = randomUUID();
-        await connection.execute(
+        const [billResult] = await connection.execute(
           `INSERT INTO billing_bills
-            (id, invoice_number, hospital_id, branch_id, patient_id, patient_code, patient_name,
+            (invoice_number, hospital_id, branch_id, patient_id, patient_code, patient_name,
              doctor_id, department, billing_type, admission_number, subtotal, discount_total,
              tax_total, total_amount, balance_due, status, is_final_invoice, finalized_at, created_by, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?, ?, ?)`,
           [
-            billId, invoiceNumber, branchId, branchId, patient.patient_uuid, patient.patient_code,
+            invoiceNumber, branchId, branchId, patient.patient_uuid, patient.patient_code,
             `${patient.first_name} ${patient.last_name}`.trim(), doctorId,
             String(body.department || "").trim().slice(0, 191) || null, billingType, admissionNumber,
             amount(totals.subtotalCents), amount(totals.discountCents), amount(totals.taxCents),
@@ -701,6 +700,7 @@ function createBillingService(pool) {
             billingType === "OP" ? new Date() : null, actor.userId, actor.userId,
           ],
         );
+        const billId = billResult.insertId;
         await insertItems(connection, actor, branchId, patient, billId, items);
         const billHeader = {
           id: billId,
