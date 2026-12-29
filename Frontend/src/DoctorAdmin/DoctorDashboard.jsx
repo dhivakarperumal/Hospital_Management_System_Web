@@ -307,7 +307,15 @@ function MetricGroupPanel({ title, subtitle, icon: Icon, iconTone = "forest", ba
   );
 }
 
-function DoctorDashboardSummary({ doctorName, branchName, metrics, error, refreshing, onRefresh }) {
+function DoctorDashboardSummary({
+  doctorName,
+  branchName,
+  metrics,
+  assignedPatients = [],
+  error,
+  refreshing,
+  onRefresh,
+}) {
   const cards = [
     { label: "Total Appointments", value: metrics?.totalAppointments, icon: CalendarDays },
     { label: "Today's Appointments", value: metrics?.today, icon: CalendarCheck2 },
@@ -363,6 +371,61 @@ function DoctorDashboardSummary({ doctorName, branchName, metrics, error, refres
             </div>
           </article>
         ))}
+      </section>
+
+      <section
+        aria-label="Assigned patients"
+        className="superadmin-dashboard-panel overflow-hidden rounded-3xl border"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4">
+          <div>
+            <h2 className="superadmin-heading text-base font-black">My Patients</h2>
+            <p className="superadmin-text-muted mt-1 text-xs">
+              Patients registered under your care
+            </p>
+          </div>
+          <span className="superadmin-dashboard-badge-primary rounded-full border px-3 py-1 text-xs font-bold">
+            {formatCount(assignedPatients.length)} patients
+          </span>
+        </div>
+
+        {assignedPatients.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-left text-xs">
+              <thead className="superadmin-text-subtle bg-[var(--color-background)] text-[10px] font-bold uppercase tracking-wider">
+                <tr>
+                  <th scope="col" className="px-5 py-3">Patient</th>
+                  <th scope="col" className="px-4 py-3">Patient ID</th>
+                  <th scope="col" className="px-4 py-3">Department</th>
+                  <th scope="col" className="px-4 py-3">Mobile</th>
+                  <th scope="col" className="px-4 py-3">Visit date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border)]">
+                {assignedPatients.map((patient) => (
+                  <tr key={patient.id} className="superadmin-table-row">
+                    <td className="px-5 py-3">
+                      <span className="superadmin-heading font-bold">
+                        {[patient.firstName, patient.lastName].filter(Boolean).join(" ") || "Patient"}
+                      </span>
+                    </td>
+                    <td className="superadmin-text-muted px-4 py-3">{patient.patientCode || "—"}</td>
+                    <td className="superadmin-text-muted px-4 py-3">{patient.department || "—"}</td>
+                    <td className="superadmin-text-muted px-4 py-3">{patient.mobileNumber || "—"}</td>
+                    <td className="superadmin-text-muted px-4 py-3">
+                      {formatDate(patient.appointmentDate || patient.assignedAt)}
+                      {patient.appointmentTime ? ` · ${String(patient.appointmentTime).slice(0, 5)}` : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="superadmin-text-muted px-5 py-8 text-center text-sm">
+            No patients are currently assigned to you.
+          </p>
+        )}
       </section>
     </div>
   );
@@ -507,6 +570,7 @@ export default function Dashboard() {
         doctorName={data?.doctor?.name || profileName || "Doctor"}
         branchName={data?.branch?.name}
         metrics={data?.metrics}
+        assignedPatients={Array.isArray(data?.assignedPatients) ? data.assignedPatients : []}
         error={error}
         refreshing={refreshing}
         onRefresh={() => void loadDashboard(true)}

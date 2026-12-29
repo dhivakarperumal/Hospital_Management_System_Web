@@ -32,7 +32,6 @@ const NAV_GROUPS = [
     heading: "Main Menu",
     items: [
       { path: "/doctor", label: "Dashboard", icon: LayoutDashboard, exact: true },
-      { label: "Quick Registration", icon: UserPlus, soon: true },
       {
         label: "Patient Management",
         icon: Users,
@@ -49,26 +48,8 @@ const NAV_GROUPS = [
   {
     heading: "Clinical Services",
     items: [
-      {
-        label: "Appointment Management",
-        icon: CalendarDays,
-        children: soonItems(
-          [
-            "All Appointments", "Book Appointment", "Today's Appointments",
-            "Upcoming Appointments", "Appointment Calendar", "Walk-in Patients",
-            "Cancelled Appointments",
-          ],
-          CalendarDays,
-        ),
-      },
-      {
-        label: "Patient Queue Management",
-        icon: ClipboardList,
-        children: soonItems(
-          ["Today's Queue", "Waiting Patients", "Current Patient", "Completed Patients", "Missed Patients", "Token Management"],
-          ClipboardList,
-        ),
-      },
+     
+     
       {
         label: "Doctor Consultation",
         icon: Stethoscope,
@@ -122,17 +103,7 @@ const NAV_GROUPS = [
           CalendarDays,
         ),
       },
-      {
-        label: "Medical Records",
-        icon: FolderHeart,
-        children: soonItems(
-          [
-            "Patient Medical Records", "Medical History", "X-Ray Reports", "Scan Reports",
-            "ECG Reports", "Uploaded Documents", "Medical Certificates",
-          ],
-          FolderHeart,
-        ),
-      },
+      
     ],
   },
   {
@@ -149,17 +120,7 @@ const NAV_GROUPS = [
           Wrench,
         ),
       },
-      {
-        label: "Expense Management",
-        icon: Receipt,
-        children: soonItems(
-          [
-            "Expense Dashboard", "Add New Expense", "Expense Categories", "Expense Transactions",
-            "Vendor Management", "Expense Reports",
-          ],
-          Receipt,
-        ),
-      },
+      
       {
         label: "Reports & Analytics",
         icon: BarChart3,

@@ -143,11 +143,14 @@ function createAppointmentService(pool) {
        FROM hospital_employees e
        INNER JOIN users u ON u.id = e.user_id
        WHERE u.hospital_id = ? AND u.status = 'active' AND e.account_status = 'active'
-         AND u.user_id = ? AND e.department = ?
+         AND u.user_id = ?
+         AND (LOWER(TRIM(e.department)) = LOWER(TRIM(?))
+           OR LOWER(TRIM(e.professional_specialization)) = LOWER(TRIM(?))
+           OR JSON_SEARCH(e.education, 'one', ?, NULL, '$[*].specialization') IS NOT NULL)
          AND (LOWER(e.designation) LIKE '%doctor%' OR LOWER(e.role) = 'doctor'
            OR LOWER(e.login_role) = 'doctor' OR e.professional_registration_number IS NOT NULL)
        LIMIT 1`,
-      [hospitalId, doctorId, departmentId],
+      [hospitalId, doctorId, departmentId, departmentId, departmentId],
     );
     if (!rows[0]) {
       const error = new Error("The selected doctor is not active in this hospital department.");
@@ -407,18 +410,26 @@ function createAppointmentService(pool) {
       await getBranch(pool, actor.hospital_id);
       const [rows] = await pool.execute(
         `SELECT u.user_id AS id, CONCAT(e.first_name, ' ', COALESCE(e.last_name, '')) AS name,
-                e.department, e.professional_specialization AS specialization,
+                e.department, e.professional_specialization AS specialization, e.education,
                 e.designation
          FROM hospital_employees e
          INNER JOIN users u ON u.id = e.user_id
          WHERE u.hospital_id = ? AND u.status = 'active' AND e.account_status = 'active'
-           AND (? = '' OR e.department = ?)
+           AND (? = '' OR LOWER(TRIM(e.department)) = LOWER(TRIM(?))
+             OR LOWER(TRIM(e.professional_specialization)) = LOWER(TRIM(?))
+             OR JSON_SEARCH(e.education, 'one', ?, NULL, '$[*].specialization') IS NOT NULL)
            AND (LOWER(e.designation) LIKE '%doctor%' OR LOWER(e.role) = 'doctor'
-             OR LOWER(e.login_role) = 'doctor')
+             OR LOWER(e.login_role) = 'doctor' OR e.professional_registration_number IS NOT NULL)
          ORDER BY e.first_name, e.last_name`,
-        [actor.hospital_id, String(departmentId), String(departmentId)],
+        [
+          actor.hospital_id,
+          String(departmentId),
+          String(departmentId),
+          String(departmentId),
+          String(departmentId),
+        ],
       );
-      return rows;
+      return rows.map(({ education, ...doctor }) => doctor);
     },
 
     async availableSlots(actorUserId, { doctorId, date }) {

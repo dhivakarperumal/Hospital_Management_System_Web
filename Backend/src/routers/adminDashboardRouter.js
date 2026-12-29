@@ -98,7 +98,11 @@ function createAdminDashboardRouter(pool) {
   router.get("/doctor/dashboard", requireDoctor, async (request, response, next) => {
     try {
       const [users] = await pool.execute(
-        "SELECT user_id, hospital_id, username FROM users WHERE user_id = ? AND LOWER(role) = 'doctor' LIMIT 1",
+        `SELECT u.user_id, u.hospital_id, u.username,
+                COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''), u.username) AS doctor_name
+         FROM users u
+         LEFT JOIN hospital_employees e ON e.user_id = u.id
+         WHERE u.user_id = ? AND LOWER(u.role) = 'doctor' LIMIT 1`,
         [request.auth.user_id],
       );
       const doctor = users[0];
@@ -136,11 +140,37 @@ function createAdminDashboardRouter(pool) {
         Object.entries(summary).map(([key, value]) => [key, Number(value) || 0]),
       );
 
+      const [assignedPatients] = await pool.execute(
+        `SELECT p.patient_uuid AS id, p.patient_code AS patientCode,
+                p.first_name AS firstName, p.last_name AS lastName,
+                p.mobile_number AS mobileNumber,
+                JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.department')) AS department,
+                COALESCE(DATE_FORMAT(a.last_appointment_date, '%Y-%m-%d'),
+                  NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentDate')), '')) AS appointmentDate,
+                JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentTime')) AS appointmentTime,
+                p.created_at AS assignedAt
+         FROM patients p
+         LEFT JOIN (
+           SELECT patient_id, MAX(appointment_date) AS last_appointment_date
+           FROM appointments
+           WHERE hospital_id = ? AND doctor_id = ?
+           GROUP BY patient_id
+         ) a ON a.patient_id = p.patient_uuid
+         WHERE p.hospital_id = ?
+           AND (a.patient_id IS NOT NULL
+             OR LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorName')))) = LOWER(?)
+             OR JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')) = ?)
+         ORDER BY COALESCE(a.last_appointment_date, p.created_at) DESC
+         LIMIT 100`,
+        [doctor.hospital_id, doctor.user_id, doctor.hospital_id, doctor.doctor_name, doctor.user_id],
+      );
+
       return response.json({
         data: {
-          doctor: { name: doctor.username },
+          doctor: { name: doctor.doctor_name },
           branch: { name: branches[0].shop_name },
           metrics,
+          assignedPatients,
         },
       });
     } catch (error) {
