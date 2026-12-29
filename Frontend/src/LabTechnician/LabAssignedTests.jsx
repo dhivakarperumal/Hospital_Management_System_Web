@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, Clock3, FileUp, FlaskConical, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api";
+import { CollectSampleModal } from "./LabWorkflowModals";
 
 const PAGE_SIZE = 25;
 const STATUS_OPTIONS = [
@@ -58,6 +59,7 @@ export default function LabAssignedTests() {
   const [updatingId, setUpdatingId] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [collectingSample, setCollectingSample] = useState(null);
   const [uploading, setUploading] = useState(null);
   const [reportFile, setReportFile] = useState(null);
   const [resultSummary, setResultSummary] = useState("");
@@ -172,7 +174,17 @@ export default function LabAssignedTests() {
         </div>
       );
     }
-    if (item.status === "Accepted") return actionButton(item, "Sample Collected", "Sample Collected", "bg-cyan-700 text-white hover:bg-cyan-800");
+    if (item.status === "Accepted") {
+      return (
+        <button
+          type="button"
+          onClick={() => setCollectingSample(item)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-cyan-800"
+        >
+          <CheckCircle2 size={12} aria-hidden="true" /> Sample Collected
+        </button>
+      );
+    }
     if (item.status === "Sample Collected") return actionButton(item, "Start Processing", "Processing", "bg-amber-600 text-white hover:bg-amber-700");
     if (item.status === "Processing") return actionButton(item, "Complete Test", "Completed", "bg-indigo-700 text-white hover:bg-indigo-800");
     if (item.status === "Completed") {
@@ -354,6 +366,13 @@ export default function LabAssignedTests() {
             </form>
           </section>
         </div>
+      )}
+      {collectingSample && (
+        <CollectSampleModal
+          item={collectingSample}
+          onClose={() => setCollectingSample(null)}
+          onSaved={refresh}
+        />
       )}
     </div>
   );
