@@ -502,6 +502,7 @@ export default function PharmacistBilling() {
                 { value: "paid", label: "Paid" },
                 { value: "partial", label: "Partial" },
                 { value: "unpaid", label: "Unpaid" },
+                { value: "billed", label: "Transferred to hospital billing" },
               ]}
               value={paymentStatusFilter}
             />
@@ -834,7 +835,12 @@ export default function PharmacistBilling() {
                 This is a draft. Stock will only be deducted when you confirm the bill.
               </p>
             )}
-            {currentOrder.orderStatus === "confirmed" && Number(currentOrder.balanceDue) === 0 && (
+            {currentOrder.orderStatus === "confirmed" && currentOrder.billingBillId && (
+              <p className="rounded-xl border border-[#087EBD]/25 bg-[#e9f5fc] px-3.5 py-2.5 text-xs font-semibold text-[#082B59]">
+                The outstanding amount has been transferred to the hospital billing invoice. Collect payment there.
+              </p>
+            )}
+            {currentOrder.orderStatus === "confirmed" && !currentOrder.billingBillId && Number(currentOrder.balanceDue) === 0 && (
               <p className="rounded-xl border border-[#00877F]/25 bg-[#e5f6f3] px-3.5 py-2.5 text-xs font-semibold text-[#006660]">
                 Bill is fully paid and stock has been deducted.
               </p>

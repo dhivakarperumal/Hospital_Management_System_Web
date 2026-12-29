@@ -1355,7 +1355,7 @@ async function initializeDatabase(pool) {
       total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
       amount_paid DECIMAL(12,2) NOT NULL DEFAULT 0,
       balance_due DECIMAL(12,2) NOT NULL DEFAULT 0,
-      payment_status ENUM('unpaid', 'partial', 'paid', 'refunded') NOT NULL DEFAULT 'unpaid',
+      payment_status ENUM('unpaid', 'partial', 'paid', 'refunded', 'billed') NOT NULL DEFAULT 'unpaid',
       order_status ENUM('draft', 'confirmed', 'dispensed', 'cancelled') NOT NULL DEFAULT 'draft',
       pharmacist_id BIGINT UNSIGNED NOT NULL,
       pharmacist_name VARCHAR(191) NOT NULL,
@@ -2937,6 +2937,207 @@ async function initializeDatabase(pool) {
   );
   if (treatmentFollowupUnique.length) {
     await pool.query("ALTER TABLE treatment_followups DROP INDEX treatment_followup_unique");
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS billing_sequences (
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      sequence_year SMALLINT UNSIGNED NOT NULL,
+      last_number BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      PRIMARY KEY (hospital_id, branch_id, sequence_year),
+      CONSTRAINT billing_sequence_branch_fk
+        FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS billing_bills (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      invoice_number VARCHAR(64) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      patient_code VARCHAR(24) NULL,
+      patient_name VARCHAR(191) NOT NULL,
+      doctor_id VARCHAR(255) NULL,
+      department VARCHAR(191) NULL,
+      billing_type ENUM('OP','IP') NOT NULL DEFAULT 'OP',
+      admission_number VARCHAR(64) NULL,
+      subtotal DECIMAL(14,2) NOT NULL DEFAULT 0,
+      discount_total DECIMAL(14,2) NOT NULL DEFAULT 0,
+      tax_total DECIMAL(14,2) NOT NULL DEFAULT 0,
+      total_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+      amount_paid DECIMAL(14,2) NOT NULL DEFAULT 0,
+      balance_due DECIMAL(14,2) NOT NULL DEFAULT 0,
+      status ENUM('unpaid','partial','paid','cancelled') NOT NULL DEFAULT 'unpaid',
+      is_final_invoice BOOLEAN NOT NULL DEFAULT FALSE,
+      finalized_at TIMESTAMP NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY billing_invoice_number (hospital_id, invoice_number),
+      UNIQUE KEY billing_bill_id_scope (id, hospital_id),
+      KEY billing_bill_scope_date (hospital_id, branch_id, created_at, status),
+      KEY billing_bill_patient_date (hospital_id, patient_id, created_at),
+      KEY billing_bill_doctor_date (hospital_id, doctor_id, created_at),
+      KEY billing_bill_type_status (hospital_id, branch_id, billing_type, status),
+      CONSTRAINT billing_bill_branch_fk
+        FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE RESTRICT,
+      CONSTRAINT billing_bill_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS billing_items (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      bill_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      source_type VARCHAR(32) NOT NULL DEFAULT 'manual',
+      source_id VARCHAR(64) NULL,
+      duplicate_allowed BOOLEAN NOT NULL DEFAULT FALSE,
+      category VARCHAR(64) NOT NULL,
+      service_name VARCHAR(191) NOT NULL,
+      quantity DECIMAL(10,3) NOT NULL,
+      unit_price DECIMAL(14,2) NOT NULL,
+      discount_percent DECIMAL(6,3) NOT NULL DEFAULT 0,
+      tax_percent DECIMAL(6,3) NOT NULL DEFAULT 0,
+      line_subtotal DECIMAL(14,2) NOT NULL,
+      discount_amount DECIMAL(14,2) NOT NULL,
+      tax_amount DECIMAL(14,2) NOT NULL,
+      line_total DECIMAL(14,2) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY billing_item_bill (bill_id, created_at),
+      KEY billing_item_scope_source (hospital_id, source_type, source_id),
+      CONSTRAINT billing_item_bill_fk
+        FOREIGN KEY (bill_id, hospital_id) REFERENCES billing_bills(id, hospital_id) ON DELETE RESTRICT,
+      CONSTRAINT billing_item_branch_fk
+        FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE RESTRICT,
+      CONSTRAINT billing_item_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS billing_payments (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      bill_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      amount DECIMAL(14,2) NOT NULL,
+      payment_method ENUM('cash','upi','card','bank_transfer','insurance') NOT NULL,
+      transaction_reference VARCHAR(191) NULL,
+      status ENUM('completed','partially_refunded','refunded','voided') NOT NULL DEFAULT 'completed',
+      received_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY billing_payment_id_scope (id, hospital_id),
+      KEY billing_payment_bill (bill_id, created_at),
+      KEY billing_payment_scope_date (hospital_id, branch_id, created_at, status),
+      KEY billing_payment_method_date (hospital_id, payment_method, created_at),
+      CONSTRAINT billing_payment_bill_fk
+        FOREIGN KEY (bill_id, hospital_id) REFERENCES billing_bills(id, hospital_id) ON DELETE RESTRICT,
+      CONSTRAINT billing_payment_branch_fk
+        FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE RESTRICT,
+      CONSTRAINT billing_payment_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS billing_refunds (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      bill_id CHAR(36) NOT NULL,
+      payment_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      amount DECIMAL(14,2) NOT NULL,
+      reason VARCHAR(500) NOT NULL,
+      status ENUM('pending','approved','rejected','processed') NOT NULL DEFAULT 'pending',
+      requested_by VARCHAR(255) NOT NULL,
+      reviewed_by VARCHAR(255) NULL,
+      reviewed_at TIMESTAMP NULL,
+      review_notes VARCHAR(500) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      processed_at TIMESTAMP NULL,
+      KEY billing_refund_bill (bill_id, created_at),
+      KEY billing_refund_scope_status (hospital_id, branch_id, status, created_at),
+      CONSTRAINT billing_refund_bill_fk
+        FOREIGN KEY (bill_id, hospital_id) REFERENCES billing_bills(id, hospital_id) ON DELETE RESTRICT,
+      CONSTRAINT billing_refund_payment_fk
+        FOREIGN KEY (payment_id, hospital_id) REFERENCES billing_payments(id, hospital_id) ON DELETE RESTRICT,
+      CONSTRAINT billing_refund_branch_fk
+        FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE RESTRICT,
+      CONSTRAINT billing_refund_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS billing_audit_logs (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      branch_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NULL,
+      entity_type VARCHAR(32) NOT NULL,
+      entity_id VARCHAR(64) NOT NULL,
+      action VARCHAR(64) NOT NULL,
+      actor_user_id VARCHAR(255) NOT NULL,
+      actor_role VARCHAR(32) NOT NULL,
+      details JSON NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY billing_audit_entity (hospital_id, entity_type, entity_id, created_at),
+      KEY billing_audit_scope_date (hospital_id, branch_id, created_at),
+      CONSTRAINT billing_audit_branch_fk
+        FOREIGN KEY (branch_id) REFERENCES hospital_branches(id) ON DELETE RESTRICT,
+      CONSTRAINT billing_audit_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  const [pharmacyBillingLinkColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pharmacy_orders'
+       AND COLUMN_NAME = 'billing_bill_id'`,
+  );
+  if (!pharmacyBillingLinkColumns.length) {
+    await pool.query("ALTER TABLE pharmacy_orders ADD COLUMN billing_bill_id CHAR(36) NULL AFTER balance_due");
+  }
+  const [pharmacyPaymentStatusColumns] = await pool.execute(
+    `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pharmacy_orders'
+       AND COLUMN_NAME = 'payment_status'`,
+  );
+  if (pharmacyPaymentStatusColumns[0] &&
+    !String(pharmacyPaymentStatusColumns[0].COLUMN_TYPE).includes("'billed'")) {
+    await pool.query(
+      `ALTER TABLE pharmacy_orders MODIFY COLUMN payment_status
+       ENUM('unpaid','partial','paid','refunded','billed') NOT NULL DEFAULT 'unpaid'`,
+    );
+  }
+  const [pharmacyBillingLinkIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pharmacy_orders'
+       AND INDEX_NAME = 'pharmacy_orders_billing_bill'`,
+  );
+  if (!pharmacyBillingLinkIndexes.length) {
+    await pool.query("ALTER TABLE pharmacy_orders ADD KEY pharmacy_orders_billing_bill (billing_bill_id)");
+  }
+  const [pharmacyBillingLinkConstraints] = await pool.execute(
+    `SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pharmacy_orders'
+       AND CONSTRAINT_NAME = 'pharmacy_orders_billing_bill_fk'`,
+  );
+  if (!pharmacyBillingLinkConstraints.length) {
+    await pool.query(
+      `ALTER TABLE pharmacy_orders ADD CONSTRAINT pharmacy_orders_billing_bill_fk
+       FOREIGN KEY (billing_bill_id) REFERENCES billing_bills(id) ON DELETE SET NULL`,
+    );
   }
 
   const superAdminEmail = "superadmin@gmail.com";

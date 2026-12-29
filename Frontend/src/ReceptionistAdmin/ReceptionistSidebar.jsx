@@ -52,7 +52,7 @@ const NAV_GROUPS = [
       },
       { path: "/receptionist/attendance/summary", label: "Attendance", icon: Clock3, exact: true },
       { path: "/receptionist/doctors", label: "Doctor Management", icon: Stethoscope, exact: true },
-      { label: "Billing & Payments", icon: CreditCard, soon: true },
+      { path: "/receptionist/billing", label: "Billing & Payments", icon: CreditCard },
       { label: "Laboratory", icon: FlaskConical, soon: true },
       { label: "Reports", icon: BarChart3, soon: true },
     ],

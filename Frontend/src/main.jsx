@@ -38,6 +38,8 @@ const ReceptionistDischargedPatients = React.lazy(() => import("./ReceptionistAd
 const ReceptionistAddPatient = React.lazy(() => import("./ReceptionistAdmin/Patients/AddPatient.jsx"));
 const ReceptionistPatientDetails = React.lazy(() => import("./ReceptionistAdmin/Patients/PatientDetails.jsx"));
 const ReceptionistDoctorManagement = React.lazy(() => import("./ReceptionistAdmin/ReceptionistDoctorManagement.jsx"));
+const ReceptionistBilling = React.lazy(() => import("./ReceptionistAdmin/Billing/AllBlling.jsx"));
+const ReceptionistAddBilling = React.lazy(() => import("./ReceptionistAdmin/Billing/AddBilling.jsx"));
 const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
 const PharmacistDashboard = React.lazy(() => import("./Pharmacist/PharmacistDashboard.jsx"));
 const MedicineTypeForm = React.lazy(() => import("./Pharmacist/Medicine/MedicineTypeForm.jsx"));
@@ -185,6 +187,8 @@ const router = createHashRouter([
       { path: "appointments/:id/edit", element: <AddAppointment basePath="/receptionist/appointments" /> },
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
       { path: "doctors", element: <ReceptionistDoctorManagement /> },
+      { path: "billing", element: <ReceptionistBilling /> },
+      { path: "billing/new", element: <ReceptionistAddBilling /> },
     ],
   },
   {

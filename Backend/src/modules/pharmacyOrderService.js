@@ -50,6 +50,7 @@ function createPharmacyOrderService(pool, codeSettingsService = null) {
       amountPaid: orders[0].amount_paid,
       balanceDue: orders[0].balance_due,
       paymentStatus: orders[0].payment_status,
+      billingBillId: orders[0].billing_bill_id,
       orderStatus: orders[0].order_status,
       pharmacistId: orders[0].pharmacist_id,
       pharmacistName: orders[0].pharmacist_name,
@@ -377,6 +378,11 @@ function createPharmacyOrderService(pool, codeSettingsService = null) {
         }
         if (order.order_status !== "confirmed") {
           const error = new Error("Only confirmed bills can receive payments.");
+          error.status = 409;
+          throw error;
+        }
+        if (order.billing_bill_id) {
+          const error = new Error("This pharmacy order is linked to the hospital billing invoice.");
           error.status = 409;
           throw error;
         }

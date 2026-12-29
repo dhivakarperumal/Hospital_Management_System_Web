@@ -69,6 +69,10 @@ const createPharmacistReceiptSettingsRouter = require("./src/routers/pharmacistR
 const { createFinanceService } = require("./src/modules/financeService");
 const { createFinanceController } = require("./src/controllers/financeController");
 const createFinanceRouter = require("./src/routers/financeRouter");
+const { createBillingService } = require("./src/modules/billingService");
+const { createBillingController } = require("./src/controllers/billingController");
+const createBillingRouter = require("./src/routers/billingRouter");
+const { createBillingAccess } = require("./src/routers/billingAccess");
 const { createSalaryService } = require("./src/modules/salaryService");
 const { createSalaryController } = require("./src/controllers/salaryController");
 const createSalaryRouter = require("./src/routers/salaryRouter");
@@ -130,6 +134,9 @@ const pharmacyOrderService = createPharmacyOrderService(pool, pharmacistCodeSett
 const pharmacyOrderController = createPharmacyOrderController(pharmacyOrderService);
 const financeService = createFinanceService(pool);
 const financeController = createFinanceController(financeService);
+const billingService = createBillingService(pool);
+const billingController = createBillingController(billingService);
+const billingAccess = createBillingAccess(pool);
 const salaryService = createSalaryService(pool);
 const salaryController = createSalaryController(salaryService);
 const attendanceService = createAttendanceService(pool);
@@ -183,6 +190,7 @@ app.use("/api", createPharmacyOrderRouter(pharmacyOrderController));
 app.use("/api", createPharmacistCodeSettingsRouter(pharmacistCodeSettingsController));
 app.use("/api", createPharmacistReceiptSettingsRouter(pharmacistReceiptSettingsController));
 app.use("/api", createFinanceRouter(financeController));
+app.use("/api", createBillingRouter(billingController, billingAccess));
 app.use("/api", createSalaryRouter(salaryController));
 app.use("/api", createAttendanceRouter(attendanceController));
 app.use("/api", createEquipmentRouter(equipmentController, equipmentAccess));
