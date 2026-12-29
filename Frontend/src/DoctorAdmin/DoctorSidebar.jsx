@@ -55,13 +55,16 @@ const NAV_GROUPS = [
       {
         label: "Doctor Consultation",
         icon: Stethoscope,
-        children: soonItems(
-          [
-            "New Consultation", "Consultation History", "Patient Vitals", "Clinical Examination",
-            "Diagnosis Management", "Treatment Management", "Previous Consultation",
-          ],
-          Stethoscope,
-        ),
+        children: [
+          { path: "/doctor/patients", label: "Treatment Management", icon: Stethoscope },
+          ...soonItems(
+            [
+              "New Consultation", "Consultation History", "Patient Vitals", "Clinical Examination",
+              "Diagnosis Management", "Previous Consultation",
+            ],
+            Stethoscope,
+          ),
+        ],
       },
       {
         label: "Prescription Management",

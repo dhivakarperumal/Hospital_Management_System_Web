@@ -49,18 +49,16 @@ const NAV_GROUPS = [
           { path: "/receptionist/appointments/add", label: "Book Appointment", exact: true },
         ],
       },
-      { label: "Token & Queue", icon: ClipboardList, soon: true },
       { label: "Doctor Management", icon: Stethoscope, soon: true },
-      { label: "OP Management", icon: ClipboardList, soon: true },
-      { label: "IP Management", icon: BedDouble, soon: true },
+     
       { label: "Billing & Payments", icon: CreditCard, soon: true },
       { label: "Laboratory", icon: FlaskConical, soon: true },
       { label: "Pharmacy", icon: Pill, soon: true },
       { label: "Emergency", icon: Ambulance, soon: true },
       { label: "Patient Enquiries", icon: MessageSquare, soon: true },
       { label: "Insurance & TPA", icon: ShieldCheck, soon: true },
-      { label: "Documents", icon: FileText, soon: true },
-      { label: "Communication", icon: MessageSquare, soon: true },
+     
+    
       { label: "Reports", icon: BarChart3, soon: true },
     ],
   },

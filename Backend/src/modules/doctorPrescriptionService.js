@@ -22,7 +22,7 @@ function createDoctorPrescriptionService(pool) {
   async function listMedicines(executor, hospitalId) {
     const [medicines] = await executor.execute(
       `SELECT id, name, generic_name AS genericName, brand_name AS brandName,
-              dosage_instruction AS dosageInstruction
+              category, medicine_type AS medicineType, dosage_instruction AS dosageInstruction
        FROM medicines
        WHERE status = 'active' AND (hospital_id IS NULL OR hospital_id = ?)
        ORDER BY name`,

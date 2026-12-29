@@ -25,6 +25,7 @@ const DoctorPanel = React.lazy(() => import("./DoctorAdmin/DoctorPanel.jsx"));
 const DoctorDashboard = React.lazy(() => import("./DoctorAdmin/DoctorDashboard.jsx"));
 const DoctorPatients = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorPatients.jsx"));
 const DoctorLabReports = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorLabReports.jsx"));
+const DoctorTreatmentPage = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorTreatmentPage.jsx"));
 const ReceptionistPanel = React.lazy(() => import("./ReceptionistAdmin/ReceptionistAdminPanel.jsx"));
 const ReceptionistDashboard = React.lazy(() => import("./ReceptionistAdmin/ReceptionistDashboard.jsx"));
 const ReceptionistAllPatient = React.lazy(() => import("./ReceptionistAdmin/Patients/AllPatient.jsx"));
@@ -132,6 +133,7 @@ const router = createHashRouter([
     children: [
       { index: true, element: <DoctorDashboard /> },
       { path: "patients", element: <DoctorPatients /> },
+      { path: "patients/:patientId/treatment", element: <DoctorTreatmentPage /> },
       { path: "lab-reports", element: <DoctorLabReports /> },
     ],
    },

@@ -11,6 +11,7 @@ import {
   Phone,
   RefreshCw,
   Search,
+  Stethoscope,
   Users,
   X,
 } from "lucide-react";
@@ -449,6 +450,13 @@ export default function DoctorPatients() {
                           className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-indigo-800"
                         >
                           <Pill size={12} aria-hidden="true" /> Prescription
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}/treatment`)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-cyan-800"
+                        >
+                          <Stethoscope size={12} aria-hidden="true" /> Treatment
                         </button>
                         <button
                           type="button"
