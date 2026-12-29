@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronDown,
   ClipboardList,
+  Clock3,
   FlaskConical,
   FileText,
   FolderHeart,
@@ -45,6 +46,7 @@ const NAV_GROUPS = [
           ),
         ],
       },
+      { path: "/doctor/attendance/summary", label: "Attendance", icon: Clock3, exact: true },
     ],
   },
   {

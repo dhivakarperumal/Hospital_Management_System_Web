@@ -130,6 +130,7 @@ const router = createHashRouter([
     children: [
       { index: true, element: <DoctorDashboard /> },
       { path: "patients", element: <DoctorPatients /> },
+      { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
     ],
    },
 
@@ -150,6 +151,7 @@ const router = createHashRouter([
       { path: "appointments", element: <AllAppointment basePath="/receptionist/appointments" /> },
       { path: "appointments/add", element: <AddAppointment basePath="/receptionist/appointments" /> },
       { path: "appointments/:id/edit", element: <AddAppointment basePath="/receptionist/appointments" /> },
+      { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
     ],
   },
   {
