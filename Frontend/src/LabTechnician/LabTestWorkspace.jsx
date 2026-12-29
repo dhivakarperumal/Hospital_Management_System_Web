@@ -71,6 +71,31 @@ function nowLocalInput() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
+function formatDateTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+}
+
+function DetailField({ label, value, className = "" }) {
+  return (
+    <div className={`rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5 ${className}`}>
+      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-xs font-semibold text-[#082B59]">
+        {value === null || value === undefined || value === "" ? "—" : value}
+      </p>
+    </div>
+  );
+}
+
 export default function LabTestWorkspace({
   sectionLabel,
   title,
@@ -139,6 +164,7 @@ export default function LabTestWorkspace({
           doctorName: item.doctorName || "—",
           parameter: item.testName || title,
           notes: item.additionalNotes || item.instructions || "",
+          resultSummary: item.reportSummary || item.sampleResultSummary || "",
           status: item.status || "Assigned",
           priority: item.priority || "Normal",
           requestedAt: formatDate(item.assignedAt || item.dueDate),
@@ -199,6 +225,40 @@ export default function LabTestWorkspace({
         requestedAt: items
           .map((item) => item.requestedAt)
           .find(Boolean) || first.requestedAt,
+        groupedTests: items.map((item) => ({
+          code: item.code,
+          name: item.parameter,
+          reportId: item.reportId,
+          reportUploadedAt: item.reportUploadedAt,
+          status: item.status,
+          priority: item.priority,
+          department: item.department,
+          dueDate: item.dueDate,
+          requestedAt: item.requestedAt,
+          containerId: item.containerId,
+          containerType: item.containerType,
+          sampleVolumeMl: item.sampleVolumeMl,
+          collectedAt: item.collectedAt,
+          resultDate: item.resultDate,
+          resultSummary: item.resultSummary || item.sampleResultSummary,
+          doctorReviewStatus: item.doctorReviewStatus,
+          doctorComments: item.doctorComments,
+          sampleQuality: item.sampleQuality,
+          storageLocation: item.storageLocation,
+          collectionSite: item.collectionSite,
+          reportAmount: item.reportAmount,
+          paymentStatus: item.paymentStatus,
+          amountPaid: item.amountPaid,
+          paymentMethod: item.paymentMethod,
+          paymentReference: item.paymentReference,
+          paymentDate: item.paymentDate,
+          handoverStatus: item.handoverStatus,
+          handedOverAt: item.handedOverAt,
+          handoverMode: item.handoverMode,
+          receivedByName: item.receivedByName,
+          receivedByRelation: item.receivedByRelation,
+          receivedByMobile: item.receivedByMobile,
+        })),
       }];
     });
   }, [doctorRequests, sampleType]);
@@ -703,7 +763,7 @@ export default function LabTestWorkspace({
 
       {isAddOpen && (
         <FormModal
-          className="max-w-lg"
+          className="max-w-3xl"
           footer={(
             <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
               <button
@@ -797,7 +857,7 @@ export default function LabTestWorkspace({
 
       {viewingRecord && (
         <FormModal
-          className="max-w-lg"
+          className="max-w-3xl"
           footer={(
             <div className="flex justify-end">
               <button
@@ -815,41 +875,97 @@ export default function LabTestWorkspace({
           subtitle={viewingRecord.requestedAt}
           title={viewingRecord.code}
         >
-          <div className="space-y-3 p-5 text-sm sm:p-6">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient ID</p>
-                <p className="mt-1 font-mono font-semibold text-[#082B59]">{viewingRecord.patientId}</p>
+          <div className="max-h-[70vh] space-y-4 overflow-y-auto p-5 text-sm sm:p-6">
+            <section>
+              <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Patient &amp; Request</h4>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <DetailField label="Patient ID" value={viewingRecord.patientId} />
+                <DetailField label="Patient Name" value={viewingRecord.patientName} />
+                <DetailField label="Doctor ID" value={viewingRecord.doctorId} />
+                <DetailField label="Doctor Name" value={viewingRecord.doctorName} />
+                <DetailField label="Department" value={viewingRecord.department} />
+                <DetailField label="Test Category" value={viewingRecord.sampleType} />
+                <DetailField label="Test Name(s)" value={viewingRecord.parameter} className="sm:col-span-2" />
+                <DetailField label="Status" value={<StatusBadge status={viewingRecord.status} />} />
+                <DetailField label="Priority" value={viewingRecord.priority} />
+                <DetailField label="Assigned Date" value={formatDateTime(viewingRecord.assignedAt)} />
+                <DetailField label="Required Date" value={formatDate(viewingRecord.dueDate)} />
               </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient Name</p>
-                <p className="mt-1 font-bold text-[#082B59]">{viewingRecord.patientName}</p>
+            </section>
+
+            {viewingRecord.groupedTests?.length > 1 && (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Grouped Blood Tests</h4>
+                <div className="space-y-2">
+                  {viewingRecord.groupedTests.map((test) => (
+                    <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5" key={test.code}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#082B59]">{test.name}</p>
+                        <StatusBadge status={test.status} />
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {test.code} · Priority: {test.priority || "—"} · Required: {formatDate(test.dueDate)}
+                      </p>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <DetailField label="Container ID / Type" value={[test.containerId, test.containerType].filter(Boolean).join(" / ")} />
+                        <DetailField label="Sample Volume" value={test.sampleVolumeMl ? `${test.sampleVolumeMl} mL` : ""} />
+                        <DetailField label="Collected" value={formatDateTime(test.collectedAt)} />
+                        <DetailField label="Result Date" value={formatDateTime(test.resultDate)} />
+                        <DetailField label="Report PDF" value={test.reportId ? `Uploaded ${formatDateTime(test.reportUploadedAt)}` : ""} />
+                        <DetailField label="Doctor Review" value={test.doctorReviewStatus} />
+                        <DetailField label="Result Summary" value={test.resultSummary} className="sm:col-span-2" />
+                        <DetailField label="Doctor Comments" value={test.doctorComments} className="sm:col-span-2" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section>
+              <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Specimen &amp; Result</h4>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <DetailField label="Container / Tube ID" value={viewingRecord.containerId} />
+                <DetailField label="Container / Tube Type" value={viewingRecord.containerType} />
+                <DetailField
+                  label="Sample Volume"
+                  value={viewingRecord.sampleVolumeMl ? `${viewingRecord.sampleVolumeMl} mL` : ""}
+                />
+                <DetailField label="Sample Quality" value={viewingRecord.sampleQuality} />
+                <DetailField label="Collected Date & Time" value={formatDateTime(viewingRecord.collectedAt)} />
+                <DetailField label="Result Date & Time" value={formatDateTime(viewingRecord.resultDate)} />
+                <DetailField label="Storage Location / Rack" value={viewingRecord.storageLocation} />
+                <DetailField label="Collection Site / Method" value={viewingRecord.collectionSite} />
+                <DetailField label="Result Summary" value={viewingRecord.resultSummary || viewingRecord.sampleResultSummary} className="sm:col-span-2" />
+                <DetailField label="Critical Result" value={viewingRecord.isCriticalValue ? "Yes" : "No"} />
+                <DetailField
+                  label="Report PDF"
+                  value={viewingRecord.reportId ? `Uploaded ${formatDateTime(viewingRecord.reportUploadedAt)}` : ""}
+                />
+                <DetailField label="Report Review Status" value={viewingRecord.doctorReviewStatus} />
+                <DetailField label="Doctor Comments" value={viewingRecord.doctorComments} className="sm:col-span-2" />
               </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Referred by Doctor ID</p>
-                <p className="mt-1 font-mono font-semibold text-[#082B59]">{viewingRecord.doctorId}</p>
+            </section>
+
+            <section>
+              <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Payment &amp; Handover</h4>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <DetailField label="Test Fee" value={viewingRecord.reportAmount != null ? `₹${viewingRecord.reportAmount}` : ""} />
+                <DetailField label="Payment Status" value={viewingRecord.paymentStatus} />
+                <DetailField label="Amount Paid" value={viewingRecord.amountPaid != null ? `₹${viewingRecord.amountPaid}` : ""} />
+                <DetailField label="Payment Method" value={viewingRecord.paymentMethod} />
+                <DetailField label="Payment Reference" value={viewingRecord.paymentReference} />
+                <DetailField label="Payment Date" value={formatDateTime(viewingRecord.paymentDate)} />
+                <DetailField label="Handover Status" value={viewingRecord.handoverStatus} />
+                <DetailField label="Handover Date & Time" value={formatDateTime(viewingRecord.handedOverAt)} />
+                <DetailField label="Handover Mode" value={viewingRecord.handoverMode} />
+                <DetailField label="Received By" value={viewingRecord.receivedByName} />
+                <DetailField label="Receiver Relationship" value={viewingRecord.receivedByRelation} />
+                <DetailField label="Receiver Mobile" value={viewingRecord.receivedByMobile} />
               </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor Name</p>
-                <p className="mt-1 font-semibold text-[#082B59]">{viewingRecord.doctorName}</p>
-              </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5 sm:col-span-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{specimenLabel}</p>
-                <p className="mt-1 font-semibold text-[#00877F]">{viewingRecord.parameter}</p>
-              </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</p>
-                <div className="mt-1.5"><StatusBadge status={viewingRecord.status} /></div>
-              </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Date</p>
-                <p className="mt-1 font-semibold text-[#082B59]">{viewingRecord.requestedAt}</p>
-              </div>
-            </div>
-            <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Clinical Notes</p>
-              <p className="mt-1 text-xs leading-5 text-slate-600">{viewingRecord.notes || "No notes recorded."}</p>
-            </div>
+            </section>
+
+            <DetailField label="Clinical Notes / Instructions" value={viewingRecord.notes || viewingRecord.instructions} />
           </div>
         </FormModal>
       )}
