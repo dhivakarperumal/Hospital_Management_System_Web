@@ -710,10 +710,34 @@ async function migratePatientStatusHistoryToJson(pool) {
         historiesByPatient.set(key, history);
       }
       for (const [patientId, history] of historiesByPatient) {
+        const [patients] = await connection.execute(
+          "SELECT status_history FROM patients WHERE patient_uuid = ? LIMIT 1 FOR UPDATE",
+          [patientId],
+        );
+        let existingHistory = patients[0]?.status_history;
+        if (Buffer.isBuffer(existingHistory)) existingHistory = existingHistory.toString("utf8");
+        if (typeof existingHistory === "string") {
+          try {
+            existingHistory = JSON.parse(existingHistory);
+          } catch {
+            throw new Error(`Cannot consolidate patient status history: ${patientId} has invalid JSON.`);
+          }
+        }
+        if (existingHistory === null || existingHistory === undefined) existingHistory = [];
+        if (!Array.isArray(existingHistory)) {
+          throw new Error(`Cannot consolidate patient status history: ${patientId} history is not an array.`);
+        }
+        const existingIds = new Set(existingHistory.map((entry) => String(entry.id)));
+        const mergedHistory = [
+          ...existingHistory,
+          ...history.filter((entry) => !existingIds.has(String(entry.id))),
+        ].sort((left, right) =>
+          new Date(left.created_at).getTime() - new Date(right.created_at).getTime()
+          || String(left.id).localeCompare(String(right.id)));
         await connection.execute(
           `UPDATE patients SET status_history = ?
-           WHERE patient_uuid = ? AND status_history IS NULL`,
-          [JSON.stringify(history), patientId],
+           WHERE patient_uuid = ?`,
+          [JSON.stringify(mergedHistory), patientId],
         );
       }
       await connection.commit();
