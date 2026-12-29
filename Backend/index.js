@@ -166,7 +166,7 @@ app.use("/api", createHospitalRouter(hospitalController));
 app.use("/api", createPaymentRouter(paymentController));
 app.use("/api", createEmployeeRouter(employeeController));
 app.use("/api", createPatientRouter(patientController, appointmentAccess));
-app.use("/api", createPatientStatusRouter(patientStatusController));
+app.use("/api", createPatientStatusRouter(patientStatusController, appointmentAccess));
 app.use("/api", createLabTestRouter(labTestController, pool));
 app.use("/api", createAppointmentRouter(appointmentController, appointmentAccess));
 app.use("/api", createOnlineAppointmentRouter(appointmentController));

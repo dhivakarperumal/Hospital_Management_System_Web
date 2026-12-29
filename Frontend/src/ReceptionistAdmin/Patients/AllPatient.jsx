@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-hot-toast";
 import {
   CheckCircle2,
   ChevronDown,
@@ -27,20 +28,29 @@ import { resolveMediaUrl } from "../../utils/media.js";
 import AssignDoctorModal from "./AssignDoctorModal.jsx";
 
 const PAGE_SIZE = 10;
+const PATIENT_STATUSES = [
+  "Registered",
+  "Waiting",
+  "In Consultation",
+  "Diagnosis Completed",
+  "Lab Test Requested",
+  "Lab Results Received",
+  "Treatment Started",
+  "Under Observation",
+  "Referred",
+  "Follow-up Required",
+  "Discharged",
+  "Cancelled",
+];
+const getStatusesFromCurrent = (currentStatus) => {
+  const currentIndex = PATIENT_STATUSES.indexOf(currentStatus);
+  return PATIENT_STATUSES.slice(currentIndex < 0 ? 0 : currentIndex);
+};
 const PATIENT_LIST_CLINICAL_STATUSES = {
   pending: ["Registered", "Waiting"],
   discharged: ["Discharged"],
 };
 const NO_CLINICAL_STATUSES = [];
-
-const STATUS_STYLES = {
-  active: "superadmin-badge-success",
-  paid: "superadmin-badge-success",
-  pending: "superadmin-badge-warning",
-  "partially paid": "superadmin-badge-orange",
-  waived: "superadmin-badge-muted",
-  inactive: "superadmin-badge-muted",
-};
 
 const getPatientName = (patient) =>
   [patient?.firstName, patient?.middleName, patient?.lastName].filter(Boolean).join(" ").trim()
@@ -68,20 +78,6 @@ const formatVisitShort = (visitType) => {
   const match = raw.match(/^([A-Za-z]+)\s*\(/);
   return match ? match[1] : raw;
 };
-
-function StatusBadge({ value, fallback = "active" }) {
-  const raw = String(value || fallback).trim().toLowerCase();
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold capitalize ${
-        STATUS_STYLES[raw] || STATUS_STYLES.inactive
-      }`}
-    >
-      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
-      {raw}
-    </span>
-  );
-}
 
 function PatientAvatar({ patient }) {
   const [imageError, setImageError] = useState(false);
@@ -204,6 +200,7 @@ export default function AllPatient({ patientListMode = "all" }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [assignDoctorOpen, setAssignDoctorOpen] = useState(false);
+  const [savingStatusIds, setSavingStatusIds] = useState(() => new Set());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -263,6 +260,29 @@ export default function AllPatient({ patientListMode = "all" }) {
     setLoading(true);
     setError("");
     setRefreshKey((current) => current + 1);
+  };
+
+  const updateClinicalStatus = async (patient, newStatus) => {
+    const patientKey = String(patient.id);
+    if (savingStatusIds.has(patientKey) || newStatus === patient.clinicalStatus) return;
+    setSavingStatusIds((current) => new Set(current).add(patientKey));
+    try {
+      await api.put(`/admin/patients/${patient.id}/status`, { newStatus });
+      setPatients((current) => current.map((row) => (
+        row.id === patient.id ? { ...row, clinicalStatus: newStatus } : row
+      )));
+      setRefreshKey((current) => current + 1);
+      toast.success("Patient status updated.");
+    } catch (requestError) {
+      console.error("Could not update patient status:", requestError);
+      toast.error(requestError.response?.data?.message || "Could not update patient status.");
+    } finally {
+      setSavingStatusIds((current) => {
+        const next = new Set(current);
+        next.delete(patientKey);
+        return next;
+      });
+    }
   };
 
   const updateSearch = (event) => {
@@ -572,15 +592,8 @@ export default function AllPatient({ patientListMode = "all" }) {
           <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
             {patients.map((patient) => {
               const name = getPatientName(patient);
-              const status = String(
-                patientListMode === "all"
-                  ? patient.patientStatus || "Active"
-                  : patient.clinicalStatus || "Registered",
-              ).toLowerCase();
-              const statusLabel = patientListMode === "all"
-                ? patient.patientStatus || "Active"
-                : patient.clinicalStatus || "Registered";
-              const isActive = status !== "inactive";
+              const clinicalStatus = patient.clinicalStatus || "Registered";
+              const availableStatuses = getStatusesFromCurrent(clinicalStatus);
               const subtitle = patient.email
                 || [patient.gender, patient.age != null ? `${patient.age} yrs` : ""].filter(Boolean).join(" · ")
                 || "No email";
@@ -604,10 +617,26 @@ export default function AllPatient({ patientListMode = "all" }) {
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        <StatusBadge value={patient.paymentStatus || "Pending"} fallback="pending" />
-                        <p className={`mt-1 text-[10px] font-bold capitalize ${isActive ? "text-[#0F7A4F]" : "superadmin-text-subtle"}`}>
-                          {statusLabel}
+                        <label className="sr-only" htmlFor={`clinical-status-${patient.id}`}>
+                          Clinical status for {name}
+                        </label>
+                        <select
+                          id={`clinical-status-${patient.id}`}
+                          value={clinicalStatus}
+                          disabled={savingStatusIds.has(String(patient.id))}
+                          onChange={(event) => updateClinicalStatus(patient, event.target.value)}
+                          className="superadmin-profile-input max-w-[190px] rounded-xl border px-2 py-1.5 text-xs font-bold"
+                        >
+                          {availableStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                        </select>
+                        <p className="superadmin-text-muted mt-1 text-[10px] font-semibold">
+                          Payment: {patient.paymentStatus || "Pending"}
                         </p>
+                        {patientListMode === "all" && (
+                          <p className="superadmin-text-muted mt-1 text-[10px] font-semibold">
+                            Patient status: {patient.patientStatus || "Active"}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -678,7 +707,7 @@ export default function AllPatient({ patientListMode = "all" }) {
                   <th scope="col" className="px-4 py-4">Department</th>
                   <th scope="col" className="px-4 py-4">Contact</th>
                   <th scope="col" className="whitespace-nowrap px-4 py-4">Type</th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-4">Status</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-4">Current / payment status</th>
                   <th scope="col" className="whitespace-nowrap px-4 py-4">Actions</th>
                 </tr>
               </thead>
@@ -688,12 +717,10 @@ export default function AllPatient({ patientListMode = "all" }) {
                   const subtitle = patient.email
                     || [patient.gender, patient.age != null ? `${patient.age} yrs` : ""].filter(Boolean).join(" · ")
                     || "No email";
-                  const patientStatus = String(
-                    patientListMode === "all"
-                      ? patient.patientStatus || "Active"
-                      : patient.clinicalStatus || "Registered",
-                  ).toLowerCase();
+                  const patientStatus = String(patient.patientStatus || "Active").toLowerCase();
                   const isActive = patientStatus !== "inactive";
+                  const clinicalStatus = patient.clinicalStatus || "Registered";
+                  const availableStatuses = getStatusesFromCurrent(clinicalStatus);
                   const totalAmount = Number(patient.totalAmount || 0);
 
                   return (
@@ -723,7 +750,7 @@ export default function AllPatient({ patientListMode = "all" }) {
                                   isActive ? "superadmin-metric-dot-gold" : "superadmin-status-dot-neutral"
                                 }`}
                               />
-                              {patientListMode === "all" ? "Patient " : "Clinical status: "}{patientStatus}
+                              Patient {patientStatus}
                             </p>
                           </div>
                         </div>
@@ -766,7 +793,21 @@ export default function AllPatient({ patientListMode = "all" }) {
                       </td>
 
                       <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        <StatusBadge value={patient.paymentStatus || "Pending"} fallback="pending" />
+                        <label className="sr-only" htmlFor={`clinical-status-${patient.id}`}>
+                          Clinical status for {name}
+                        </label>
+                        <select
+                          id={`clinical-status-${patient.id}`}
+                          value={clinicalStatus}
+                          disabled={savingStatusIds.has(String(patient.id))}
+                          onChange={(event) => updateClinicalStatus(patient, event.target.value)}
+                          className="superadmin-profile-input w-full min-w-[160px] max-w-[210px] rounded-xl border px-2 py-1.5 text-xs font-bold"
+                        >
+                          {availableStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                        </select>
+                        <p className="superadmin-text-muted mt-1 whitespace-nowrap text-[10px] font-semibold">
+                          Payment: {patient.paymentStatus || "Pending"}
+                        </p>
                         {totalAmount > 0 && (
                           <p className="superadmin-heading mt-1 whitespace-nowrap text-[11px] font-bold tabular-nums">
                             {formatCurrency(totalAmount)}

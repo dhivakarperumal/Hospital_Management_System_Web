@@ -210,6 +210,74 @@ function createPatientStatusService(pool) {
       return { history };
     },
 
+    async updateForHospitalUser(actorUserId, patientId, body = {}, actorRole = "receptionist") {
+      const id = Number(patientId);
+      if (!Number.isSafeInteger(id) || id < 1) {
+        return { error: "Invalid patient ID.", status: 400 };
+      }
+      const newStatus = String(body.newStatus || "").trim();
+      if (!PATIENT_STATUSES.includes(newStatus)) {
+        return { error: "Select a valid patient status.", status: 400 };
+      }
+
+      const [users] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const [patients] = await connection.execute(
+          `SELECT patient_uuid, clinical_status FROM patients
+           WHERE id = ? AND hospital_id = ? LIMIT 1 FOR UPDATE`,
+          [id, users[0].hospital_id],
+        );
+        const patient = patients[0];
+        if (!patient) {
+          await connection.rollback();
+          transactionStarted = false;
+          return null;
+        }
+
+        const oldStatus = patient.clinical_status || "Registered";
+        await connection.execute(
+          `UPDATE patients SET clinical_status = ?, updated_by = ?
+           WHERE id = ? AND hospital_id = ?`,
+          [newStatus, actorUserId, id, users[0].hospital_id],
+        );
+        await connection.execute(
+          `INSERT INTO patient_status_history (
+            id, patient_id, hospital_id, old_status, new_status, doctor_notes, follow_up_date,
+            updated_by, updated_by_role
+          ) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+          [
+            randomUUID(),
+            patient.patient_uuid,
+            users[0].hospital_id,
+            oldStatus,
+            newStatus,
+            actorUserId,
+            String(actorRole || "receptionist").trim().toLowerCase().slice(0, 32),
+          ],
+        );
+        await connection.commit();
+        transactionStarted = false;
+        return { patient: { id, status: newStatus } };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
     async update(actorUserId, patientId, body = {}) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(patientId)) {
         return { error: "Invalid patient ID.", status: 400 };

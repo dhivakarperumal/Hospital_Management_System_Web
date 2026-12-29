@@ -43,6 +43,22 @@ function createPatientStatusController(service) {
         return next(error);
       }
     },
+
+    async updateForHospitalUser(request, response, next) {
+      try {
+        const result = await service.updateForHospitalUser(
+          request.auth.user_id,
+          request.params.patientId,
+          request.body || {},
+          request.auth.role,
+        );
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        if (!result) return response.status(404).json({ message: "Patient not found." });
+        return response.json({ message: "Patient status updated successfully.", patient: result.patient });
+      } catch (error) {
+        return next(error);
+      }
+    },
   };
 }
 
