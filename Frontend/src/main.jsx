@@ -148,6 +148,7 @@ const router = createHashRouter([
       { path: "consultations/new", element: <DoctorNewConsultation /> },
       { path: "consultation/patients", element: <DoctorPatients /> },
       { path: "treatments", element: <DoctorTreatmentManagement /> },
+      { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
       { path: "patients/:patientId", element: <DoctorPatientDetails /> },
       { path: "patients/:patientId/treatment", element: <DoctorTreatmentPage /> },
       { path: "equipment-requests", element: <EquipmentRequests /> },
