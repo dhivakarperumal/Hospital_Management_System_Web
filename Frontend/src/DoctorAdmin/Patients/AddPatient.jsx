@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import api from "../../api.js";
+import { useAuth } from "../../PrivateRouter/AuthContext.jsx";
 import { formatCurrency } from "../../utils/currency.js";
 import { resolveMediaUrl } from "../../utils/media.js";
 
@@ -479,10 +480,12 @@ const getSectionForError = (field) => {
   return "basic";
 };
 
-export default function AddPatient() {
+export default function AddPatient({ doctorMode = false }) {
   const navigate = useNavigate();
   const { id } = useParams();
+  const { profileName } = useAuth();
   const isEditing = Boolean(id);
+  const patientListPath = doctorMode ? "/doctor/patients" : "/admin/patients";
   const cardTopRef = useRef(null);
   const photoInputRef = useRef(null);
 
@@ -510,7 +513,7 @@ export default function AddPatient() {
   });
 
   useEffect(() => {
-    if (isEditing || form.visitType !== "IPD (Inpatient)") {
+    if (doctorMode || isEditing || form.visitType !== "IPD (Inpatient)") {
       return undefined;
     }
     const controller = new AbortController();
@@ -525,10 +528,10 @@ export default function AddPatient() {
         if (!controller.signal.aborted) setBedOptionsLoading(false);
       });
     return () => controller.abort();
-  }, [form.visitType, isEditing]);
+  }, [doctorMode, form.visitType, isEditing]);
 
   useEffect(() => {
-    if (!form.floorId || isEditing || form.visitType !== "IPD (Inpatient)") {
+    if (doctorMode || !form.floorId || isEditing || form.visitType !== "IPD (Inpatient)") {
       return undefined;
     }
     const controller = new AbortController();
@@ -540,10 +543,10 @@ export default function AddPatient() {
         toast.error(error.response?.data?.message || "Could not load rooms on the selected floor.");
       });
     return () => controller.abort();
-  }, [form.floorId, form.visitType, isEditing]);
+  }, [doctorMode, form.floorId, form.visitType, isEditing]);
 
   useEffect(() => {
-    if (!form.floorId || !form.roomId || isEditing || form.visitType !== "IPD (Inpatient)") {
+    if (doctorMode || !form.floorId || !form.roomId || isEditing || form.visitType !== "IPD (Inpatient)") {
       return undefined;
     }
     const controller = new AbortController();
@@ -558,7 +561,7 @@ export default function AddPatient() {
         toast.error(error.response?.data?.message || "Could not load available beds.");
       });
     return () => controller.abort();
-  }, [form.floorId, form.roomId, form.visitType, isEditing]);
+  }, [doctorMode, form.floorId, form.roomId, form.visitType, isEditing]);
 
   useEffect(() => {
     return () => {
@@ -728,7 +731,8 @@ export default function AddPatient() {
     for (const [sectionId, fields] of Object.entries(REQUIRED_FIELDS)) {
       if (!checkSet.has(sectionId)) continue;
       for (const field of fields) {
-        if (!String(form[field] || "").trim()) {
+        const value = doctorMode && field === "doctorName" ? profileName : form[field];
+        if (!String(value || "").trim()) {
           nextErrors[field] = "This field is required.";
         }
       }
@@ -778,7 +782,10 @@ export default function AddPatient() {
   const uploadOne = async (file, endpoint = "/uploads/document", fieldName = "document") => {
     const data = new FormData();
     data.append(fieldName, file);
-    const response = await api.post(endpoint, data);
+    const uploadEndpoint = doctorMode
+      ? endpoint === "/uploads/image" ? "/uploads/doctor-patient-photo" : "/uploads/doctor-patient-document"
+      : endpoint;
+    const response = await api.post(uploadEndpoint, data);
     return response.data.url;
   };
 
@@ -786,7 +793,10 @@ export default function AddPatient() {
     if (!files.length) return [];
     const data = new FormData();
     files.forEach((file) => data.append("documents", file));
-    const response = await api.post("/uploads/patient-documents", data);
+    const response = await api.post(
+      doctorMode ? "/uploads/doctor-patient-documents" : "/uploads/patient-documents",
+      data,
+    );
     return response.data.urls;
   };
 
@@ -857,6 +867,7 @@ export default function AddPatient() {
       const guardianIdProofUrl = uploadedGuardianIdProofUrl || existingFiles.guardianIdProofUrl || null;
       const payload = {
         ...form,
+        ...(doctorMode ? { doctorName: profileName } : {}),
         ...(!isEditing && form.visitType === "IPD (Inpatient)" ? {
           bedAllocation: { floorId: form.floorId, roomId: form.roomId, bedId: form.bedId },
         } : {}),
@@ -884,10 +895,10 @@ export default function AddPatient() {
       };
       const { data } = isEditing
         ? await api.put(`/admin/patients/${id}`, payload)
-        : await api.post("/admin/patients", payload);
+        : await api.post(doctorMode ? "/doctor/patients" : "/admin/patients", payload);
       if (isEditing) {
         toast.success(data.message || "Patient updated successfully.");
-        navigate(`/admin/patients/${id}`);
+        navigate(`${patientListPath}/${id}`);
         return;
       }
       setSavedPatient(data.patient);
@@ -924,7 +935,7 @@ export default function AddPatient() {
       key={name}
       label={label}
       name={name}
-      value={form[name]}
+      value={doctorMode && name === "doctorName" ? profileName : form[name]}
       onChange={handleChange}
       error={errors[name]}
       {...options}
@@ -963,7 +974,7 @@ export default function AddPatient() {
         </p>
         <button
           type="button"
-          onClick={() => navigate("/admin/patients")}
+          onClick={() => navigate(patientListPath)}
           className="superadmin-dashboard-accent-button inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold"
         >
           <ArrowLeft size={16} aria-hidden="true" /> Back to patients
@@ -991,7 +1002,7 @@ export default function AddPatient() {
             </span>
             <div>
               <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">
-                Admin · Q Techx Hospital
+                {doctorMode ? "Doctor" : "Admin"} · Q Techx Hospital
               </p>
               <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
                 {isEditing ? "Edit Patient" : "Register Patient"}
@@ -1011,7 +1022,7 @@ export default function AddPatient() {
             </span>
             <button
               type="button"
-              onClick={() => navigate("/admin/patients")}
+              onClick={() => navigate(patientListPath)}
               className="superadmin-hero-secondary-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition"
             >
               <ArrowLeft size={16} aria-hidden="true" /> All Patients
@@ -1347,8 +1358,15 @@ export default function AddPatient() {
 
             {activeSection === "visit" && (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {select("Visit Type", "visitType", ["OPD (Outpatient)", "IPD (Inpatient)", "Emergency", "Follow-up"], true)}
-                {form.visitType === "IPD (Inpatient)" && !isEditing && (
+                {select(
+                  "Visit Type",
+                  "visitType",
+                  doctorMode
+                    ? ["OPD (Outpatient)", "Emergency", "Follow-up"]
+                    : ["OPD (Outpatient)", "IPD (Inpatient)", "Emergency", "Follow-up"],
+                  true,
+                )}
+                {form.visitType === "IPD (Inpatient)" && !isEditing && !doctorMode && (
                   <>
                     <label className="block text-sm font-semibold text-slate-700">
                       Inpatient floor
@@ -1378,7 +1396,7 @@ export default function AddPatient() {
                   </>
                 )}
                 {select("Department", "department", DEPARTMENTS, true)}
-                {field("Doctor Name", "doctorName", { required: true })}
+                {field("Doctor Name", "doctorName", { required: true, readOnly: doctorMode })}
                 {field("Appointment Date", "appointmentDate", { type: "date" })}
                 {field("Appointment Time", "appointmentTime", { type: "time" })}
                 <Field
@@ -1748,7 +1766,7 @@ export default function AddPatient() {
               disabled={saving}
               onClick={() =>
                 activeIndex === 0
-                  ? navigate("/admin/patients")
+                  ? navigate(patientListPath)
                   : goToSection(SECTIONS[activeIndex - 1].id)
               }
               className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
@@ -1858,7 +1876,11 @@ export default function AddPatient() {
                 {savedPatient.id && (
                   <button
                     type="button"
-                    onClick={() => navigate(`/admin/patients/${savedPatient.id}`)}
+                    onClick={() => navigate(
+                      doctorMode
+                        ? `/doctor/patients/${savedPatient.patientUuid}`
+                        : `/admin/patients/${savedPatient.id}`,
+                    )}
                     className="superadmin-profile-primary-btn inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition"
                   >
                     <Eye size={16} aria-hidden="true" /> View Patient
@@ -1866,7 +1888,7 @@ export default function AddPatient() {
                 )}
                 <button
                   type="button"
-                  onClick={() => navigate("/admin/patients")}
+                  onClick={() => navigate(patientListPath)}
                   className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-bold transition"
                 >
                   <ArrowLeft size={16} aria-hidden="true" /> All Patients

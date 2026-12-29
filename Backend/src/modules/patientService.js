@@ -75,7 +75,7 @@ async function resolveDoctorAssignment(executor, hospitalId, body) {
 
 function createPatientService(pool) {
   return {
-    async create(body, actorUserId) {
+    async create(body, actorUserId, forcedDoctorAssignment = null) {
       const validationError = validatePatient(body);
       if (validationError) return validationError;
       const needsBed = String(body.visitType || "").trim() === "IPD (Inpatient)";
@@ -111,7 +111,7 @@ function createPatientService(pool) {
           return { error: "Your account is not associated with a valid hospital branch.", status: 403 };
         }
 
-        const doctorAssignment = await resolveDoctorAssignment(
+        const doctorAssignment = forcedDoctorAssignment || await resolveDoctorAssignment(
           connection,
           users[0].hospital_id,
           body,
@@ -209,6 +209,34 @@ function createPatientService(pool) {
       } finally {
         connection.release();
       }
+    },
+
+    async createForDoctor(body, actorUserId) {
+      if (String(body.visitType || "").trim() === "IPD (Inpatient)") {
+        return { error: "Doctor registration is available for outpatient visits only.", status: 400 };
+      }
+      const [users] = await pool.execute(
+        "SELECT hospital_id, role FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (String(users[0].role || "").trim().toLowerCase() !== "doctor") {
+        return { error: "Doctor access is required.", status: 403 };
+      }
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+      const doctorAssignment = await resolveDoctorAssignment(
+        pool,
+        users[0].hospital_id,
+        { doctorId: actorUserId, department: "" },
+      );
+      if (doctorAssignment?.error) return doctorAssignment;
+      return this.create(
+        { ...body, doctorId: actorUserId, doctorName: doctorAssignment.doctorName },
+        actorUserId,
+        doctorAssignment,
+      );
     },
 
     async list(actorUserId, { search = "", patientType = "", status = "", page = 1, pageSize = 10 } = {}) {

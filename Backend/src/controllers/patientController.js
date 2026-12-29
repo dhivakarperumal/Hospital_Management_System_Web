@@ -74,6 +74,19 @@ function createPatientController(service) {
         next(error);
       }
     },
+    async createForDoctor(request, response, next) {
+      try {
+        const actorUserId = request.auth.user_id;
+        if (!actorUserId) {
+          return response.status(401).json({ message: "Your account ID is missing. Sign in again." });
+        }
+        const result = await service.createForDoctor(request.body || {}, actorUserId);
+        if (result.error) return response.status(result.status || 400).json({ message: result.error });
+        response.status(201).json({ message: "Patient registered successfully.", patient: result.patient });
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 

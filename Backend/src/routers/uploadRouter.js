@@ -4,6 +4,7 @@ const path = require("node:path");
 const express = require("express");
 const multer = require("multer");
 const jwt = require("jsonwebtoken");
+const { requireDoctor } = require("./doctorAccess");
 
 const uploadsDirectory = path.resolve(__dirname, "..", "uploads");
 const imageTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
@@ -179,6 +180,21 @@ function createUploadRouter(authService, appointmentAccess, equipmentAccess) {
     "/uploads/patient-documents",
     requireAuthentication,
     appointmentAccess,
+    createUploadHandler({ field: "documents", maxCount: 10, category: "documents", allowPdf: true }),
+  );
+  router.post(
+    "/uploads/doctor-patient-photo",
+    requireDoctor,
+    createUploadHandler({ field: "image", maxCount: 1, category: "patient-photos" }),
+  );
+  router.post(
+    "/uploads/doctor-patient-document",
+    requireDoctor,
+    createUploadHandler({ field: "document", maxCount: 1, category: "documents", allowPdf: true }),
+  );
+  router.post(
+    "/uploads/doctor-patient-documents",
+    requireDoctor,
     createUploadHandler({ field: "documents", maxCount: 10, category: "documents", allowPdf: true }),
   );
   if (equipmentAccess) {

@@ -37,12 +37,7 @@ const NAV_GROUPS = [
         icon: Users,
         children: [
           { path: "/doctor/patients", label: "All Patients", icon: FileText, exact: true },
-          ...soonItems(
-            [
-              "Add New Patient",
-            ],
-            FileText,
-          ),
+          { path: "/doctor/patients/add", label: "Add New Patient", icon: UserPlus, exact: true },
         ],
       },
     ],
