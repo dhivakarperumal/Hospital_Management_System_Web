@@ -923,7 +923,17 @@ export default function AllAppointment({ basePath = "/admin/appointments" } = {}
                     <span className="superadmin-heading truncate text-xs font-extrabold tabular-nums">
                       {formatCurrency(item.total_amount ?? item.consultation_fee)}
                     </span>
-                    <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {!isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => openDetails(item)}
+                          className="superadmin-action-pill inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-[11px] font-bold"
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" /> Update status
+                        </button>
+                      )}
+                      <div className="superadmin-shop-view-shell inline-flex items-center gap-0.5 rounded-xl border p-1">
                       <button
                         type="button"
                         title="View details"
@@ -963,6 +973,7 @@ export default function AllAppointment({ basePath = "/admin/appointments" } = {}
                           <Ban size={15} />
                         </button>
                       )}
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -1051,7 +1062,18 @@ export default function AllAppointment({ basePath = "/admin/appointments" } = {}
                       </td>
 
                       <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        <StatusBadge value={item.status} />
+                        <div className="flex flex-col items-start gap-2">
+                          <StatusBadge value={item.status} />
+                          {!isLocked && (
+                            <button
+                              type="button"
+                              onClick={() => openDetails(item)}
+                              className="superadmin-dashboard-link inline-flex items-center gap-1 text-[10px] font-bold"
+                            >
+                              <CheckCircle2 size={12} aria-hidden="true" /> Update status
+                            </button>
+                          )}
+                        </div>
                       </td>
 
                       <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
