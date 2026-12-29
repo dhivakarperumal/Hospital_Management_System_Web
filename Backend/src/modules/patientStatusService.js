@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { ASSIGNED_TO_DOCTOR, doctorAssignmentValues } = require("./patientAssignment");
 
 const PATIENT_STATUSES = [
   "Registered",
@@ -14,20 +15,6 @@ const PATIENT_STATUSES = [
   "Discharged",
   "Cancelled",
 ];
-
-const ASSIGNED_TO_DOCTOR = `(
-  JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')) = ?
-  OR (
-    NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')), '') IS NULL
-    AND LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorName')))) = LOWER(?)
-  )
-  OR EXISTS (
-    SELECT 1 FROM appointments a
-    WHERE a.hospital_id = p.hospital_id
-      AND a.patient_id = p.patient_uuid
-      AND a.doctor_id = ?
-  )
-)`;
 
 const LATEST_STATUS_HISTORY = `LEFT JOIN patient_status_history h ON h.id = (
   SELECT h2.id FROM patient_status_history h2
@@ -56,10 +43,6 @@ function createPatientStatusService(pool) {
       return { error: "Your doctor account is not associated with a hospital branch.", status: 403 };
     }
     return users[0];
-  }
-
-  function doctorAssignmentValues(doctor) {
-    return [doctor.user_id, doctor.doctor_name, doctor.user_id];
   }
 
   async function findAssignedPatient(executor, doctor, patientId, lockRow = false) {

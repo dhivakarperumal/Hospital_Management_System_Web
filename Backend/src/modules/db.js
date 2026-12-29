@@ -1725,6 +1725,172 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_departments (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY lab_department_hospital_name (hospital_id, name),
+      UNIQUE KEY lab_department_id_hospital (id, hospital_id),
+      CONSTRAINT lab_department_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_catalog (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      department_id BIGINT UNSIGNED NOT NULL,
+      test_name VARCHAR(191) NOT NULL,
+      sample_type VARCHAR(120) NOT NULL,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY lab_test_department_name (department_id, test_name),
+      UNIQUE KEY lab_test_id_scope (id, hospital_id, department_id),
+      KEY lab_test_hospital_department (hospital_id, department_id, is_active),
+      CONSTRAINT lab_test_department_fk
+        FOREIGN KEY (department_id, hospital_id)
+        REFERENCES lab_test_departments(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT lab_test_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    INSERT INTO lab_test_departments (hospital_id, name)
+    SELECT id, 'Laboratory' FROM hospital_branches
+    ON DUPLICATE KEY UPDATE is_active = TRUE
+  `);
+
+  const defaultLabTests = [
+    ["Complete Blood Count (CBC)", "Blood"],
+    ["Fasting Blood Sugar (FBS)", "Blood"],
+    ["HbA1c", "Blood"],
+    ["Lipid Profile", "Blood"],
+    ["Liver Function Test (LFT)", "Blood"],
+    ["Kidney Function Test (KFT)", "Blood"],
+    ["Thyroid Profile (TSH/T3/T4)", "Blood"],
+    ["Urine Routine & Microscopy", "Urine"],
+    ["Urine Culture & Sensitivity", "Urine"],
+    ["Urine Pregnancy Test (UPT)", "Urine"],
+    ["24-Hour Urine Protein", "Urine"],
+    ["Urine Microalbumin", "Urine"],
+  ];
+  for (const [testName, sampleType] of defaultLabTests) {
+    await pool.execute(
+      `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
+       SELECT d.hospital_id, d.id, ?, ? FROM lab_test_departments d
+       WHERE d.name = 'Laboratory'
+       ON DUPLICATE KEY UPDATE sample_type = VALUES(sample_type), is_active = TRUE`,
+      [testName, sampleType],
+    );
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_assignments (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      doctor_id VARCHAR(255) NOT NULL,
+      assigned_by VARCHAR(255) NOT NULL,
+      assigned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      priority ENUM('Normal','Urgent','Emergency') NOT NULL DEFAULT 'Normal',
+      instructions TEXT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'Assigned',
+      UNIQUE KEY lab_assignment_id_hospital (id, hospital_id),
+      KEY lab_assignment_hospital_doctor (hospital_id, doctor_id, assigned_at),
+      KEY lab_assignment_hospital_status (hospital_id, status, assigned_at),
+      CONSTRAINT lab_assignment_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT lab_assignment_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_assignment_items (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      assignment_id BIGINT UNSIGNED NOT NULL,
+      lab_department_id BIGINT UNSIGNED NOT NULL,
+      lab_test_id BIGINT UNSIGNED NOT NULL,
+      lab_employee_id BIGINT UNSIGNED NOT NULL,
+      sample_type VARCHAR(120) NOT NULL,
+      required_date DATE NOT NULL,
+      additional_notes TEXT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'Assigned',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY lab_assignment_item_id_hospital (id, hospital_id),
+      KEY lab_item_hospital_employee_status (hospital_id, lab_employee_id, status, created_at),
+      KEY lab_item_hospital_assignment (hospital_id, assignment_id),
+      CONSTRAINT lab_item_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT lab_item_assignment_fk
+        FOREIGN KEY (assignment_id, hospital_id)
+        REFERENCES lab_test_assignments(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT lab_item_department_fk
+        FOREIGN KEY (lab_department_id, hospital_id)
+        REFERENCES lab_test_departments(id, hospital_id) ON DELETE RESTRICT,
+      CONSTRAINT lab_item_test_fk
+        FOREIGN KEY (lab_test_id, hospital_id, lab_department_id)
+        REFERENCES lab_test_catalog(id, hospital_id, department_id) ON DELETE RESTRICT,
+      CONSTRAINT lab_item_employee_fk
+        FOREIGN KEY (lab_employee_id) REFERENCES hospital_employees(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_status_history (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      assignment_item_id BIGINT UNSIGNED NOT NULL,
+      old_status VARCHAR(32) NULL,
+      new_status VARCHAR(32) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_by_role VARCHAR(32) NOT NULL,
+      updated_by_employee_id BIGINT UNSIGNED NULL,
+      remarks TEXT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY lab_history_hospital_item (hospital_id, assignment_item_id, created_at),
+      CONSTRAINT lab_history_item_fk
+        FOREIGN KEY (assignment_item_id, hospital_id)
+        REFERENCES lab_test_assignment_items(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT lab_history_employee_fk
+        FOREIGN KEY (updated_by_employee_id) REFERENCES hospital_employees(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_reports (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      assignment_item_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      report_file VARCHAR(512) NOT NULL,
+      result_summary TEXT NULL,
+      uploaded_by VARCHAR(255) NOT NULL,
+      uploaded_by_employee_id BIGINT UNSIGNED NOT NULL,
+      uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      doctor_review_status ENUM('Pending','Reviewed') NOT NULL DEFAULT 'Pending',
+      doctor_comments TEXT NULL,
+      reviewed_by VARCHAR(255) NULL,
+      reviewed_at TIMESTAMP NULL,
+      UNIQUE KEY lab_report_item (assignment_item_id),
+      KEY lab_report_hospital_patient (hospital_id, patient_id, uploaded_at),
+      CONSTRAINT lab_report_item_fk
+        FOREIGN KEY (assignment_item_id, hospital_id)
+        REFERENCES lab_test_assignment_items(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT lab_report_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE,
+      CONSTRAINT lab_report_employee_fk
+        FOREIGN KEY (uploaded_by_employee_id) REFERENCES hospital_employees(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS doctor_schedules (
       id CHAR(36) NOT NULL PRIMARY KEY,
       hospital_id BIGINT UNSIGNED NOT NULL,
