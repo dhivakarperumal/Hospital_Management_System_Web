@@ -452,7 +452,7 @@ export default function DoctorTreatmentManagement() {
                 Doctor Consultation · Q Techx Hospital
               </p>
               <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
-                Treatment Management
+                Assigned Lab
               </h2>
               <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">
                 Open a treatment workspace, update patient status, assign lab tests, or create a prescription for assigned patients.

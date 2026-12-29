@@ -23,7 +23,7 @@ const pageTitles = {
   "/doctor/consultation/patients": "My Assigned Patients",
   "/doctor/patients/pending": "Pending Patients",
   "/doctor/patients/discharged": "Discharge Patients",
-  "/doctor/treatments": "Treatment Management",
+  "/doctor/treatments": "Assigned Lab",
   "/doctor/consultations/new": "New Consultation",
   "/doctor/lab-reports": "Lab Reports",
   "/doctor/attendance/summary": "Attendance",
