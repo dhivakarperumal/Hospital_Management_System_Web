@@ -1940,7 +1940,7 @@ async function initializeDatabase(pool) {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       salary_uuid CHAR(36) NOT NULL UNIQUE,
       admin_id VARCHAR(255) NOT NULL,
-      hospital_id BIGINT UNSIGNED NULL,
+      hospital_id CHAR(36) NULL,
       hospital_name VARCHAR(191) NULL,
       employee_id VARCHAR(255) NOT NULL,
       employee_user_id BIGINT UNSIGNED NULL,
@@ -1977,9 +1977,44 @@ async function initializeDatabase(pool) {
       UNIQUE KEY hospital_salary_unique (admin_id, employee_id, salary_month, salary_year),
       KEY hospital_salary_admin_period (admin_id, salary_year, salary_month),
       KEY hospital_salary_hospital (hospital_id, payment_date),
-      CONSTRAINT hospital_salary_branch_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE SET NULL,
       CONSTRAINT hospital_salary_user_fk FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // Migrate existing hospital_employee_salaries.hospital_id from BIGINT branch id -> CHAR(36) hospital_uuid
+  // and backfill employee_id -> users.user_id UUID where available
+  const [salaryHospitalCol] = await pool.execute(
+    `SELECT DATA_TYPE
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_employee_salaries' AND COLUMN_NAME = 'hospital_id'
+     LIMIT 1`,
+  );
+  if (salaryHospitalCol[0] && String(salaryHospitalCol[0].DATA_TYPE).toLowerCase() !== "char") {
+    const [salaryFks] = await pool.execute(
+      `SELECT CONSTRAINT_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'hospital_employee_salaries'
+         AND COLUMN_NAME = 'hospital_id'
+         AND REFERENCED_TABLE_NAME IS NOT NULL`,
+    );
+    for (const fk of salaryFks) {
+      await pool.query(`ALTER TABLE hospital_employee_salaries DROP FOREIGN KEY \`${fk.CONSTRAINT_NAME}\``);
+    }
+    await pool.query("ALTER TABLE hospital_employee_salaries MODIFY COLUMN hospital_id VARCHAR(64) NULL");
+    await pool.query(`
+      UPDATE hospital_employee_salaries s
+      INNER JOIN hospital_branches b
+        ON s.hospital_id REGEXP '^[0-9]+$' AND b.id = CAST(s.hospital_id AS UNSIGNED)
+      SET s.hospital_id = b.hospital_uuid
+    `);
+    await pool.query("ALTER TABLE hospital_employee_salaries MODIFY COLUMN hospital_id CHAR(36) NULL");
+  }
+  await pool.query(`
+    UPDATE hospital_employee_salaries s
+    INNER JOIN users u ON u.id = s.employee_user_id
+    SET s.employee_id = u.user_id
+    WHERE s.employee_user_id IS NOT NULL AND u.user_id IS NOT NULL AND BINARY s.employee_id <> BINARY u.user_id
   `);
 
   const [patientColumns] = await pool.execute(

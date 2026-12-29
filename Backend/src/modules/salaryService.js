@@ -46,9 +46,10 @@ function serializeSalaryRow(row) {
     id: row.id,
     salary_uuid: row.salary_uuid,
     admin_id: row.admin_id,
-    hospital_id: row.hospital_id ? Number(row.hospital_id) : null,
+    hospital_id: row.hospital_id || null,
     hospital_name: row.hospital_name || "",
     employee_id: row.employee_id,
+    employee_record_id: row.employee_record_id ? String(row.employee_record_id) : "",
     employee_user_id: row.employee_user_id ? Number(row.employee_user_id) : null,
     employee_code: row.employee_code || "",
     employee_name: row.employee_name || "",
@@ -97,38 +98,42 @@ function createSalaryService(pool) {
       throw createHttpError(401, "Your account ID is missing. Please sign in again.");
     }
 
-    let hospitalId = null;
+    let hospitalBranchId = null;
+    let hospitalUuid = null;
     let hospitalName = "";
     const [users] = await pool.execute(
       "SELECT id, user_id, hospital_id FROM users WHERE id = ? LIMIT 1",
       [userId],
     );
     const adminId = users[0]?.user_id || actorId;
-    hospitalId = users[0]?.hospital_id ? Number(users[0].hospital_id) : null;
+    hospitalBranchId = users[0]?.hospital_id ? Number(users[0].hospital_id) : null;
 
-    if (!hospitalId) {
+    if (!hospitalBranchId) {
       const [owned] = await pool.execute(
-        "SELECT id, shop_name FROM hospital_branches WHERE owner_user_id = ? ORDER BY id DESC LIMIT 1",
+        "SELECT id, hospital_uuid, shop_name FROM hospital_branches WHERE owner_user_id = ? ORDER BY id DESC LIMIT 1",
         [userId],
       );
       if (owned[0]) {
-        hospitalId = Number(owned[0].id);
+        hospitalBranchId = Number(owned[0].id);
+        hospitalUuid = owned[0].hospital_uuid || null;
         hospitalName = owned[0].shop_name || "";
       }
     }
 
-    if (hospitalId && !hospitalName) {
+    if (hospitalBranchId && (!hospitalName || !hospitalUuid)) {
       const [branches] = await pool.execute(
-        "SELECT shop_name FROM hospital_branches WHERE id = ? LIMIT 1",
-        [hospitalId],
+        "SELECT hospital_uuid, shop_name FROM hospital_branches WHERE id = ? LIMIT 1",
+        [hospitalBranchId],
       );
-      hospitalName = branches[0]?.shop_name || "";
+      hospitalUuid = branches[0]?.hospital_uuid || hospitalUuid;
+      hospitalName = branches[0]?.shop_name || hospitalName;
     }
 
     return {
       adminId,
       actorId: adminId,
-      hospitalId,
+      hospitalBranchId,
+      hospitalId: hospitalUuid,
       hospitalName,
     };
   }
@@ -163,6 +168,10 @@ function createSalaryService(pool) {
       }
 
       const empIdStr = String(employee.id);
+      const salaryEmpId = employee.linked_user_uuid ? String(employee.linked_user_uuid) : empIdStr;
+      const empIdCandidates = employee.linked_user_uuid ? [empIdStr, String(employee.linked_user_uuid)] : [empIdStr];
+      const placeholders = empIdCandidates.map(() => "?").join(", ");
+
       const [attRows] = await pool.execute(
         `SELECT
            COALESCE(SUM(CASE WHEN attendance_status = 'Present' THEN 1 ELSE 0 END), 0) AS present_days,
@@ -170,8 +179,8 @@ function createSalaryService(pool) {
            COALESCE(SUM(CASE WHEN attendance_status = 'Absent' THEN 1 ELSE 0 END), 0) AS absent_days,
            COALESCE(SUM(CASE WHEN attendance_status = 'On Leave' THEN 1 ELSE 0 END), 0) AS leave_marked_days
          FROM hospital_attendance
-         WHERE admin_id = ? AND employee_id = ? AND month = ? AND year = ?`,
-        [context.adminId, empIdStr, month, year],
+         WHERE admin_id = ? AND employee_id IN (${placeholders}) AND month = ? AND year = ?`,
+        [context.adminId, ...empIdCandidates, month, year],
       );
 
       const presentDays = Number(attRows[0]?.present_days || 0);
@@ -181,13 +190,14 @@ function createSalaryService(pool) {
       const [existingSalary] = await pool.execute(
         `SELECT id, total_salary, payment_date
          FROM hospital_employee_salaries
-         WHERE admin_id = ? AND employee_id = ? AND salary_month = ? AND salary_year = ?
+         WHERE admin_id = ? AND employee_id IN (${placeholders}) AND salary_month = ? AND salary_year = ?
          LIMIT 1`,
-        [context.adminId, empIdStr, month, year],
+        [context.adminId, ...empIdCandidates, month, year],
       );
 
       return {
-        employee_id: empIdStr,
+        employee_id: salaryEmpId,
+        employee_record_id: empIdStr,
         employee_code: employee.employee_code || "",
         employee_name: `${employee.first_name || ""} ${employee.last_name || ""}`.trim() || "Employee",
         employee_role: employee.role || employee.login_role || "employee",
@@ -234,9 +244,11 @@ function createSalaryService(pool) {
       }
 
       const [rows] = await pool.execute(
-        `SELECT s.*, e.joining_date, e.work_location
+        `SELECT s.*, e.id AS employee_record_id, e.joining_date, e.work_location
          FROM hospital_employee_salaries s
-         LEFT JOIN hospital_employees e ON s.employee_id REGEXP '^[0-9]+$' AND e.id = CAST(s.employee_id AS UNSIGNED)
+         LEFT JOIN hospital_employees e
+           ON (s.employee_user_id IS NOT NULL AND e.user_id = s.employee_user_id)
+           OR (s.employee_id REGEXP '^[0-9]+$' AND e.id = CAST(s.employee_id AS UNSIGNED))
          WHERE ${conditions.join(" AND ")}
          ORDER BY s.salary_year DESC, s.salary_month DESC, s.created_at DESC`,
         params,
@@ -290,11 +302,15 @@ function createSalaryService(pool) {
         }
 
         const empIdStr = String(employee.id);
+        const salaryEmpId = employee.linked_user_uuid ? String(employee.linked_user_uuid) : empIdStr;
+        const empIdCandidates = employee.linked_user_uuid ? [empIdStr, String(employee.linked_user_uuid)] : [empIdStr];
+        const placeholders = empIdCandidates.map(() => "?").join(", ");
+
         const [existing] = await connection.execute(
           `SELECT id FROM hospital_employee_salaries
-           WHERE admin_id = ? AND employee_id = ? AND salary_month = ? AND salary_year = ?
+           WHERE admin_id = ? AND employee_id IN (${placeholders}) AND salary_month = ? AND salary_year = ?
            LIMIT 1`,
-          [context.adminId, empIdStr, month, year],
+          [context.adminId, ...empIdCandidates, month, year],
         );
         if (existing.length > 0) {
           throw createHttpError(409, "Salary has already been paid for this employee for the selected month.");
@@ -310,7 +326,7 @@ function createSalaryService(pool) {
         });
 
         let expenseId = null;
-        if (context.hospitalId) {
+        if (context.hospitalBranchId) {
           expenseId = randomUUID();
           await connection.execute(
             `INSERT INTO hospital_expenses (
@@ -324,7 +340,7 @@ function createSalaryService(pool) {
             [
               expenseId,
               buildCode("SAL"),
-              context.hospitalId,
+              context.hospitalBranchId,
               context.hospitalName || "Hospital",
               `${year}-${String(month).padStart(2, "0")}`,
               `Salary - ${employeeName} (${monthLabel})`.slice(0, 191),
@@ -356,7 +372,7 @@ function createSalaryService(pool) {
             context.adminId,
             context.hospitalId,
             context.hospitalName || null,
-            empIdStr,
+            salaryEmpId,
             employee.user_id ? Number(employee.user_id) : null,
             employeeCode || null,
             employeeName,
@@ -390,9 +406,11 @@ function createSalaryService(pool) {
         );
 
         const [created] = await connection.execute(
-          `SELECT s.*, e.joining_date, e.work_location
+          `SELECT s.*, e.id AS employee_record_id, e.joining_date, e.work_location
            FROM hospital_employee_salaries s
-           LEFT JOIN hospital_employees e ON s.employee_id REGEXP '^[0-9]+$' AND e.id = CAST(s.employee_id AS UNSIGNED)
+           LEFT JOIN hospital_employees e
+             ON (s.employee_user_id IS NOT NULL AND e.user_id = s.employee_user_id)
+             OR (s.employee_id REGEXP '^[0-9]+$' AND e.id = CAST(s.employee_id AS UNSIGNED))
            WHERE s.id = ? LIMIT 1`,
           [result.insertId],
         );
@@ -491,9 +509,11 @@ function createSalaryService(pool) {
         );
 
         const [updated] = await connection.execute(
-          `SELECT s.*, e.joining_date, e.work_location
+          `SELECT s.*, e.id AS employee_record_id, e.joining_date, e.work_location
            FROM hospital_employee_salaries s
-           LEFT JOIN hospital_employees e ON s.employee_id REGEXP '^[0-9]+$' AND e.id = CAST(s.employee_id AS UNSIGNED)
+           LEFT JOIN hospital_employees e
+             ON (s.employee_user_id IS NOT NULL AND e.user_id = s.employee_user_id)
+             OR (s.employee_id REGEXP '^[0-9]+$' AND e.id = CAST(s.employee_id AS UNSIGNED))
            WHERE s.id = ? LIMIT 1`,
           [salaryId],
         );

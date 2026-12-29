@@ -360,7 +360,7 @@ export default function EmployeeSalary() {
   const openEditModal = (record) => {
     setEditId(record.id);
     setForm({
-      employee_id: String(record.employee_id),
+      employee_id: String(record.employee_record_id || record.employee_id),
       month: record.salary_month,
       year: record.salary_year,
       basic_salary: record.basic_salary,
@@ -485,7 +485,9 @@ export default function EmployeeSalary() {
     const ids = new Set();
     history.forEach((row) => {
       if (Number(row.salary_month) === Number(form.month) && Number(row.salary_year) === Number(form.year)) {
-        ids.add(String(row.employee_id));
+        if (row.employee_record_id) ids.add(String(row.employee_record_id));
+        if (row.employee_id) ids.add(String(row.employee_id));
+        if (row.employee_code) ids.add(`code:${row.employee_code}`);
       }
     });
     return ids;
@@ -928,7 +930,10 @@ export default function EmployeeSalary() {
                     >
                       <option value="">Select Employee</option>
                       {employees.map((emp) => {
-                        const isPaidThisMonth = !editId && paidEmployeeIdsForPeriod.has(String(emp.id));
+                        const isPaidThisMonth =
+                          !editId &&
+                          (paidEmployeeIdsForPeriod.has(String(emp.id)) ||
+                            (emp.employee_code && paidEmployeeIdsForPeriod.has(`code:${emp.employee_code}`)));
                         return (
                           <option key={emp.id} value={emp.id}>
                             {emp.first_name} {emp.last_name} ({emp.employee_code || "Staff"}){isPaidThisMonth ? " — Paid" : ""}
