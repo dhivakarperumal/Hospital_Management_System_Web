@@ -1,5 +1,10 @@
 const express = require("express");
 const jwt = require("jsonwebtoken");
+const { requireDoctor } = require("./doctorAccess");
+const {
+  EXPLICIT_DOCTOR_ASSIGNMENT,
+  explicitDoctorAssignmentValues,
+} = require("../modules/patientAssignment");
 
 function requireAdmin(request, response, next) {
   const [scheme, token] = (request.get("authorization") || "").split(" ");
@@ -10,22 +15,6 @@ function requireAdmin(request, response, next) {
     request.auth = jwt.verify(token, process.env.JWT_SECRET);
     if (!["admin", "superadmin"].includes(String(request.auth.role || "").toLowerCase())) {
       return response.status(403).json({ message: "Admin access is required." });
-    }
-    return next();
-  } catch {
-    return response.status(401).json({ message: "The access token is invalid or expired." });
-  }
-}
-
-function requireDoctor(request, response, next) {
-  const [scheme, token] = (request.get("authorization") || "").split(" ");
-  if (scheme !== "Bearer" || !token) {
-    return response.status(401).json({ message: "Sign in to access the Doctor dashboard." });
-  }
-  try {
-    request.auth = jwt.verify(token, process.env.JWT_SECRET);
-    if (String(request.auth.role || "").toLowerCase() !== "doctor" || !request.auth.user_id) {
-      return response.status(403).json({ message: "Doctor access is required." });
     }
     return next();
   } catch {
@@ -123,12 +112,15 @@ function createAdminDashboardRouter(pool) {
 
       const [[summary]] = await pool.execute(
         `SELECT COUNT(*) AS totalAppointments,
-                COUNT(DISTINCT patient_id) AS totalPatients,
                 COALESCE(SUM(appointment_date = CURRENT_DATE AND status <> 'Cancelled'), 0) AS today,
                 COALESCE(SUM(appointment_date > CURRENT_DATE
                   AND status NOT IN ('Cancelled', 'Completed', 'No-Show')), 0) AS upcoming,
                 COALESCE(SUM(status = 'Confirmed'), 0) AS confirmed,
                 COALESCE(SUM(status IN ('Checked-In', 'Waiting', 'In Consultation')), 0) AS waiting,
+                COUNT(DISTINCT CASE
+                  WHEN appointment_date = CURRENT_DATE
+                    AND status IN ('Checked-In', 'Waiting', 'In Consultation')
+                  THEN patient_id END) AS waitingPatients,
                 COALESCE(SUM(status = 'Completed'), 0) AS completed,
                 COALESCE(SUM(status = 'Cancelled'), 0) AS cancelled,
                 COALESCE(SUM(status = 'No-Show'), 0) AS noShow
@@ -139,30 +131,42 @@ function createAdminDashboardRouter(pool) {
       const metrics = Object.fromEntries(
         Object.entries(summary).map(([key, value]) => [key, Number(value) || 0]),
       );
+      const [[clinicalSummary]] = await pool.execute(
+        `SELECT
+           (SELECT COUNT(*)
+            FROM doctor_prescriptions dp
+            WHERE dp.hospital_id = ? AND dp.doctor_id = ?
+              AND dp.prescription_date = CURRENT_DATE) AS prescriptionsToday,
+           (SELECT COUNT(*)
+            FROM lab_test_reports r
+            INNER JOIN lab_test_assignment_items i
+              ON i.id = r.assignment_item_id AND i.hospital_id = r.hospital_id
+            INNER JOIN lab_test_assignments a
+              ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
+            WHERE r.hospital_id = ? AND a.doctor_id = ?
+              AND r.doctor_review_status = 'Pending') AS pendingLabReports`,
+        [doctor.hospital_id, doctor.user_id, doctor.hospital_id, doctor.user_id],
+      );
+      metrics.prescriptionsToday = Number(clinicalSummary.prescriptionsToday) || 0;
+      metrics.pendingLabReports = Number(clinicalSummary.pendingLabReports) || 0;
 
+      const [[assignedCount]] = await pool.execute(
+        `SELECT COUNT(*) AS count
+         FROM patients p
+         WHERE p.hospital_id = ? AND ${EXPLICIT_DOCTOR_ASSIGNMENT}`,
+        [doctor.hospital_id, ...explicitDoctorAssignmentValues(doctor)],
+      );
       const [assignedPatients] = await pool.execute(
         `SELECT p.patient_uuid AS id, p.patient_code AS patientCode,
                 p.first_name AS firstName, p.last_name AS lastName,
                 p.mobile_number AS mobileNumber,
                 JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.department')) AS department,
-                COALESCE(DATE_FORMAT(a.last_appointment_date, '%Y-%m-%d'),
-                  NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentDate')), '')) AS appointmentDate,
-                JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentTime')) AS appointmentTime,
-                p.created_at AS assignedAt
+                p.created_at AS createdAt
          FROM patients p
-         LEFT JOIN (
-           SELECT patient_id, MAX(appointment_date) AS last_appointment_date
-           FROM appointments
-           WHERE hospital_id = ? AND doctor_id = ?
-           GROUP BY patient_id
-         ) a ON a.patient_id = p.patient_uuid
-         WHERE p.hospital_id = ?
-           AND (a.patient_id IS NOT NULL
-             OR LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorName')))) = LOWER(?)
-             OR JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')) = ?)
-         ORDER BY COALESCE(a.last_appointment_date, p.created_at) DESC
+         WHERE p.hospital_id = ? AND ${EXPLICIT_DOCTOR_ASSIGNMENT}
+         ORDER BY p.created_at DESC
          LIMIT 100`,
-        [doctor.hospital_id, doctor.user_id, doctor.hospital_id, doctor.doctor_name, doctor.user_id],
+        [doctor.hospital_id, ...explicitDoctorAssignmentValues(doctor)],
       );
 
       return response.json({
@@ -171,6 +175,7 @@ function createAdminDashboardRouter(pool) {
           branch: { name: branches[0].shop_name },
           metrics,
           assignedPatients,
+          assignedPatientCount: Number(assignedCount.count) || 0,
         },
       });
     } catch (error) {

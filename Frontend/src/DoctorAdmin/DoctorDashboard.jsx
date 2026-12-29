@@ -10,6 +10,7 @@ import {
 import {
   AlertCircle,
   Ambulance,
+  Clock3,
   Bed,
   BedDouble,
   Building2,
@@ -18,6 +19,7 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardPlus,
+  FileText,
   CreditCard,
   FileClock,
   FileWarning,
@@ -313,21 +315,27 @@ function DoctorDashboardSummary({
   branchName,
   metrics,
   assignedPatients = [],
+  assignedPatientCount,
   error,
   refreshing,
   onRefresh,
 }) {
   const cards = [
-    { label: "Total Appointments", value: metrics?.totalAppointments, icon: CalendarDays },
-    { label: "Today's Appointments", value: metrics?.today, icon: CalendarCheck2 },
-    { label: "Upcoming Appointments", value: metrics?.upcoming, icon: CalendarClock },
-    { label: "Confirmed", value: metrics?.confirmed, icon: CheckCircle2 },
-    { label: "Waiting", value: metrics?.waiting, icon: ClipboardPlus },
-    { label: "Completed", value: metrics?.completed, icon: CheckCircle2 },
-    { label: "Cancelled", value: metrics?.cancelled, icon: CalendarDays },
-    { label: "No-Show", value: metrics?.noShow, icon: AlertCircle },
-    { label: "Patients with Appointments", value: metrics?.totalPatients, icon: Users },
+    { label: "Total Assigned Patients", value: assignedPatientCount ?? assignedPatients.length, tag: "Patients", icon: Users, color: "blue" },
+    { label: "Today's Appointments", value: metrics?.today, tag: "Today", icon: CalendarCheck2, color: "green" },
+    { label: "Waiting Patients", value: metrics?.waitingPatients, tag: "Pending", icon: Clock3, color: "orange" },
+    { label: "Pending Lab Reports", value: metrics?.pendingLabReports, tag: "Reports", icon: FileText, color: "purple" },
+    { label: "Prescriptions Today", value: metrics?.prescriptionsToday, icon: Pill, color: "cyan" },
+    { label: "Completed Consultations", value: metrics?.completed, icon: CheckCircle2, color: "green" },
   ];
+  const patientCount = assignedPatientCount ?? assignedPatients.length;
+  const cardColors = {
+    blue: { icon: "text-blue-500", tag: "bg-blue-100 text-blue-700" },
+    green: { icon: "text-green-600", tag: "bg-green-100 text-green-700" },
+    orange: { icon: "text-orange-500", tag: "bg-orange-100 text-orange-700" },
+    purple: { icon: "text-violet-500", tag: "bg-violet-100 text-violet-700" },
+    cyan: { icon: "text-cyan-600", tag: "bg-cyan-100 text-cyan-700" },
+  };
 
   return (
     <div className="space-y-5 pb-8">
@@ -338,7 +346,7 @@ function DoctorDashboardSummary({
             Welcome back, {doctorName}
           </h1>
           <p className="mt-2 text-sm text-white/75">
-            {branchName || "Your hospital"} · Your appointment overview
+            {branchName || "Your hospital"} · Assigned patients and appointment overview
           </p>
         </div>
         <button
@@ -360,18 +368,17 @@ function DoctorDashboardSummary({
 
       <TodayAttendanceCard summaryPath="/doctor/attendance/summary" />
 
-      <section aria-label="Doctor appointment statistics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map(({ label, value, icon: Icon }) => (
-          <article key={label} className="superadmin-dashboard-panel flex items-center gap-4 rounded-2xl border p-5">
-            <span className="superadmin-metric-forest flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
-              <Icon size={20} />
-            </span>
-            <div className="min-w-0">
-              <p className="superadmin-text-muted text-xs font-semibold">{label}</p>
-              <p className="superadmin-heading mt-1 text-2xl font-black">
-                {value === undefined ? "—" : formatCount(value)}
-              </p>
+      <section aria-label="Doctor dashboard statistics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {cards.map(({ label, value, tag, icon: Icon, color }) => (
+          <article key={label} className="superadmin-dashboard-panel min-h-[148px] rounded-2xl border p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <Icon size={24} className={cardColors[color].icon} aria-hidden="true" />
+              {tag && <span className={`rounded-full px-3 py-1 text-xs font-bold ${cardColors[color].tag}`}>{tag}</span>}
             </div>
+            <p className="superadmin-heading mt-3 text-3xl font-black">
+              {value === undefined ? "—" : formatCount(value)}
+            </p>
+            <p className="superadmin-text-muted mt-1 text-sm">{label}</p>
           </article>
         ))}
       </section>
@@ -388,42 +395,48 @@ function DoctorDashboardSummary({
             </p>
           </div>
           <span className="superadmin-dashboard-badge-primary rounded-full border px-3 py-1 text-xs font-bold">
-            {formatCount(assignedPatients.length)} patients
+            {formatCount(patientCount)} patients
           </span>
         </div>
 
         {assignedPatients.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-xs">
-              <thead className="superadmin-text-subtle bg-[var(--color-background)] text-[10px] font-bold uppercase tracking-wider">
-                <tr>
-                  <th scope="col" className="px-5 py-3">Patient</th>
-                  <th scope="col" className="px-4 py-3">Patient ID</th>
-                  <th scope="col" className="px-4 py-3">Department</th>
-                  <th scope="col" className="px-4 py-3">Mobile</th>
-                  <th scope="col" className="px-4 py-3">Visit date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {assignedPatients.map((patient) => (
-                  <tr key={patient.id} className="superadmin-table-row">
-                    <td className="px-5 py-3">
-                      <span className="superadmin-heading font-bold">
-                        {[patient.firstName, patient.lastName].filter(Boolean).join(" ") || "Patient"}
-                      </span>
-                    </td>
-                    <td className="superadmin-text-muted px-4 py-3">{patient.patientCode || "—"}</td>
-                    <td className="superadmin-text-muted px-4 py-3">{patient.department || "—"}</td>
-                    <td className="superadmin-text-muted px-4 py-3">{patient.mobileNumber || "—"}</td>
-                    <td className="superadmin-text-muted px-4 py-3">
-                      {formatDate(patient.appointmentDate || patient.assignedAt)}
-                      {patient.appointmentTime ? ` · ${String(patient.appointmentTime).slice(0, 5)}` : ""}
-                    </td>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-xs">
+                <thead className="superadmin-text-subtle bg-[var(--color-background)] text-[10px] font-bold uppercase tracking-wider">
+                  <tr>
+                    <th scope="col" className="px-5 py-3">Patient</th>
+                    <th scope="col" className="px-4 py-3">Patient ID</th>
+                    <th scope="col" className="px-4 py-3">Department</th>
+                    <th scope="col" className="px-4 py-3">Mobile</th>
+                    <th scope="col" className="px-4 py-3">Registered date</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)]">
+                  {assignedPatients.map((patient) => (
+                    <tr key={patient.id} className="superadmin-table-row">
+                      <td className="px-5 py-3">
+                        <span className="superadmin-heading font-bold">
+                          {[patient.firstName, patient.lastName].filter(Boolean).join(" ") || "Patient"}
+                        </span>
+                      </td>
+                      <td className="superadmin-text-muted px-4 py-3">{patient.patientCode || "—"}</td>
+                      <td className="superadmin-text-muted px-4 py-3">{patient.department || "—"}</td>
+                      <td className="superadmin-text-muted px-4 py-3">{patient.mobileNumber || "—"}</td>
+                      <td className="superadmin-text-muted px-4 py-3">
+                        {formatDate(patient.createdAt)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {patientCount > assignedPatients.length && (
+              <p className="superadmin-text-muted border-t border-[var(--color-border)] px-5 py-3 text-center text-xs">
+                Showing the first {formatCount(assignedPatients.length)} of {formatCount(patientCount)} assigned patients.
+              </p>
+            )}
+          </>
         ) : (
           <p className="superadmin-text-muted px-5 py-8 text-center text-sm">
             No patients are currently assigned to you.
@@ -574,6 +587,7 @@ export default function Dashboard() {
         branchName={data?.branch?.name}
         metrics={data?.metrics}
         assignedPatients={Array.isArray(data?.assignedPatients) ? data.assignedPatients : []}
+        assignedPatientCount={data?.assignedPatientCount}
         error={error}
         refreshing={refreshing}
         onRefresh={() => void loadDashboard(true)}

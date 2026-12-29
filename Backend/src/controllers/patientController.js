@@ -10,6 +10,7 @@ function createPatientController(service) {
           search: request.query.q,
           patientType: request.query.patientType,
           status: request.query.status,
+          clinicalStatuses: request.query.clinicalStatuses,
           page: request.query.page,
           pageSize: request.query.pageSize,
         });
@@ -47,6 +48,20 @@ function createPatientController(service) {
         return next(error);
       }
     },
+    async assignDoctor(request, response, next) {
+      try {
+        const actorUserId = request.auth.user_id;
+        if (!actorUserId) {
+          return response.status(401).json({ message: "Your account ID is missing. Sign in again." });
+        }
+        const result = await service.assignDoctor(request.params.id, request.body || {}, actorUserId);
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        if (!result) return response.status(404).json({ message: "Patient not found." });
+        return response.json({ message: "Doctor assigned successfully.", patient: result.patient });
+      } catch (error) {
+        return next(error);
+      }
+    },
     async remove(request, response, next) {
       try {
         const actorUserId = request.auth.user_id;
@@ -68,6 +83,19 @@ function createPatientController(service) {
           return response.status(401).json({ message: "Your account ID is missing. Sign in again." });
         }
         const result = await service.create(request.body || {}, actorUserId);
+        if (result.error) return response.status(result.status || 400).json({ message: result.error });
+        response.status(201).json({ message: "Patient registered successfully.", patient: result.patient });
+      } catch (error) {
+        next(error);
+      }
+    },
+    async createForDoctor(request, response, next) {
+      try {
+        const actorUserId = request.auth.user_id;
+        if (!actorUserId) {
+          return response.status(401).json({ message: "Your account ID is missing. Sign in again." });
+        }
+        const result = await service.createForDoctor(request.body || {}, actorUserId);
         if (result.error) return response.status(result.status || 400).json({ message: result.error });
         response.status(201).json({ message: "Patient registered successfully.", patient: result.patient });
       } catch (error) {

@@ -2,7 +2,12 @@ const express = require("express");
 
 function createEquipmentRouter(controller, equipmentAccess) {
   const router = express.Router();
-  router.use(equipmentAccess);
+  router.use(equipmentAccess, (request, response, next) => {
+    if (request.equipmentAccess?.role === "employee") {
+      return response.status(403).json({ message: "Employees can request existing equipment but cannot manage the Equipment Master." });
+    }
+    return next();
+  });
 
   router.get("/equipment/hospitals", controller.hospitals);
   router.get("/equipment/next-code", controller.nextCode);

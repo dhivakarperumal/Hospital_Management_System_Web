@@ -24,11 +24,20 @@ const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
 const DoctorPanel = React.lazy(() => import("./DoctorAdmin/DoctorPanel.jsx"));
 const DoctorDashboard = React.lazy(() => import("./DoctorAdmin/DoctorDashboard.jsx"));
 const DoctorPatients = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorPatients.jsx"));
+const DoctorLabReports = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorLabReports.jsx"));
+const DoctorNewConsultation = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorNewConsultation.jsx"));
+const DoctorTreatmentManagement = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorTreatmentManagement.jsx"));
+const DoctorTreatmentPage = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorTreatmentPage.jsx"));
+const DoctorPatientDetails = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorPatientdetails.jsx"));
+const DoctorAddPatient = React.lazy(() => import("./DoctorAdmin/Patients/AddPatient.jsx"));
 const ReceptionistPanel = React.lazy(() => import("./ReceptionistAdmin/ReceptionistAdminPanel.jsx"));
 const ReceptionistDashboard = React.lazy(() => import("./ReceptionistAdmin/ReceptionistDashboard.jsx"));
 const ReceptionistAllPatient = React.lazy(() => import("./ReceptionistAdmin/Patients/AllPatient.jsx"));
+const ReceptionistPendingPatients = React.lazy(() => import("./ReceptionistAdmin/Patients/PendingPatients.jsx"));
+const ReceptionistDischargedPatients = React.lazy(() => import("./ReceptionistAdmin/Patients/CompletedPatient.jsx"));
 const ReceptionistAddPatient = React.lazy(() => import("./ReceptionistAdmin/Patients/AddPatient.jsx"));
 const ReceptionistPatientDetails = React.lazy(() => import("./ReceptionistAdmin/Patients/PatientDetails.jsx"));
+const ReceptionistDoctorManagement = React.lazy(() => import("./ReceptionistAdmin/ReceptionistDoctorManagement.jsx"));
 const PharmacistPanel = React.lazy(() => import("./Pharmacist/PharmacistPanel.jsx"));
 const PharmacistDashboard = React.lazy(() => import("./Pharmacist/PharmacistDashboard.jsx"));
 const MedicineTypeForm = React.lazy(() => import("./Pharmacist/Medicine/MedicineTypeForm.jsx"));
@@ -48,6 +57,7 @@ const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfil
 // Lazy Load Lab Technician Components
 const LabTechnicianPanel = React.lazy(() => import("./LabTechnician/LabTechnicianPanel.jsx"));
 const LabTechnicianDashboard = React.lazy(() => import("./LabTechnician/LabTechnicianDashboard.jsx"));
+const LabAssignedTests = React.lazy(() => import("./LabTechnician/LabAssignedTests.jsx"));
 const LabBloodTest = React.lazy(() => import("./LabTechnician/Laboratory/BloodTest.jsx"));
 const LabUrineTest = React.lazy(() => import("./LabTechnician/Laboratory/UrineTest.jsx"));
 const DiagnosticsScan = React.lazy(() => import("./LabTechnician/Diagnostics/Scan.jsx"));
@@ -83,6 +93,9 @@ const AllEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AllEqu
 const AddEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AddEquipment.jsx"));
 const EquipmentDetails = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentDetails.jsx"));
 const EquipmentCategories = React.lazy(() => import("./Admin/EquipmentManagement/EquipmentCategories.jsx"));
+const EquipmentRequests = React.lazy(() => import("./DoctorAdmin/EquipmentRequestManagement/EquipmentRequests.jsx"));
+const AddEquipmentRequest = React.lazy(() => import("./DoctorAdmin/EquipmentRequestManagement/AddEquipmentRequest.jsx"));
+const EquipmentRequestDetails = React.lazy(() => import("./DoctorAdmin/EquipmentRequestManagement/EquipmentRequestDetails.jsx"));
 const RoomBedManagement = React.lazy(() => import("./Admin/RoomBedmanagement/RoomBedManagement.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
@@ -134,7 +147,19 @@ const router = createHashRouter([
     children: [
       { index: true, element: <DoctorDashboard /> },
       { path: "patients", element: <DoctorPatients /> },
+      { path: "patients/add", element: <DoctorAddPatient doctorMode /> },
+      { path: "patients/pending", element: <DoctorPatients patientListMode="pending" /> },
+      { path: "patients/discharged", element: <DoctorPatients patientListMode="discharged" /> },
+      { path: "consultations/new", element: <DoctorNewConsultation /> },
+      { path: "consultation/patients", element: <DoctorPatients /> },
+      { path: "treatments", element: <DoctorTreatmentManagement /> },
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
+      { path: "patients/:patientId", element: <DoctorPatientDetails /> },
+      { path: "patients/:patientId/treatment", element: <DoctorTreatmentPage /> },
+      { path: "equipment-requests", element: <EquipmentRequests /> },
+      { path: "equipment-requests/new", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id/edit", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id", element: <EquipmentRequestDetails /> },
     ],
    },
 
@@ -149,6 +174,8 @@ const router = createHashRouter([
     children: [
       { index: true, element: <ReceptionistDashboard /> },
       { path: "patients", element: <ReceptionistAllPatient /> },
+      { path: "pendingpatients", element: <ReceptionistPendingPatients /> },
+      { path: "dischargedpatients", element: <ReceptionistDischargedPatients /> },
       { path: "patients/add", element: <ReceptionistAddPatient /> },
       { path: "patients/:id", element: <ReceptionistPatientDetails /> },
       { path: "patients/:id/edit", element: <ReceptionistAddPatient /> },
@@ -156,6 +183,7 @@ const router = createHashRouter([
       { path: "appointments/add", element: <AddAppointment basePath="/receptionist/appointments" /> },
       { path: "appointments/:id/edit", element: <AddAppointment basePath="/receptionist/appointments" /> },
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
+      { path: "doctors", element: <ReceptionistDoctorManagement /> },
     ],
   },
   {
@@ -189,6 +217,10 @@ const router = createHashRouter([
       { path: "equipment/categories", element: <EquipmentCategories /> },
       { path: "equipment/:id/edit", element: <AddEquipment /> },
       { path: "equipment/:id", element: <EquipmentDetails /> },
+      { path: "equipment-requests", element: <EquipmentRequests /> },
+      { path: "equipment-requests/new", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id/edit", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id", element: <EquipmentRequestDetails /> },
       { path: "room-bed-management", element: <RoomBedManagement /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },
@@ -222,6 +254,10 @@ const router = createHashRouter([
       { path: "equipment/categories", element: <EquipmentCategories basePath="/superadmin/equipment" /> },
       { path: "equipment/:id/edit", element: <AddEquipment basePath="/superadmin/equipment" /> },
       { path: "equipment/:id", element: <EquipmentDetails basePath="/superadmin/equipment" /> },
+      { path: "equipment-requests", element: <EquipmentRequests /> },
+      { path: "equipment-requests/new", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id/edit", element: <AddEquipmentRequest /> },
+      { path: "equipment-requests/:id", element: <EquipmentRequestDetails /> },
       { path: "users", element: <UsersManagements /> },
       { path: "users/:id", element: <Usermanagementdetails /> },
       { path: "subscription-plans", element: <AllSubscriptionPlan /> },
@@ -268,6 +304,7 @@ const router = createHashRouter([
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <LabTechnicianDashboard /> },
+      { path: "assigned-tests", element: <LabAssignedTests /> },
       { path: "laboratory", element: <Navigate to="/lab-technician/laboratory/blood-test" replace /> },
       { path: "laboratory/blood-test", element: <LabBloodTest /> },
       { path: "laboratory/urine-test", element: <LabUrineTest /> },

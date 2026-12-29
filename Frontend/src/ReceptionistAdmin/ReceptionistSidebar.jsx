@@ -38,7 +38,7 @@ const NAV_GROUPS = [
         children: [
           { path: "/receptionist/patients", label: "All Patients", exact: true },
           { path: "/receptionist/pendingpatients", label: "Pending Patients", exact: true },
-          { path: "/receptionist/pendingpatients", label: "Discharge Patients", exact: true },
+          { path: "/receptionist/dischargedpatients", label: "Discharge Patients", exact: true },
           { path: "/receptionist/patients/add", label: "Add New Patient", exact: true },
         ],
       },
@@ -51,18 +51,9 @@ const NAV_GROUPS = [
         ],
       },
       { path: "/receptionist/attendance/summary", label: "Attendance", icon: Clock3, exact: true },
-      { label: "Token & Queue", icon: ClipboardList, soon: true },
-      { label: "Doctor Management", icon: Stethoscope, soon: true },
-      { label: "OP Management", icon: ClipboardList, soon: true },
-      { label: "IP Management", icon: BedDouble, soon: true },
+      { path: "/receptionist/doctors", label: "Doctor Management", icon: Stethoscope, exact: true },
       { label: "Billing & Payments", icon: CreditCard, soon: true },
       { label: "Laboratory", icon: FlaskConical, soon: true },
-      { label: "Pharmacy", icon: Pill, soon: true },
-      { label: "Emergency", icon: Ambulance, soon: true },
-      { label: "Patient Enquiries", icon: MessageSquare, soon: true },
-      { label: "Insurance & TPA", icon: ShieldCheck, soon: true },
-      { label: "Documents", icon: FileText, soon: true },
-      { label: "Communication", icon: MessageSquare, soon: true },
       { label: "Reports", icon: BarChart3, soon: true },
     ],
   },
@@ -91,6 +82,7 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
+
 
   const avatarUrl = resolveMediaUrl(user?.profile_image);
   const displayName = profileName || "Receptionist";

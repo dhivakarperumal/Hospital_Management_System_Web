@@ -4,7 +4,6 @@ import { toast } from "react-hot-toast";
 import {
   BarChart3,
   BedDouble,
-  Building2,
   CalendarCheck,
   ChevronLeft,
   ChevronDown,
@@ -15,7 +14,6 @@ import {
   LogOut,
   Pill,
   Receipt,
-  Stethoscope,
   Users,
   Wrench,
   X,
@@ -75,6 +73,7 @@ const NAV_GROUPS = [
           { path: "/admin/equipment", label: "All Equipment", exact: true },
           { path: "/admin/equipment/add", label: "Add Equipment", exact: true },
           { path: "/admin/equipment/categories", label: "Categories", exact: true },
+          { path: "/admin/equipment-requests", label: "Equipment Requests" },
         ],
       },
       { path: "/admin/room-bed-management", label: "Room & Bed Management", icon: BedDouble },
@@ -134,7 +133,14 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
     : NAV_GROUPS
       .map((group) => ({
         ...group,
-        items: group.items.filter((item) => ["Appointments", "Equipment Management", "Room & Bed Management"].includes(item.label)),
+        items: group.items
+          .filter((item) => ["Appointments", "Equipment Management", "Room & Bed Management"].includes(item.label))
+          .map((item) => item.label === "Equipment Management"
+            ? {
+              ...item,
+              children: item.children.filter((child) => child.path === "/admin/equipment-requests"),
+            }
+            : item),
       }))
       .filter((group) => group.items.length > 0);
 

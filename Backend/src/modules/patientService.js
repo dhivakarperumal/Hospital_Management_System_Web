@@ -16,6 +16,7 @@ function parsePatientRow(row) {
     createdBy: row.created_by || row.registered_by,
     updatedBy: row.updated_by || row.registered_by,
     registeredAt: row.created_at,
+    ...(row.clinical_status ? { clinicalStatus: row.clinical_status } : {}),
   };
 }
 
@@ -48,9 +49,34 @@ function validatePatient(body) {
   return null;
 }
 
+async function resolveDoctorAssignment(executor, hospitalId, body) {
+  const doctorId = String(body.doctorId || "").trim();
+  if (!doctorId) return null;
+  const department = String(body.department || "").trim();
+  const [doctors] = await executor.execute(
+    `SELECT u.user_id AS id,
+            COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''), u.username) AS name
+     FROM users u
+     INNER JOIN hospital_employees e ON e.user_id = u.id
+     WHERE u.user_id = ? AND u.hospital_id = ?
+       AND u.status = 'active' AND e.account_status = 'active'
+       AND (? = '' OR LOWER(TRIM(e.department)) = LOWER(TRIM(?))
+         OR LOWER(TRIM(e.professional_specialization)) = LOWER(TRIM(?))
+         OR JSON_SEARCH(e.education, 'one', ?, NULL, '$[*].specialization') IS NOT NULL)
+       AND (LOWER(e.designation) LIKE '%doctor%' OR LOWER(e.role) = 'doctor'
+         OR LOWER(e.login_role) = 'doctor' OR e.professional_registration_number IS NOT NULL)
+     LIMIT 1`,
+    [doctorId, hospitalId, department, department, department, department],
+  );
+  if (!doctors[0]) {
+    return { error: "Select an active doctor from your hospital for the chosen department.", status: 400 };
+  }
+  return { doctorId: String(doctors[0].id), doctorName: String(doctors[0].name).trim() };
+}
+
 function createPatientService(pool) {
   return {
-    async create(body, actorUserId) {
+    async create(body, actorUserId, forcedDoctorAssignment = null) {
       const validationError = validatePatient(body);
       if (validationError) return validationError;
       const needsBed = String(body.visitType || "").trim() === "IPD (Inpatient)";
@@ -65,7 +91,7 @@ function createPatientService(pool) {
         await connection.beginTransaction();
         transactionStarted = true;
         const [users] = await connection.execute(
-          `SELECT u.hospital_id, u.username, h.hospital_uuid
+          `SELECT u.hospital_id, u.username, u.role, h.hospital_uuid
            FROM users u LEFT JOIN hospital_branches h ON h.id = u.hospital_id
            WHERE u.user_id = ? LIMIT 1`,
           [actorUserId],
@@ -86,8 +112,19 @@ function createPatientService(pool) {
           return { error: "Your account is not associated with a valid hospital branch.", status: 403 };
         }
 
+        const doctorAssignment = forcedDoctorAssignment || await resolveDoctorAssignment(
+          connection,
+          users[0].hospital_id,
+          body,
+        );
+        if (doctorAssignment?.error) {
+          await connection.rollback();
+          transactionStarted = false;
+          return doctorAssignment;
+        }
         const patientData = {
           ...body,
+          ...doctorAssignment,
           patientUuid: randomUUID(),
           registeredBy: actorUserId,
           registeredByName: users[0].username,
@@ -122,6 +159,19 @@ function createPatientService(pool) {
         await connection.execute(
           "UPDATE patients SET patient_code = ?, receipt_number = ?, patient_data = ? WHERE id = ?",
           [patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
+        );
+        await connection.execute(
+          `INSERT INTO patient_status_history (
+            id, patient_id, hospital_id, old_status, new_status, doctor_notes, follow_up_date,
+            updated_by, updated_by_role
+          ) VALUES (?, ?, ?, NULL, 'Registered', NULL, NULL, ?, ?)`,
+          [
+            randomUUID(),
+            patientData.patientUuid,
+            users[0].hospital_id,
+            actorUserId,
+            String(users[0].role || "receptionist").trim().toLowerCase(),
+          ],
         );
         if (needsBed) {
           const allocation = await allocateBedOnConnection(connection, {
@@ -162,7 +212,42 @@ function createPatientService(pool) {
       }
     },
 
-    async list(actorUserId, { search = "", patientType = "", status = "", page = 1, pageSize = 10 } = {}) {
+    async createForDoctor(body, actorUserId) {
+      if (String(body.visitType || "").trim() === "IPD (Inpatient)") {
+        return { error: "Doctor registration is available for outpatient visits only.", status: 400 };
+      }
+      const [users] = await pool.execute(
+        "SELECT hospital_id, role FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (String(users[0].role || "").trim().toLowerCase() !== "doctor") {
+        return { error: "Doctor access is required.", status: 403 };
+      }
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+      const doctorAssignment = await resolveDoctorAssignment(
+        pool,
+        users[0].hospital_id,
+        { doctorId: actorUserId, department: "" },
+      );
+      if (doctorAssignment?.error) return doctorAssignment;
+      return this.create(
+        { ...body, doctorId: actorUserId, doctorName: doctorAssignment.doctorName },
+        actorUserId,
+        doctorAssignment,
+      );
+    },
+
+    async list(actorUserId, {
+      search = "",
+      patientType = "",
+      status = "",
+      clinicalStatuses = "",
+      page = 1,
+      pageSize = 10,
+    } = {}) {
       const [users] = await pool.execute(
         "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
         [actorUserId],
@@ -180,11 +265,25 @@ function createPatientService(pool) {
       const normalizedType = ["New Patient", "Existing Patient"].includes(patientType) ? patientType : "";
       const rawStatus = String(status || "").trim().toLowerCase();
       const normalizedStatus = ["active", "inactive"].includes(rawStatus) ? rawStatus : "";
+      const requestedClinicalStatuses = Array.isArray(clinicalStatuses)
+        ? clinicalStatuses
+        : String(clinicalStatuses || "").split(",");
+      const allowedClinicalStatuses = new Set(["Registered", "Waiting", "Discharged"]);
+      const selectedClinicalStatuses = [...new Set(
+        requestedClinicalStatuses.map((value) => String(value).trim()).filter(Boolean),
+      )];
+      if (selectedClinicalStatuses.some((value) => !allowedClinicalStatuses.has(value))) {
+        return { error: "Select valid clinical status filters.", status: 400 };
+      }
       const searchPattern = `%${normalizedSearch}%`;
       const statusExpr = "LOWER(COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(patient_data, '$.patientStatus')), 'null'), 'active'))";
+      const clinicalStatusClause = selectedClinicalStatuses.length
+        ? `AND clinical_status IN (${selectedClinicalStatuses.map(() => "?").join(", ")})`
+        : "";
       const where = `hospital_id = ?
         AND (? = '' OR patient_type = ?)
         AND (? = '' OR ${statusExpr} = ?)
+        ${clinicalStatusClause}
         AND (? = '' OR patient_code LIKE ? OR first_name LIKE ? OR last_name LIKE ?
           OR CONCAT(first_name, ' ', last_name) LIKE ? OR mobile_number LIKE ? OR email LIKE ?)`;
       const filterValues = [
@@ -193,6 +292,7 @@ function createPatientService(pool) {
         normalizedType,
         normalizedStatus,
         normalizedStatus,
+        ...selectedClinicalStatuses,
         normalizedSearch,
         searchPattern,
         searchPattern,
@@ -217,6 +317,7 @@ function createPatientService(pool) {
       const offset = (normalizedPage - 1) * normalizedPageSize;
       const [rows] = await pool.execute(
         `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
+                clinical_status,
                 first_name, last_name, mobile_number, email, patient_data, created_at
          FROM patients WHERE ${where}
          ORDER BY created_at DESC, id DESC
@@ -241,6 +342,55 @@ function createPatientService(pool) {
           totalPages: Math.max(1, Math.ceil(total / normalizedPageSize)),
         },
       };
+    },
+
+    async assignDoctor(id, body, actorUserId) {
+      const patientId = Number(id);
+      const doctorId = String(body?.doctorId || "").trim();
+      if (!Number.isSafeInteger(patientId) || patientId < 1 || !doctorId) {
+        return { error: "Select a patient and an active doctor.", status: 400 };
+      }
+
+      const [users] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+
+      const [rows] = await pool.execute(
+        `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by,
+                patient_type, first_name, last_name, mobile_number, email, patient_data, created_at, clinical_status
+         FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
+        [patientId, users[0].hospital_id],
+      );
+      if (!rows[0]) return null;
+
+      const patient = parsePatientRow(rows[0]);
+      const assignment = await resolveDoctorAssignment(pool, users[0].hospital_id, {
+        doctorId,
+        department: patient.department || "",
+      });
+      if (assignment?.error) return assignment;
+
+      const updatedPatient = {
+        ...patient,
+        ...assignment,
+        updatedBy: actorUserId,
+      };
+      await pool.execute(
+        `UPDATE patients SET patient_data = ?, updated_by = ?
+         WHERE id = ? AND hospital_id = ?`,
+        [
+          JSON.stringify(updatedPatient),
+          actorUserId,
+          patientId,
+          users[0].hospital_id,
+        ],
+      );
+      return { patient: updatedPatient };
     },
 
     async update(id, body, actorUserId) {
@@ -270,6 +420,8 @@ function createPatientService(pool) {
       if (!rows[0]) return null;
 
       const current = parsePatientRow(rows[0]);
+      const doctorAssignment = await resolveDoctorAssignment(pool, users[0].hospital_id, body);
+      if (doctorAssignment?.error) return doctorAssignment;
       const currentVisitType = String(current.visitType || "").trim();
       const nextVisitType = String(body.visitType || "").trim();
       const [activeAllocations] = await pool.execute(
@@ -285,6 +437,7 @@ function createPatientService(pool) {
       const patientData = {
         ...current,
         ...body,
+        ...doctorAssignment,
         id: current.id,
         patientUuid: current.patientUuid,
         patientId: current.patientId,

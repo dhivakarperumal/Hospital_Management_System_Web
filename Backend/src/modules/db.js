@@ -2,6 +2,7 @@ const mysql = require("mysql2/promise");
 const bcrypt = require("bcryptjs");
 const { randomUUID } = require("node:crypto");
 const { getDatabaseConfig } = require("../config/db");
+const { DEFAULT_LAB_TESTS } = require("./labTestCatalog");
 
 function createPool() {
   return mysql.createPool(getDatabaseConfig());
@@ -1714,6 +1715,138 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_requests (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id CHAR(36) NOT NULL,
+      employee_id BIGINT UNSIGNED NOT NULL,
+      requested_by_user_id BIGINT UNSIGNED NOT NULL,
+      department VARCHAR(120) NOT NULL,
+      priority ENUM('low','normal','high','urgent') NOT NULL DEFAULT 'normal',
+      reason VARCHAR(120) NOT NULL,
+      description TEXT NOT NULL,
+      required_date DATE NOT NULL,
+      status ENUM('pending','info_requested','approved','partially_approved','ready_to_issue','partially_issued','issued','confirmed','rejected','cancelled') NOT NULL DEFAULT 'pending',
+      admin_remarks TEXT NULL,
+      supporting_documents JSON NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY equipment_request_hospital_status (hospital_id, status, created_at),
+      KEY equipment_request_employee_status (employee_id, status, created_at),
+      KEY equipment_request_date (hospital_id, required_date),
+      CONSTRAINT equipment_request_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_employee_fk FOREIGN KEY (employee_id) REFERENCES hospital_employees(id) ON DELETE RESTRICT,
+      CONSTRAINT equipment_request_user_fk FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_request_items (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      request_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NULL,
+      equipment_name VARCHAR(255) NOT NULL,
+      equipment_category VARCHAR(255) NULL,
+      requested_quantity INT UNSIGNED NOT NULL,
+      approved_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+      issued_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY equipment_request_item_equipment (request_id, equipment_id),
+      KEY equipment_request_item_equipment_idx (equipment_id),
+      CONSTRAINT equipment_request_item_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_item_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  const [equipmentRequestItemColumns] = await pool.execute(
+    `SELECT COLUMN_NAME, IS_NULLABLE
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_request_items'`,
+  );
+  const equipmentRequestItemColumnNames = new Set(
+    equipmentRequestItemColumns.map((column) => column.COLUMN_NAME),
+  );
+  if (!equipmentRequestItemColumnNames.has("equipment_name")) {
+    await pool.query("ALTER TABLE equipment_request_items ADD COLUMN equipment_name VARCHAR(255) NULL AFTER equipment_id");
+  }
+  if (!equipmentRequestItemColumnNames.has("equipment_category")) {
+    await pool.query("ALTER TABLE equipment_request_items ADD COLUMN equipment_category VARCHAR(255) NULL AFTER equipment_name");
+  }
+  await pool.query(
+    `UPDATE equipment_request_items i
+     INNER JOIN equipment e ON e.id = i.equipment_id
+     LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
+     SET i.equipment_name = COALESCE(i.equipment_name, e.name),
+         i.equipment_category = COALESCE(i.equipment_category, c.name, e.category_name)
+     WHERE i.equipment_name IS NULL OR i.equipment_category IS NULL`,
+  );
+  const equipmentIdColumn = equipmentRequestItemColumns.find((column) => column.COLUMN_NAME === "equipment_id");
+  if (equipmentIdColumn?.IS_NULLABLE === "NO") {
+    await pool.query("ALTER TABLE equipment_request_items MODIFY equipment_id CHAR(36) NULL");
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_request_history (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      request_id CHAR(36) NOT NULL,
+      hospital_id CHAR(36) NOT NULL,
+      actor_user_id BIGINT UNSIGNED NULL,
+      actor_role VARCHAR(32) NOT NULL,
+      action VARCHAR(40) NOT NULL,
+      old_status VARCHAR(32) NULL,
+      new_status VARCHAR(32) NULL,
+      remarks TEXT NULL,
+      details JSON NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY equipment_request_history_request (request_id, created_at),
+      CONSTRAINT equipment_request_history_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_history_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_history_user_fk FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_issues (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      request_id CHAR(36) NOT NULL,
+      request_item_id CHAR(36) NOT NULL,
+      equipment_id CHAR(36) NOT NULL,
+      hospital_id CHAR(36) NOT NULL,
+      quantity INT UNSIGNED NOT NULL,
+      issued_by_user_id BIGINT UNSIGNED NOT NULL,
+      confirmed_by_user_id BIGINT UNSIGNED NULL,
+      issued_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      confirmed_at TIMESTAMP NULL,
+      KEY equipment_issue_request (request_id, issued_at),
+      KEY equipment_issue_equipment (equipment_id, issued_at),
+      CONSTRAINT equipment_issue_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
+      CONSTRAINT equipment_issue_item_fk FOREIGN KEY (request_item_id) REFERENCES equipment_request_items(id) ON DELETE RESTRICT,
+      CONSTRAINT equipment_issue_equipment_fk FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE RESTRICT,
+      CONSTRAINT equipment_issue_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_issue_issuer_fk FOREIGN KEY (issued_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+      CONSTRAINT equipment_issue_confirmer_fk FOREIGN KEY (confirmed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS equipment_request_notifications (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      request_id CHAR(36) NOT NULL,
+      hospital_id CHAR(36) NOT NULL,
+      recipient_user_id BIGINT UNSIGNED NOT NULL,
+      notification_type VARCHAR(32) NOT NULL,
+      message VARCHAR(500) NOT NULL,
+      read_at TIMESTAMP NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY equipment_request_notification_recipient (recipient_user_id, read_at, created_at),
+      KEY equipment_request_notification_request (request_id, created_at),
+      CONSTRAINT equipment_request_notification_request_fk FOREIGN KEY (request_id) REFERENCES equipment_requests(id) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_notification_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
+      CONSTRAINT equipment_request_notification_user_fk FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS patients (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       patient_uuid CHAR(36) NOT NULL UNIQUE,
@@ -1729,10 +1862,12 @@ async function initializeDatabase(pool) {
       mobile_number VARCHAR(32) NOT NULL,
       email VARCHAR(191) NULL,
       patient_data JSON NOT NULL,
+      clinical_status VARCHAR(64) NOT NULL DEFAULT 'Registered',
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       KEY patients_hospital_created (hospital_id, created_at),
-      KEY patients_hospital_mobile (hospital_id, mobile_number)
+      KEY patients_hospital_mobile (hospital_id, mobile_number),
+      KEY patients_hospital_clinical_status (hospital_id, clinical_status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
@@ -1753,6 +1888,215 @@ async function initializeDatabase(pool) {
   if (!patientUuidIndexes.length) {
     await pool.query("ALTER TABLE patients ADD UNIQUE KEY patients_uuid_unique (patient_uuid)");
   }
+  const [patientClinicalStatusColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients' AND COLUMN_NAME = 'clinical_status'`,
+  );
+  if (!patientClinicalStatusColumns.length) {
+    await pool.query(
+      "ALTER TABLE patients ADD COLUMN clinical_status VARCHAR(64) NOT NULL DEFAULT 'Registered' AFTER patient_data",
+    );
+  }
+  const [patientClinicalStatusIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients'
+       AND INDEX_NAME = 'patients_hospital_clinical_status'`,
+  );
+  if (!patientClinicalStatusIndexes.length) {
+    await pool.query("ALTER TABLE patients ADD KEY patients_hospital_clinical_status (hospital_id, clinical_status)");
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS doctor_prescriptions (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      prescription_code VARCHAR(64) NOT NULL UNIQUE,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      doctor_id VARCHAR(255) NOT NULL,
+      prescription_date DATE NOT NULL,
+      notes TEXT NULL,
+      medicine_items JSON NOT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY doctor_prescription_scope (hospital_id, patient_id, prescription_date),
+      KEY doctor_prescription_doctor (hospital_id, doctor_id, prescription_date),
+      CONSTRAINT doctor_prescription_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT doctor_prescription_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS patient_status_history (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      patient_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      old_status VARCHAR(64) NULL,
+      new_status VARCHAR(64) NOT NULL,
+      doctor_notes TEXT NULL,
+      follow_up_date DATE NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_by_role VARCHAR(32) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY patient_status_history_scope (hospital_id, patient_id, created_at),
+      CONSTRAINT patient_status_history_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_departments (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY lab_department_hospital_name (hospital_id, name),
+      UNIQUE KEY lab_department_id_hospital (id, hospital_id),
+      CONSTRAINT lab_department_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_catalog (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      department_id BIGINT UNSIGNED NOT NULL,
+      test_name VARCHAR(191) NOT NULL,
+      sample_type VARCHAR(120) NOT NULL,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY lab_test_department_name (department_id, test_name),
+      UNIQUE KEY lab_test_id_scope (id, hospital_id, department_id),
+      KEY lab_test_hospital_department (hospital_id, department_id, is_active),
+      CONSTRAINT lab_test_department_fk
+        FOREIGN KEY (department_id, hospital_id)
+        REFERENCES lab_test_departments(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT lab_test_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    INSERT INTO lab_test_departments (hospital_id, name)
+    SELECT id, 'Laboratory' FROM hospital_branches
+    ON DUPLICATE KEY UPDATE is_active = TRUE
+  `);
+
+  for (const [testName, sampleType] of DEFAULT_LAB_TESTS) {
+    await pool.execute(
+      `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
+       SELECT d.hospital_id, d.id, ?, ? FROM lab_test_departments d
+       WHERE d.name = 'Laboratory'
+       ON DUPLICATE KEY UPDATE sample_type = VALUES(sample_type), is_active = TRUE`,
+      [testName, sampleType],
+    );
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_assignments (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      doctor_id VARCHAR(255) NOT NULL,
+      assigned_by VARCHAR(255) NOT NULL,
+      assigned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      priority ENUM('Normal','Urgent','Emergency') NOT NULL DEFAULT 'Normal',
+      instructions TEXT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'Assigned',
+      UNIQUE KEY lab_assignment_id_hospital (id, hospital_id),
+      KEY lab_assignment_hospital_doctor (hospital_id, doctor_id, assigned_at),
+      KEY lab_assignment_hospital_status (hospital_id, status, assigned_at),
+      CONSTRAINT lab_assignment_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT lab_assignment_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_assignment_items (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      assignment_id BIGINT UNSIGNED NOT NULL,
+      lab_department_id BIGINT UNSIGNED NOT NULL,
+      lab_test_id BIGINT UNSIGNED NOT NULL,
+      lab_employee_id BIGINT UNSIGNED NOT NULL,
+      sample_type VARCHAR(120) NOT NULL,
+      required_date DATE NOT NULL,
+      additional_notes TEXT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'Assigned',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY lab_assignment_item_id_hospital (id, hospital_id),
+      KEY lab_item_hospital_employee_status (hospital_id, lab_employee_id, status, created_at),
+      KEY lab_item_hospital_assignment (hospital_id, assignment_id),
+      CONSTRAINT lab_item_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT lab_item_assignment_fk
+        FOREIGN KEY (assignment_id, hospital_id)
+        REFERENCES lab_test_assignments(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT lab_item_department_fk
+        FOREIGN KEY (lab_department_id, hospital_id)
+        REFERENCES lab_test_departments(id, hospital_id) ON DELETE RESTRICT,
+      CONSTRAINT lab_item_test_fk
+        FOREIGN KEY (lab_test_id, hospital_id, lab_department_id)
+        REFERENCES lab_test_catalog(id, hospital_id, department_id) ON DELETE RESTRICT,
+      CONSTRAINT lab_item_employee_fk
+        FOREIGN KEY (lab_employee_id) REFERENCES hospital_employees(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_status_history (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      assignment_item_id BIGINT UNSIGNED NOT NULL,
+      old_status VARCHAR(32) NULL,
+      new_status VARCHAR(32) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      updated_by_role VARCHAR(32) NOT NULL,
+      updated_by_employee_id BIGINT UNSIGNED NULL,
+      remarks TEXT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY lab_history_hospital_item (hospital_id, assignment_item_id, created_at),
+      CONSTRAINT lab_history_item_fk
+        FOREIGN KEY (assignment_item_id, hospital_id)
+        REFERENCES lab_test_assignment_items(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT lab_history_employee_fk
+        FOREIGN KEY (updated_by_employee_id) REFERENCES hospital_employees(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_test_reports (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      assignment_item_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      report_file VARCHAR(512) NOT NULL,
+      result_summary TEXT NULL,
+      uploaded_by VARCHAR(255) NOT NULL,
+      uploaded_by_employee_id BIGINT UNSIGNED NOT NULL,
+      uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      doctor_review_status ENUM('Pending','Reviewed') NOT NULL DEFAULT 'Pending',
+      doctor_comments TEXT NULL,
+      reviewed_by VARCHAR(255) NULL,
+      reviewed_at TIMESTAMP NULL,
+      UNIQUE KEY lab_report_item (assignment_item_id),
+      KEY lab_report_hospital_patient (hospital_id, patient_id, uploaded_at),
+      CONSTRAINT lab_report_item_fk
+        FOREIGN KEY (assignment_item_id, hospital_id)
+        REFERENCES lab_test_assignment_items(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT lab_report_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE,
+      CONSTRAINT lab_report_employee_fk
+        FOREIGN KEY (uploaded_by_employee_id) REFERENCES hospital_employees(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS doctor_schedules (
@@ -2400,6 +2744,200 @@ async function initializeDatabase(pool) {
         REFERENCES hospital_beds(id, room_id, floor_id, hospital_id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS treatments (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      appointment_id CHAR(36) NULL,
+      doctor_id VARCHAR(255) NOT NULL,
+      chief_complaints TEXT NULL,
+      symptoms TEXT NULL,
+      medical_history TEXT NULL,
+      allergies TEXT NULL,
+      examination_findings TEXT NULL,
+      treatment_plan TEXT NULL,
+      instructions TEXT NULL,
+      treatment_status VARCHAR(64) NOT NULL DEFAULT 'Under Consultation',
+      is_draft BOOLEAN NOT NULL DEFAULT TRUE,
+      created_by_user_id VARCHAR(255) NOT NULL,
+      updated_by_user_id VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY treatment_id_hospital (id, hospital_id),
+      KEY treatment_patient_history (hospital_id, patient_id, created_at),
+      KEY treatment_doctor_history (hospital_id, doctor_id, created_at),
+      CONSTRAINT treatment_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT treatment_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE,
+      CONSTRAINT treatment_appointment_fk
+        FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS treatment_vitals (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      treatment_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      systolic_pressure SMALLINT UNSIGNED NULL,
+      diastolic_pressure SMALLINT UNSIGNED NULL,
+      pulse SMALLINT UNSIGNED NULL,
+      temperature_c DECIMAL(4,1) NULL,
+      respiratory_rate SMALLINT UNSIGNED NULL,
+      oxygen_saturation DECIMAL(5,2) NULL,
+      height_cm DECIMAL(6,2) NULL,
+      weight_kg DECIMAL(6,2) NULL,
+      recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      created_by_user_id VARCHAR(255) NOT NULL,
+      UNIQUE KEY treatment_vitals_unique (treatment_id),
+      CONSTRAINT treatment_vitals_parent_fk
+        FOREIGN KEY (treatment_id, hospital_id) REFERENCES treatments(id, hospital_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS treatment_diagnoses (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      treatment_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      diagnosis_type ENUM('primary', 'secondary') NOT NULL,
+      diagnosis_name VARCHAR(191) NOT NULL,
+      diagnosis_code VARCHAR(64) NULL,
+      notes TEXT NULL,
+      sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+      created_by_user_id VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY treatment_diagnosis_parent (treatment_id, hospital_id, sort_order),
+      CONSTRAINT treatment_diagnosis_parent_fk
+        FOREIGN KEY (treatment_id, hospital_id) REFERENCES treatments(id, hospital_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  const [doctorPrescriptionColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doctor_prescriptions'`,
+  );
+  const existingDoctorPrescriptionColumns = new Set(doctorPrescriptionColumns.map((column) => column.COLUMN_NAME));
+  const doctorPrescriptionMigrations = [
+    ["treatment_id", "CHAR(36) NULL AFTER doctor_id"],
+    ["prescription_status", "ENUM('draft','finalized') NOT NULL DEFAULT 'finalized' AFTER prescription_date"],
+    ["signature_name", "VARCHAR(191) NULL AFTER notes"],
+    ["updated_by_user_id", "VARCHAR(255) NULL AFTER created_by"],
+    ["updated_at", "TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at"],
+  ];
+  for (const [column, definition] of doctorPrescriptionMigrations) {
+    if (!existingDoctorPrescriptionColumns.has(column)) {
+      await pool.query(`ALTER TABLE doctor_prescriptions ADD COLUMN ${column} ${definition}`);
+    }
+  }
+  const [doctorPrescriptionTreatmentIndex] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doctor_prescriptions'
+       AND INDEX_NAME = 'doctor_prescription_treatment_idx'`,
+  );
+  if (!doctorPrescriptionTreatmentIndex.length) {
+    await pool.query("ALTER TABLE doctor_prescriptions ADD KEY doctor_prescription_treatment_idx (hospital_id, treatment_id)");
+  }
+  const [doctorPrescriptionTreatmentUnique] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doctor_prescriptions'
+       AND INDEX_NAME = 'doctor_prescription_treatment_unique'`,
+  );
+  if (!doctorPrescriptionTreatmentUnique.length) {
+    await pool.query("ALTER TABLE doctor_prescriptions ADD UNIQUE KEY doctor_prescription_treatment_unique (hospital_id, treatment_id)");
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS prescription_medicines (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      prescription_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      medicine_id CHAR(36) NOT NULL,
+      medicine_name VARCHAR(191) NOT NULL,
+      generic_name VARCHAR(191) NULL,
+      category VARCHAR(191) NULL,
+      strength VARCHAR(100) NULL,
+      dosage VARCHAR(191) NOT NULL,
+      route VARCHAR(100) NULL,
+      frequency VARCHAR(191) NOT NULL,
+      food_timing VARCHAR(64) NULL,
+      morning BOOLEAN NOT NULL DEFAULT FALSE,
+      afternoon BOOLEAN NOT NULL DEFAULT FALSE,
+      evening BOOLEAN NOT NULL DEFAULT FALSE,
+      night BOOLEAN NOT NULL DEFAULT FALSE,
+      duration_days SMALLINT UNSIGNED NOT NULL,
+      start_date DATE NOT NULL,
+      end_date DATE NOT NULL,
+      quantity INT UNSIGNED NOT NULL,
+      special_instructions TEXT NULL,
+      sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+      created_by_user_id VARCHAR(255) NOT NULL,
+      updated_by_user_id VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY prescription_medicines_parent (prescription_id, hospital_id, sort_order),
+      CONSTRAINT prescription_medicines_parent_fk
+        FOREIGN KEY (prescription_id) REFERENCES doctor_prescriptions(id) ON DELETE CASCADE,
+      CONSTRAINT prescription_medicines_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT prescription_medicines_catalog_fk
+        FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS treatment_status_history (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      treatment_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      old_status VARCHAR(64) NULL,
+      new_status VARCHAR(64) NOT NULL,
+      updated_by_user_id VARCHAR(255) NOT NULL,
+      notes VARCHAR(1000) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY treatment_status_timeline (hospital_id, treatment_id, created_at),
+      KEY treatment_status_patient (hospital_id, patient_id, created_at),
+      CONSTRAINT treatment_status_parent_fk
+        FOREIGN KEY (treatment_id, hospital_id) REFERENCES treatments(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT treatment_status_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS treatment_followups (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      treatment_id CHAR(36) NOT NULL,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      follow_up_date DATE NOT NULL,
+      instructions TEXT NULL,
+      follow_up_status ENUM('scheduled','completed','cancelled') NOT NULL DEFAULT 'scheduled',
+      created_by_user_id VARCHAR(255) NOT NULL,
+      updated_by_user_id VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY treatment_followup_schedule (hospital_id, follow_up_date, follow_up_status),
+      KEY treatment_followup_patient (hospital_id, patient_id, follow_up_date),
+      CONSTRAINT treatment_followup_parent_fk
+        FOREIGN KEY (treatment_id, hospital_id) REFERENCES treatments(id, hospital_id) ON DELETE CASCADE,
+      CONSTRAINT treatment_followup_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  const [treatmentFollowupUnique] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatment_followups'
+       AND INDEX_NAME = 'treatment_followup_unique'`,
+  );
+  if (treatmentFollowupUnique.length) {
+    await pool.query("ALTER TABLE treatment_followups DROP INDEX treatment_followup_unique");
+  }
 
   const superAdminEmail = "superadmin@gmail.com";
   const superAdminPasswordHash = await bcrypt.hash("Qsuperadmin@123", 12);
