@@ -16,6 +16,7 @@ function parsePatientRow(row) {
     createdBy: row.created_by || row.registered_by,
     updatedBy: row.updated_by || row.registered_by,
     registeredAt: row.created_at,
+    clinicalStatus: row.clinical_status || "Registered",
   };
 }
 
@@ -239,7 +240,14 @@ function createPatientService(pool) {
       );
     },
 
-    async list(actorUserId, { search = "", patientType = "", status = "", page = 1, pageSize = 10 } = {}) {
+    async list(actorUserId, {
+      search = "",
+      patientType = "",
+      status = "",
+      clinicalStatuses = "",
+      page = 1,
+      pageSize = 10,
+    } = {}) {
       const [users] = await pool.execute(
         "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
         [actorUserId],
@@ -257,11 +265,25 @@ function createPatientService(pool) {
       const normalizedType = ["New Patient", "Existing Patient"].includes(patientType) ? patientType : "";
       const rawStatus = String(status || "").trim().toLowerCase();
       const normalizedStatus = ["active", "inactive"].includes(rawStatus) ? rawStatus : "";
+      const requestedClinicalStatuses = Array.isArray(clinicalStatuses)
+        ? clinicalStatuses
+        : String(clinicalStatuses || "").split(",");
+      const allowedClinicalStatuses = new Set(["Registered", "Waiting", "Discharged"]);
+      const selectedClinicalStatuses = [...new Set(
+        requestedClinicalStatuses.map((value) => String(value).trim()).filter(Boolean),
+      )];
+      if (selectedClinicalStatuses.some((value) => !allowedClinicalStatuses.has(value))) {
+        return { error: "Select valid clinical status filters.", status: 400 };
+      }
       const searchPattern = `%${normalizedSearch}%`;
       const statusExpr = "LOWER(COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(patient_data, '$.patientStatus')), 'null'), 'active'))";
+      const clinicalStatusClause = selectedClinicalStatuses.length
+        ? `AND clinical_status IN (${selectedClinicalStatuses.map(() => "?").join(", ")})`
+        : "";
       const where = `hospital_id = ?
         AND (? = '' OR patient_type = ?)
         AND (? = '' OR ${statusExpr} = ?)
+        ${clinicalStatusClause}
         AND (? = '' OR patient_code LIKE ? OR first_name LIKE ? OR last_name LIKE ?
           OR CONCAT(first_name, ' ', last_name) LIKE ? OR mobile_number LIKE ? OR email LIKE ?)`;
       const filterValues = [
@@ -270,6 +292,7 @@ function createPatientService(pool) {
         normalizedType,
         normalizedStatus,
         normalizedStatus,
+        ...selectedClinicalStatuses,
         normalizedSearch,
         searchPattern,
         searchPattern,
@@ -294,6 +317,7 @@ function createPatientService(pool) {
       const offset = (normalizedPage - 1) * normalizedPageSize;
       const [rows] = await pool.execute(
         `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
+                clinical_status,
                 first_name, last_name, mobile_number, email, patient_data, created_at
          FROM patients WHERE ${where}
          ORDER BY created_at DESC, id DESC

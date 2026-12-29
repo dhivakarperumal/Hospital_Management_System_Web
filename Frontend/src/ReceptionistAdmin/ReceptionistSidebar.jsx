@@ -38,7 +38,7 @@ const NAV_GROUPS = [
         children: [
           { path: "/receptionist/patients", label: "All Patients", exact: true },
           { path: "/receptionist/pendingpatients", label: "Pending Patients", exact: true },
-          { path: "/receptionist/pendingpatients", label: "Discharge Patients", exact: true },
+          { path: "/receptionist/dischargedpatients", label: "Discharge Patients", exact: true },
           { path: "/receptionist/patients/add", label: "Add New Patient", exact: true },
         ],
       },

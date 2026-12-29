@@ -33,6 +33,8 @@ const DoctorAddPatient = React.lazy(() => import("./DoctorAdmin/Patients/AddPati
 const ReceptionistPanel = React.lazy(() => import("./ReceptionistAdmin/ReceptionistAdminPanel.jsx"));
 const ReceptionistDashboard = React.lazy(() => import("./ReceptionistAdmin/ReceptionistDashboard.jsx"));
 const ReceptionistAllPatient = React.lazy(() => import("./ReceptionistAdmin/Patients/AllPatient.jsx"));
+const ReceptionistPendingPatients = React.lazy(() => import("./ReceptionistAdmin/Patients/PendingPatients.jsx"));
+const ReceptionistDischargedPatients = React.lazy(() => import("./ReceptionistAdmin/Patients/CompletedPatient.jsx"));
 const ReceptionistAddPatient = React.lazy(() => import("./ReceptionistAdmin/Patients/AddPatient.jsx"));
 const ReceptionistPatientDetails = React.lazy(() => import("./ReceptionistAdmin/Patients/PatientDetails.jsx"));
 const ReceptionistDoctorManagement = React.lazy(() => import("./ReceptionistAdmin/ReceptionistDoctorManagement.jsx"));
@@ -170,6 +172,8 @@ const router = createHashRouter([
     children: [
       { index: true, element: <ReceptionistDashboard /> },
       { path: "patients", element: <ReceptionistAllPatient /> },
+      { path: "pendingpatients", element: <ReceptionistPendingPatients /> },
+      { path: "dischargedpatients", element: <ReceptionistDischargedPatients /> },
       { path: "patients/add", element: <ReceptionistAddPatient /> },
       { path: "patients/:id", element: <ReceptionistPatientDetails /> },
       { path: "patients/:id/edit", element: <ReceptionistAddPatient /> },

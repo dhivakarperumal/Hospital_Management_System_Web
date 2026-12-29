@@ -10,6 +10,7 @@ function createPatientController(service) {
           search: request.query.q,
           patientType: request.query.patientType,
           status: request.query.status,
+          clinicalStatuses: request.query.clinicalStatuses,
           page: request.query.page,
           pageSize: request.query.pageSize,
         });
