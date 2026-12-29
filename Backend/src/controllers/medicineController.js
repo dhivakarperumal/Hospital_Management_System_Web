@@ -21,8 +21,11 @@ function readText(value, label, { required = false, max = 191 } = {}) {
   return normalized;
 }
 
-function readDate(value, label) {
-  if (value === undefined || value === null || value === "") return null;
+function readDate(value, label, { required = false } = {}) {
+  if (value === undefined || value === null || value === "") {
+    if (required) throw validationError(`${label} is required.`);
+    return null;
+  }
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw validationError(`${label} must be a valid date.`);
   }
@@ -122,9 +125,9 @@ function readMedicinePayload(body = {}) {
     packPrice: readNumber(body.packPrice, "Pack price", { max: 9999999999.99 }),
     stockQuantity: readNumber(body.stockQuantity, "Stock quantity", { max: 4294967295, integer: true }) ?? 0,
     description: readText(body.description, "Description", { max: 65535 }),
-    manufacturingDate: readDate(body.manufacturingDate, "Manufacturing date"),
-    expiryDate: readDate(body.expiryDate, "Expiry date"),
-    purchaseDate: readDate(body.purchaseDate, "Purchase date"),
+    manufacturingDate: readDate(body.manufacturingDate, "Manufacturing date", { required: true }),
+    expiryDate: readDate(body.expiryDate, "Expiry date", { required: true }),
+    purchaseDate: readDate(body.purchaseDate, "Purchase date", { required: true }),
     supplierName: readText(body.supplierName, "Supplier name"),
     prescriptionRequired: body.prescriptionRequired === true,
     sideEffects: readStringArray(body.sideEffects, "Side effects", 100, 191),
@@ -134,6 +137,9 @@ function readMedicinePayload(body = {}) {
     offerPercentage,
     sellingPrice: readNumber(body.sellingPrice, "Selling price", { max: 9999999999.99 }),
   };
+  if (medicine.expiryDate <= medicine.manufacturingDate) {
+    throw validationError("Expiry date must be after the manufacturing date.");
+  }
   return medicine;
 }
 
