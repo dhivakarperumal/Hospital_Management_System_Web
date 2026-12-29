@@ -1,6 +1,10 @@
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const { requireDoctor } = require("./doctorAccess");
+const {
+  EXPLICIT_DOCTOR_ASSIGNMENT,
+  explicitDoctorAssignmentValues,
+} = require("../modules/patientAssignment");
 
 function requireAdmin(request, response, next) {
   const [scheme, token] = (request.get("authorization") || "").split(" ");
@@ -108,7 +112,6 @@ function createAdminDashboardRouter(pool) {
 
       const [[summary]] = await pool.execute(
         `SELECT COUNT(*) AS totalAppointments,
-                COUNT(DISTINCT patient_id) AS totalPatients,
                 COALESCE(SUM(appointment_date = CURRENT_DATE AND status <> 'Cancelled'), 0) AS today,
                 COALESCE(SUM(appointment_date > CURRENT_DATE
                   AND status NOT IN ('Cancelled', 'Completed', 'No-Show')), 0) AS upcoming,
@@ -125,30 +128,23 @@ function createAdminDashboardRouter(pool) {
         Object.entries(summary).map(([key, value]) => [key, Number(value) || 0]),
       );
 
+      const [[assignedCount]] = await pool.execute(
+        `SELECT COUNT(*) AS count
+         FROM patients p
+         WHERE p.hospital_id = ? AND ${EXPLICIT_DOCTOR_ASSIGNMENT}`,
+        [doctor.hospital_id, ...explicitDoctorAssignmentValues(doctor)],
+      );
       const [assignedPatients] = await pool.execute(
         `SELECT p.patient_uuid AS id, p.patient_code AS patientCode,
                 p.first_name AS firstName, p.last_name AS lastName,
                 p.mobile_number AS mobileNumber,
                 JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.department')) AS department,
-                COALESCE(DATE_FORMAT(a.last_appointment_date, '%Y-%m-%d'),
-                  NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentDate')), '')) AS appointmentDate,
-                JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentTime')) AS appointmentTime,
                 p.created_at AS assignedAt
          FROM patients p
-         LEFT JOIN (
-           SELECT patient_id, MAX(appointment_date) AS last_appointment_date
-           FROM appointments
-           WHERE hospital_id = ? AND doctor_id = ?
-           GROUP BY patient_id
-         ) a ON a.patient_id = p.patient_uuid
-         WHERE p.hospital_id = ?
-           AND (a.patient_id IS NOT NULL
-             OR JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')) = ?
-             OR (NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId')), '') IS NULL
-               AND LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorName')))) = LOWER(?)))
-         ORDER BY COALESCE(a.last_appointment_date, p.created_at) DESC
+         WHERE p.hospital_id = ? AND ${EXPLICIT_DOCTOR_ASSIGNMENT}
+         ORDER BY p.created_at DESC
          LIMIT 100`,
-        [doctor.hospital_id, doctor.user_id, doctor.hospital_id, doctor.user_id, doctor.doctor_name],
+        [doctor.hospital_id, ...explicitDoctorAssignmentValues(doctor)],
       );
 
       return response.json({
@@ -157,6 +153,7 @@ function createAdminDashboardRouter(pool) {
           branch: { name: branches[0].shop_name },
           metrics,
           assignedPatients,
+          assignedPatientCount: Number(assignedCount.count) || 0,
         },
       });
     } catch (error) {

@@ -80,6 +80,20 @@ function createEquipmentRequestController(service) {
       }
     },
 
+    async linkItem(request, response, next) {
+      try {
+        const result = await service.linkItem(
+          request.equipmentAccess,
+          request.params.id,
+          request.params.itemId,
+          request.body || {},
+        );
+        response.json({ message: "Equipment item matched to Equipment Master.", data: result });
+      } catch (error) {
+        next(error);
+      }
+    },
+
     async markReady(request, response, next) {
       try {
         const result = await service.markReady(request.equipmentAccess, request.params.id);

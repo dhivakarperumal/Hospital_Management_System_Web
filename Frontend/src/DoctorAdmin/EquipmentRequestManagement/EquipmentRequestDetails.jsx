@@ -60,6 +60,7 @@ export default function EquipmentRequestDetails() {
   const isAdmin = role === "admin" || role === "superadmin";
   const [request, setRequest] = useState(null);
   const [approvalQuantities, setApprovalQuantities] = useState({});
+  const [linkNames, setLinkNames] = useState({});
   const [issueQuantities, setIssueQuantities] = useState({});
   const [remarks, setRemarks] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,8 +76,9 @@ export default function EquipmentRequestDetails() {
         setRemarks(nextRequest.adminRemarks || "");
         setApprovalQuantities(Object.fromEntries(nextRequest.items.map((item) => [
           item.id,
-          item.isMasterItem ? item.requestedQuantity : 0,
+          item.requestedQuantity,
         ])));
+        setLinkNames(Object.fromEntries(nextRequest.items.map((item) => [item.id, item.equipmentName])));
         setIssueQuantities(Object.fromEntries(nextRequest.items.map((item) => [
           item.id,
           Math.max(0, item.approvedQuantity - item.issuedQuantity),
@@ -99,7 +101,7 @@ export default function EquipmentRequestDetails() {
       return;
     }
     const prompts = {
-      approve: "Approve these quantities and reserve the equipment stock?",
+      approve: "Approve these quantities? Linked stock will be reserved; unlinked items must be matched before issue.",
       reject: "Reject this equipment request?",
       request_info: "Request additional information from the employee?",
     };
@@ -120,6 +122,30 @@ export default function EquipmentRequestDetails() {
     } catch (requestError) {
       console.error("Could not review equipment request:", requestError);
       toast.error(requestError.response?.data?.message || "Could not save this decision.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const linkEquipment = async (item) => {
+    const equipmentName = String(linkNames[item.id] || "").trim();
+    if (!equipmentName) {
+      toast.error("Enter the exact name of an active Equipment Master item.");
+      return;
+    }
+    if (!window.confirm(`Match "${item.equipmentName}" to "${equipmentName}" in Equipment Master?`)) return;
+    setBusy(true);
+    try {
+      const { data } = await api.post(`/equipment-requests/${id}/items/${item.id}/link`, { equipmentName });
+      setRequest(data.data);
+      setLinkNames(Object.fromEntries(data.data.items.map((requestItem) => [
+        requestItem.id,
+        requestItem.equipmentName,
+      ])));
+      toast.success(data.message || "Equipment item matched.");
+    } catch (requestError) {
+      console.error("Could not match request item to Equipment Master:", requestError);
+      toast.error(requestError.response?.data?.message || "Could not match this item.");
     } finally {
       setBusy(false);
     }
@@ -213,6 +239,10 @@ export default function EquipmentRequestDetails() {
   const canPrepare = isAdmin && ["approved", "partially_approved"].includes(request.status);
   const canIssue = isAdmin && ["ready_to_issue", "partially_issued"].includes(request.status);
   const canConfirm = !isAdmin && request.status === "issued";
+  const canLinkItems = isAdmin && ["pending", "info_requested", "approved", "partially_approved"].includes(request.status);
+  const hasUnlinkedApprovedItems = request.items.some(
+    (item) => !item.isMasterItem && item.approvedQuantity > item.issuedQuantity,
+  );
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
@@ -282,8 +312,17 @@ export default function EquipmentRequestDetails() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {request.items.map((item) => (
-                <tr key={item.id}>
-                  <td className="px-4 py-4"><p className="font-black text-slate-900">{item.equipmentName}</p><p className="mt-1 text-xs text-slate-500">{item.equipmentCode}</p></td>
+                  <tr key={item.id}>
+                    <td className="px-4 py-4">
+                      <p className="font-black text-slate-900">{item.equipmentName}</p>
+                      <p className="mt-1 text-xs text-slate-500">{item.equipmentCode || (item.isMasterItem ? "Equipment Master item" : "Unlinked request item")}</p>
+                      {canLinkItems && !item.isMasterItem && (
+                        <div className="mt-2 flex min-w-[260px] gap-2">
+                          <input value={linkNames[item.id] ?? item.equipmentName} onChange={(event) => setLinkNames((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Exact Equipment Master name" aria-label={`Match ${item.equipmentName} to master equipment`} className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300 px-2 text-xs" />
+                          <button type="button" disabled={busy} onClick={() => linkEquipment(item)} className="min-h-9 rounded-lg bg-teal-700 px-3 text-xs font-black text-white disabled:opacity-50">Match</button>
+                        </div>
+                      )}
+                    </td>
                   <td className="px-4 py-4 text-slate-700">{item.categoryName}</td>
                   <td className="px-4 py-4 font-semibold text-slate-700">{item.isMasterItem ? `${item.availableStock} / ${item.stockQuantity}` : "Not linked to master"}</td>
                   <td className="px-4 py-4 font-black text-slate-800">{item.requestedQuantity}</td>
@@ -312,8 +351,8 @@ export default function EquipmentRequestDetails() {
                       <tr key={item.id}>
                         <td className="px-4 py-3 font-bold">{item.equipmentName}</td>
                         <td className="px-4 py-3">{item.requestedQuantity}</td>
-                        <td className="px-4 py-3">{item.isMasterItem ? item.availableStock : "Needs active master match"}</td>
-                        <td className="px-4 py-3"><input type="number" min="0" max={item.isMasterItem ? item.requestedQuantity : 0} disabled={!item.isMasterItem} value={approvalQuantities[item.id] ?? (item.isMasterItem ? item.requestedQuantity : 0)} onChange={(event) => setApprovalQuantities((current) => ({ ...current, [item.id]: event.target.value }))} className="min-h-9 w-28 rounded-lg border border-slate-300 px-2 font-semibold disabled:bg-slate-100 disabled:text-slate-500" /></td>
+                        <td className="px-4 py-3">{item.isMasterItem ? item.availableStock : "No stock reserved until matched"}</td>
+                        <td className="px-4 py-3"><input type="number" min="0" max={item.requestedQuantity} value={approvalQuantities[item.id] ?? item.requestedQuantity} onChange={(event) => setApprovalQuantities((current) => ({ ...current, [item.id]: event.target.value }))} className="min-h-9 w-28 rounded-lg border border-slate-300 px-2 font-semibold" /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -330,7 +369,10 @@ export default function EquipmentRequestDetails() {
             </>
           )}
           {canPrepare && (
-            <button type="button" disabled={busy} onClick={markReady} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-700 px-4 text-sm font-black text-white disabled:opacity-50"><PackageCheck size={17} /> Mark ready to issue</button>
+            <>
+              {hasUnlinkedApprovedItems && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">Match every approved item to an active Equipment Master item before issuing.</p>}
+              <button type="button" disabled={busy || hasUnlinkedApprovedItems} onClick={markReady} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-700 px-4 text-sm font-black text-white disabled:opacity-50"><PackageCheck size={17} /> Mark ready to issue</button>
+            </>
           )}
           {canIssue && (
             <>

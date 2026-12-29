@@ -818,19 +818,13 @@ function createEquipmentRequestService(pool) {
             if (!Number.isSafeInteger(value) || value < 0 || value > Number(item.requested_quantity)) {
               throw requestError("Approved quantities must be whole numbers no greater than the requested amounts.");
             }
-            if (value > 0 && !item.equipment_id) {
-              throw requestError(
-                `Add or activate "${item.equipment_name}" in Equipment Master before approving it.`,
-                409,
-              );
-            }
             return { ...item, approvedQuantity: value };
           });
           if (!proposed.some((item) => item.approvedQuantity > 0)) {
             throw requestError("Approve at least one unit, or reject the request.");
           }
           for (const item of proposed
-            .filter((entry) => entry.approvedQuantity > 0)
+            .filter((entry) => entry.approvedQuantity > 0 && entry.equipment_id)
             .sort((a, b) => a.equipment_id.localeCompare(b.equipment_id))) {
             if (item.approvedQuantity === 0) continue;
             const available = await availableStock(connection, item.equipment_id, request.hospital_id, requestId, true);
@@ -874,6 +868,115 @@ function createEquipmentRequestService(pool) {
       return loadRequest(access, requestId);
     },
 
+    async linkItem(access, requestId, itemId, body = {}) {
+      if (!isAdmin(access)) throw requestError("Administrator access is required to match equipment items.", 403);
+      const equipmentName = String(body.equipmentName || "").trim();
+      if (!equipmentName || equipmentName.length > 255) {
+        throw requestError("Enter the exact name of an active Equipment Master item.");
+      }
+      const scope = getHospitalScope(access, null);
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [requestRows] = await connection.execute(
+          `SELECT id, hospital_id, status, requested_by_user_id
+           FROM equipment_requests WHERE id = ?${scope ? " AND hospital_id = ?" : ""} FOR UPDATE`,
+          scope ? [requestId, scope] : [requestId],
+        );
+        if (!requestRows[0]) throw requestError("Equipment request was not found.", 404);
+        const request = requestRows[0];
+        if (!["pending", "info_requested", "approved", "partially_approved"].includes(request.status)) {
+          throw requestError("Equipment can only be matched before the request is ready to issue.", 409);
+        }
+
+        const [itemRows] = await connection.execute(
+          `SELECT id, equipment_id, equipment_name, requested_quantity, approved_quantity, issued_quantity
+           FROM equipment_request_items WHERE id = ? AND request_id = ? FOR UPDATE`,
+          [itemId, requestId],
+        );
+        if (!itemRows[0]) throw requestError("The equipment request item was not found.", 404);
+        const item = itemRows[0];
+        if (item.equipment_id) throw requestError("This request item is already linked to Equipment Master.", 409);
+        if (Number(item.issued_quantity) > 0) {
+          throw requestError("An issued item cannot be rematched.", 409);
+        }
+
+        const [equipmentRows] = await connection.execute(
+          `SELECT e.id, e.name, COALESCE(c.name, e.category_name) AS category_name
+           FROM equipment e
+           LEFT JOIN equipment_categories c ON c.id = e.category_id AND c.hospital_id = e.hospital_id
+           WHERE e.hospital_id = ? AND e.is_deleted = FALSE
+             AND e.equipment_status NOT IN ('Out of Service','Under Maintenance','Under Repair')
+             AND LOWER(TRIM(e.name)) = LOWER(?)
+           LIMIT 2`,
+          [request.hospital_id, equipmentName],
+        );
+        if (!equipmentRows.length) {
+          throw requestError("No active Equipment Master item matches that name.", 404);
+        }
+        if (equipmentRows.length > 1) {
+          throw requestError("More than one Equipment Master item has that name. Resolve the duplicate names first.", 409);
+        }
+        const equipment = equipmentRows[0];
+        const [duplicateRows] = await connection.execute(
+          `SELECT id FROM equipment_request_items
+           WHERE request_id = ? AND equipment_id = ? AND id <> ? LIMIT 1`,
+          [requestId, equipment.id, itemId],
+        );
+        if (duplicateRows.length) {
+          throw requestError("This request already contains that Equipment Master item.", 409);
+        }
+
+        const approvedQuantity = Number(item.approved_quantity);
+        if (approvedQuantity > 0) {
+          const available = await availableStock(
+            connection,
+            equipment.id,
+            request.hospital_id,
+            requestId,
+            true,
+          );
+          if (approvedQuantity > available) {
+            throw requestError(
+              `Only ${available} unit(s) are available to match to this approved request item.`,
+              409,
+            );
+          }
+        }
+        await connection.execute(
+          `UPDATE equipment_request_items
+           SET equipment_id = ?, equipment_name = ?, equipment_category = ?
+           WHERE id = ? AND request_id = ?`,
+          [equipment.id, equipment.name, equipment.category_name, itemId, requestId],
+        );
+        await writeHistory(
+          connection,
+          access,
+          request,
+          "item_linked",
+          request.status,
+          request.status,
+          null,
+          { itemId, equipmentId: equipment.id, equipmentName: equipment.name },
+        );
+        await notifyUser(
+          connection,
+          requestId,
+          request.hospital_id,
+          request.requested_by_user_id,
+          "item_linked",
+          `"${equipment.name}" was matched to Equipment Master.`,
+        );
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+      return loadRequest(access, requestId);
+    },
+
     async markReady(access, requestId) {
       if (!isAdmin(access)) throw requestError("Administrator access is required to prepare equipment for issuance.", 403);
       const scope = getHospitalScope(access, null);
@@ -889,6 +992,18 @@ function createEquipmentRequestService(pool) {
         const request = rows[0];
         if (!["approved", "partially_approved"].includes(request.status)) {
           throw requestError("Only approved requests can be marked ready to issue.", 409);
+        }
+        const [unlinkedItems] = await connection.execute(
+          `SELECT equipment_name FROM equipment_request_items
+           WHERE request_id = ? AND approved_quantity > issued_quantity AND equipment_id IS NULL
+           LIMIT 1`,
+          [requestId],
+        );
+        if (unlinkedItems[0]) {
+          throw requestError(
+            `Match "${unlinkedItems[0].equipment_name}" to Equipment Master before marking the request ready to issue.`,
+            409,
+          );
         }
         await connection.execute("UPDATE equipment_requests SET status = 'ready_to_issue' WHERE id = ?", [requestId]);
         await writeHistory(connection, access, request, "ready_to_issue", request.status, "ready_to_issue");

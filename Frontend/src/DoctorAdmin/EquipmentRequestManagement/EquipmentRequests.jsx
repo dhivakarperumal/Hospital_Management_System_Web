@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Bell,
+  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   Plus,
   Search,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
@@ -75,6 +77,8 @@ export default function EquipmentRequests() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [actingRequestId, setActingRequestId] = useState("");
 
   useEffect(() => {
     if (!isAdmin) return undefined;
@@ -134,7 +138,7 @@ export default function EquipmentRequests() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [filters, isAdmin, selectedHospitalId]);
+  }, [filters, isAdmin, selectedHospitalId, refreshCount]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -187,6 +191,38 @@ export default function EquipmentRequests() {
       }
     }
     navigate(`${basePath}/${notification.requestId}`);
+  };
+
+  const reviewRequest = async (request, action) => {
+    let remarks = "";
+    if (action === "approve") {
+      if (!window.confirm("Approve all requested quantities? Linked stock will be reserved; unlinked items must be matched before issue.")) return;
+    } else {
+      const rejectionReason = window.prompt("Enter a reason for rejecting this request:");
+      if (rejectionReason === null) return;
+      remarks = rejectionReason.trim();
+      if (!remarks.trim()) {
+        toast.error("A rejection reason is required.");
+        return;
+      }
+      if (!window.confirm("Reject this equipment request?")) return;
+    }
+
+    setActingRequestId(request.id);
+    try {
+      const { data } = await api.post(`/equipment-requests/${request.id}/review`, {
+        action,
+        remarks,
+      });
+      toast.success(data.message || `Request ${action === "approve" ? "approved" : "rejected"}.`);
+      setLoading(true);
+      setRefreshCount((current) => current + 1);
+    } catch (requestError) {
+      console.error(`Could not ${action} equipment request:`, requestError);
+      toast.error(requestError.response?.data?.message || `Could not ${action} this request.`);
+    } finally {
+      setActingRequestId("");
+    }
   };
 
   const summaryCards = [
@@ -314,7 +350,7 @@ export default function EquipmentRequests() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
+            <table className="w-full min-w-[1000px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   {isAdmin && <th className="px-4 py-3 font-black">Hospital</th>}
@@ -324,6 +360,7 @@ export default function EquipmentRequests() {
                   <th className="px-4 py-3 font-black">Required</th>
                   <th className="px-4 py-3 font-black">Items</th>
                   <th className="px-4 py-3 font-black">Status</th>
+                  {isAdmin && <th className="px-4 py-3 font-black">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -342,6 +379,22 @@ export default function EquipmentRequests() {
                     <td className="px-4 py-4 text-slate-700">{formatDate(request.requiredDate)}</td>
                     <td className="px-4 py-4 font-semibold text-slate-700">{request.itemCount} item(s) · {request.totalQuantity} unit(s)</td>
                     <td className="px-4 py-4"><span className={`inline-flex rounded-full px-3 py-1 text-xs font-black ${STATUS_STYLES[request.status] || "bg-slate-100 text-slate-700"}`}>{STATUS_LABELS[request.status] || request.status}</span></td>
+                    {isAdmin && (
+                      <td className="px-4 py-4">
+                        {request.status === "pending" ? (
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" disabled={Boolean(actingRequestId)} onClick={() => reviewRequest(request, "approve")} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50">
+                              <Check size={14} /> {actingRequestId === request.id ? "Saving..." : "Approve"}
+                            </button>
+                            <button type="button" disabled={Boolean(actingRequestId)} onClick={() => reviewRequest(request, "reject")} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-700 px-3 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50">
+                              <X size={14} /> Reject
+                            </button>
+                          </div>
+                        ) : (
+                          <Link to={`${basePath}/${request.id}`} className="text-xs font-bold text-teal-700 hover:underline">View</Link>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -17,6 +17,7 @@ function createEquipmentRequestRouter(controller, equipmentAccess) {
   router.put("/equipment-requests/:id", controller.update);
   router.patch("/equipment-requests/:id/cancel", controller.cancel);
   router.post("/equipment-requests/:id/review", controller.review);
+  router.post("/equipment-requests/:id/items/:itemId/link", controller.linkItem);
   router.post("/equipment-requests/:id/ready", controller.markReady);
   router.post("/equipment-requests/:id/issues", controller.issue);
   router.post("/equipment-requests/:id/confirm", controller.confirmReceipt);
