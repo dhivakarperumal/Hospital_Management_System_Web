@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, ClipboardList, Pill, Search, Stethoscope, UserRound, X } from "lucide-react";
+import { CalendarDays, ClipboardList, Eye, FlaskConical, Pill, Search, Stethoscope, UserRound, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 import api from "../../api";
+import LabTestAssignmentModal from "./LabTestAssignmentModal";
 import MedicationPrescriptionModal from "./MedicationPrescriptionModal";
 
 const PAGE_SIZE = 12;
@@ -33,7 +34,9 @@ export default function DoctorTreatmentManagement() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [prescriptionPatient, setPrescriptionPatient] = useState(null);
+  const [assigningPatient, setAssigningPatient] = useState(null);
   const [editingPatient, setEditingPatient] = useState(null);
   const [newStatus, setNewStatus] = useState("Registered");
   const [doctorNotes, setDoctorNotes] = useState("");
@@ -47,7 +50,7 @@ export default function DoctorTreatmentManagement() {
     loading: true,
     error: "",
   });
-  const requestKey = `${page}:${search.trim()}`;
+  const requestKey = `${page}:${search.trim()}:${refreshKey}`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,7 +80,7 @@ export default function DoctorTreatmentManagement() {
         });
       });
     return () => controller.abort();
-  }, [page, requestKey, search]);
+  }, [page, requestKey, refreshKey, search]);
 
   const isCurrentRequest = requestState.key === requestKey;
   const loading = !isCurrentRequest || requestState.loading;
@@ -190,7 +193,14 @@ export default function DoctorTreatmentManagement() {
                     <CalendarDays size={12} aria-hidden="true" /> {formatDate(patient.statusUpdatedAt)}
                   </span>
                 </div>
-                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}`)}
+                    className="superadmin-action-pill inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold"
+                  >
+                    <Eye size={14} aria-hidden="true" /> View patient
+                  </button>
                   <button
                     type="button"
                     onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}/treatment`)}
@@ -211,6 +221,13 @@ export default function DoctorTreatmentManagement() {
                     className="superadmin-action-pill inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold"
                   >
                     <ClipboardList size={14} aria-hidden="true" /> Update status
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAssigningPatient(patient)}
+                    className="superadmin-action-pill inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold"
+                  >
+                    <FlaskConical size={14} aria-hidden="true" /> Assign lab test
                   </button>
                 </div>
               </article>
@@ -248,6 +265,13 @@ export default function DoctorTreatmentManagement() {
         <MedicationPrescriptionModal
           initialPatient={prescriptionPatient}
           onClose={() => setPrescriptionPatient(null)}
+        />
+      )}
+      {assigningPatient && (
+        <LabTestAssignmentModal
+          patient={assigningPatient}
+          onClose={() => setAssigningPatient(null)}
+          onAssigned={() => setRefreshKey((current) => current + 1)}
         />
       )}
       {editingPatient && (
