@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FileText, UserRound, X } from "lucide-react";
 import api from "../../api";
+import { getLabTestDisplayStatus, getLabTestStatusClass } from "./labTestDisplay";
 
 function Detail({ label, value }) {
   return (
@@ -87,12 +88,14 @@ export default function DoctorPatientDetailsModal({ patient: rowPatient, onClose
                     {assignments.map((item) => (
                       <article key={item.itemId} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="superadmin-heading text-xs font-bold">{item.testName}</p>
-                          <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-800">{item.status}</span>
+                          <div>
+                            <p className="superadmin-text-subtle text-[9px] font-bold uppercase tracking-wide">Lab technician</p>
+                            <p className="superadmin-heading mt-0.5 text-xs font-bold">{item.employeeName || "Name unavailable"}</p>
+                          </div>
+                          <span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${getLabTestStatusClass(item.status)}`}>
+                            {getLabTestDisplayStatus(item.status)}
+                          </span>
                         </div>
-                        <p className="superadmin-text-muted mt-1 text-[10px]">
-                          {item.department} · {item.sampleType} · {item.employeeName || "Lab employee"} · due {String(item.dueDate || "—").slice(0, 10)}
-                        </p>
                         {item.resultSummary && <p className="superadmin-text-muted mt-2 text-xs">{item.resultSummary}</p>}
                         {item.doctorComments && <p className="mt-1 text-xs font-medium text-teal-700">Doctor review: {item.doctorComments}</p>}
                       </article>

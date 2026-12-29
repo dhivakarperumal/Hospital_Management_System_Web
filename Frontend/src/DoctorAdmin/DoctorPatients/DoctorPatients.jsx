@@ -18,6 +18,8 @@ import { useNavigate } from "react-router-dom";
 import api from "../../api";
 import DoctorPatientDetailsModal from "./DoctorPatientDetailsModal";
 import LabTestAssignmentModal from "./LabTestAssignmentModal";
+import LabRequestedPatientModal from "./LabRequestedPatientModal";
+import { getLabTestDisplayStatus, getLabTestStatusClass } from "./labTestDisplay";
 
 const PATIENT_STATUSES = [
   "Registered",
@@ -76,6 +78,26 @@ function StatusBadge({ status }) {
   );
 }
 
+function groupLabAssignmentsByTechnician(assignments = []) {
+  const grouped = new Map();
+  for (const assignment of assignments) {
+    const key = String(assignment.employeeId || assignment.employeeName || assignment.itemId);
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        employeeName: assignment.employeeName,
+        statuses: [],
+      });
+    }
+    const group = grouped.get(key);
+    const status = assignment.status || "Unknown";
+    const label = getLabTestDisplayStatus(status);
+    if (!group.statuses.some((item) => item.label === label)) {
+      group.statuses.push({ label, status });
+    }
+  }
+  return Array.from(grouped.values());
+}
+
 export default function DoctorPatients() {
   const navigate = useNavigate();
   const [patients, setPatients] = useState([]);
@@ -100,6 +122,7 @@ export default function DoctorPatients() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [viewingPatient, setViewingPatient] = useState(null);
+  const [selectingLabPatient, setSelectingLabPatient] = useState(false);
   const [assigningPatient, setAssigningPatient] = useState(null);
 
   const refreshPatients = useCallback(async () => {
@@ -203,15 +226,25 @@ export default function DoctorPatients() {
           <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">My Assigned Patients</h1>
           <p className="mt-2 text-sm text-white/75">Only patients assigned to your doctor account are listed.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshPatients()}
-          disabled={refreshing || loading}
-          className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60"
-        >
-          <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
-          {refreshing ? "Refreshing" : "Refresh"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectingLabPatient(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-teal-800"
+          >
+            <FlaskConical size={14} aria-hidden="true" />
+            Assign Lab Test
+          </button>
+          <button
+            type="button"
+            onClick={() => void refreshPatients()}
+            disabled={refreshing || loading}
+            className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60"
+          >
+            <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+            {refreshing ? "Refreshing" : "Refresh"}
+          </button>
+        </div>
       </section>
 
       {error && (
@@ -324,6 +357,7 @@ export default function DoctorPatients() {
                   <th scope="col" className="px-4 py-3">Mobile</th>
                   <th scope="col" className="px-4 py-3">Visit date</th>
                   <th scope="col" className="px-4 py-3">Patient status</th>
+                  <th scope="col" className="px-4 py-3">Lab tests</th>
                   <th scope="col" className="px-4 py-3">Actions</th>
                 </tr>
               </thead>
@@ -352,6 +386,29 @@ export default function DoctorPatients() {
                       </span>
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={patient.status} /></td>
+                    <td className="px-4 py-3">
+                      {patient.labAssignments?.length ? (
+                        <div className="min-w-52 space-y-2">
+                          {groupLabAssignmentsByTechnician(patient.labAssignments).map((technician, index) => (
+                            <div key={`${technician.employeeName || "lab-technician"}-${index}`} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] p-2.5">
+                              <p className="superadmin-text-subtle text-[9px] font-bold uppercase tracking-wide">Lab technician</p>
+                              <p className="superadmin-heading mt-0.5 text-[11px] font-bold">
+                                {technician.employeeName || "Name unavailable"}
+                              </p>
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {technician.statuses.map(({ label, status }) => (
+                                  <span key={label} className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold ${getLabTestStatusClass(status)}`}>
+                                    {label}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="superadmin-text-muted text-[10px]">No lab tests assigned</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <button
@@ -429,6 +486,15 @@ export default function DoctorPatients() {
 
       {viewingPatient && (
         <DoctorPatientDetailsModal patient={viewingPatient} onClose={() => setViewingPatient(null)} />
+      )}
+      {selectingLabPatient && (
+        <LabRequestedPatientModal
+          onClose={() => setSelectingLabPatient(false)}
+          onSelect={(patient) => {
+            setSelectingLabPatient(false);
+            setAssigningPatient(patient);
+          }}
+        />
       )}
       {assigningPatient && (
         <LabTestAssignmentModal
