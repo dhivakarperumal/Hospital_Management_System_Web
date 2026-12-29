@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   ArrowUpDown,
   Boxes,
+  Calculator,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  Layers,
   Package,
   PackagePlus,
   PackageX,
@@ -17,20 +20,32 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../../api";
+import FormModal from "../FormModal";
 import {
   CustomFilterSelect,
   GlassMetric,
   PageSizePicker,
   RecordThumbnail,
 } from "./CatalogueUI";
-import { formatUnitCount, pluralizeUnit } from "../Utils/medicineUnits";
+import {
+  effectiveUnitPrice,
+  formatUnitCount,
+  formatUnitLabelSummary,
+  formatUnitMoney,
+  pluralizeUnit,
+} from "../Utils/medicineUnits";
 
 const MAX_STOCK = 4294967295;
 const LOW_STOCK_THRESHOLD = 20;
 
 export default function InventoryManagement() {
   const [medicines, setMedicines] = useState([]);
-  const [quantities, setQuantities] = useState({});
+  const [selectedMedicine, setSelectedMedicine] = useState(null);
+  const [stockMode, setStockMode] = useState("units");
+  const [unitInput, setUnitInput] = useState("");
+  const [packCount, setPackCount] = useState("");
+  const [unitsPerPack, setUnitsPerPack] = useState("");
+  const [modalError, setModalError] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortBy, setSortBy] = useState("stock-asc");
@@ -101,27 +116,81 @@ export default function InventoryManagement() {
   const firstRecord = filteredMedicines.length ? (safePage - 1) * pageSize + 1 : 0;
   const lastRecord = Math.min(safePage * pageSize, filteredMedicines.length);
 
-  const addStock = async (event, medicine) => {
+  const openAddStockModal = (medicine) => {
+    setSelectedMedicine(medicine);
+    setStockMode("units");
+    setUnitInput("");
+    setPackCount("");
+    setUnitsPerPack(
+      medicine?.packSize && Number(medicine.packSize) > 0 ? String(medicine.packSize) : "",
+    );
+    setModalError("");
+  };
+
+  const closeAddStockModal = () => {
+    if (savingId) return;
+    setSelectedMedicine(null);
+    setModalError("");
+  };
+
+  const computedUnitsToAdd = useMemo(() => {
+    if (stockMode === "packs") {
+      const packs = Number(packCount);
+      const perPack = Number(unitsPerPack);
+      if (Number.isInteger(packs) && packs > 0 && Number.isInteger(perPack) && perPack > 0) {
+        return packs * perPack;
+      }
+      return 0;
+    }
+    const units = Number(unitInput);
+    if (Number.isInteger(units) && units > 0) return units;
+    return 0;
+  }, [packCount, stockMode, unitInput, unitsPerPack]);
+
+  const submitAddStock = async (event) => {
     event.preventDefault();
-    const quantity = Number(quantities[medicine.id]);
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      setError("Enter a positive whole number of units to add.");
-      setNotice("");
+    if (!selectedMedicine) return;
+    const currentStock = Number(selectedMedicine.stockQuantity || 0);
+    const unitLabel = selectedMedicine.unitLabel || "unit";
+    const plural = pluralizeUnit(unitLabel, 2);
+
+    if (stockMode === "packs") {
+      const packs = Number(packCount);
+      const perPack = Number(unitsPerPack);
+      if (!Number.isInteger(packs) || packs < 1 || !Number.isInteger(perPack) || perPack < 1) {
+        setModalError(`Enter positive whole numbers for packs and ${plural} per pack.`);
+        return;
+      }
+    } else if (!Number.isInteger(Number(unitInput)) || Number(unitInput) < 1) {
+      setModalError(`Enter a positive whole number of ${plural} to add.`);
       return;
     }
 
-    setSavingId(medicine.id);
+    const quantity = computedUnitsToAdd;
+    if (quantity < 1) {
+      setModalError(`Enter a valid number of ${plural} to add.`);
+      return;
+    }
+    if (currentStock + quantity > MAX_STOCK) {
+      setModalError(`Adding ${quantity.toLocaleString()} ${plural} exceeds the maximum allowed stock.`);
+      return;
+    }
+
+    setSavingId(selectedMedicine.id);
+    setModalError("");
     setError("");
     setNotice("");
     try {
-      const { data } = await api.patch(`/medicines/${encodeURIComponent(medicine.id)}/stock`, { quantity });
+      const { data } = await api.patch(`/medicines/${encodeURIComponent(selectedMedicine.id)}/stock`, { quantity });
       setMedicines((current) => current.map((item) => (
         item.id === data.medicine.id ? data.medicine : item
       )));
-      setQuantities((current) => ({ ...current, [medicine.id]: "" }));
-      setNotice(`${data.medicine.name} stock updated to ${formatUnitCount(data.medicine.stockQuantity, data.medicine.unitLabel || "unit")}.`);
+      setNotice(
+        `${data.medicine.name} stock updated (+${formatUnitCount(quantity, data.medicine.unitLabel || "unit")}) → ${formatUnitCount(data.medicine.stockQuantity, data.medicine.unitLabel || "unit")}.`,
+      );
+      setSelectedMedicine(null);
     } catch (requestError) {
-      setError(requestError.response?.data?.message || "Could not update stock.");
+      setModalError(requestError.response?.data?.message || "Could not update stock.");
     } finally {
       setSavingId("");
     }
@@ -381,28 +450,15 @@ export default function InventoryManagement() {
                             </span>
                           </td>
                           <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
-                            <form className="flex items-center gap-2" onSubmit={(event) => addStock(event, medicine)}>
-                              <input
-                                aria-label={`${pluralizeUnit(medicine.unitLabel || "unit", 2)} to add for ${medicine.name}`}
-                                className="h-9 w-24 rounded-full border border-slate-200/90 bg-white px-3 text-xs font-semibold text-[#082B59] outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                                max={MAX_STOCK - stock}
-                                min="1"
-                                onChange={(event) => setQuantities((current) => ({ ...current, [medicine.id]: event.target.value }))}
-                                placeholder={pluralizeUnit(medicine.unitLabel || "unit", 2)}
-                                required
-                                step="1"
-                                type="number"
-                                value={quantities[medicine.id] || ""}
-                              />
-                              <button
-                                className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#00877F] bg-[#00877F] px-3.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-white hover:text-[#00877F] disabled:cursor-not-allowed disabled:opacity-60"
-                                disabled={Boolean(savingId) || stock >= MAX_STOCK}
-                                type="submit"
-                              >
-                                <PackagePlus className="h-3.5 w-3.5" />
-                                {savingId === medicine.id ? "Saving…" : "Add stock"}
-                              </button>
-                            </form>
+                            <button
+                              className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#00877F] bg-[#00877F] px-4 text-[11px] font-semibold text-white shadow-xs transition hover:bg-white hover:text-[#00877F] disabled:cursor-not-allowed disabled:opacity-60"
+                              disabled={stock >= MAX_STOCK}
+                              onClick={() => openAddStockModal(medicine)}
+                              type="button"
+                            >
+                              <PackagePlus className="h-3.5 w-3.5" />
+                              Add stock
+                            </button>
                           </td>
                         </tr>
                       );
@@ -459,6 +515,248 @@ export default function InventoryManagement() {
           </div>
         </div>
       </section>
+
+      {selectedMedicine && (() => {
+        const unitLabel = selectedMedicine.unitLabel || "unit";
+        const plural = pluralizeUnit(unitLabel, 2);
+        const currentStock = Number(selectedMedicine.stockQuantity || 0);
+        const newTotal = currentStock + computedUnitsToAdd;
+        const unitPrice = effectiveUnitPrice(selectedMedicine);
+        const addedValue = computedUnitsToAdd * unitPrice;
+        const isOut = selectedMedicine.status === "active" && currentStock === 0;
+        const isLow = selectedMedicine.status === "active" && currentStock > 0 && currentStock < LOW_STOCK_THRESHOLD;
+        const firstImage = Array.isArray(selectedMedicine.images) ? selectedMedicine.images[0] : "";
+        const isSaving = savingId === selectedMedicine.id;
+
+        return (
+          <FormModal
+            className="max-w-xl"
+            footer={(
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
+                <button
+                  className="h-10 cursor-pointer rounded-full border border-slate-200 bg-white px-5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                  disabled={isSaving}
+                  onClick={closeAddStockModal}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-gradient-to-r from-[#082B59] to-[#00877F] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.55)] transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-55"
+                  disabled={isSaving || computedUnitsToAdd < 1}
+                  form="add-stock-modal-form"
+                  type="submit"
+                >
+                  <PackagePlus className="h-4 w-4" />
+                  {isSaving
+                    ? "Updating…"
+                    : computedUnitsToAdd > 0
+                      ? `Add ${formatUnitCount(computedUnitsToAdd, unitLabel)}`
+                      : "Update Stock"}
+                </button>
+              </div>
+            )}
+            icon={PackagePlus}
+            kicker="Unit Stock Update"
+            onClose={closeAddStockModal}
+            subtitle={`Add ${plural} directly or calculate from packs/boxes`}
+            title={`Add Stock — ${selectedMedicine.name}`}
+          >
+            <form className="space-y-5 p-5 sm:p-6" id="add-stock-modal-form" onSubmit={submitAddStock}>
+              {modalError && (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
+                  {modalError}
+                </p>
+              )}
+
+              {/* Medicine Summary */}
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#082B59]/12 bg-gradient-to-r from-[#f4f8fc] via-white to-[#eefaf7] p-4 shadow-[0_6px_16px_-14px_rgba(8,43,89,0.2)]">
+                <div className="flex min-w-0 items-center gap-3">
+                  <RecordThumbnail alt={selectedMedicine.name} icon={Pill} image={firstImage} />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-extrabold text-[#082B59]">{selectedMedicine.name}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      <span className="font-mono font-semibold text-[#00877F]">{selectedMedicine.code}</span>
+                      {" · "}
+                      {formatUnitLabelSummary(selectedMedicine)}
+                      {unitPrice > 0 && ` · ${formatUnitMoney(unitPrice, unitLabel)}`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col items-start gap-1 sm:items-end">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Current Stock
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#082B59] shadow-xs ring-1 ring-[#082B59]/12">
+                    <Package className="h-3.5 w-3.5 text-[#00877F]" />
+                    {formatUnitCount(currentStock, unitLabel)}
+                  </span>
+                  {isOut ? (
+                    <span className="rounded-full bg-[#eaf1fa] px-2 py-0.5 text-[10px] font-semibold text-[#082B59]">
+                      Out of stock
+                    </span>
+                  ) : isLow ? (
+                    <span className="rounded-full bg-[#e3f5fc] px-2 py-0.5 text-[10px] font-semibold text-[#087EBD]">
+                      Low stock
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Mode Switcher */}
+              <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-1.5">
+                {[
+                  { id: "units", label: `By ${plural}`, icon: Layers },
+                  { id: "packs", label: "By Packs / Boxes", icon: Calculator },
+                ].map(({ id, label, icon: Icon }) => {
+                  const active = stockMode === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setStockMode(id);
+                        setModalError("");
+                      }}
+                      className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold capitalize transition ${
+                        active
+                          ? "bg-gradient-to-r from-[#082B59] to-[#00877F] text-white shadow-sm"
+                          : "text-[#082B59] hover:bg-white"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {stockMode === "units" ? (
+                <div className="space-y-3">
+                  <label className="block text-xs font-bold text-[#082B59]">
+                    Number of {plural} to add <span className="text-rose-500">*</span>
+                    <div className="relative mt-2">
+                      <input
+                        autoFocus
+                        className="h-12 w-full rounded-xl border border-slate-200/90 bg-white pl-4 pr-24 text-sm font-bold text-[#082B59] outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                        max={MAX_STOCK - currentStock}
+                        min="1"
+                        onChange={(event) => {
+                          setUnitInput(event.target.value);
+                          setModalError("");
+                        }}
+                        placeholder={`Enter ${plural} count`}
+                        step="1"
+                        type="number"
+                        value={unitInput}
+                      />
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-lg bg-[#e6f9f5] px-2.5 py-1 text-[11px] font-bold capitalize text-[#00877F]">
+                        {plural}
+                      </span>
+                    </div>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold text-slate-500">Quick add:</span>
+                    {[10, 25, 50, 100].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          const base = Number(unitInput) > 0 ? Number(unitInput) : 0;
+                          setUnitInput(String(base + preset));
+                          setModalError("");
+                        }}
+                        className="cursor-pointer rounded-full border border-[#00877F]/30 bg-white px-3 py-1 text-[11px] font-bold text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
+                      >
+                        +{preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-2xl border border-[#00877F]/20 bg-[#f4fbfa] p-4">
+                  <p className="text-[11px] font-semibold text-[#007a73]">
+                    Enter received packs/boxes and {plural} inside each pack — we automatically convert to total {plural}.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-xs font-bold text-[#082B59]">
+                      Packs / Boxes <span className="text-rose-500">*</span>
+                      <input
+                        autoFocus
+                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-[#082B59] outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                        min="1"
+                        onChange={(event) => {
+                          setPackCount(event.target.value);
+                          setModalError("");
+                        }}
+                        placeholder="e.g. 5"
+                        step="1"
+                        type="number"
+                        value={packCount}
+                      />
+                    </label>
+                    <label className="block text-xs font-bold text-[#082B59]">
+                      {plural.charAt(0).toUpperCase() + plural.slice(1)} per pack <span className="text-rose-500">*</span>
+                      <input
+                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-[#082B59] outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                        min="1"
+                        onChange={(event) => {
+                          setUnitsPerPack(event.target.value);
+                          setModalError("");
+                        }}
+                        placeholder="e.g. 10"
+                        step="1"
+                        type="number"
+                        value={unitsPerPack}
+                      />
+                    </label>
+                  </div>
+                  {computedUnitsToAdd > 0 && (
+                    <p className="rounded-xl border border-[#00877F]/25 bg-white px-3.5 py-2 text-xs font-semibold text-[#082B59]">
+                      {Number(packCount)} × {Number(unitsPerPack)} ={" "}
+                      <span className="font-extrabold text-[#00877F]">
+                        {formatUnitCount(computedUnitsToAdd, unitLabel)}
+                      </span>{" "}
+                      to add
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Live Stock Calculation Summary */}
+              <div className="rounded-2xl border border-[#082B59]/12 bg-gradient-to-br from-[#eef6fd] via-white to-[#e6f9f5] p-4">
+                <p className="mb-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#082B59]/70">
+                  Live Stock Preview
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-xl bg-white px-3 py-2 text-[#082B59] shadow-xs ring-1 ring-[#082B59]/10">
+                      {formatUnitCount(currentStock, unitLabel)}
+                    </span>
+                    <span className="text-[#00877F]">+</span>
+                    <span className="rounded-xl bg-[#e2faf5] px-3 py-2 text-[#007a73] ring-1 ring-[#00A99D]/25">
+                      {formatUnitCount(computedUnitsToAdd, unitLabel)}
+                    </span>
+                    <ArrowRight className="h-4 w-4 text-[#082B59]/50" />
+                    <span className="rounded-xl bg-[#082B59] px-3.5 py-2 text-white shadow-xs">
+                      {formatUnitCount(newTotal, unitLabel)}
+                    </span>
+                  </div>
+                </div>
+                {unitPrice > 0 && computedUnitsToAdd > 0 && (
+                  <p className="mt-2.5 text-[11px] font-medium text-slate-600">
+                    Estimated stock value added:{" "}
+                    <strong className="text-[#00877F]">
+                      {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(addedValue)}
+                    </strong>{" "}
+                    ({formatUnitMoney(unitPrice, unitLabel)})
+                  </p>
+                )}
+              </div>
+            </form>
+          </FormModal>
+        );
+      })()}
     </div>
   );
 }
