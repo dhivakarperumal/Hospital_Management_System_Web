@@ -226,6 +226,233 @@ async function migrateAppointmentIdsToNumeric(pool) {
   await ensureTreatmentAppointmentForeignKey();
 }
 
+async function migrateTreatmentIdsToNumeric(pool) {
+  const references = [
+    {
+      table: "treatment_vitals",
+      constraint: "treatment_vitals_parent_fk",
+      indexes: [
+        { name: "treatment_vitals_unique", columns: "treatment_id", unique: true },
+      ],
+    },
+    {
+      table: "treatment_diagnoses",
+      constraint: "treatment_diagnosis_parent_fk",
+      indexes: [
+        { name: "treatment_diagnosis_parent", columns: "treatment_id, hospital_id, sort_order" },
+      ],
+    },
+    {
+      table: "treatment_status_history",
+      constraint: "treatment_status_parent_fk",
+      indexes: [
+        { name: "treatment_status_timeline", columns: "hospital_id, treatment_id, created_at" },
+      ],
+    },
+    {
+      table: "treatment_followups",
+      constraint: "treatment_followup_parent_fk",
+      indexes: [
+        { name: "treatment_followup_treatment", columns: "treatment_id, hospital_id" },
+      ],
+    },
+    {
+      table: "doctor_prescriptions",
+      indexes: [
+        { name: "doctor_prescription_treatment_idx", columns: "hospital_id, treatment_id" },
+        { name: "doctor_prescription_treatment_unique", columns: "hospital_id, treatment_id", unique: true },
+      ],
+      nullable: true,
+    },
+  ];
+  const allowedReferenceTables = new Set(
+    references.filter((reference) => reference.constraint).map((reference) => reference.table),
+  );
+  const quoteIdentifier = (value) => `\`${String(value).replace(/`/g, "``")}\``;
+  const [treatmentColumns] = await pool.execute(
+    `SELECT COLUMN_NAME, COLUMN_TYPE, EXTRA FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'treatments'
+       AND COLUMN_NAME IN ('id', 'treatment_id_numeric')`,
+  );
+  const treatmentIdColumn = treatmentColumns.find((column) => column.COLUMN_NAME === "id");
+  if (!treatmentIdColumn) throw new Error("Cannot migrate treatment IDs: treatments.id is missing.");
+
+  const [foreignKeys] = await pool.execute(
+    `SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+       AND REFERENCED_TABLE_NAME = 'treatments' AND REFERENCED_COLUMN_NAME = 'id'`,
+  );
+  const unsupportedReferences = foreignKeys.filter((reference) =>
+    !allowedReferenceTables.has(reference.TABLE_NAME),
+  );
+  if (unsupportedReferences.length) {
+    throw new Error(
+      `Cannot migrate treatment IDs while ${unsupportedReferences.map((item) => item.TABLE_NAME).join(", ")} still references treatments.id.`,
+    );
+  }
+
+  const tableColumns = new Map();
+  for (const reference of references) {
+    const [rows] = await pool.execute(
+      `SELECT COLUMN_NAME, COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+      [reference.table],
+    );
+    tableColumns.set(reference.table, new Map(rows.map((column) => [column.COLUMN_NAME, column])));
+  }
+
+  const dropTreatmentForeignKeys = async () => {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'treatments'
+         AND REFERENCED_COLUMN_NAME = 'id'`,
+    );
+    for (const row of rows) {
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(row.TABLE_NAME)}
+         DROP FOREIGN KEY ${quoteIdentifier(row.CONSTRAINT_NAME)}`,
+      );
+    }
+  };
+  const dropTreatmentIndexes = async (table) => {
+    const [rows] = await pool.execute(
+      `SELECT DISTINCT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'treatment_id'
+         AND INDEX_NAME <> 'PRIMARY'`,
+      [table],
+    );
+    for (const row of rows) {
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(table)} DROP INDEX ${quoteIdentifier(row.INDEX_NAME)}`,
+      );
+    }
+  };
+  const isNumericAutoIncrementId =
+    treatmentIdColumn.COLUMN_TYPE.toLowerCase().startsWith("bigint") &&
+    treatmentIdColumn.EXTRA.toLowerCase().includes("auto_increment");
+
+  if (!isNumericAutoIncrementId) {
+    if (!/^char\s*\(/i.test(treatmentIdColumn.COLUMN_TYPE)) {
+      throw new Error(`Cannot migrate treatments.id from unsupported type ${treatmentIdColumn.COLUMN_TYPE}.`);
+    }
+    for (const reference of references) {
+      const columns = tableColumns.get(reference.table);
+      if (columns.size && !columns.has("treatment_id")) {
+        throw new Error(`Cannot migrate treatment IDs: ${reference.table}.treatment_id is missing.`);
+      }
+    }
+
+    if (!treatmentColumns.some((column) => column.COLUMN_NAME === "treatment_id_numeric")) {
+      await pool.query(
+        `ALTER TABLE treatments
+         ADD COLUMN treatment_id_numeric BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+         ADD UNIQUE KEY treatment_numeric_id_unique (treatment_id_numeric)`,
+      );
+    }
+    for (const reference of references) {
+      const columns = tableColumns.get(reference.table);
+      if (!columns.has("treatment_id")) continue;
+      if (!columns.has("treatment_id_numeric")) {
+        await pool.query(
+          `ALTER TABLE ${quoteIdentifier(reference.table)}
+           ADD COLUMN treatment_id_numeric BIGINT UNSIGNED NULL AFTER treatment_id`,
+        );
+        columns.set("treatment_id_numeric", {
+          COLUMN_NAME: "treatment_id_numeric",
+          COLUMN_TYPE: "bigint unsigned",
+        });
+      }
+      await pool.query(
+        `UPDATE ${quoteIdentifier(reference.table)} child
+         INNER JOIN treatments treatment
+           ON treatment.id = child.treatment_id AND treatment.hospital_id = child.hospital_id
+         SET child.treatment_id_numeric = treatment.treatment_id_numeric`,
+      );
+      const [[unmapped]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM ${quoteIdentifier(reference.table)}
+         WHERE treatment_id IS NOT NULL AND treatment_id_numeric IS NULL`,
+      );
+      if (Number(unmapped.total) > 0) {
+        throw new Error(
+          `Cannot migrate treatment IDs: ${reference.table} contains links to missing treatments.`,
+        );
+      }
+    }
+
+    await dropTreatmentForeignKeys();
+    for (const reference of references) {
+      if (tableColumns.get(reference.table).has("treatment_id")) {
+        await dropTreatmentIndexes(reference.table);
+      }
+    }
+    await pool.query(
+      `ALTER TABLE treatments
+       DROP PRIMARY KEY,
+       DROP INDEX treatment_id_hospital,
+       DROP COLUMN id,
+       CHANGE COLUMN treatment_id_numeric id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+       ADD PRIMARY KEY (id),
+       ADD UNIQUE KEY treatment_id_hospital (id, hospital_id)`,
+    );
+  }
+
+  for (const reference of references) {
+    const columns = tableColumns.get(reference.table);
+    const treatmentId = columns.get("treatment_id");
+    if (!treatmentId) continue;
+    if (treatmentId.COLUMN_TYPE.toLowerCase().startsWith("char")) {
+      if (!columns.has("treatment_id_numeric")) {
+        throw new Error(
+          `Cannot finish treatment ID migration: ${reference.table}.treatment_id_numeric mapping is missing.`,
+        );
+      }
+      await dropTreatmentForeignKeys();
+      await dropTreatmentIndexes(reference.table);
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(reference.table)}
+         DROP COLUMN treatment_id,
+         CHANGE COLUMN treatment_id_numeric treatment_id
+           BIGINT UNSIGNED ${reference.nullable ? "NULL" : "NOT NULL"}`,
+      );
+      columns.set("treatment_id", { COLUMN_NAME: "treatment_id", COLUMN_TYPE: "bigint unsigned" });
+      columns.delete("treatment_id_numeric");
+    }
+    for (const index of reference.indexes) {
+      const [indexes] = await pool.execute(
+        `SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1`,
+        [reference.table, index.name],
+      );
+      if (!indexes.length) {
+        await pool.query(
+          `ALTER TABLE ${quoteIdentifier(reference.table)}
+           ADD ${index.unique ? "UNIQUE " : ""}KEY ${quoteIdentifier(index.name)} (${index.columns})`,
+        );
+      }
+    }
+  }
+
+  for (const reference of references.filter((item) => item.constraint)) {
+    if (!tableColumns.get(reference.table).has("treatment_id")) continue;
+    const [existing] = await pool.execute(
+      `SELECT 1 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'treatment_id'
+         AND REFERENCED_TABLE_NAME = 'treatments' AND REFERENCED_COLUMN_NAME = 'id' LIMIT 1`,
+      [reference.table],
+    );
+    if (!existing.length) {
+      await pool.query(
+        `ALTER TABLE ${quoteIdentifier(reference.table)}
+         ADD CONSTRAINT ${quoteIdentifier(reference.constraint)}
+         FOREIGN KEY (treatment_id, hospital_id)
+         REFERENCES treatments(id, hospital_id) ON DELETE CASCADE`,
+      );
+    }
+  }
+}
+
 async function migrateBillingBillIdsToNumeric(pool) {
   const references = [
     {
@@ -3997,7 +4224,7 @@ async function initializeDatabase(pool) {
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS treatments (
-      id CHAR(36) NOT NULL PRIMARY KEY,
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       hospital_id BIGINT UNSIGNED NOT NULL,
       patient_id CHAR(36) NOT NULL,
       appointment_id BIGINT UNSIGNED NULL,
@@ -4031,7 +4258,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS treatment_vitals (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      treatment_id CHAR(36) NOT NULL,
+      treatment_id BIGINT UNSIGNED NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       systolic_pressure SMALLINT UNSIGNED NULL,
       diastolic_pressure SMALLINT UNSIGNED NULL,
@@ -4052,7 +4279,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS treatment_diagnoses (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      treatment_id CHAR(36) NOT NULL,
+      treatment_id BIGINT UNSIGNED NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       diagnosis_type ENUM('primary', 'secondary') NOT NULL,
       diagnosis_name VARCHAR(191) NOT NULL,
@@ -4074,7 +4301,7 @@ async function initializeDatabase(pool) {
   );
   const existingDoctorPrescriptionColumns = new Set(doctorPrescriptionColumns.map((column) => column.COLUMN_NAME));
   const doctorPrescriptionMigrations = [
-    ["treatment_id", "CHAR(36) NULL AFTER doctor_id"],
+    ["treatment_id", "BIGINT UNSIGNED NULL AFTER doctor_id"],
     ["prescription_status", "ENUM('draft','finalized') NOT NULL DEFAULT 'finalized' AFTER prescription_date"],
     ["signature_name", "VARCHAR(191) NULL AFTER notes"],
     ["updated_by_user_id", "VARCHAR(255) NULL AFTER created_by"],
@@ -4143,7 +4370,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS treatment_status_history (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      treatment_id CHAR(36) NOT NULL,
+      treatment_id BIGINT UNSIGNED NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       patient_id CHAR(36) NOT NULL,
       old_status VARCHAR(64) NULL,
@@ -4163,7 +4390,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS treatment_followups (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      treatment_id CHAR(36) NOT NULL,
+      treatment_id BIGINT UNSIGNED NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       patient_id CHAR(36) NOT NULL,
       follow_up_date DATE NOT NULL,
@@ -4189,6 +4416,8 @@ async function initializeDatabase(pool) {
   if (treatmentFollowupUnique.length) {
     await pool.query("ALTER TABLE treatment_followups DROP INDEX treatment_followup_unique");
   }
+
+  await migrateTreatmentIdsToNumeric(pool);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billing_sequences (

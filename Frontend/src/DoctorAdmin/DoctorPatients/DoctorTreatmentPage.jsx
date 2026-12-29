@@ -369,7 +369,7 @@ export default function DoctorTreatmentPage() {
   }, [previewOpen]);
 
   const selectedPrescription = useMemo(
-    () => context?.prescriptions?.find((item) => item.treatmentId === treatmentId),
+    () => context?.prescriptions?.find((item) => String(item.treatmentId) === String(treatmentId)),
     [context, treatmentId],
   );
   const historyEvents = useMemo(() => {
@@ -417,8 +417,8 @@ export default function DoctorTreatmentPage() {
   };
 
   const editTreatment = (treatment, sourceContext = context) => {
-    const prescription = sourceContext.prescriptions.find((item) => item.treatmentId === treatment.id);
-    setTreatmentId(treatment.id);
+    const prescription = sourceContext.prescriptions.find((item) => String(item.treatmentId) === String(treatment.id));
+    setTreatmentId(String(treatment.id));
     setForm({
       ...emptyForm(sourceContext.patient, sourceContext.appointment),
       appointmentId: treatment.appointmentId ? String(treatment.appointmentId) : "",
@@ -571,12 +571,12 @@ export default function DoctorTreatmentPage() {
         ? api.put(`/doctor/treatments/${encodeURIComponent(treatmentId)}`, payload)
         : api.post("/doctor/treatments", payload);
       const { data } = await request;
-      setTreatmentId(data.treatment.id);
+      setTreatmentId(String(data.treatment.id));
       toast.success(complete ? "Treatment completed and saved." : "Treatment draft saved.");
       const refreshed = await loadPage();
       setContext(refreshed.context);
       setMedicinesCatalog(refreshed.medicines);
-      const updatedTreatment = refreshed.context.treatments.find((item) => item.id === data.treatment.id);
+      const updatedTreatment = refreshed.context.treatments.find((item) => String(item.id) === String(data.treatment.id));
       if (updatedTreatment) editTreatment(updatedTreatment, refreshed.context);
       else setForm(emptyForm(refreshed.context.patient, refreshed.context.appointment));
     } catch (requestError) {
@@ -1274,7 +1274,7 @@ export default function DoctorTreatmentPage() {
             />
             <span className="superadmin-text-muted">
               {treatmentId ? (
-                <>Editing consultation · <span className="superadmin-heading font-mono font-bold">{treatmentId.slice(0, 8).toUpperCase()}</span></>
+                <>Editing consultation · <span className="superadmin-heading font-mono font-bold">{String(treatmentId).slice(0, 8).toUpperCase()}</span></>
               ) : (
                 "New consultation record"
               )}
@@ -1418,10 +1418,10 @@ export default function DoctorTreatmentPage() {
                       <span className="superadmin-table-pill rounded-full border px-2.5 py-0.5 text-[10px] font-bold capitalize">
                         {item.status || "finalized"}
                       </span>
-                      {item.treatmentId && context.treatments.some((treatment) => treatment.id === item.treatmentId) && (
+                      {item.treatmentId && context.treatments.some((treatment) => String(treatment.id) === String(item.treatmentId)) && (
                         <button
                           type="button"
-                          onClick={() => editTreatment(context.treatments.find((treatment) => treatment.id === item.treatmentId))}
+                          onClick={() => editTreatment(context.treatments.find((treatment) => String(treatment.id) === String(item.treatmentId)))}
                           className="superadmin-action-pill cursor-pointer rounded-lg border px-3 py-1.5 text-[11px] font-bold transition"
                         >
                           Edit Treatment

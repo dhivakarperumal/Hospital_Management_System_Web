@@ -379,7 +379,7 @@ function createDoctorTreatmentService(pool) {
     if (data.appointmentId && !appointment) {
       return { error: "The selected appointment is not assigned to this patient and doctor.", status: 400 };
     }
-    const treatmentId = existing?.id || randomUUID();
+    let treatmentId = existing?.id || null;
     const previousStatus = existing?.treatment_status || null;
     if (existing) {
       await executor.execute(
@@ -407,14 +407,13 @@ function createDoctorTreatmentService(pool) {
         ],
       );
     } else {
-      await executor.execute(
+      const [result] = await executor.execute(
         `INSERT INTO treatments (
-          id, hospital_id, patient_id, appointment_id, doctor_id, chief_complaints, symptoms,
+          hospital_id, patient_id, appointment_id, doctor_id, chief_complaints, symptoms,
           medical_history, allergies, examination_findings, treatment_plan, instructions,
           treatment_status, is_draft, created_by_user_id, updated_by_user_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          treatmentId,
           doctor.hospital_id,
           data.patientId,
           appointment?.id || null,
@@ -432,6 +431,7 @@ function createDoctorTreatmentService(pool) {
           actorUserId,
         ],
       );
+      treatmentId = result.insertId;
     }
 
     await writeVitals(executor, treatmentId, doctor.hospital_id, actorUserId, data.vitals);
@@ -602,32 +602,35 @@ function createDoctorTreatmentService(pool) {
       [doctor.hospital_id, patientId, doctor.user_id],
     );
 
-    const vitalsByTreatment = new Map(vitals.map((item) => [item.treatmentId, item]));
+    const vitalsByTreatment = new Map(vitals.map((item) => [String(item.treatmentId), item]));
     const diagnosesByTreatment = new Map();
     for (const diagnosis of diagnoses) {
-      const list = diagnosesByTreatment.get(diagnosis.treatmentId) || [];
+      const key = String(diagnosis.treatmentId);
+      const list = diagnosesByTreatment.get(key) || [];
       list.push(diagnosis);
-      diagnosesByTreatment.set(diagnosis.treatmentId, list);
+      diagnosesByTreatment.set(key, list);
     }
     const statusByTreatment = new Map();
     for (const item of statusHistory) {
-      const list = statusByTreatment.get(item.treatmentId) || [];
+      const key = String(item.treatmentId);
+      const list = statusByTreatment.get(key) || [];
       list.push(item);
-      statusByTreatment.set(item.treatmentId, list);
+      statusByTreatment.set(key, list);
     }
     const followupsByTreatment = new Map();
     for (const item of followups) {
-      const list = followupsByTreatment.get(item.treatmentId) || [];
+      const key = String(item.treatmentId);
+      const list = followupsByTreatment.get(key) || [];
       list.push({ ...item, followUpDate: asDate(item.followUpDate) });
-      followupsByTreatment.set(item.treatmentId, list);
+      followupsByTreatment.set(key, list);
     }
     const treatmentHistory = treatments.map((treatment) => ({
       ...treatment,
       isDraft: Boolean(treatment.isDraft),
-      vitals: vitalsByTreatment.get(treatment.id) || null,
-      diagnoses: diagnosesByTreatment.get(treatment.id) || [],
-      statusHistory: statusByTreatment.get(treatment.id) || [],
-      followups: followupsByTreatment.get(treatment.id) || [],
+      vitals: vitalsByTreatment.get(String(treatment.id)) || null,
+      diagnoses: diagnosesByTreatment.get(String(treatment.id)) || [],
+      statusHistory: statusByTreatment.get(String(treatment.id)) || [],
+      followups: followupsByTreatment.get(String(treatment.id)) || [],
     }));
 
     return {

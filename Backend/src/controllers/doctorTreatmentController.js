@@ -9,6 +9,11 @@ function validationError(message) {
   return error;
 }
 
+function isNumericTreatmentId(value) {
+  const treatmentId = String(value || "");
+  return /^[1-9]\d*$/.test(treatmentId) && Number.isSafeInteger(Number(treatmentId));
+}
+
 function text(value, label, { required = false, max = 5000 } = {}) {
   if (value === undefined || value === null || value === "") {
     if (required) throw validationError(`${label} is required.`);
@@ -263,7 +268,7 @@ function createDoctorTreatmentController(service) {
 
     async update(request, response, next) {
       try {
-        if (!UUID_PATTERN.test(request.params.treatmentId)) {
+        if (!isNumericTreatmentId(request.params.treatmentId)) {
           return response.status(400).json({ message: "Select a valid treatment record." });
         }
         const result = await service.update(
