@@ -7,6 +7,7 @@ import {
   FileText,
   FlaskConical,
   History,
+  Pill,
   Phone,
   RefreshCw,
   Search,
@@ -19,6 +20,7 @@ import api from "../../api";
 import DoctorPatientDetailsModal from "./DoctorPatientDetailsModal";
 import LabTestAssignmentModal from "./LabTestAssignmentModal";
 import LabRequestedPatientModal from "./LabRequestedPatientModal";
+import MedicationPrescriptionModal from "./MedicationPrescriptionModal";
 import { getLabTestDisplayStatus, getLabTestStatusClass } from "./labTestDisplay";
 
 const PATIENT_STATUSES = [
@@ -124,6 +126,8 @@ export default function DoctorPatients() {
   const [viewingPatient, setViewingPatient] = useState(null);
   const [selectingLabPatient, setSelectingLabPatient] = useState(false);
   const [assigningPatient, setAssigningPatient] = useState(null);
+  const [creatingPrescription, setCreatingPrescription] = useState(false);
+  const [prescriptionPatient, setPrescriptionPatient] = useState(null);
 
   const refreshPatients = useCallback(async () => {
     setRefreshing(true);
@@ -234,6 +238,17 @@ export default function DoctorPatients() {
           >
             <FlaskConical size={14} aria-hidden="true" />
             Assign Lab Test
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPrescriptionPatient(null);
+              setCreatingPrescription(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-800"
+          >
+            <Pill size={14} aria-hidden="true" />
+            Medication Prescription
           </button>
           <button
             type="button"
@@ -427,6 +442,16 @@ export default function DoctorPatients() {
                         </button>
                         <button
                           type="button"
+                          onClick={() => {
+                            setPrescriptionPatient(patient);
+                            setCreatingPrescription(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-indigo-800"
+                        >
+                          <Pill size={12} aria-hidden="true" /> Prescription
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setAssigningPatient(patient)}
                           className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-teal-800"
                         >
@@ -493,6 +518,15 @@ export default function DoctorPatients() {
           onSelect={(patient) => {
             setSelectingLabPatient(false);
             setAssigningPatient(patient);
+          }}
+        />
+      )}
+      {creatingPrescription && (
+        <MedicationPrescriptionModal
+          initialPatient={prescriptionPatient}
+          onClose={() => {
+            setCreatingPrescription(false);
+            setPrescriptionPatient(null);
           }}
         />
       )}

@@ -1708,6 +1708,27 @@ async function initializeDatabase(pool) {
   }
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS doctor_prescriptions (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      prescription_code VARCHAR(64) NOT NULL UNIQUE,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      doctor_id VARCHAR(255) NOT NULL,
+      prescription_date DATE NOT NULL,
+      notes TEXT NULL,
+      medicine_items JSON NOT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY doctor_prescription_scope (hospital_id, patient_id, prescription_date),
+      KEY doctor_prescription_doctor (hospital_id, doctor_id, prescription_date),
+      CONSTRAINT doctor_prescription_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT doctor_prescription_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS patient_status_history (
       id CHAR(36) NOT NULL PRIMARY KEY,
       patient_id CHAR(36) NOT NULL,
