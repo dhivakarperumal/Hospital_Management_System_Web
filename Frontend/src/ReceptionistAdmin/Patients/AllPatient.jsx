@@ -17,14 +17,21 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   UserPlus,
+  UserCheck,
   Users,
 } from "lucide-react";
 import CustomSelect from "../../Components/CustomSelect.jsx";
 import api from "../../api.js";
 import { formatCurrency } from "../../utils/currency.js";
 import { resolveMediaUrl } from "../../utils/media.js";
+import AssignDoctorModal from "./AssignDoctorModal.jsx";
 
 const PAGE_SIZE = 10;
+const PATIENT_LIST_CLINICAL_STATUSES = {
+  pending: ["Registered", "Waiting"],
+  discharged: ["Discharged"],
+};
+const NO_CLINICAL_STATUSES = [];
 
 const STATUS_STYLES = {
   active: "superadmin-badge-success",
@@ -177,8 +184,14 @@ function StatCard({ label, value, note, icon: Icon, theme }) {
   );
 }
 
-export default function AllPatient() {
+export default function AllPatient({ patientListMode = "all" }) {
   const navigate = useNavigate();
+  const clinicalStatuses = PATIENT_LIST_CLINICAL_STATUSES[patientListMode] || NO_CLINICAL_STATUSES;
+  const pageTitle = patientListMode === "pending"
+    ? "Pending Patients"
+    : patientListMode === "discharged"
+      ? "Discharge Patients"
+      : "All Patients";
   const [patients, setPatients] = useState([]);
   const [summary, setSummary] = useState({ total: 0, newPatients: 0, active: 0, inactive: 0 });
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
@@ -190,19 +203,22 @@ export default function AllPatient() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [assignDoctorOpen, setAssignDoctorOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
+        const params = {
+          q: search.trim(),
+          patientType,
+          status: statusFilter,
+          page,
+          pageSize: PAGE_SIZE,
+        };
+        if (clinicalStatuses.length) params.clinicalStatuses = clinicalStatuses.join(",");
         const { data } = await api.get("/admin/patients", {
-          params: {
-            q: search.trim(),
-            patientType,
-            status: statusFilter,
-            page,
-            pageSize: PAGE_SIZE,
-          },
+          params,
           signal: controller.signal,
         });
         const rows = Array.isArray(data?.patients) ? data.patients : [];
@@ -241,7 +257,7 @@ export default function AllPatient() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [search, patientType, statusFilter, page, refreshKey]);
+  }, [search, patientType, statusFilter, page, refreshKey, patientListMode, clinicalStatuses]);
 
   const triggerReload = () => {
     setLoading(true);
@@ -306,10 +322,14 @@ export default function AllPatient() {
                 Reception · Q Techx Hospital
               </p>
               <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
-                All Patients
+                {pageTitle}
               </h2>
               <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">
-                Manage registered patient records, visits, departments, and payment status from one place.
+                {patientListMode === "pending"
+                  ? "Patients currently registered or waiting for care."
+                  : patientListMode === "discharged"
+                    ? "Patients whose clinical status is discharged."
+                    : "Manage registered patient records, visits, departments, and payment status from one place."}
               </p>
             </div>
           </div>
@@ -317,8 +337,21 @@ export default function AllPatient() {
           <div className="flex flex-wrap items-center gap-3 sm:justify-end">
             <span className="superadmin-hero-chip inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-bold backdrop-blur">
               <span aria-hidden="true" className="superadmin-dashboard-accent-bg h-2 w-2 animate-pulse rounded-full" />
-              Patient directory
+              {patientListMode === "pending"
+                ? "Pending patient list"
+                : patientListMode === "discharged"
+                  ? "Discharged patient list"
+                  : "Patient directory"}
             </span>
+            {patientListMode === "all" && (
+              <button
+                type="button"
+                onClick={() => setAssignDoctorOpen(true)}
+                className="superadmin-action-pill inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
+              >
+                <UserCheck size={16} aria-hidden="true" /> Assign Doctor
+              </button>
+            )}
             <button
               type="button"
               onClick={() => navigate("/receptionist/patients/add")}
@@ -331,6 +364,7 @@ export default function AllPatient() {
       </section>
 
       {/* Summary Stat Cards */}
+      {patientListMode === "all" && (
       <section aria-label="Patient summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Total Patients"
@@ -361,6 +395,7 @@ export default function AllPatient() {
           theme="rose"
         />
       </section>
+      )}
 
       {/* Search & Filters Bar */}
       <section aria-label="Patient search and filters" className="superadmin-dashboard-section rounded-2xl border p-3 sm:p-4">
@@ -500,12 +535,20 @@ export default function AllPatient() {
               <Users size={25} aria-hidden="true" />
             </span>
             <h3 className="superadmin-heading mt-4 text-sm font-extrabold">
-              {hasFilters ? "No patients match these filters" : "No patients yet"}
+              {hasFilters
+                ? "No patients match these filters"
+                : patientListMode === "pending"
+                  ? "No pending patients"
+                  : patientListMode === "discharged"
+                    ? "No discharged patients"
+                    : "No patients yet"}
             </h3>
             <p className="superadmin-text-muted mt-1 max-w-sm text-xs leading-5">
               {hasFilters
                 ? "Try changing the search or filters to find the patient you’re looking for."
-                : "Register your first patient to begin building the hospital’s patient records."}
+                : patientListMode === "all"
+                  ? "Register your first patient to begin building the hospital’s patient records."
+                  : "There are no patients in this status for your hospital right now."}
             </p>
             {hasFilters ? (
               <button
@@ -515,7 +558,7 @@ export default function AllPatient() {
               >
                 <RotateCcw size={14} aria-hidden="true" /> Clear filters
               </button>
-            ) : (
+            ) : patientListMode === "all" ? (
               <button
                 type="button"
                 onClick={() => navigate("/receptionist/patients/add")}
@@ -523,13 +566,20 @@ export default function AllPatient() {
               >
                 <Plus size={15} aria-hidden="true" /> Register Patient
               </button>
-            )}
+            ) : null}
           </div>
         ) : viewMode === "grid" ? (
           <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
             {patients.map((patient) => {
               const name = getPatientName(patient);
-              const status = String(patient.patientStatus || "Active").toLowerCase();
+              const status = String(
+                patientListMode === "all"
+                  ? patient.patientStatus || "Active"
+                  : patient.clinicalStatus || "Registered",
+              ).toLowerCase();
+              const statusLabel = patientListMode === "all"
+                ? patient.patientStatus || "Active"
+                : patient.clinicalStatus || "Registered";
               const isActive = status !== "inactive";
               const subtitle = patient.email
                 || [patient.gender, patient.age != null ? `${patient.age} yrs` : ""].filter(Boolean).join(" · ")
@@ -556,7 +606,7 @@ export default function AllPatient() {
                       <div className="shrink-0 text-right">
                         <StatusBadge value={patient.paymentStatus || "Pending"} fallback="pending" />
                         <p className={`mt-1 text-[10px] font-bold capitalize ${isActive ? "text-[#0F7A4F]" : "superadmin-text-subtle"}`}>
-                          {patient.patientStatus || "Active"}
+                          {statusLabel}
                         </p>
                       </div>
                     </div>
@@ -638,7 +688,11 @@ export default function AllPatient() {
                   const subtitle = patient.email
                     || [patient.gender, patient.age != null ? `${patient.age} yrs` : ""].filter(Boolean).join(" · ")
                     || "No email";
-                  const patientStatus = String(patient.patientStatus || "Active").toLowerCase();
+                  const patientStatus = String(
+                    patientListMode === "all"
+                      ? patient.patientStatus || "Active"
+                      : patient.clinicalStatus || "Registered",
+                  ).toLowerCase();
                   const isActive = patientStatus !== "inactive";
                   const totalAmount = Number(patient.totalAmount || 0);
 
@@ -669,7 +723,7 @@ export default function AllPatient() {
                                   isActive ? "superadmin-metric-dot-gold" : "superadmin-status-dot-neutral"
                                 }`}
                               />
-                              Patient {patientStatus}
+                              {patientListMode === "all" ? "Patient " : "Clinical status: "}{patientStatus}
                             </p>
                           </div>
                         </div>
@@ -789,6 +843,12 @@ export default function AllPatient() {
           </div>
         </footer>
       </section>
+      {assignDoctorOpen && (
+        <AssignDoctorModal
+          onClose={() => setAssignDoctorOpen(false)}
+          onAssigned={triggerReload}
+        />
+      )}
     </main>
   );
 }

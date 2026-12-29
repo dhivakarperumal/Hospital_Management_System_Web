@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  ClipboardList,
   ChevronLeft,
   Clock3,
   Droplets,
@@ -19,6 +20,7 @@ import { getLabTechnicianIdentity } from "./Utils/identity";
 
 const navigation = [
   { label: "Dashboard", path: "/lab-technician", icon: LayoutDashboard, end: true },
+  { label: "My Assigned Lab Tests", path: "/lab-technician/assigned-tests", icon: ClipboardList },
   {
     label: "Laboratory",
     path: "/lab-technician/laboratory/blood-test",

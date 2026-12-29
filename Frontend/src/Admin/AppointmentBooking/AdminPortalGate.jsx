@@ -7,7 +7,7 @@ export function AdminPortalGate({ children }) {
   if (
     user?.role !== "admin"
     && !location.pathname.startsWith("/admin/appointments")
-    && !location.pathname.startsWith("/admin/equipment")
+    && !location.pathname.startsWith("/admin/equipment-requests")
     && !location.pathname.startsWith("/admin/room-bed-management")
   ) {
     return <Navigate to="/admin/appointments" replace />;

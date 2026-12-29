@@ -10,13 +10,10 @@ import {
   Clock3,
   FlaskConical,
   FileText,
-  FolderHeart,
   HeartPulse,
   Home,
   LayoutDashboard,
   LogOut,
-  Pill,
-  Receipt,
   Stethoscope,
   Users,
   UserPlus,
@@ -37,13 +34,8 @@ const NAV_GROUPS = [
         label: "Patient Management",
         icon: Users,
         children: [
-          { path: "/doctor/patients", label: "All Patients", icon: FileText },
-          ...soonItems(
-            [
-              "Pending Patients", "Discharge Patients", "Add New Patient",
-            ],
-            FileText,
-          ),
+          { path: "/doctor/patients", label: "All Patients", icon: FileText, exact: true },
+          { path: "/doctor/patients/add", label: "Add New Patient", icon: UserPlus, exact: true },
         ],
       },
       { path: "/doctor/attendance/summary", label: "Attendance", icon: Clock3, exact: true },
@@ -57,45 +49,41 @@ const NAV_GROUPS = [
       {
         label: "Doctor Consultation",
         icon: Stethoscope,
-        children: soonItems(
-          [
-            "New Consultation", "Consultation History", "Patient Vitals", "Clinical Examination",
-            "Diagnosis Management", "Treatment Management", "Previous Consultation",
-          ],
-          Stethoscope,
-        ),
+        children: [
+          {
+            path: "/doctor/consultations/new",
+            label: "New Consultation",
+            icon: Stethoscope,
+            exact: true,
+          },
+          { path: "/doctor/consultation/patients", label: "All Patients", icon: FileText, exact: true },
+          {
+            path: "/doctor/treatments",
+            label: "Treatment Management",
+            icon: Stethoscope,
+            exact: true,
+            activePattern: /^\/doctor\/patients\/[^/]+\/treatment$/,
+          },
+           { path: "/doctor/patients/pending", label: "Pending Patients", icon: FileText, exact: true },
+          { path: "/doctor/patients/discharged", label: "Discharge Patients", icon: FileText, exact: true },
+        ],
       },
-      {
-        label: "Prescription Management",
-        icon: Pill,
-        children: soonItems(
-          ["Create Prescription", "Prescription History", "Medicine Master", "Medicine Categories", "Prescription Templates"],
-          Pill,
-        ),
-      },
+
       {
         label: "Laboratory Management",
         icon: FlaskConical,
-        children: soonItems(
-          [
-            "Lab Dashboard", "Lab Test Master", "Lab Categories", "Book Lab Tests", "Sample Collection",
-            "Lab Test Processing", "Lab Report Entry", "Pending Lab Reports", "Completed Lab Reports",
-          ],
-          FlaskConical,
-        ),
+        children: [
+          { path: "/doctor/lab-reports", label: "Lab Reports", icon: FileText },
+          ...soonItems(
+            [
+              "Lab Dashboard", "Lab Test Master", "Lab Categories", "Book Lab Tests", "Sample Collection",
+              "Lab Test Processing", "Lab Report Entry", "Pending Lab Reports", "Completed Lab Reports",
+            ],
+            FlaskConical,
+          ),
+        ],
       },
-      {
-        label: "Pharmacy Management",
-        icon: Pill,
-        children: soonItems(
-          [
-            "Pharmacy Dashboard", "Medicine Master", "Medicine Categories", "Medicine Purchase",
-            "Medicine Sales", "Medicine Stock", "Batch Management", "Expiry Management",
-            "Low Stock Medicines", "Stock Adjustment",
-          ],
-          Pill,
-        ),
-      },
+
       {
         label: "Follow-up Management",
         icon: CalendarDays,
@@ -116,15 +104,19 @@ const NAV_GROUPS = [
       {
         label: "Equipment Management",
         icon: Wrench,
-        children: soonItems(
-          [
-            "Equipment List", "Add Equipment", "Equipment Categories", "Equipment Maintenance",
-            "Service History", "Warranty Tracking",
-          ],
-          Wrench,
-        ),
+        children: [
+          {
+            path: "/doctor/equipment-requests",
+            label: "Request History",
+            icon: ClipboardList,
+            exact: true,
+            activePattern: /^\/doctor\/equipment-requests\/[0-9a-f-]{36}(?:\/edit)?$/i,
+          },
+          { path: "/doctor/equipment-requests/new", label: "Request Equipment", icon: UserPlus, exact: true },
+
+        ],
       },
-      
+
       {
         label: "Reports & Analytics",
         icon: BarChart3,
@@ -169,6 +161,7 @@ const DoctorSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
 
   const isActiveRoute = (item) => {
     if (!item.path) return false;
+    if (item.activePattern?.test(location.pathname)) return true;
     if (item.exact || item.path === "/" || item.path === "/admin") {
       return location.pathname === item.path;
     }

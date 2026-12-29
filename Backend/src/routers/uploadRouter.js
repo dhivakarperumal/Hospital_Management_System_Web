@@ -4,6 +4,7 @@ const path = require("node:path");
 const express = require("express");
 const multer = require("multer");
 const jwt = require("jsonwebtoken");
+const { requireDoctor } = require("./doctorAccess");
 
 const uploadsDirectory = path.resolve(__dirname, "..", "uploads");
 const imageTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
@@ -183,8 +184,36 @@ function createUploadRouter(authService, appointmentAccess, equipmentAccess) {
   );
   if (equipmentAccess) {
     router.post(
+      "/equipment-requests/uploads",
+      equipmentAccess,
+      createUploadHandler({ field: "documents", maxCount: 10, category: "equipment-requests", allowPdf: true }),
+    );
+  }
+  router.post(
+    "/uploads/doctor-patient-photo",
+    requireDoctor,
+    createUploadHandler({ field: "image", maxCount: 1, category: "patient-photos" }),
+  );
+  router.post(
+    "/uploads/doctor-patient-document",
+    requireDoctor,
+    createUploadHandler({ field: "document", maxCount: 1, category: "documents", allowPdf: true }),
+  );
+  router.post(
+    "/uploads/doctor-patient-documents",
+    requireDoctor,
+    createUploadHandler({ field: "documents", maxCount: 10, category: "documents", allowPdf: true }),
+  );
+  if (equipmentAccess) {
+    router.post(
       "/equipment/upload",
       equipmentAccess,
+      (request, response, next) => {
+        if (request.equipmentAccess?.role === "employee") {
+          return response.status(403).json({ message: "Employees can request existing equipment but cannot upload Equipment Master files." });
+        }
+        return next();
+      },
       createUploadHandler({ field: "documents", maxCount: 10, category: "equipment", allowPdf: true }),
     );
   }

@@ -9,7 +9,8 @@ import {
   Heart,
   ShoppingCart,
   Search,
-  Sofa
+  Sofa,
+  CalendarDays
 } from "lucide-react";
 import PageContainer from "./PageContainer";
 import api from "../../api";
@@ -17,6 +18,7 @@ import { FiHome, FiShoppingBag, FiGrid, FiFileText, FiPhone, FiChevronDown } fro
 import { FiChevronRight, FiTag } from "react-icons/fi";
 import CartDrawer from "./CartDrawer";
 import WishlistDrawer from "./WishlistDrawer";
+import OnlineAppointmentBookingModal from "./OnlineAppointmentBookingModal";
 
 const Navbar = () => {
 
@@ -37,6 +39,7 @@ const Navbar = () => {
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [orderCount, setOrderCount] = useState(0);
+  const [appointmentBookingOpen, setAppointmentBookingOpen] = useState(false);
 
   const menuRef = useRef();
   const categoryRef = useRef();
@@ -131,11 +134,15 @@ const Navbar = () => {
 
     <nav className="sticky top-0 z-50 border-b border-orange-100 bg-white/95 shadow-sm backdrop-blur">
       <PageContainer>
-       
-
-          
-
-<div>
+        <div className="flex min-h-16 items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAppointmentBookingOpen(true)}
+              className="hidden items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-orange-700 sm:inline-flex"
+            >
+              <CalendarDays size={17} aria-hidden="true" />
+              Book Appointment
+            </button>
             {user ? (
               <div className="relative" ref={menuRef}>
                 <button
@@ -180,8 +187,7 @@ const Navbar = () => {
             >
               {mobileMenu ? <X size={24} /> : <Menu size={24} />}
             </button>
-          </div>
-        
+        </div>
       </PageContainer>
 
       {/* Logout Modal */}
@@ -250,6 +256,18 @@ const Navbar = () => {
 
                 {/* Links */}
                 <div className="flex flex-col p-5 space-y-3">
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenu(false);
+                      setAppointmentBookingOpen(true);
+                    }}
+                    className="flex items-center gap-3 rounded-lg bg-orange-600 px-4 py-3 text-left text-sm font-semibold text-white transition hover:bg-orange-700"
+                  >
+                    <CalendarDays size={16} />
+                    Book Appointment
+                  </button>
 
                   <NavLink
                     to="/"
@@ -443,6 +461,12 @@ const Navbar = () => {
       )}
       <CartDrawer isOpen={cartOpen} onClose={() => setCartOpen(false)} />
       <WishlistDrawer isOpen={wishlistOpen} onClose={() => setWishlistOpen(false)} />
+      {appointmentBookingOpen && (
+        <OnlineAppointmentBookingModal
+          user={user}
+          onClose={() => setAppointmentBookingOpen(false)}
+        />
+      )}
     </nav>
 
   );
