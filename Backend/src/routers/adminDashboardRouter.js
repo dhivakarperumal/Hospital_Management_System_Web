@@ -117,6 +117,10 @@ function createAdminDashboardRouter(pool) {
                   AND status NOT IN ('Cancelled', 'Completed', 'No-Show')), 0) AS upcoming,
                 COALESCE(SUM(status = 'Confirmed'), 0) AS confirmed,
                 COALESCE(SUM(status IN ('Checked-In', 'Waiting', 'In Consultation')), 0) AS waiting,
+                COUNT(DISTINCT CASE
+                  WHEN appointment_date = CURRENT_DATE
+                    AND status IN ('Checked-In', 'Waiting', 'In Consultation')
+                  THEN patient_id END) AS waitingPatients,
                 COALESCE(SUM(status = 'Completed'), 0) AS completed,
                 COALESCE(SUM(status = 'Cancelled'), 0) AS cancelled,
                 COALESCE(SUM(status = 'No-Show'), 0) AS noShow
@@ -127,6 +131,24 @@ function createAdminDashboardRouter(pool) {
       const metrics = Object.fromEntries(
         Object.entries(summary).map(([key, value]) => [key, Number(value) || 0]),
       );
+      const [[clinicalSummary]] = await pool.execute(
+        `SELECT
+           (SELECT COUNT(*)
+            FROM doctor_prescriptions dp
+            WHERE dp.hospital_id = ? AND dp.doctor_id = ?
+              AND dp.prescription_date = CURRENT_DATE) AS prescriptionsToday,
+           (SELECT COUNT(*)
+            FROM lab_test_reports r
+            INNER JOIN lab_test_assignment_items i
+              ON i.id = r.assignment_item_id AND i.hospital_id = r.hospital_id
+            INNER JOIN lab_test_assignments a
+              ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
+            WHERE r.hospital_id = ? AND a.doctor_id = ?
+              AND r.doctor_review_status = 'Pending') AS pendingLabReports`,
+        [doctor.hospital_id, doctor.user_id, doctor.hospital_id, doctor.user_id],
+      );
+      metrics.prescriptionsToday = Number(clinicalSummary.prescriptionsToday) || 0;
+      metrics.pendingLabReports = Number(clinicalSummary.pendingLabReports) || 0;
 
       const [[assignedCount]] = await pool.execute(
         `SELECT COUNT(*) AS count
@@ -139,7 +161,7 @@ function createAdminDashboardRouter(pool) {
                 p.first_name AS firstName, p.last_name AS lastName,
                 p.mobile_number AS mobileNumber,
                 JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.department')) AS department,
-                p.created_at AS assignedAt
+                p.created_at AS createdAt
          FROM patients p
          WHERE p.hospital_id = ? AND ${EXPLICIT_DOCTOR_ASSIGNMENT}
          ORDER BY p.created_at DESC

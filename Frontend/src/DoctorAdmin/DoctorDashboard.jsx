@@ -10,6 +10,7 @@ import {
 import {
   AlertCircle,
   Ambulance,
+  Clock3,
   Bed,
   BedDouble,
   Building2,
@@ -18,6 +19,7 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardPlus,
+  FileText,
   CreditCard,
   FileClock,
   FileWarning,
@@ -319,17 +321,21 @@ function DoctorDashboardSummary({
   onRefresh,
 }) {
   const cards = [
-    { label: "Total Appointments", value: metrics?.totalAppointments, icon: CalendarDays },
-    { label: "Today's Appointments", value: metrics?.today, icon: CalendarCheck2 },
-    { label: "Upcoming Appointments", value: metrics?.upcoming, icon: CalendarClock },
-    { label: "Confirmed", value: metrics?.confirmed, icon: CheckCircle2 },
-    { label: "Waiting", value: metrics?.waiting, icon: ClipboardPlus },
-    { label: "Completed", value: metrics?.completed, icon: CheckCircle2 },
-    { label: "Cancelled", value: metrics?.cancelled, icon: CalendarDays },
-    { label: "No-Show", value: metrics?.noShow, icon: AlertCircle },
-    { label: "Assigned Patients", value: assignedPatientCount ?? assignedPatients.length, icon: Users },
+    { label: "Total Assigned Patients", value: assignedPatientCount ?? assignedPatients.length, tag: "Patients", icon: Users, color: "blue" },
+    { label: "Today's Appointments", value: metrics?.today, tag: "Today", icon: CalendarCheck2, color: "green" },
+    { label: "Waiting Patients", value: metrics?.waitingPatients, tag: "Pending", icon: Clock3, color: "orange" },
+    { label: "Pending Lab Reports", value: metrics?.pendingLabReports, tag: "Reports", icon: FileText, color: "purple" },
+    { label: "Prescriptions Today", value: metrics?.prescriptionsToday, icon: Pill, color: "cyan" },
+    { label: "Completed Consultations", value: metrics?.completed, icon: CheckCircle2, color: "green" },
   ];
   const patientCount = assignedPatientCount ?? assignedPatients.length;
+  const cardColors = {
+    blue: { icon: "text-blue-500", tag: "bg-blue-100 text-blue-700" },
+    green: { icon: "text-green-600", tag: "bg-green-100 text-green-700" },
+    orange: { icon: "text-orange-500", tag: "bg-orange-100 text-orange-700" },
+    purple: { icon: "text-violet-500", tag: "bg-violet-100 text-violet-700" },
+    cyan: { icon: "text-cyan-600", tag: "bg-cyan-100 text-cyan-700" },
+  };
 
   return (
     <div className="space-y-5 pb-8">
@@ -363,17 +369,16 @@ function DoctorDashboardSummary({
       <TodayAttendanceCard summaryPath="/doctor/attendance/summary" />
 
       <section aria-label="Doctor dashboard statistics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map(({ label, value, icon: Icon }) => (
-          <article key={label} className="superadmin-dashboard-panel flex items-center gap-4 rounded-2xl border p-5">
-            <span className="superadmin-metric-forest flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
-              <Icon size={20} />
-            </span>
-            <div className="min-w-0">
-              <p className="superadmin-text-muted text-xs font-semibold">{label}</p>
-              <p className="superadmin-heading mt-1 text-2xl font-black">
-                {value === undefined ? "—" : formatCount(value)}
-              </p>
+        {cards.map(({ label, value, tag, icon: Icon, color }) => (
+          <article key={label} className="superadmin-dashboard-panel min-h-[148px] rounded-2xl border p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <Icon size={24} className={cardColors[color].icon} aria-hidden="true" />
+              {tag && <span className={`rounded-full px-3 py-1 text-xs font-bold ${cardColors[color].tag}`}>{tag}</span>}
             </div>
+            <p className="superadmin-heading mt-3 text-3xl font-black">
+              {value === undefined ? "—" : formatCount(value)}
+            </p>
+            <p className="superadmin-text-muted mt-1 text-sm">{label}</p>
           </article>
         ))}
       </section>
@@ -404,7 +409,7 @@ function DoctorDashboardSummary({
                     <th scope="col" className="px-4 py-3">Patient ID</th>
                     <th scope="col" className="px-4 py-3">Department</th>
                     <th scope="col" className="px-4 py-3">Mobile</th>
-                    <th scope="col" className="px-4 py-3">Assigned date</th>
+                    <th scope="col" className="px-4 py-3">Registered date</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)]">
@@ -419,7 +424,7 @@ function DoctorDashboardSummary({
                       <td className="superadmin-text-muted px-4 py-3">{patient.department || "—"}</td>
                       <td className="superadmin-text-muted px-4 py-3">{patient.mobileNumber || "—"}</td>
                       <td className="superadmin-text-muted px-4 py-3">
-                        {formatDate(patient.assignedAt)}
+                        {formatDate(patient.createdAt)}
                       </td>
                     </tr>
                   ))}
