@@ -404,6 +404,9 @@ function createSalaryService(pool) {
         };
       } catch (error) {
         await connection.rollback();
+        if (error?.code === "ER_DUP_ENTRY") {
+          throw createHttpError(409, "Salary has already been paid for this employee for the selected month.");
+        }
         throw error;
       } finally {
         connection.release();
@@ -502,6 +505,9 @@ function createSalaryService(pool) {
         };
       } catch (error) {
         await connection.rollback();
+        if (error?.code === "ER_DUP_ENTRY") {
+          throw createHttpError(409, "Salary has already been paid for this employee for the selected month.");
+        }
         throw error;
       } finally {
         connection.release();
@@ -535,6 +541,9 @@ function createSalaryService(pool) {
         return { message: "Salary record deleted and removed from Expenses." };
       } catch (error) {
         await connection.rollback();
+        if (error?.code === "ER_DUP_ENTRY") {
+          throw createHttpError(409, "Salary has already been paid for this employee for the selected month.");
+        }
         throw error;
       } finally {
         connection.release();

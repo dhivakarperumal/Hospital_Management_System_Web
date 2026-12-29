@@ -81,6 +81,7 @@ function createEmptyForm() {
     transaction_reference: "",
     notes: "",
     alreadyPaid: false,
+    existingPaidInfo: null,
   };
 }
 
@@ -94,8 +95,12 @@ function calculateTotals({ basic_salary, allowances, present_days, half_days, mo
   const allow = Number(allowances) || 0;
   const pDays = Number(present_days) || 0;
   const hDays = Number(half_days) || 0;
-  const effectivePresent = pDays + hDays * 0.5;
+  const effectivePresent = Number((pDays + hDays * 0.5).toFixed(2));
   const daysInMonth = new Date(Number(year) || new Date().getFullYear(), Number(month) || 1, 0).getDate();
+
+  const dailyBasic = daysInMonth > 0 ? Number((basic / daysInMonth).toFixed(2)) : 0;
+  const dailyAllowance = daysInMonth > 0 ? Number((allow / daysInMonth).toFixed(2)) : 0;
+  const dailyTotal = Number(((basic + allow) / (daysInMonth || 1)).toFixed(2));
 
   const earnedBasic = basic > 0 && effectivePresent > 0 ? Number(((basic / daysInMonth) * effectivePresent).toFixed(2)) : 0;
   const earnedAllowances = allow > 0 && effectivePresent > 0 ? Number(((allow / daysInMonth) * effectivePresent).toFixed(2)) : 0;
@@ -107,8 +112,14 @@ function calculateTotals({ basic_salary, allowances, present_days, half_days, mo
   const total = Number((earnedBasic + earnedAllowances + incAmount - addDeduct).toFixed(2));
   return {
     daysInMonth,
+    effectivePresent,
+    dailyBasic,
+    dailyAllowance,
+    dailyTotal,
     earnedBasic,
+    earnedAllowances,
     incentive_amount: incAmount,
+    addDeduct,
     total_salary: total > 0 ? total : 0,
   };
 }
@@ -256,7 +267,11 @@ export default function EmployeeSalary() {
         const leaveDeduct = basic > 0 && leaveDays > 0 ? Number(((basic / daysInMonth) * leaveDays).toFixed(2)) : 0;
 
         if (emp.alreadyPaid) {
-          setFormError(`Salary has already been paid for ${emp.employee_name || "this employee"} for ${MONTHS[form.month - 1]} ${form.year}.`);
+          const paidDate = emp.existingSalary?.payment_date ? String(emp.existingSalary.payment_date).slice(0, 10) : "";
+          const paidAmt = emp.existingSalary?.total_salary ? ` (${money(emp.existingSalary.total_salary)})` : "";
+          setFormError(
+            `Salary already paid for ${emp.employee_name || "this employee"} for ${MONTHS[form.month - 1]} ${form.year}${paidDate ? ` on ${paidDate}` : ""}${paidAmt}. Only one salary payment is allowed per employee per month.`,
+          );
         }
 
         setForm((current) => {
@@ -286,6 +301,7 @@ export default function EmployeeSalary() {
             ifsc_code: emp.ifsc_code || "",
             upi_id: emp.upi_id || "",
             alreadyPaid: Boolean(emp.alreadyPaid),
+            existingPaidInfo: emp.existingSalary || null,
           };
         });
       })
@@ -367,6 +383,7 @@ export default function EmployeeSalary() {
       transaction_reference: record.transaction_reference || "",
       notes: record.notes || "",
       alreadyPaid: false,
+      existingPaidInfo: null,
     });
     setFormError("");
     setIsFormOpen(true);
@@ -463,6 +480,18 @@ export default function EmployeeSalary() {
     () => employees.find((emp) => String(emp.id) === String(form.employee_id)) || null,
     [employees, form.employee_id],
   );
+
+  const paidEmployeeIdsForPeriod = useMemo(() => {
+    const ids = new Set();
+    history.forEach((row) => {
+      if (Number(row.salary_month) === Number(form.month) && Number(row.salary_year) === Number(form.year)) {
+        ids.add(String(row.employee_id));
+      }
+    });
+    return ids;
+  }, [form.month, form.year, history]);
+
+  const calcBreakdown = useMemo(() => calculateTotals(form), [form]);
 
   const yearOptions = useMemo(() => {
     const set = new Set([currentYear - 1, currentYear, currentYear + 1]);
@@ -862,7 +891,7 @@ export default function EmployeeSalary() {
                 form="hospital-salary-form"
                 type="submit"
               >
-                {isSaving ? "Saving…" : editId ? "Update Salary" : "Pay Salary"}
+                {isSaving ? "Saving…" : editId ? "Update Salary" : form.alreadyPaid ? "Already Paid" : "Pay Salary"}
               </button>
             </div>
           )}
@@ -898,11 +927,14 @@ export default function EmployeeSalary() {
                       value={form.employee_id}
                     >
                       <option value="">Select Employee</option>
-                      {employees.map((emp) => (
-                        <option key={emp.id} value={emp.id}>
-                          {emp.first_name} {emp.last_name} ({emp.employee_code || "Staff"})
-                        </option>
-                      ))}
+                      {employees.map((emp) => {
+                        const isPaidThisMonth = !editId && paidEmployeeIdsForPeriod.has(String(emp.id));
+                        return (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.first_name} {emp.last_name} ({emp.employee_code || "Staff"}){isPaidThisMonth ? " — Paid" : ""}
+                          </option>
+                        );
+                      })}
                     </select>
                     <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#082B59]/70" />
                   </span>
@@ -948,6 +980,20 @@ export default function EmployeeSalary() {
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   Fetching salary &amp; attendance details…
                 </p>
+              )}
+
+              {!editId && form.alreadyPaid && (
+                <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div>
+                    <p className="font-bold">Already Paid for {MONTHS[(form.month || 1) - 1]} {form.year}</p>
+                    <p className="mt-0.5 text-[11px] text-amber-800">
+                      Each employee can be paid only <strong>once per month</strong>.
+                      {form.existingPaidInfo?.payment_date ? ` Paid on ${String(form.existingPaidInfo.payment_date).slice(0, 10)}` : ""}
+                      {form.existingPaidInfo?.total_salary ? ` (${money(form.existingPaidInfo.total_salary)})` : ""}. Use Edit on the history row if you need to adjust it.
+                    </p>
+                  </div>
+                </div>
               )}
 
               {selectedFormEmployee && (
@@ -1073,7 +1119,49 @@ export default function EmployeeSalary() {
                 </label>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#00877F]/25 bg-gradient-to-r from-[#e5f6f3] to-[#eaf4fd] px-4 py-3.5">
+              {/* Clear Step-by-Step Salary Calculation Breakdown */}
+              <div className="mt-4 rounded-2xl border border-[#082B59]/10 bg-[#f6fafd] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#082B59]/10 pb-2.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#082B59]">
+                    Calculation Breakdown ({MONTHS[(form.month || 1) - 1]} {form.year} · {calcBreakdown.daysInMonth} days)
+                  </p>
+                  <span className="rounded-full bg-[#e3f5fc] px-2.5 py-0.5 text-[10px] font-bold text-[#087EBD]">
+                    Daily Rate: {money(calcBreakdown.dailyTotal)} / day
+                  </span>
+                </div>
+
+                <dl className="mt-3 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-600">
+                      Basic ({money(form.basic_salary)} ÷ {calcBreakdown.daysInMonth} days) × {calcBreakdown.effectivePresent} paid day{calcBreakdown.effectivePresent === 1 ? "" : "s"}
+                    </dt>
+                    <dd className="font-semibold text-[#082B59] tabular-nums">{money(calcBreakdown.earnedBasic)}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-600">
+                      Allowances ({money(form.allowances)} ÷ {calcBreakdown.daysInMonth} days) × {calcBreakdown.effectivePresent} paid day{calcBreakdown.effectivePresent === 1 ? "" : "s"}
+                    </dt>
+                    <dd className="font-semibold text-[#082B59] tabular-nums">{money(calcBreakdown.earnedAllowances)}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-600">
+                      Incentive ({Number(form.incentive_percentage) || 0}% of Basic {money(form.basic_salary)})
+                    </dt>
+                    <dd className="font-semibold text-[#007a73] tabular-nums">+ {money(calcBreakdown.incentive_amount)}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-600">Additional Deduction</dt>
+                    <dd className="font-semibold text-rose-600 tabular-nums">− {money(calcBreakdown.addDeduct)}</dd>
+                  </div>
+                </dl>
+
+                <p className="mt-2.5 border-t border-dashed border-[#082B59]/15 pt-2 text-[11px] text-slate-500">
+                  Formula: <strong>(Basic + Allowances) ÷ {calcBreakdown.daysInMonth} × (Present + 0.5 × Half Day) + Incentive − Deduction</strong>.
+                  Leave deduction ({money(form.leave_deduction)}) is shown for reference only and is not deducted twice.
+                </p>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#00877F]/25 bg-gradient-to-r from-[#e5f6f3] to-[#eaf4fd] px-4 py-3.5">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#082B59]">Total Calculated Salary</p>
                   {Number(form.present_days) === 0 && Number(form.half_days) === 0 && (
