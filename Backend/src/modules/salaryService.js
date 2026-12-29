@@ -236,7 +236,7 @@ function createSalaryService(pool) {
       const [rows] = await pool.execute(
         `SELECT s.*, e.joining_date, e.work_location
          FROM hospital_employee_salaries s
-         LEFT JOIN hospital_employees e ON CAST(e.id AS CHAR) = s.employee_id
+         LEFT JOIN hospital_employees e ON s.employee_id REGEXP '^[0-9]+$' AND e.id = CAST(s.employee_id AS UNSIGNED)
          WHERE ${conditions.join(" AND ")}
          ORDER BY s.salary_year DESC, s.salary_month DESC, s.created_at DESC`,
         params,
@@ -392,7 +392,7 @@ function createSalaryService(pool) {
         const [created] = await connection.execute(
           `SELECT s.*, e.joining_date, e.work_location
            FROM hospital_employee_salaries s
-           LEFT JOIN hospital_employees e ON CAST(e.id AS CHAR) = s.employee_id
+           LEFT JOIN hospital_employees e ON s.employee_id REGEXP '^[0-9]+$' AND e.id = CAST(s.employee_id AS UNSIGNED)
            WHERE s.id = ? LIMIT 1`,
           [result.insertId],
         );
@@ -490,7 +490,7 @@ function createSalaryService(pool) {
         const [updated] = await connection.execute(
           `SELECT s.*, e.joining_date, e.work_location
            FROM hospital_employee_salaries s
-           LEFT JOIN hospital_employees e ON CAST(e.id AS CHAR) = s.employee_id
+           LEFT JOIN hospital_employees e ON s.employee_id REGEXP '^[0-9]+$' AND e.id = CAST(s.employee_id AS UNSIGNED)
            WHERE s.id = ? LIMIT 1`,
           [salaryId],
         );
