@@ -100,7 +100,7 @@ function groupLabAssignmentsByTechnician(assignments = []) {
   return Array.from(grouped.values());
 }
 
-export default function DoctorPatients() {
+export default function DoctorPatients({ treatmentManagement = false }) {
   const navigate = useNavigate();
   const [patients, setPatients] = useState([]);
   const [search, setSearch] = useState("");
@@ -226,8 +226,14 @@ export default function DoctorPatients() {
       <section className="superadmin-dashboard-hero flex flex-wrap items-center justify-between gap-5 rounded-3xl border px-6 py-7">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/75">Doctor portal</p>
-          <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">My Assigned Patients</h1>
-          <p className="mt-2 text-sm text-white/75">Only patients assigned to your doctor account are listed.</p>
+          <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
+            {treatmentManagement ? "Treatment Management" : "My Assigned Patients"}
+          </h1>
+          <p className="mt-2 text-sm text-white/75">
+            {treatmentManagement
+              ? "View assigned patients, update their treatment status, and open patient care actions."
+              : "Only patients assigned to your doctor account are listed."}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button

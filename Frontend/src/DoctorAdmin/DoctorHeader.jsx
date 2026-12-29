@@ -17,6 +17,8 @@ import { resolveMediaUrl } from "../utils/media";
 const pageTitles = {
   "/doctor": "Dashboard",
   "/doctor/patients": "My Assigned Patients",
+  "/doctor/treatments": "Treatment Management",
+  "/doctor/consultations/new": "New Consultation",
   "/doctor/lab-reports": "Lab Reports",
 };
 
