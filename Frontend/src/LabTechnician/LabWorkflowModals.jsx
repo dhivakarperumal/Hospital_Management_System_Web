@@ -52,9 +52,11 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
       : DIAGNOSTIC_CONTAINERS;
 
   const [form, setForm] = useState({
+    sampleVolumeMl: item?.sampleVolumeMl ? String(item.sampleVolumeMl) : "",
     containerId: item?.containerId || "",
     containerType: item?.containerType || containerOptions[0],
     collectedAt: item?.collectedAt ? toLocalDateTimeInput(item.collectedAt) : nowLocalInput(),
+    resultDate: item?.resultDate ? toLocalDateTimeInput(item.resultDate) : nowLocalInput(),
     sampleQuality: item?.sampleQuality || "Adequate",
     storageLocation: item?.storageLocation || "",
     collectionSite: item?.collectionSite || (typeLower.includes("urine") ? "Mid-stream clean catch" : "Antecubital vein"),
@@ -75,7 +77,7 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
       const payload = {
         ...form,
         containerId: form.containerId.trim(),
-        sampleVolumeMl: 0,
+        sampleVolumeMl: Number(form.sampleVolumeMl),
         reportAmount: form.reportAmount === "" ? null : Number(form.reportAmount),
         amountPaid: form.amountPaid === "" ? 0 : Number(form.amountPaid),
       };
@@ -136,6 +138,20 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={labelClass}>
+            Sample Volume Collected (mL) <span className="text-rose-500">*</span>
+            <input
+              type="number"
+              min="0.1"
+              step="0.1"
+              required
+              value={form.sampleVolumeMl}
+              onChange={(e) => setForm((f) => ({ ...f, sampleVolumeMl: e.target.value }))}
+              placeholder="Enter volume in mL"
+              className={fieldClass}
+            />
+          </label>
+
+          <label className={labelClass}>
             Stored Container / Tube ID <span className="text-rose-500">*</span>
             <input
               type="text"
@@ -167,6 +183,17 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
               required
               value={form.collectedAt}
               onChange={(e) => setForm((f) => ({ ...f, collectedAt: e.target.value }))}
+              className={fieldClass}
+            />
+          </label>
+
+          <label className={labelClass}>
+            Result Date &amp; Time <span className="text-rose-500">*</span>
+            <input
+              type="datetime-local"
+              required
+              value={form.resultDate}
+              onChange={(e) => setForm((f) => ({ ...f, resultDate: e.target.value }))}
               className={fieldClass}
             />
           </label>

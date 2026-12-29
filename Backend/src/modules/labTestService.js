@@ -1331,8 +1331,9 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };
       let containerId = String(body.containerId || "").trim().toUpperCase().slice(0, 64);
       const containerType = String(body.containerType || "").trim().slice(0, 64);
-      const sampleVolumeMl = 0;
+      const sampleVolumeMl = Number(body.sampleVolumeMl);
       const collectedAt = normalizeDateTime(body.collectedAt) || nowDateTime();
+      const resultDate = normalizeDateTime(body.resultDate);
       const fastingStatus = String(body.fastingStatus || "").trim().slice(0, 32);
       const sampleQuality = String(body.sampleQuality || "Adequate").trim().slice(0, 32);
       const storageLocation = String(body.storageLocation || "").trim().slice(0, 120);
@@ -1357,6 +1358,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       );
 
       if (!containerId) return { error: "Enter a stored container or tube ID.", status: 400 };
+      if (!Number.isFinite(sampleVolumeMl) || sampleVolumeMl <= 0 || sampleVolumeMl > 5000) {
+        return { error: "Enter a valid sample volume in mL.", status: 400 };
+      }
+      if (!resultDate) return { error: "Enter a valid result date and time.", status: 400 };
 
       const connection = await pool.getConnection();
       let transactionStarted = false;
@@ -1449,7 +1454,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                  lab_technician_uuid = ?, lab_technician_name = ?,
                  container_id = ?, container_type = ?, sample_volume_ml = ?,
                  fasting_status = ?, sample_quality = ?, storage_location = ?,
-                 collection_site = ?, collected_at = ?,
+                 collection_site = ?, collected_at = ?, result_date = ?,
                  report_amount = COALESCE(?, report_amount),
                  payment_status = ?, amount_paid = ?,
                  payment_method = COALESCE(?, payment_method),
@@ -1473,6 +1478,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
               storageLocation || null,
               collectionSite || null,
               collectedAt,
+              resultDate,
               reportAmount,
               paymentStatus,
               effectivePaid,
@@ -1495,10 +1501,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
               test_category, test_name,
               container_id, container_type, sample_volume_ml,
               fasting_status, sample_quality, storage_location,
-              collection_site, collected_at,
+              collection_site, collected_at, result_date,
               report_amount, payment_status, amount_paid, payment_method, payment_reference, payment_date, finance_posted,
               handover_status, created_by, updated_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?)`,
             [
               randomUUID(),
               itemId,
@@ -1526,6 +1532,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
               storageLocation || null,
               collectionSite || null,
               collectedAt,
+              resultDate,
               reportAmount,
               paymentStatus,
               effectivePaid,
