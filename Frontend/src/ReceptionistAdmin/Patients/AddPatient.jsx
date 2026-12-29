@@ -568,13 +568,14 @@ export default function AddPatient() {
     })
       .then(({ data }) => {
         const doctors = Array.isArray(data?.doctors) ? data.doctors : [];
-        setAvailableDoctors(doctors
+        const available = doctors
           .filter((doctor) => String(doctor?.id || "").trim() && String(doctor?.name || "").trim())
-          .map((doctor) => ({ ...doctor, id: String(doctor.id), name: String(doctor.name).trim() })));
+          .map((doctor) => ({ ...doctor, id: String(doctor.id), name: String(doctor.name).trim() }));
+        setAvailableDoctors(available);
         setForm((current) => {
           if (current.doctorId || !current.doctorName) return current;
-          const matchingDoctor = doctors.find((doctor) => String(doctor.name || "").trim() === current.doctorName);
-          return matchingDoctor ? { ...current, doctorId: String(matchingDoctor.id) } : current;
+          const matchingDoctor = available.find((doctor) => doctor.name === current.doctorName);
+          return matchingDoctor ? { ...current, doctorId: matchingDoctor.id } : current;
         });
       })
       .catch((requestError) => {
