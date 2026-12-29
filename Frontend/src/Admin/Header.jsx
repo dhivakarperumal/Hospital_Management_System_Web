@@ -61,6 +61,7 @@ const pageTitles = {
   "/admin/finance/funds": "Fund Management",
   "/admin/finance/expenses": "Expenses Management",
   "/admin/attendance": "Attendance Management",
+  "/admin/attendance/view": "Attendance History",
   "/admin/products/all": "All Products",
   "/admin/products/add": "Add Product",
   "/admin/products/edit": "Edit Product",

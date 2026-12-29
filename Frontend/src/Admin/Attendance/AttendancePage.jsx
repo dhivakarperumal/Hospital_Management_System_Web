@@ -26,6 +26,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import api from "../../api";
 import FormModal from "../../Pharmacist/FormModal";
 import {
@@ -108,6 +109,29 @@ function formatRoleLabel(role) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function parseHoursToMinutes(hoursStr) {
+  const match = String(hoursStr || "").match(/(\d+)h\s*(\d+)m/);
+  if (!match) return 0;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function formatDuration(totalMinutes) {
+  const safe = Math.max(0, Math.round(totalMinutes));
+  return `${Math.floor(safe / 60)}h ${safe % 60}m`;
+}
+
+function generateDatesInRange(startDate, endDate) {
+  const dates = [];
+  if (!startDate || !endDate) return dates;
+  const start = new Date(`${startDate}T00:00:00`);
+  const end = new Date(`${endDate}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return dates;
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    dates.push(formatDateLocal(d));
+  }
+  return dates;
+}
+
 function StatusBadge({ status }) {
   const normalized = String(status || "Pending");
   const styles =
@@ -174,6 +198,7 @@ export default function AttendancePage() {
   const [historyCustomDate, setHistoryCustomDate] = useState(todayStr);
   const [historyRecords, setHistoryRecords] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   const activeRange = useMemo(() => computeRange(dateFilter, customDate), [customDate, dateFilter]);
 
@@ -234,6 +259,7 @@ export default function AttendancePage() {
     let cancelled = false;
     const range = computeRange(historyFilter, historyCustomDate);
     setHistoryLoading(true);
+    setHistoryError("");
     api
       .get(
         `/attendance/${encodeURIComponent(historyEmployee.employee_id)}?startDate=${range.startDate}&endDate=${range.endDate}`,
@@ -241,8 +267,11 @@ export default function AttendancePage() {
       .then(({ data }) => {
         if (!cancelled) setHistoryRecords(Array.isArray(data.data) ? data.data : []);
       })
-      .catch(() => {
-        if (!cancelled) setHistoryRecords([]);
+      .catch((requestError) => {
+        if (!cancelled) {
+          setHistoryError(requestError.response?.data?.message || "Could not load attendance history.");
+          setHistoryRecords([]);
+        }
       })
       .finally(() => {
         if (!cancelled) setHistoryLoading(false);
@@ -352,6 +381,41 @@ export default function AttendancePage() {
       setIsSaving(false);
     }
   };
+
+  const historyDateRange = useMemo(
+    () => computeRange(historyFilter, historyCustomDate),
+    [historyCustomDate, historyFilter],
+  );
+
+  const historyCalendarRows = useMemo(() => {
+    const recordMap = new Map();
+    historyRecords.forEach((record) => {
+      const key = String(record.attendance_date || "").slice(0, 10);
+      if (key) recordMap.set(key, record);
+    });
+    const todayStart = new Date(`${todayStr}T00:00:00`);
+    return generateDatesInRange(historyDateRange.startDate, historyDateRange.endDate).map((dateStr) => {
+      const dateObj = new Date(`${dateStr}T00:00:00`);
+      const dayLabel = dateObj.toLocaleDateString("en-IN", { weekday: "short" });
+      const record = recordMap.get(dateStr) || null;
+      const isFuture = dateObj > todayStart;
+      return {
+        dateStr,
+        displayDate: `${dateStr} (${dayLabel})`,
+        record,
+        status: record?.attendance_status || (isFuture ? "Upcoming" : "Absent"),
+      };
+    });
+  }, [historyDateRange.endDate, historyDateRange.startDate, historyRecords, todayStr]);
+
+  const historySummary = useMemo(() => {
+    const present = historyCalendarRows.filter((row) => row.status === "Present").length;
+    const halfDay = historyCalendarRows.filter((row) => row.status === "Half Day").length;
+    const absent = historyCalendarRows.filter((row) => row.status === "Absent").length;
+    const late = historyCalendarRows.filter((row) => row.record?.late_entry && row.record.late_entry !== "No").length;
+    const totalMinutes = historyRecords.reduce((sum, item) => sum + parseHoursToMinutes(item.working_hours), 0);
+    return { present, halfDay, absent, late, totalHours: formatDuration(totalMinutes) };
+  }, [historyCalendarRows, historyRecords]);
 
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const safePage = Math.min(currentPage, pageCount);
@@ -585,6 +649,16 @@ export default function AttendancePage() {
                         <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
                           <p className="text-xs font-bold text-[#082B59]">{row.employee_name}</p>
                           <p className="font-mono text-[10px] text-[#00877F]">{row.employee_code || "—"}</p>
+                          <button
+                            className="mt-1 cursor-pointer text-[11px] font-semibold text-[#087EBD] transition hover:text-[#00877F] hover:underline"
+                            onClick={() => {
+                              setHistoryFilter("This Month");
+                              setHistoryEmployee(row);
+                            }}
+                            type="button"
+                          >
+                            View full history
+                          </button>
                         </td>
                         <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 text-xs font-semibold text-slate-700 group-last:border-b-0 sm:px-5">
                           {formatRoleLabel(row.employee_role)}
@@ -834,12 +908,20 @@ export default function AttendancePage() {
         </FormModal>
       )}
 
-      {/* Employee History Modal */}
+      {/* Employee Full History Modal */}
       {historyEmployee && (
         <FormModal
-          className="max-w-3xl"
+          className="max-w-5xl"
           footer={(
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Link
+                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-[#00877F] bg-white px-4 text-xs font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
+                onClick={() => setHistoryEmployee(null)}
+                to={`/admin/attendance/view/${encodeURIComponent(historyEmployee.employee_id)}`}
+              >
+                <History className="h-3.5 w-3.5" />
+                Open Full Page
+              </Link>
               <button
                 className="h-10 cursor-pointer rounded-full border border-[#082B59]/25 bg-white px-5 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb]"
                 onClick={() => setHistoryEmployee(null)}
@@ -850,69 +932,145 @@ export default function AttendancePage() {
             </div>
           )}
           icon={History}
-          kicker="Attendance History"
+          kicker="Full Attendance History"
           onClose={() => setHistoryEmployee(null)}
-          subtitle={`${formatRoleLabel(historyEmployee.employee_role)} · ${historyEmployee.employee_code || "Staff"}`}
+          subtitle={`${formatRoleLabel(historyEmployee.employee_role)} · ${historyEmployee.employee_code || "Staff"} · ${historyDateRange.startDate} to ${historyDateRange.endDate}`}
           title={historyEmployee.employee_name}
         >
           <div className="space-y-4 p-5 sm:p-6">
-            <div className="flex flex-wrap items-center gap-2">
-              {HISTORY_FILTERS.map((filter) => (
-                <button
-                  className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
-                    historyFilter === filter
-                      ? "bg-[#082B59] text-white"
-                      : "border border-slate-200 bg-white text-slate-600 hover:text-[#082B59]"
-                  }`}
-                  key={filter}
-                  onClick={() => setHistoryFilter(filter)}
-                  type="button"
-                >
-                  {filter}
-                </button>
-              ))}
-              {historyFilter === "Custom Date" && (
-                <input
-                  className="h-8 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-[#082B59]"
-                  onChange={(event) => setHistoryCustomDate(event.target.value)}
-                  type="date"
-                  value={historyCustomDate}
-                />
-              )}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {HISTORY_FILTERS.map((filter) => (
+                  <button
+                    className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      historyFilter === filter
+                        ? "bg-[#082B59] text-white"
+                        : "border border-slate-200 bg-white text-slate-600 hover:text-[#082B59]"
+                    }`}
+                    key={filter}
+                    onClick={() => setHistoryFilter(filter)}
+                    type="button"
+                  >
+                    {filter}
+                  </button>
+                ))}
+                {historyFilter === "Custom Date" && (
+                  <input
+                    className="h-8 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-[#082B59]"
+                    onChange={(event) => setHistoryCustomDate(event.target.value)}
+                    type="date"
+                    value={historyCustomDate}
+                  />
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#00A99D]" />
+                  Present
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#087EBD]" />
+                  Half Day / Leave
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#082B59]" />
+                  Absent
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                  Upcoming
+                </span>
+              </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div className="rounded-xl border border-[#00877F]/15 bg-[#e5f6f3]/70 p-3 text-center">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Present</p>
+                <p className="mt-1 text-lg font-extrabold text-[#007a73]">{historySummary.present}</p>
+              </div>
+              <div className="rounded-xl border border-[#087EBD]/15 bg-[#e3f5fc]/70 p-3 text-center">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Half Day</p>
+                <p className="mt-1 text-lg font-extrabold text-[#087EBD]">{historySummary.halfDay}</p>
+              </div>
+              <div className="rounded-xl border border-[#082B59]/12 bg-[#eaf1fa]/80 p-3 text-center">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Absent</p>
+                <p className="mt-1 text-lg font-extrabold text-[#082B59]">{historySummary.absent}</p>
+              </div>
+              <div className="rounded-xl border border-[#087EBD]/15 bg-white p-3 text-center">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Late</p>
+                <p className="mt-1 text-lg font-extrabold text-[#087EBD]">{historySummary.late}</p>
+              </div>
+              <div className="col-span-2 rounded-xl border border-[#00877F]/15 bg-white p-3 text-center sm:col-span-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Hrs</p>
+                <p className="mt-1 text-lg font-extrabold text-[#082B59]">{historySummary.totalHours}</p>
+              </div>
+            </div>
+
+            {historyError && (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700" role="alert">
+                {historyError}
+              </p>
+            )}
+
             {historyLoading ? (
-              <p className="py-10 text-center text-sm text-slate-500">Loading history…</p>
+              <p className="py-10 text-center text-sm text-slate-500">Loading attendance history…</p>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white">
+              <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left">
+                  <table className="w-full min-w-[920px] border-separate border-spacing-0 text-left">
                     <thead className="bg-[#082B59]">
                       <tr>
-                        {["Date", "In", "Break", "Out", "Hours", "Status"].map((col) => (
-                          <th className="border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-white" key={col}>
+                        {["Date", "Check In", "Check Out", "Break", "Working Hours", "Late Entry", "Early Exit", "Overtime", "Status"].map((col) => (
+                          <th className="whitespace-nowrap border-b-[3px] border-[#00A99D] px-3.5 py-3 text-[10px] font-bold uppercase tracking-wider text-white" key={col}>
                             {col}
                           </th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {historyRecords.map((item) => (
-                        <tr className="hover:bg-[#f2f6fb]" key={item.id || item.attendance_date}>
-                          <td className="border-b border-slate-100 px-4 py-3 font-mono text-xs font-bold text-[#082B59]">{item.attendance_date}</td>
-                          <td className="border-b border-slate-100 px-4 py-3 text-xs font-semibold text-[#00877F]">{item.check_in_time || "—"}</td>
-                          <td className="border-b border-slate-100 px-4 py-3 text-xs text-slate-600">
-                            {item.break_start_time ? `${item.break_start_time} – ${item.break_end_time || "Active"}` : "—"}
+                      {historyCalendarRows.map(({ dateStr, displayDate, record, status }) => (
+                        <tr className="transition hover:bg-[#f2f6fb]" key={dateStr}>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 font-mono text-xs font-bold text-[#082B59]">
+                            {displayDate}
                           </td>
-                          <td className="border-b border-slate-100 px-4 py-3 text-xs font-semibold text-[#082B59]">{item.check_out_time || "—"}</td>
-                          <td className="border-b border-slate-100 px-4 py-3 text-xs font-bold text-[#082B59]">{item.working_hours || "0h 0m"}</td>
-                          <td className="border-b border-slate-100 px-4 py-3"><StatusBadge status={item.attendance_status} /></td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs font-semibold text-[#00877F]">
+                            {record?.check_in_time || "—"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs font-semibold text-[#082B59]">
+                            {record?.check_out_time || "—"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
+                            {record?.break_start_time ? `${record.break_start_time} – ${record.break_end_time || "Active"}` : "—"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs font-bold text-[#082B59]">
+                            {record?.working_hours || "—"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
+                            {record?.late_entry || "—"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
+                            {record?.early_exit || "—"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5 text-xs text-slate-600">
+                            {record?.overtime || "—"}
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-3.5 py-2.5">
+                            {status === "Upcoming" ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-500">
+                                <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                                Upcoming
+                              </span>
+                            ) : (
+                              <StatusBadge status={status} />
+                            )}
+                          </td>
                         </tr>
                       ))}
-                      {!historyRecords.length && (
+                      {!historyCalendarRows.length && (
                         <tr>
-                          <td className="px-4 py-10 text-center text-xs text-slate-500" colSpan={6}>
-                            No attendance records found for this date range.
+                          <td className="px-4 py-10 text-center text-xs text-slate-500" colSpan={9}>
+                            {historyError ? "Attendance history is unavailable." : "No records found for this date range."}
                           </td>
                         </tr>
                       )}
