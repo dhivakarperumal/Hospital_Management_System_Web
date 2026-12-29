@@ -667,12 +667,14 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       );
       const total = Number(countRow?.total || 0);
       const [items] = await pool.execute(
-        `SELECT i.id, a.id AS assignmentId, p.patient_code AS patientId,
+        `SELECT i.id, a.id AS assignmentId, p.patient_uuid AS patientUuid,
+                p.patient_code AS patientId,
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
                 t.test_name AS testName, d.name AS department, i.sample_type AS sampleType,
                 i.required_date AS dueDate, i.status, a.priority, a.instructions,
                 a.assigned_at AS assignedAt, r.id AS reportId,
+                COALESCE(SHA2(r.report_file, 256), '') AS reportGroupKey,
                 COALESCE(r.result_summary, sr.result_summary) AS resultSummary,
                 r.doctor_review_status AS doctorReviewStatus, r.doctor_comments AS doctorComments,
                 sr.container_id AS containerId, sr.container_type AS containerType,
