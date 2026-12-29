@@ -14,6 +14,7 @@ const pageNames = {
   "/lab-technician/diagnostics/scan": "Scan",
   "/lab-technician/diagnostics/ecg": "ECG",
   "/lab-technician/diagnostics/xray": "X-ray",
+  "/lab-technician/attendance/summary": "Attendance Summary",
   "/lab-technician/profile": "Profile",
   "/lab-technician/settings": "Settings",
 };

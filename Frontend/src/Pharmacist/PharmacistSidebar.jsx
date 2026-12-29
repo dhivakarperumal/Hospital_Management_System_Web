@@ -55,6 +55,7 @@ const navigation = [
   },
   { label: "Prescriptions", path: "/pharmacist/prescriptions", icon: ClipboardList, badgeKey: "prescriptions" },
   { label: "Sales & Billing", path: "/pharmacist/sales", icon: ShoppingCart },
+  { label: "Attendance", path: "/pharmacist/attendance/summary", icon: Clock3 },
   { label: "Reports & Analytics", path: "/pharmacist/reports", icon: BarChart3 },
 ];
 

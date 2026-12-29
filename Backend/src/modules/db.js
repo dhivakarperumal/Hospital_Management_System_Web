@@ -1897,6 +1897,44 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hospital_attendance (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      attendance_uuid CHAR(36) NOT NULL UNIQUE,
+      admin_id VARCHAR(255) NOT NULL,
+      hospital_id BIGINT UNSIGNED NULL,
+      employee_user_id BIGINT UNSIGNED NULL,
+      employee_id VARCHAR(255) NOT NULL,
+      employee_code VARCHAR(64) NULL,
+      employee_name VARCHAR(191) NOT NULL,
+      employee_role VARCHAR(64) NULL,
+      attendance_date DATE NOT NULL,
+      month TINYINT UNSIGNED NOT NULL,
+      year SMALLINT UNSIGNED NOT NULL,
+      check_in_time VARCHAR(16) NULL,
+      check_out_time VARCHAR(16) NULL,
+      break_start_time VARCHAR(16) NULL,
+      break_end_time VARCHAR(16) NULL,
+      working_hours VARCHAR(32) NOT NULL DEFAULT '0h 0m',
+      late_entry VARCHAR(32) NOT NULL DEFAULT 'No',
+      early_exit VARCHAR(32) NOT NULL DEFAULT 'No',
+      overtime VARCHAR(32) NOT NULL DEFAULT 'No',
+      attendance_status ENUM('Present','Absent','Half Day','On Leave','Holiday') NOT NULL DEFAULT 'Present',
+      location TEXT NULL,
+      notes TEXT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY hospital_attendance_unique (admin_id, employee_id, attendance_date),
+      KEY hospital_attendance_admin_date (admin_id, attendance_date, attendance_status),
+      KEY hospital_attendance_hospital_date (hospital_id, attendance_date),
+      KEY hospital_attendance_emp_date (employee_id, attendance_date),
+      CONSTRAINT hospital_attendance_branch_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE SET NULL,
+      CONSTRAINT hospital_attendance_user_fk FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [patientColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS

@@ -17,6 +17,7 @@ const pageNames = {
   "/pharmacist/inventory": "Inventory Management",
   "/pharmacist/expiry": "Expiry Management",
   "/pharmacist/sales": "Sales & Billing",
+  "/pharmacist/attendance/summary": "Attendance Summary",
   "/pharmacist/reports": "Reports & Analytics",
   "/pharmacist/settings": "Settings",
 };
