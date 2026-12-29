@@ -66,7 +66,6 @@ const AddAppointment = React.lazy(() => import("./Admin/AppointmentBooking/AddAp
 const FundManagement = React.lazy(() => import("./Admin/Finance/FundManagement.jsx"));
 const ExpensesManagement = React.lazy(() => import("./Admin/Finance/ExpensesManagement.jsx"));
 const AttendancePage = React.lazy(() => import("./Admin/Attendance/AttendancePage.jsx"));
-const AttendanceView = React.lazy(() => import("./Admin/Attendance/AttendanceView.jsx"));
 const EmployeeAttendanceSummary = React.lazy(() => import("./Components/Attendance/EmployeeAttendanceSummary.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
@@ -131,7 +130,6 @@ const router = createHashRouter([
       { path: "finance/funds", element: <FundManagement /> },
       { path: "finance/expenses", element: <ExpensesManagement /> },
       { path: "attendance", element: <AttendancePage /> },
-      { path: "attendance/view/:id", element: <AttendanceView /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },
       { path: "settings/delivery", element: <AdminDeliverySettings /> },

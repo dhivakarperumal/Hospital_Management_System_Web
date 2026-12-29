@@ -26,7 +26,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 import api from "../../api";
 import FormModal from "../../Pharmacist/FormModal";
 import {
@@ -913,15 +912,7 @@ export default function AttendancePage() {
         <FormModal
           className="max-w-5xl"
           footer={(
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Link
-                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-[#00877F] bg-white px-4 text-xs font-semibold text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
-                onClick={() => setHistoryEmployee(null)}
-                to={`/admin/attendance/view/${encodeURIComponent(historyEmployee.employee_id)}`}
-              >
-                <History className="h-3.5 w-3.5" />
-                Open Full Page
-              </Link>
+            <div className="flex justify-end">
               <button
                 className="h-10 cursor-pointer rounded-full border border-[#082B59]/25 bg-white px-5 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb]"
                 onClick={() => setHistoryEmployee(null)}
