@@ -175,6 +175,7 @@ export default function DoctorTreatmentPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const appointmentId = searchParams.get("appointmentId") || "";
+  const isNewConsultation = searchParams.get("newConsultation") === "1";
   const [context, setContext] = useState(null);
   const [medicinesCatalog, setMedicinesCatalog] = useState([]);
   const [form, setForm] = useState(null);
@@ -196,7 +197,9 @@ export default function DoctorTreatmentPage() {
     const appointments = contextResponse.data.appointments || [];
     const appointment = appointmentId
       ? appointments.find((item) => item.id === appointmentId)
-      : contextResponse.data.appointment;
+      : isNewConsultation
+        ? null
+        : contextResponse.data.appointment;
     if (appointmentId && !appointment) {
       throw new Error("The selected appointment is not assigned to this patient and doctor.");
     }
@@ -204,7 +207,7 @@ export default function DoctorTreatmentPage() {
       context: { ...contextResponse.data, appointment },
       medicines: medicineResponse.data.medicines,
     };
-  }, [appointmentId, patientId]);
+  }, [appointmentId, isNewConsultation, patientId]);
 
   useEffect(() => {
     const controller = new AbortController();

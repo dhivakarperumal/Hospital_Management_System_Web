@@ -66,7 +66,8 @@ export default function DoctorNewConsultation() {
   }, [appointments, search]);
 
   const openConsultation = (appointment) => {
-    const query = new URLSearchParams({ appointmentId: appointment.id });
+    const query = new URLSearchParams({ newConsultation: "1" });
+    if (appointment.id) query.set("appointmentId", appointment.id);
     navigate(`/doctor/patients/${encodeURIComponent(appointment.patientId)}/treatment?${query.toString()}`);
   };
 
@@ -103,7 +104,7 @@ export default function DoctorNewConsultation() {
           <div>
             <h2 className="superadmin-heading text-sm font-black">Today’s assigned patients</h2>
             <p className="superadmin-text-muted mt-1 text-xs">
-              {appointments.length} appointment{appointments.length === 1 ? "" : "s"} scheduled for you today
+              {appointments.length} consultation{appointments.length === 1 ? "" : "s"} assigned for today
             </p>
           </div>
           <label className="relative block w-full sm:max-w-sm">
@@ -132,7 +133,7 @@ export default function DoctorNewConsultation() {
         ) : !error && visibleAppointments.length ? (
           <div className="grid gap-3 p-5 md:grid-cols-2">
             {visibleAppointments.map((appointment) => (
-              <article key={appointment.id} className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] p-4">
+              <article key={appointment.id || appointment.patientId} className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-background)] p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="superadmin-metric-forest flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
@@ -178,7 +179,7 @@ export default function DoctorNewConsultation() {
           </div>
         ) : !error ? (
           <p className="superadmin-text-muted px-5 py-12 text-center text-sm">
-            {search ? "No patients match your search." : "You have no consultation appointments scheduled for today."}
+            {search ? "No patients match your search." : "No patients are assigned to you for consultation today."}
           </p>
         ) : null}
       </section>

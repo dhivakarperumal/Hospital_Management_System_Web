@@ -741,8 +741,47 @@ function createDoctorTreatmentService(pool) {
          WHERE a.hospital_id = ? AND a.branch_id = ? AND a.doctor_id = ?
            AND a.appointment_date = CURRENT_DATE
            AND a.status NOT IN ('Cancelled', 'No-Show', 'Completed')
-         ORDER BY a.appointment_time, p.first_name, p.last_name`,
-        [doctor.hospital_id, doctor.hospital_id, doctor.user_id],
+         UNION ALL
+         SELECT NULL AS id, NULL AS appointmentCode,
+                DATE_FORMAT(
+                  COALESCE(
+                    STR_TO_DATE(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentDate')), '%Y-%m-%d'),
+                    p.created_at
+                  ),
+                  '%Y-%m-%d'
+                ) AS appointmentDate,
+                NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentTime')), '') AS appointmentTime,
+                p.clinical_status AS status, NULL AS consultationType,
+                NULLIF(JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.chiefComplaint')), '') AS reasonForVisit,
+                NULL AS symptoms,
+                p.patient_uuid AS patientId, p.patient_code AS patientCode,
+                p.first_name AS firstName, p.last_name AS lastName,
+                p.mobile_number AS mobileNumber
+         FROM patients p
+         WHERE p.hospital_id = ?
+           AND ${ASSIGNED_TO_DOCTOR}
+           AND (
+             STR_TO_DATE(
+               JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.appointmentDate')),
+               '%Y-%m-%d'
+             ) = CURRENT_DATE
+             OR DATE(p.created_at) = CURRENT_DATE
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM appointments a
+             WHERE a.hospital_id = p.hospital_id AND a.patient_id = p.patient_uuid
+               AND a.doctor_id = ? AND a.appointment_date = CURRENT_DATE
+               AND a.status NOT IN ('Cancelled', 'No-Show', 'Completed')
+           )
+         ORDER BY appointmentTime, firstName, lastName`,
+        [
+          doctor.hospital_id,
+          doctor.hospital_id,
+          doctor.user_id,
+          doctor.hospital_id,
+          ...doctorAssignmentValues(doctor),
+          doctor.user_id,
+        ],
       );
       return { appointments };
     },
