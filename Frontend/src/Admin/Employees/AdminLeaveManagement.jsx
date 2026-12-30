@@ -442,27 +442,15 @@ export default function AdminLeaveManagement() {
             </div>
           </div>
           <div className="max-h-[760px] space-y-2 overflow-y-auto p-3">
-            {employees.map((employee) => {
-              const assigned = (data.settings || []).filter((item) => Number(item.employee_id) === Number(employee.id));
-              return (
-                <div key={employee.id} className="rounded-2xl border border-[var(--color-border)] bg-white p-3 transition hover:border-teal-200 hover:bg-teal-50/30">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="superadmin-heading truncate font-extrabold">{employee.first_name} {employee.last_name}</p>
-                      <span className="superadmin-table-cell-accent mt-1 inline-flex rounded-md border px-2 py-0.5 font-mono text-[10px] font-black">{employee.employee_code}</span>
-                    </div>
-                    <span className="superadmin-table-pill inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold">{roleLabel(employee.effective_role)}</span>
-                  </div>
-                  {isSuperAdmin && <p className="mt-2 truncate text-[10px] text-slate-400">{employee.hospital_name || "—"}</p>}
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                    <span className="text-[11px] font-semibold text-slate-500">{assigned.length ? `${assigned.length} assigned` : "No settings"}</span>
-                    <button onClick={() => openAssignment(employee)} className="superadmin-action-pill inline-flex rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition">
-                      {data.readOnly ? "View" : "Assign leave"}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+            {employees.map((employee) => (
+              <div key={employee.id} className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-white px-3 py-2 transition hover:border-teal-200 hover:bg-teal-50/30">
+                <p className="superadmin-heading truncate font-extrabold">{employee.first_name} {employee.last_name}</p>
+                <span className="superadmin-table-pill inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold">{roleLabel(employee.effective_role)}</span>
+                <button onClick={() => openAssignment(employee)} className="superadmin-action-pill inline-flex shrink-0 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition">
+                  {data.readOnly ? "View" : "Assign leave"}
+                </button>
+              </div>
+            ))}
             {!employees.length && <p className="py-8 text-center text-sm text-slate-400">No eligible employees found.</p>}
           </div>
         </aside>
@@ -494,12 +482,12 @@ export default function AdminLeaveManagement() {
           <table className="w-full text-sm">
             <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
               <tr className="text-left">
-                <th className="py-3">Employee</th>
-                <th>Leave Type</th>
-                <th>Dates</th>
-                <th>Days</th>
-                <th>Status</th>
-                <th className="text-right">Action</th>
+                <th className="whitespace-nowrap px-4 py-3">Employee</th>
+                <th className="whitespace-nowrap px-4 py-3">Leave Type</th>
+                <th className="whitespace-nowrap px-4 py-3">Dates</th>
+                <th className="whitespace-nowrap px-4 py-3">Days</th>
+                <th className="whitespace-nowrap px-4 py-3">Status</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody>
