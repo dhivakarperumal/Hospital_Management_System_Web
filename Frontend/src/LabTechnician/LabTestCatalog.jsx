@@ -50,7 +50,7 @@ export default function LabTestCatalog() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [offerFilter, setOfferFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     const controller = new AbortController();
