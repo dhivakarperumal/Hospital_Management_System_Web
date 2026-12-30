@@ -696,6 +696,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 i.doctor_uuid AS doctorUserId,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
                 i.department_name AS department, i.test_name AS testName, i.test_category AS sampleType,
+                COALESCE(dynamic_test.offer_price, dynamic_test.price) AS testFee,
                 i.required_date AS dueDate, i.status, i.assignment_priority AS priority,
                 i.assignment_instructions AS instructions,
                 i.additional_notes AS additionalNotes, i.assigned_at AS assignedAt,
@@ -733,6 +734,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
          INNER JOIN patients p ON p.patient_uuid = i.patient_uuid AND p.hospital_id = i.hospital_id
          INNER JOIN users du ON BINARY du.user_id = BINARY i.doctor_uuid
          LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
+         LEFT JOIN hospital_branches price_hospital ON price_hospital.id = i.hospital_id
+         LEFT JOIN lab_tests dynamic_test
+           ON dynamic_test.id = i.lab_test_uuid
+          AND dynamic_test.hospital_id = price_hospital.hospital_uuid
          WHERE ${where}
          ORDER BY CASE i.assignment_priority WHEN 'Emergency' THEN 0 WHEN 'Urgent' THEN 1 ELSE 2 END,
                   i.required_date, i.assigned_at DESC

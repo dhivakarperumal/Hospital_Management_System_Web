@@ -261,6 +261,16 @@ export default function LabTestWorkspace({
     return Array.from(groups.values()).flatMap((items) => {
       if (items.length === 1) return [{ ...items[0], itemIds: [items[0].itemId] }];
       const first = items[0];
+      const testFees = items.map((item) => ({
+        itemId: item.itemId,
+        amount: item.testFee === null || item.testFee === undefined ? null : Number(item.testFee),
+      }));
+      const hasCompleteTestFees = testFees.every((testFee) =>
+        testFee.amount !== null && Number.isFinite(testFee.amount)
+      );
+      const totalTestFee = hasCompleteTestFees
+        ? testFees.reduce((total, testFee) => total + Math.round(testFee.amount * 100), 0) / 100
+        : null;
       const earliestStatus = items
         .map((item) => item.status)
         .reduce((earliest, status) =>
@@ -272,6 +282,8 @@ export default function LabTestWorkspace({
         code: `BLD-${String(first.itemId).padStart(4, "0")}`,
         itemId: first.itemId,
         itemIds: items.map((item) => item.itemId),
+        testFees,
+        testFee: totalTestFee,
         parameter: items.map((item) => item.parameter).filter(Boolean).join(", "),
         status: earliestStatus,
         requestedAt: items
