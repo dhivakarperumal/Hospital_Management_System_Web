@@ -514,6 +514,7 @@ export default function AddPatient() {
   const [bedOptionsLoading, setBedOptionsLoading] = useState(false);
   const [savedPatient, setSavedPatient] = useState(null);
   const [successDialogOpen, setSuccessDialogOpen] = useState(false);
+  const [successTab, setSuccessTab] = useState("barcode");
   const [recordState, setRecordState] = useState({ id: null, error: "" });
   const [existingFiles, setExistingFiles] = useState({
     patientPhotoUrl: "",
@@ -825,6 +826,7 @@ export default function AddPatient() {
     setActiveSection("basic");
     setSavedPatient(null);
     setSuccessDialogOpen(false);
+    setSuccessTab("barcode");
     setShowInitialPassword(false);
   };
 
@@ -929,6 +931,7 @@ export default function AddPatient() {
       setSavedPatient(data.patient);
       setCompletedSections(new Set(submissionSections.map(({ id: sectionId }) => sectionId)));
       setActiveSection("barcode");
+      setSuccessTab("barcode");
       setSuccessDialogOpen(true);
       toast.success(data.message || "Patient registered successfully.");
     } catch (error) {
