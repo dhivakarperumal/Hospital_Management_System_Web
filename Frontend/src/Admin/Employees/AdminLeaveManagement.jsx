@@ -119,6 +119,7 @@ export default function AdminLeaveManagement() {
   const [requestStatusFilter, setRequestStatusFilter] = useState("All");
   const [requestTypeFilter, setRequestTypeFilter] = useState("All");
   const [assignmentOpen, setAssignmentOpen] = useState(false);
+  const [assignmentMode, setAssignmentMode] = useState("common");
   const [popupEmployeeSearch, setPopupEmployeeSearch] = useState("");
   const [assignmentRows, setAssignmentRows] = useState([]);
   const [customType, setCustomType] = useState("");
@@ -261,6 +262,20 @@ export default function AdminLeaveManagement() {
 
   const openAssignment = (employee) => {
     setEmployeeId(String(employee.id));
+    setAssignmentMode("single");
+    setPopupEmployeeSearch("");
+    setAssignmentOpen(true);
+    setCustomType("");
+  };
+
+  const openCommonAssignment = () => {
+    const firstEmployee = employees[0] || data.employees?.[0];
+    if (!firstEmployee) {
+      toast.error("No eligible employees found.");
+      return;
+    }
+    setEmployeeId(String(firstEmployee.id));
+    setAssignmentMode("common");
     setPopupEmployeeSearch("");
     setAssignmentOpen(true);
     setCustomType("");
@@ -347,13 +362,22 @@ export default function AdminLeaveManagement() {
               <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">Assign employee-specific leave balances and review leave requests.</p>
             </div>
           </div>
-          <button
-            onClick={() => loadData(hospitalId)}
-            className="superadmin-dashboard-accent-button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
-          >
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-            Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            <button
+              onClick={openCommonAssignment}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#00877F]/30 bg-teal-50 px-4 py-2.5 text-sm font-extrabold text-[#00877F] transition hover:bg-teal-100"
+            >
+              <Briefcase size={16} />
+              {data.readOnly ? "View assignments" : "Assign leave"}
+            </button>
+            <button
+              onClick={() => loadData(hospitalId)}
+              className="superadmin-dashboard-accent-button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
+            >
+              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+              Refresh
+            </button>
+          </div>
         </div>
       </section>
 
@@ -535,8 +559,8 @@ export default function AdminLeaveManagement() {
               <button onClick={() => setAssignmentOpen(false)} className="rounded-xl border border-white/25 bg-white/10 p-2 text-white hover:bg-white/20"><X size={18} /></button>
             </div>
 
-            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[280px_1fr]">
-              <aside className="border-b border-slate-200 bg-slate-50 p-4 md:border-b-0 md:border-r">
+            <div className={`grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${assignmentMode === "common" ? "md:grid-cols-[280px_1fr]" : ""}`}>
+              {assignmentMode === "common" && <aside className="border-b border-slate-200 bg-slate-50 p-4 md:border-b-0 md:border-r">
                 <div className="relative">
                   <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input value={popupEmployeeSearch} onChange={(event) => setPopupEmployeeSearch(event.target.value)} placeholder="Search employee..." className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#00877F]" />
@@ -551,7 +575,7 @@ export default function AdminLeaveManagement() {
                   ))}
                   {!popupEmployees.length && <p className="py-8 text-center text-xs text-slate-400">No employees found.</p>}
                 </div>
-              </aside>
+              </aside>}
 
               <div className="overflow-y-auto p-5 sm:p-6">
                 {!data.readOnly && (
