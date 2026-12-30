@@ -304,7 +304,7 @@ const router = createHashRouter([
       { path: "sales", element: <PharmacistBilling /> },
       { path: "reports", element: <PharmacistReport /> },
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
-      { path: "leaves/apply", element: <EmployeeLeaveApply basePath="/pharmacist" /> },
+      { path: "leaves/apply", element: <EmployeeLeaveApply basePath="/pharmacist" variant="pharmacist" /> },
       { path: "settings", element: <PharmacistSettings /> },
       { path: "settings/codes", element: <PharmacistCodeSettings /> },
       { path: "settings/receipts", element: <PharmacistReceiptSettings /> },
