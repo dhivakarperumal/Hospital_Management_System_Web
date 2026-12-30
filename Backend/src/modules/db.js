@@ -4099,10 +4099,121 @@ async function initializeDatabase(pool) {
     }
   }
   if ((hasLegacyAssignments || hasLegacyItems) && !existingSampleCols.has("assignment_id")) {
+    await pool.query(
+      "ALTER TABLE lab_sample_records ADD COLUMN assignment_id BIGINT UNSIGNED NULL",
+    );
+    existingSampleCols.add("assignment_id");
+  }
+  if ((hasLegacyItems || hasLegacyReports) && !existingSampleCols.has("assignment_item_id")) {
+    await pool.query(
+      "ALTER TABLE lab_sample_records ADD COLUMN assignment_item_id BIGINT UNSIGNED NULL",
+    );
+    existingSampleCols.add("assignment_item_id");
+  }
+  if ((hasLegacyAssignments || hasLegacyItems) && !existingSampleCols.has("assignment_id")) {
     throw new Error("Cannot migrate legacy lab assignments: the assignment linkage column is missing.");
   }
   if ((hasLegacyItems || hasLegacyReports) && !existingSampleCols.has("assignment_item_id")) {
     throw new Error("Cannot migrate legacy lab tests or reports: the item linkage column is missing.");
+  }
+
+  if (hasLegacyItems) {
+    const [assignmentItemColumns] = await pool.execute(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_test_assignment_items'`,
+    );
+    const assignmentItemColumnNames = new Set(
+      assignmentItemColumns.map((column) => column.COLUMN_NAME),
+    );
+    for (const [column, definition] of [
+      ["department_name", "VARCHAR(120) NULL"],
+      ["lab_test_uuid", "CHAR(36) NULL"],
+      ["test_name", "VARCHAR(191) NULL"],
+    ]) {
+      if (!assignmentItemColumnNames.has(column)) {
+        await pool.query(
+          `ALTER TABLE lab_test_assignment_items ADD COLUMN ${column} ${definition}`,
+        );
+        assignmentItemColumnNames.add(column);
+      }
+    }
+
+    const hasLegacyAssignmentColumns =
+      assignmentItemColumnNames.has("lab_department_id") ||
+      assignmentItemColumnNames.has("lab_test_id");
+    if (hasLegacyAssignmentColumns) {
+      const [legacyTables] = await pool.execute(
+        `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME IN ('lab_test_catalog', 'lab_test_departments')`,
+      );
+      const legacyTableNames = new Set(
+        legacyTables.map((table) => table.TABLE_NAME),
+      );
+      const canBackfill =
+        legacyTableNames.has("lab_test_catalog") &&
+        legacyTableNames.has("lab_test_departments") &&
+        assignmentItemColumnNames.has("lab_department_id") &&
+        assignmentItemColumnNames.has("lab_test_id");
+      if (canBackfill) {
+        await pool.query(
+          `UPDATE lab_test_assignment_items i
+           LEFT JOIN lab_test_catalog c
+             ON c.id = i.lab_test_id AND c.hospital_id = i.hospital_id
+           LEFT JOIN lab_test_departments d
+             ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
+           LEFT JOIN hospital_branches h ON h.id = i.hospital_id
+           LEFT JOIN lab_tests t
+             ON t.hospital_id = h.hospital_uuid
+            AND t.test_name = c.test_name
+            AND t.test_type = c.sample_type
+           SET i.test_name = COALESCE(NULLIF(TRIM(i.test_name), ''), c.test_name),
+               i.department_name = COALESCE(NULLIF(TRIM(i.department_name), ''), d.name),
+               i.lab_test_uuid = COALESCE(i.lab_test_uuid, t.id)`,
+        );
+      }
+    }
+
+    const [[unmigratedAssignment]] = await pool.execute(
+      `SELECT COUNT(*) AS total
+       FROM lab_test_assignment_items
+       WHERE NULLIF(TRIM(test_name), '') IS NULL
+          OR NULLIF(TRIM(department_name), '') IS NULL`,
+    );
+    if (Number(unmigratedAssignment?.total || 0) > 0) {
+      throw new Error(
+        "Cannot migrate lab assignments: one or more historical test names or departments cannot be recovered.",
+      );
+    }
+    await pool.query(
+      "ALTER TABLE lab_test_assignment_items MODIFY COLUMN department_name VARCHAR(120) NOT NULL",
+    );
+    await pool.query(
+      "ALTER TABLE lab_test_assignment_items MODIFY COLUMN test_name VARCHAR(191) NOT NULL",
+    );
+
+    const [legacyAssignmentForeignKeys] = await pool.execute(
+      `SELECT DISTINCT CONSTRAINT_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'lab_test_assignment_items'
+         AND REFERENCED_TABLE_NAME IN ('lab_test_catalog', 'lab_test_departments')`,
+    );
+    for (const foreignKey of legacyAssignmentForeignKeys) {
+      const name = String(foreignKey.CONSTRAINT_NAME).replace(/`/g, "``");
+      await pool.query(
+        `ALTER TABLE lab_test_assignment_items DROP FOREIGN KEY \`${name}\``,
+      );
+    }
+    for (const legacyColumn of ["lab_department_id", "lab_test_id"]) {
+      if (assignmentItemColumnNames.has(legacyColumn)) {
+        await pool.query(
+          `ALTER TABLE lab_test_assignment_items DROP COLUMN \`${legacyColumn}\``,
+        );
+      }
+    }
+    await pool.query("DROP TABLE IF EXISTS lab_test_catalog");
+    await pool.query("DROP TABLE IF EXISTS lab_test_departments");
   }
 
   if (hasLegacyReports) {
