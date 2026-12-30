@@ -308,6 +308,11 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                                 />
                                 <span className="min-w-0">
                                   <span className="superadmin-heading block text-xs font-bold">{test.name}</span>
+                                  <span className="superadmin-text-muted mt-1 block text-[10px]">
+                                    {test.offerPrice !== null && test.offerPrice !== undefined
+                                      ? `Offer: ₹${Number(test.offerPrice).toFixed(2)} · Price: ₹${Number(test.price).toFixed(2)}`
+                                      : `Price: ₹${Number(test.price).toFixed(2)}`}
+                                  </span>
                                   <span className="superadmin-text-muted mt-1 block text-[10px]">Recommended sample: {test.sampleType}</span>
                                 </span>
                               </label>

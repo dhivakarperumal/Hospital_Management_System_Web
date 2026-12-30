@@ -2,7 +2,6 @@ const { randomUUID } = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { ASSIGNED_TO_DOCTOR, doctorAssignmentValues } = require("./patientAssignment");
-const { DEFAULT_LAB_TESTS } = require("./labTestCatalog");
 const { recordExternalLedgerEntry } = require("./financeService");
 
 const LAB_STATUSES = [
@@ -224,11 +223,18 @@ function createLabTestService(pool, labCodeSettingsService = null) {
     );
     const departmentId = Number(departments[0]?.id || result.insertId);
     if (!departmentId) return null;
-    for (const [testName, sampleType] of DEFAULT_LAB_TESTS) {
+    const [hospitalTests] = await executor.execute(
+      `SELECT t.test_name, t.test_type
+       FROM lab_tests t
+       INNER JOIN hospital_branches h ON h.hospital_uuid = t.hospital_id
+       WHERE h.id = ?`,
+      [hospitalId],
+    );
+    for (const test of hospitalTests) {
       await executor.execute(
         `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
          VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE is_active = TRUE`,
-        [hospitalId, departmentId, testName, sampleType],
+        [hospitalId, departmentId, test.test_name, test.test_type],
       );
     }
     return departmentId;
@@ -409,10 +415,15 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       const department = await getDepartment(pool, doctor.hospital_id, departmentId);
       if (!department) return { error: "The lab department is unavailable.", status: 404 };
       const [tests] = await pool.execute(
-        `SELECT id, test_name AS name, sample_type AS sampleType
-         FROM lab_test_catalog
-         WHERE hospital_id = ? AND department_id = ? AND is_active = TRUE
-         ORDER BY test_name`,
+        `SELECT c.id, c.test_name AS name, c.sample_type AS sampleType,
+                t.id AS labTestId, t.price, t.offer_price AS offerPrice
+         FROM lab_test_catalog c
+         INNER JOIN hospital_branches h ON h.id = c.hospital_id
+         INNER JOIN lab_tests t
+           ON t.hospital_id = h.hospital_uuid
+          AND t.test_name = c.test_name AND t.test_type = c.sample_type
+         WHERE c.hospital_id = ? AND c.department_id = ? AND c.is_active = TRUE
+         ORDER BY c.test_name`,
         [doctor.hospital_id, departmentId],
       );
       return { tests };
@@ -553,9 +564,13 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
         const placeholders = normalizedTests.map(() => "?").join(", ");
         const [catalogTests] = await connection.execute(
-          `SELECT id, test_name FROM lab_test_catalog
-           WHERE hospital_id = ? AND department_id = ? AND is_active = TRUE
-             AND id IN (${placeholders})`,
+          `SELECT c.id, c.test_name FROM lab_test_catalog c
+           INNER JOIN hospital_branches h ON h.id = c.hospital_id
+           INNER JOIN lab_tests t
+             ON t.hospital_id = h.hospital_uuid
+            AND t.test_name = c.test_name AND t.test_type = c.sample_type
+           WHERE c.hospital_id = ? AND c.department_id = ? AND c.is_active = TRUE
+             AND c.id IN (${placeholders})`,
           [doctor.hospital_id, departmentId, ...normalizedTests.map((test) => test.testId)],
         );
         if (catalogTests.length !== normalizedTests.length) {

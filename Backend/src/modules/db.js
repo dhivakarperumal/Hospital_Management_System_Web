@@ -2,7 +2,6 @@ const mysql = require("mysql2/promise");
 const bcrypt = require("bcryptjs");
 const { randomUUID } = require("node:crypto");
 const { getDatabaseConfig } = require("../config/db");
-const { DEFAULT_LAB_TESTS } = require("./labTestCatalog");
 
 function createPool() {
   return mysql.createPool(getDatabaseConfig());
@@ -1984,20 +1983,33 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS lab_tests (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      test_type ENUM('Blood','Urine','Scan','X-Ray','ECG') NOT NULL,
+      test_name VARCHAR(191) NOT NULL,
+      price DECIMAL(12,2) NOT NULL,
+      offer_price DECIMAL(12,2) NULL,
+      lab_technician_id CHAR(36) NOT NULL,
+      lab_technician_name VARCHAR(191) NOT NULL,
+      hospital_id CHAR(36) NOT NULL,
+      hospital_name VARCHAR(191) NOT NULL,
+      admin_uuid CHAR(36) NULL,
+      admin_name VARCHAR(191) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY lab_tests_hospital_name (hospital_id, test_name),
+      KEY lab_tests_hospital_created (hospital_id, created_at),
+      KEY lab_tests_technician (lab_technician_id),
+      CONSTRAINT lab_tests_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     INSERT INTO lab_test_departments (hospital_id, name)
     SELECT id, 'Laboratory' FROM hospital_branches
     ON DUPLICATE KEY UPDATE is_active = TRUE
   `);
-
-  for (const [testName, sampleType] of DEFAULT_LAB_TESTS) {
-    await pool.execute(
-      `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
-       SELECT d.hospital_id, d.id, ?, ? FROM lab_test_departments d
-       WHERE d.name = 'Laboratory'
-       ON DUPLICATE KEY UPDATE sample_type = VALUES(sample_type), is_active = TRUE`,
-      [testName, sampleType],
-    );
-  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS lab_test_assignments (

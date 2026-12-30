@@ -18,6 +18,7 @@ import { getLabTechnicianIdentity } from "./Utils/identity";
 const pageNames = {
   "/lab-technician": "Dashboard",
   "/lab-technician/assigned-tests": "Assigned Test",
+  "/lab-technician/test-catalog": "Lab Test Catalog",
   "/lab-technician/laboratory": "Laboratory",
   "/lab-technician/laboratory/blood-test": "Blood Test",
   "/lab-technician/laboratory/urine-test": "Urine Test",
