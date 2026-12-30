@@ -44,6 +44,7 @@ const STATUS_BADGE_MAP = {
   completed: { label: "Completed", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#00A99D]" },
   "report uploaded": { label: "Report Uploaded", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#00877F]" },
   "reviewed by doctor": { label: "Reviewed", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#16a36a]" },
+  "handed over": { label: "Handed Over", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#00877F]" },
   in_progress: { label: "In Progress", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },
   processing: { label: "Processing", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },
   "sample collected": { label: "Sample Collected", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },

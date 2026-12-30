@@ -13,6 +13,7 @@ const LAB_STATUSES = [
   "Completed",
   "Report Uploaded",
   "Reviewed by Doctor",
+  "Handed Over",
   "Cancelled",
 ];
 const TEST_TYPES = new Set(["Blood", "Urine", "Scan", "X-Ray", "ECG"]);
@@ -25,6 +26,7 @@ const STATUS_RANK = new Map([
   ["Completed", 4],
   ["Report Uploaded", 5],
   ["Reviewed by Doctor", 6],
+  ["Handed Over", 7],
 ]);
 const EMPLOYEE_TRANSITIONS = {
   Assigned: ["Accepted", "Rejected"],
@@ -1657,7 +1659,8 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           return employee;
         }
         const [samples] = await connection.execute(
-          "SELECT * FROM lab_sample_records WHERE id = ? AND hospital_id = ? LIMIT 1 FOR UPDATE",
+          `SELECT * FROM lab_sample_records
+           WHERE id = ? AND hospital_id = ? LIMIT 1 FOR UPDATE`,
           [itemId, employee.hospital_id],
         );
         if (!samples[0]?.container_id) {
@@ -1669,6 +1672,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         await connection.execute(
           `UPDATE lab_sample_records
            SET handover_status = 'Handed Over',
+               status = 'Handed Over',
                handed_over_at = ?, handover_mode = ?,
                received_by_name = ?, received_by_relation = ?, received_by_mobile = ?,
                handed_over_by_uuid = ?, handed_over_by_name = ?,
@@ -1685,6 +1689,19 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             actorUserId,
             itemId,
           ],
+        );
+        await writeHistory(connection, {
+          hospitalId: employee.hospital_id,
+          itemId,
+          userId: actorUserId,
+          role: "lab technician",
+          employeeId: employee.employee_id,
+          remarks: `Report handed over to ${receivedByName}.`,
+        });
+        await updateAssignmentStatus(
+          connection,
+          samples[0].assignment_group_uuid,
+          employee.hospital_id,
         );
         const [saved] = await connection.execute(
           "SELECT * FROM lab_sample_records WHERE id = ? LIMIT 1",

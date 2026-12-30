@@ -30,6 +30,7 @@ const STATUS_OPTIONS = [
   ["Processing", "Processing"],
   ["Completed", "Completed"],
   ["Report Uploaded", "Report uploaded"],
+  ["Handed Over", "Handed over"],
   ["Rejected", "Rejected"],
   ["Cancelled", "Cancelled"],
 ];
@@ -41,6 +42,7 @@ const STATUS_CLASSES = {
   Completed: "border-indigo-200 bg-indigo-50 text-indigo-800",
   "Report Uploaded": "border-violet-200 bg-violet-50 text-violet-800",
   "Reviewed by Doctor": "border-emerald-200 bg-emerald-50 text-emerald-800",
+  "Handed Over": "border-teal-200 bg-teal-50 text-teal-800",
   Cancelled: "border-rose-200 bg-rose-50 text-rose-800",
   Rejected: "border-red-200 bg-red-50 text-red-800",
 };
