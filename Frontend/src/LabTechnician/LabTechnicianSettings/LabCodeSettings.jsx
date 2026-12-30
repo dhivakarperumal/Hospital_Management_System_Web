@@ -12,6 +12,14 @@ const CODE_TYPES = [
   { key: "ecg", label: "ECG Code", hint: "ECG / TMT / Holter IDs" },
 ];
 
+const CATALOG_TEST_CODE_TYPES = [
+  { key: "blood", label: "Blood Test" },
+  { key: "urine", label: "Urine Test" },
+  { key: "scan", label: "Scan" },
+  { key: "xray", label: "X-Ray" },
+  { key: "ecg", label: "ECG" },
+];
+
 function getPayload(settings) {
   return {
     shopPrefix: String(settings.shopPrefix || "").trim().toUpperCase(),
@@ -22,6 +30,15 @@ function getPayload(settings) {
         {
           prefix: String(settings.codes?.[key]?.prefix || "").trim().toUpperCase(),
           digits: Number(settings.codes?.[key]?.digits) || 4,
+        },
+      ]),
+    ),
+    catalogTestCodes: Object.fromEntries(
+      CATALOG_TEST_CODE_TYPES.map(({ key }) => [
+        key,
+        {
+          prefix: String(settings.catalogTestCodes?.[key]?.prefix || "").trim().toUpperCase(),
+          digits: Number(settings.catalogTestCodes?.[key]?.digits) || 4,
         },
       ]),
     ),
@@ -239,6 +256,70 @@ export default function LabCodeSettings() {
                         </div>
                       );
                     })}
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-3 rounded-2xl border border-[#00A99D]/20 bg-gradient-to-br from-[#f3fbfa] to-white p-4 sm:p-5">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#082B59]">Catalog Test Code Prefixes</h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    These prefixes generate codes for tests added to the catalog. Sample and patient test codes keep their existing rules.
+                  </p>
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-slate-200/80 bg-white">
+                  <div className="min-w-[620px]">
+                    <div className="grid grid-cols-[1.2fr_0.9fr_0.8fr_1.3fr] gap-3 bg-[#082B59] px-5 py-3.5 text-[11px] font-bold uppercase tracking-[0.12em] text-white">
+                      <span>Test Category</span>
+                      <span>Prefix</span>
+                      <span>Digits</span>
+                      <span>Next Example</span>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {CATALOG_TEST_CODE_TYPES.map(({ key, label }) => {
+                        const config = settings.catalogTestCodes?.[key] || { prefix: "", digits: 4, nextNumber: 1 };
+                        const nextSeq = Number(config.nextNumber) > 0 ? Number(config.nextNumber) : 1;
+                        const preview = [settings.shopPrefix || "LB", config.prefix || "TEST", String(nextSeq).padStart(Number(config.digits) || 4, "0")].join(settings.separator || "-");
+                        return (
+                          <div key={key} className="grid grid-cols-[1.2fr_0.9fr_0.8fr_1.3fr] items-center gap-3 px-5 py-3.5">
+                            <p className="text-sm font-bold text-[#082B59]">{label}</p>
+                            <input
+                              aria-label={`${label} catalog test code prefix`}
+                              value={config.prefix}
+                              maxLength={12}
+                              required
+                              onChange={(e) => setSettings((s) => ({
+                                ...s,
+                                catalogTestCodes: {
+                                  ...s.catalogTestCodes,
+                                  [key]: { ...(s.catalogTestCodes?.[key] || {}), prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") },
+                                },
+                              }))}
+                              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold uppercase text-[#082B59] outline-none focus:border-[#00877F]"
+                            />
+                            <input
+                              aria-label={`${label} catalog test code digits`}
+                              type="number"
+                              min="1"
+                              max="8"
+                              required
+                              value={config.digits}
+                              onChange={(e) => setSettings((s) => ({
+                                ...s,
+                                catalogTestCodes: {
+                                  ...s.catalogTestCodes,
+                                  [key]: { ...(s.catalogTestCodes?.[key] || {}), digits: e.target.value },
+                                },
+                              }))}
+                              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-[#082B59] outline-none focus:border-[#00877F]"
+                            />
+                            <div className="truncate rounded-xl border border-[#00A99D]/25 bg-gradient-to-r from-[#eef6fd] to-[#e6f9f5] px-3 py-2 font-mono text-sm font-bold text-[#082B59]">
+                              {preview}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </section>

@@ -24,9 +24,7 @@ const TEST_TYPES = ["Blood", "Urine", "Scan", "X-Ray", "ECG"];
 const EMPTY_FORM = {
   testType: "",
   testName: "",
-  testCode: "",
   shortForm: "",
-  serialNumber: "",
   price: "",
   offerPrice: "",
 };
@@ -465,20 +463,15 @@ export default function LabTestCatalog() {
               </label>
               <label className="block text-xs font-semibold text-[#082B59]">
                 Test Name
-                <input className={`${inputClass} mt-1.5 bg-white`} maxLength={191} name="testName" onChange={updateField} placeholder="e.g. Hb test" required value={form.testName} />
-              </label>
-              <label className="block text-xs font-semibold text-[#082B59]">
-                Test Code
-                <input className={`${inputClass} mt-1.5 bg-white`} maxLength={64} name="testCode" onChange={updateField} placeholder="e.g. BLD-HB" required value={form.testCode} />
+                <input className={`${inputClass} mt-1.5 bg-white`} maxLength={191} name="testName" onChange={updateField} placeholder="e.g. CBC (Complete Blood Count)" required value={form.testName} />
               </label>
               <label className="block text-xs font-semibold text-[#082B59]">
                 Short Form
                 <input className={`${inputClass} mt-1.5 bg-white`} maxLength={80} name="shortForm" onChange={updateField} placeholder="e.g. Hb" required value={form.shortForm} />
               </label>
-              <label className="block text-xs font-semibold text-[#082B59]">
-                Serial Number
-                <input className={`${inputClass} mt-1.5 bg-white`} maxLength={64} name="serialNumber" onChange={updateField} placeholder="e.g. 001" required value={form.serialNumber} />
-              </label>
+              <div className="rounded-xl border border-[#00A99D]/20 bg-[#effaf8] px-3.5 py-3 text-xs leading-5 text-[#315b63] sm:col-span-2">
+                Test code uses the prefix configured in Settings → Codes. Serial numbers are assigned automatically in order.
+              </div>
               <label className="block text-xs font-semibold text-[#082B59]">
                 Price (₹)
                 <input className={`${inputClass} mt-1.5 bg-white`} min="0" name="price" onChange={updateField} required step="0.01" type="number" value={form.price} />

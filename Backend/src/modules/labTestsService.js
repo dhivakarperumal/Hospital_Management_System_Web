@@ -38,9 +38,7 @@ function readTest(body = {}) {
   const data = body && typeof body === "object" ? body : {};
   const testType = typeof data.testType === "string" ? data.testType.trim() : "";
   const testName = typeof data.testName === "string" ? data.testName.trim() : "";
-  const testCode = typeof data.testCode === "string" ? data.testCode.trim() : "";
   const shortForm = typeof data.shortForm === "string" ? data.shortForm.trim() : "";
-  const serialNumber = typeof data.serialNumber === "string" ? data.serialNumber.trim() : "";
   const price = data.price === "" || data.price === null || data.price === undefined
     ? NaN
     : Number(data.price);
@@ -54,14 +52,8 @@ function readTest(body = {}) {
   if (!testName || testName.length > 191) {
     return { error: "Test name is required and must be 191 characters or fewer." };
   }
-  if (!testCode || testCode.length > 64) {
-    return { error: "Test code is required and must be 64 characters or fewer." };
-  }
   if (!shortForm || shortForm.length > 80) {
     return { error: "Short form is required and must be 80 characters or fewer." };
-  }
-  if (!serialNumber || serialNumber.length > 64) {
-    return { error: "Serial number is required and must be 64 characters or fewer." };
   }
   if (!Number.isFinite(price) || price < 0 || price > 9999999999.99) {
     return { error: "Enter a valid test price." };
@@ -70,10 +62,10 @@ function readTest(body = {}) {
       (!Number.isFinite(offerPrice) || offerPrice < 0 || offerPrice > price)) {
     return { error: "Offer price must be zero or more and cannot exceed the test price." };
   }
-  return { value: { testType, testName, testCode, shortForm, serialNumber, price, offerPrice } };
+  return { value: { testType, testName, shortForm, price, offerPrice } };
 }
 
-function createLabTestsService(pool) {
+function createLabTestsService(pool, labCodeSettingsService = null) {
   async function getContext(executor, auth) {
     const [rows] = await executor.execute(
       `SELECT u.id AS user_db_id, u.user_id, u.username, u.email, u.hospital_id,
@@ -146,18 +138,42 @@ function createLabTestsService(pool) {
       try {
         await connection.beginTransaction();
         const context = await getContext(connection, auth);
-        const [duplicates] = await connection.execute(
-          `SELECT id FROM lab_tests
-           WHERE hospital_id = ?
-             AND (LOWER(test_name) = LOWER(?) OR LOWER(test_code) = LOWER(?)
-               OR LOWER(serial_number) = LOWER(?))
-           LIMIT 1 FOR UPDATE`,
-          [context.hospitalId, value.testName, value.testCode, value.serialNumber],
+        const [hospitalRows] = await connection.execute(
+          "SELECT id FROM hospital_branches WHERE hospital_uuid = ? LIMIT 1 FOR UPDATE",
+          [context.hospitalId],
         );
-        if (duplicates[0]) {
-          throw createServiceError("Test name, test code, or serial number already exists for your hospital.", 409);
+        if (!hospitalRows[0]) {
+          throw createServiceError("The lab technician is not associated with an active hospital.", 403);
         }
 
+        const [duplicates] = await connection.execute(
+          `SELECT id FROM lab_tests
+           WHERE hospital_id = ? AND LOWER(test_name) = LOWER(?)
+           LIMIT 1 FOR UPDATE`,
+          [context.hospitalId, value.testName],
+        );
+        if (duplicates[0]) {
+          throw createServiceError("Test name already exists for your hospital.", 409);
+        }
+
+        if (!labCodeSettingsService?.generateNextCatalogTestCode) {
+          throw createServiceError("Lab test code generation is not configured.", 500);
+        }
+        const testCode = await labCodeSettingsService.generateNextCatalogTestCode(
+          connection,
+          auth,
+          value.testType,
+          context.hospitalId,
+        );
+        const [serialRows] = await connection.execute(
+          `SELECT COALESCE(MAX(
+             CASE WHEN serial_number REGEXP '^[0-9]+$'
+               THEN CAST(serial_number AS UNSIGNED) ELSE 0 END
+           ), 0) AS max_serial
+           FROM lab_tests WHERE hospital_id = ?`,
+          [context.hospitalId],
+        );
+        const serialNumber = (BigInt(serialRows[0]?.max_serial || 0) + 1n).toString();
         const id = randomUUID();
         await connection.execute(
           `INSERT INTO lab_tests (
@@ -169,9 +185,9 @@ function createLabTestsService(pool) {
             id,
             value.testType,
             value.testName,
-            value.testCode,
+            testCode,
             value.shortForm,
-            value.serialNumber,
+            serialNumber,
             value.price,
             value.offerPrice,
             context.labTechnicianId,
