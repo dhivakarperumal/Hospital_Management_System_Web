@@ -1653,6 +1653,7 @@ async function initializeDatabase(pool) {
     CREATE TABLE IF NOT EXISTS hospital_employees (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id BIGINT UNSIGNED NULL,
+      employee_uuid CHAR(36) NULL UNIQUE,
       created_by VARCHAR(255) NULL,
       updated_by VARCHAR(255) NULL,
       employee_code VARCHAR(64) NOT NULL UNIQUE,
@@ -1716,11 +1717,34 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  const [leaveEmployeeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_employees'`,
+  );
+  const employeeColumnNames = new Set(leaveEmployeeColumns.map((column) => column.COLUMN_NAME));
+  if (!employeeColumnNames.has("employee_uuid")) {
+    await pool.query(
+      "ALTER TABLE hospital_employees ADD COLUMN employee_uuid CHAR(36) NULL UNIQUE AFTER user_id",
+    );
+  }
+  await pool.query(
+    "UPDATE hospital_employees SET employee_uuid = UUID() WHERE employee_uuid IS NULL OR employee_uuid = ''",
+  );
+  await pool.query(
+    "ALTER TABLE hospital_employees MODIFY employee_uuid CHAR(36) NOT NULL",
+  );
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS employee_leave_settings (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       hospital_id BIGINT UNSIGNED NOT NULL,
+      hospital_uuid CHAR(36) NULL,
+      hospital_name VARCHAR(191) NULL,
+      admin_uuid VARCHAR(255) NULL,
+      admin_name VARCHAR(191) NULL,
       employee_id BIGINT UNSIGNED NOT NULL,
+      employee_uuid CHAR(36) NULL,
+      employee_name VARCHAR(241) NULL,
       leave_type VARCHAR(100) NOT NULL,
       max_days DECIMAL(6,2) NOT NULL DEFAULT 0,
       is_active TINYINT(1) NOT NULL DEFAULT 1,
@@ -1738,7 +1762,13 @@ async function initializeDatabase(pool) {
     CREATE TABLE IF NOT EXISTS employee_leaves (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       hospital_id BIGINT UNSIGNED NOT NULL,
+      hospital_uuid CHAR(36) NULL,
+      hospital_name VARCHAR(191) NULL,
+      admin_uuid VARCHAR(255) NULL,
+      admin_name VARCHAR(191) NULL,
       employee_id BIGINT UNSIGNED NOT NULL,
+      employee_uuid CHAR(36) NULL,
+      employee_name VARCHAR(241) NULL,
       leave_type VARCHAR(100) NOT NULL,
       from_date DATE NOT NULL,
       to_date DATE NOT NULL,
@@ -1756,6 +1786,61 @@ async function initializeDatabase(pool) {
       KEY employee_leave_employee_status (employee_id, status, created_at),
       KEY employee_leave_date_range (hospital_id, from_date, to_date)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  for (const tableName of ["employee_leave_settings", "employee_leaves"]) {
+    const [leaveColumns] = await pool.execute(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+      [tableName],
+    );
+    const leaveColumnNames = new Set(leaveColumns.map((column) => column.COLUMN_NAME));
+    const columnsToAdd = [
+      ["hospital_uuid", "CHAR(36) NULL"],
+      ["hospital_name", "VARCHAR(191) NULL"],
+      ["admin_uuid", "VARCHAR(255) NULL"],
+      ["admin_name", "VARCHAR(191) NULL"],
+      ["employee_uuid", "CHAR(36) NULL"],
+      ["employee_name", "VARCHAR(241) NULL"],
+    ];
+    for (const [name, definition] of columnsToAdd) {
+      if (!leaveColumnNames.has(name)) {
+        await pool.query(`ALTER TABLE ${tableName} ADD COLUMN ${name} ${definition}`);
+      }
+    }
+  }
+
+  await pool.query(`
+    UPDATE employee_leave_settings s
+    INNER JOIN hospital_employees e ON e.id = s.employee_id
+    INNER JOIN users u ON u.id = e.user_id
+    INNER JOIN hospital_branches h ON h.id = u.hospital_id
+    SET s.hospital_uuid = COALESCE(s.hospital_uuid, h.hospital_uuid),
+        s.hospital_name = COALESCE(s.hospital_name, h.shop_name),
+        s.employee_uuid = COALESCE(s.employee_uuid, e.employee_uuid),
+        s.employee_name = COALESCE(s.employee_name, TRIM(CONCAT_WS(' ', e.first_name, e.last_name)))
+  `);
+  await pool.query(`
+    UPDATE employee_leave_settings s
+    INNER JOIN users u ON u.user_id = s.created_by
+    SET s.admin_uuid = COALESCE(s.admin_uuid, u.user_id),
+        s.admin_name = COALESCE(s.admin_name, u.username)
+  `);
+  await pool.query(`
+    UPDATE employee_leaves l
+    INNER JOIN hospital_employees e ON e.id = l.employee_id
+    INNER JOIN users u ON u.id = e.user_id
+    INNER JOIN hospital_branches h ON h.id = u.hospital_id
+    SET l.hospital_uuid = COALESCE(l.hospital_uuid, h.hospital_uuid),
+        l.hospital_name = COALESCE(l.hospital_name, h.shop_name),
+        l.employee_uuid = COALESCE(l.employee_uuid, e.employee_uuid),
+        l.employee_name = COALESCE(l.employee_name, TRIM(CONCAT_WS(' ', e.first_name, e.last_name)))
+  `);
+  await pool.query(`
+    UPDATE employee_leaves l
+    INNER JOIN users u ON u.user_id = l.updated_by
+    SET l.admin_uuid = COALESCE(l.admin_uuid, u.user_id),
+        l.admin_name = COALESCE(l.admin_name, u.username)
   `);
 
   await pool.query(`

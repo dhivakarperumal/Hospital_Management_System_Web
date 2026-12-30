@@ -57,7 +57,7 @@ function createEmployeeService(pool) {
       const allowances = Number(body.allowances || 0);
       const deductions = Number(body.deductions || 0);
       const employeeValues = [
-        userId, actorUserId, actorUserId, employeeCode, body.firstName, body.lastName || null, body.gender || null,
+        userId, randomUUID(), actorUserId, actorUserId, employeeCode, body.firstName, body.lastName || null, body.gender || null,
         body.dateOfBirth || null, body.bloodGroup || null, body.maritalStatus || null, body.nationality || null,
         body.aadhaarNumber || null, body.panNumber || null, body.mobileNumber || null, body.alternateMobile || null,
         body.personalEmail || null, body.permanentAddress || null, body.emergencyContactPerson || null,
@@ -78,7 +78,7 @@ function createEmployeeService(pool) {
       ];
       const [result] = await pool.execute(
         `INSERT INTO hospital_employees (
-          user_id, created_by, updated_by, employee_code, first_name, last_name, gender, date_of_birth, blood_group, marital_status,
+          user_id, employee_uuid, created_by, updated_by, employee_code, first_name, last_name, gender, date_of_birth, blood_group, marital_status,
           nationality, aadhaar_number, pan_number, mobile_number, alternate_mobile, personal_email, permanent_address,
           emergency_contact_person, emergency_contact_number, emergency_relationship, emergency_alternate_number, emergency_contact_address,
           department, designation, employee_category, joining_date, confirmation_date, employment_status, employment_type, shift_type,
