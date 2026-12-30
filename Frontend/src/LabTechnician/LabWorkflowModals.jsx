@@ -670,9 +670,16 @@ export function HandoverReportModal({ item, onClose, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      const { data } = await api.post(`/lab-tests/${item.id}/handover`, form);
+      const itemIds = Array.isArray(item.itemIds) && item.itemIds.length
+        ? item.itemIds
+        : [item.id];
+      let lastSampleRecord = null;
+      for (const itemId of itemIds) {
+        const { data } = await api.post(`/lab-tests/${itemId}/handover`, form);
+        lastSampleRecord = data.sampleRecord;
+      }
       toast.success("Report handover recorded.");
-      onSaved?.(data.sampleRecord);
+      onSaved?.(lastSampleRecord);
       onClose();
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Could not record handover.");

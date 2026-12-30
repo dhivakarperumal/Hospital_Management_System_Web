@@ -432,6 +432,25 @@ export default function LabTestWorkspace({
     }
   };
 
+  const updateBloodStatus = async (record, status) => {
+    const itemIds = record.itemIds?.length ? record.itemIds : [record.itemId];
+    setUpdatingRecordId(record.id);
+    try {
+      for (const itemId of itemIds) {
+        await api.put(`/lab-tests/${itemId}/status`, { status });
+      }
+      toast.success(itemIds.length > 1
+        ? `${itemIds.length} blood tests ${status.toLowerCase()}.`
+        : `${record.parameter} ${status.toLowerCase()}.`);
+      setLoadingRequests(true);
+      setRefreshTick((tick) => tick + 1);
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not update the blood test status.");
+    } finally {
+      setUpdatingRecordId(null);
+    }
+  };
+
   const uploadPdfReport = async (event) => {
     event.preventDefault();
     if (!uploadingRecord || !reportFile) {
@@ -461,6 +480,14 @@ export default function LabTestWorkspace({
         : "/lab-tests/report-group";
       await api.post(reportUrl, formData);
       toast.success("PDF report uploaded securely.");
+      const handoverItemIds = uploadingRecord.itemIds?.length
+        ? uploadingRecord.itemIds
+        : [uploadingRecord.itemId];
+      setHandoverRecord({
+        ...uploadingRecord,
+        id: handoverItemIds[0],
+        itemIds: handoverItemIds,
+      });
       setUploadingRecord(null);
       setLoadingRequests(true);
       setRefreshTick((tick) => tick + 1);
@@ -488,6 +515,50 @@ export default function LabTestWorkspace({
         className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[#087EBD] bg-white px-2 text-[10px] font-semibold text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white disabled:cursor-wait disabled:opacity-50"
         disabled={updatingRecordId === record.id}
         onClick={() => void updateDiagnosticStatus(record, nextAction.status)}
+        title={nextAction.label}
+        type="button"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        {updatingRecordId === record.id ? "Updating…" : nextAction.label}
+      </button>
+    );
+  };
+
+  const renderBloodAction = (record) => {
+    const status = String(record.status || "").toLowerCase();
+    const nextAction = status === "assigned"
+      ? { label: "Accept Assignment", status: "Accepted" }
+      : status === "accepted"
+        ? { label: "Collect Sample", action: "collect" }
+        : status === "sample collected"
+          ? { label: "Start Processing", status: "Processing" }
+          : status === "processing"
+            ? { label: "Complete Test", status: "Completed" }
+            : status === "completed"
+              ? { label: "Upload PDF Report", action: "upload" }
+              : ["report uploaded", "reviewed by doctor"].includes(status)
+                ? { label: "Hand Over Report", action: "handover" }
+                : null;
+    if (!nextAction) return null;
+
+    const onClick = () => {
+      if (nextAction.action === "collect") {
+        setCollectingRecord({ ...record, id: record.itemId });
+      } else if (nextAction.action === "upload") {
+        openReportUpload(record);
+      } else if (nextAction.action === "handover") {
+        setHandoverRecord({ ...record, id: record.itemId });
+      } else {
+        void updateBloodStatus(record, nextAction.status);
+      }
+    };
+
+    return (
+      <button
+        aria-label={`${nextAction.label} for ${record.code}`}
+        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[#087EBD] bg-white px-2 text-[10px] font-semibold text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white disabled:cursor-wait disabled:opacity-50"
+        disabled={updatingRecordId === record.id}
+        onClick={onClick}
         title={nextAction.label}
         type="button"
       >
@@ -703,21 +774,25 @@ export default function LabTestWorkspace({
                           </button>
                           {record.source === "doctor" && (
                             <>
-                              {diagnosticKind ? renderDiagnosticAction(record) : (
-                                <button
-                                  aria-label={`Collect sample for ${record.code}`}
-                                  className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white ${collectSampleButtonLabel ? "px-2" : "w-8"}`}
-                                  onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
-                                  title="Collect sample (mL / Container ID)"
-                                  type="button"
-                                >
-                                  <Droplets className="h-3.5 w-3.5" />
-                                  {collectSampleButtonLabel && (
-                                    <span className="whitespace-nowrap text-[11px] font-semibold">{collectSampleButtonLabel}</span>
+                              {diagnosticKind
+                                ? renderDiagnosticAction(record)
+                                : sampleType === "Blood"
+                                  ? renderBloodAction(record)
+                                  : (
+                                    <button
+                                      aria-label={`Collect sample for ${record.code}`}
+                                      className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white ${collectSampleButtonLabel ? "px-2" : "w-8"}`}
+                                      onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
+                                      title="Collect sample (mL / Container ID)"
+                                      type="button"
+                                    >
+                                      <Droplets className="h-3.5 w-3.5" />
+                                      {collectSampleButtonLabel && (
+                                        <span className="whitespace-nowrap text-[11px] font-semibold">{collectSampleButtonLabel}</span>
+                                      )}
+                                    </button>
                                   )}
-                                </button>
-                              )}
-                              {String(record.status).toLowerCase() === "completed" && (
+                              {sampleType !== "Blood" && String(record.status).toLowerCase() === "completed" && (
                                 <button
                                   aria-label={`Upload PDF report for ${record.code}`}
                                   className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-violet-600 bg-violet-600 text-white transition hover:bg-white hover:text-violet-700"
@@ -728,19 +803,17 @@ export default function LabTestWorkspace({
                                   <FileUp className="h-3.5 w-3.5" />
                                 </button>
                               )}
-                              {!diagnosticKind
+                              {sampleType !== "Blood"
                                 && ["report uploaded", "reviewed by doctor"].includes(String(record.status).toLowerCase()) && (
-                                <>
-                                  <button
-                                    aria-label={`Handover report for ${record.code}`}
-                                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
-                                    onClick={() => setHandoverRecord({ ...record, id: record.itemId })}
-                                    title="Hand over to patient"
-                                    type="button"
-                                  >
-                                    <FileCheck2 className="h-3.5 w-3.5" />
-                                  </button>
-                                </>
+                                <button
+                                  aria-label={`Handover report for ${record.code}`}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
+                                  onClick={() => setHandoverRecord({ ...record, id: record.itemId })}
+                                  title="Hand over to patient"
+                                  type="button"
+                                >
+                                  <FileCheck2 className="h-3.5 w-3.5" />
+                                </button>
                               )}
                             </>
                           )}
