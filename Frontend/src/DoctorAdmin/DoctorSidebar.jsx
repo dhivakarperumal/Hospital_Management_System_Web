@@ -4,6 +4,7 @@ import { toast } from "react-hot-toast";
 import {
   BarChart3,
   CalendarDays,
+  CalendarOff,
   ChevronLeft,
   ChevronDown,
   ClipboardList,
@@ -39,6 +40,7 @@ const NAV_GROUPS = [
         ],
       },
       { path: "/doctor/attendance/summary", label: "Attendance", icon: Clock3, exact: true },
+      { path: "/doctor/leaves/apply", label: "Apply Leave", icon: CalendarOff, exact: true },
     ],
   },
   {

@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ClipboardList,
+  CalendarOff,
   ChevronLeft,
   Clock3,
   Droplets,
@@ -44,6 +45,7 @@ const navigation = [
     ],
   },
   { label: "Attendance", path: "/lab-technician/attendance/summary", icon: Clock3 },
+  { label: "Apply Leave", path: "/lab-technician/leaves/apply", icon: CalendarOff },
 ];
 
 export default function LabTechnicianSidebar({ isOpen, onClose, collapsed = false, onToggleCollapse }) {

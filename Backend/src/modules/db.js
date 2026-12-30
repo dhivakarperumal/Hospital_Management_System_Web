@@ -1717,6 +1717,48 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS employee_leave_settings (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      employee_id BIGINT UNSIGNED NOT NULL,
+      leave_type VARCHAR(100) NOT NULL,
+      max_days DECIMAL(6,2) NOT NULL DEFAULT 0,
+      is_active TINYINT(1) NOT NULL DEFAULT 1,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY employee_leave_setting_unique (hospital_id, employee_id, leave_type),
+      KEY employee_leave_setting_employee (employee_id, is_active),
+      KEY employee_leave_setting_hospital (hospital_id, employee_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS employee_leaves (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      employee_id BIGINT UNSIGNED NOT NULL,
+      leave_type VARCHAR(100) NOT NULL,
+      from_date DATE NOT NULL,
+      to_date DATE NOT NULL,
+      no_of_days DECIMAL(6,2) NOT NULL,
+      day_type ENUM('Full Day','Half Day') NOT NULL DEFAULT 'Full Day',
+      half_day_type ENUM('Morning','Afternoon') NULL,
+      reason TEXT NOT NULL,
+      status ENUM('Pending','Approved','Rejected') NOT NULL DEFAULT 'Pending',
+      admin_reason TEXT NULL,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY employee_leave_hospital_status (hospital_id, status, created_at),
+      KEY employee_leave_employee_status (employee_id, status, created_at),
+      KEY employee_leave_date_range (hospital_id, from_date, to_date)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS equipment_requests (
       id CHAR(36) NOT NULL PRIMARY KEY,
       hospital_id CHAR(36) NOT NULL,

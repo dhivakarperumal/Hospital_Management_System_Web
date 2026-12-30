@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  CalendarOff,
   Boxes,
   ChevronDown,
   ChevronLeft,
@@ -56,6 +57,7 @@ const navigation = [
   { label: "Prescriptions", path: "/pharmacist/prescriptions", icon: ClipboardList, badgeKey: "prescriptions" },
   { label: "Sales & Billing", path: "/pharmacist/sales", icon: ShoppingCart },
   { label: "Attendance", path: "/pharmacist/attendance/summary", icon: Clock3 },
+  { label: "Apply Leave", path: "/pharmacist/leaves/apply", icon: CalendarOff },
   { label: "Reports & Analytics", path: "/pharmacist/reports", icon: BarChart3 },
 ];
 

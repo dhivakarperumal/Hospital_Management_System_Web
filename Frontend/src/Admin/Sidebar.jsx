@@ -48,6 +48,7 @@ const NAV_GROUPS = [
           { path: "/admin/employees", label: "All Employees", exact: true },
           { path: "/admin/employees/add", label: "Add Employee", exact: true },
           { path: "/admin/attendance", label: "Attendance", exact: true },
+          { path: "/admin/employees/leave", label: "Leave Management", exact: true },
         ],
       },
       { label: "Lab Reports", icon: FlaskConical, soon: true },

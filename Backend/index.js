@@ -91,6 +91,9 @@ const createEquipmentRequestRouter = require("./src/routers/equipmentRequestRout
 const { createRoomBedService } = require("./src/modules/roomBedService");
 const { createRoomBedController } = require("./src/controllers/roomBedController");
 const createRoomBedRouter = require("./src/routers/roomBedRouter");
+const { createLeaveManagementService } = require("./src/modules/leaveManagementService");
+const { createLeaveManagementController } = require("./src/controllers/leaveManagementController");
+const createLeaveManagementRouter = require("./src/routers/leaveManagementRouter");
 
 const port = Number(process.env.PORT || 5000);
 
@@ -154,6 +157,8 @@ const equipmentRequestService = createEquipmentRequestService(pool);
 const equipmentRequestController = createEquipmentRequestController(equipmentRequestService);
 const roomBedService = createRoomBedService(pool);
 const roomBedController = createRoomBedController(roomBedService);
+const leaveManagementService = createLeaveManagementService(pool);
+const leaveManagementController = createLeaveManagementController(leaveManagementService);
 
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
@@ -197,6 +202,7 @@ app.use("/api", createPharmacistReceiptSettingsRouter(pharmacistReceiptSettingsC
 app.use("/api", createFinanceRouter(financeController));
 app.use("/api", createSalaryRouter(salaryController));
 app.use("/api", createAttendanceRouter(attendanceController));
+app.use("/api", createLeaveManagementRouter(leaveManagementController));
 app.use("/api", createEquipmentRouter(equipmentController, equipmentAccess));
 app.use("/api", createEquipmentRequestRouter(equipmentRequestController, equipmentAccess));
 app.use("/api", createRoomBedRouter(roomBedController, equipmentAccess));
