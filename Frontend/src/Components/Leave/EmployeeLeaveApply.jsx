@@ -156,7 +156,7 @@ function PageSizePicker({ value, onChange }) {
   );
 }
 
-export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
+export default function EmployeeLeaveApply({ basePath, variant = "default", roleLabel = "Pharmacist" }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [settings, setSettings] = useState([]);
@@ -428,7 +428,7 @@ export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
                     <FileText size={22} />
                   </span>
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.16em] text-teal-100">Pharmacist Leave</p>
+                    <p className="text-[10px] font-black uppercase tracking-[0.16em] text-teal-100">{roleLabel} Leave</p>
                     <h2 className="mt-1 text-xl font-black">Apply for Leave</h2>
                   </div>
                 </div>
