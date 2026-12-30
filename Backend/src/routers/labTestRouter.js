@@ -80,6 +80,7 @@ function createLabTestRouter(controller, pool) {
   router.get("/lab-tests/doctor/assigned", requireDoctor, controller.doctorAssignments);
   router.get("/lab-tests/doctor/patients/:patientId", requireDoctor, controller.patient);
   router.get("/lab-tests/superadmin/assignments", requireAuthentication, controller.superAdminAssignments);
+  router.get("/lab-tests/employee/dashboard", requireAuthentication, requireLab, controller.employeeDashboard);
   router.get("/lab-tests/employee/assigned", requireAuthentication, requireLab, controller.employeeAssignments);
   router.put("/lab-tests/:id/status", requireAuthentication, controller.status);
   router.post("/lab-tests/:id/collect-sample", requireAuthentication, requireLab, controller.collectSample);

@@ -179,9 +179,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
     const [rows] = await executor.execute(
       `SELECT e.id AS employee_id, e.employee_code, e.first_name, e.last_name,
               e.designation, e.department, u.id AS user_db_id, u.user_id,
-              u.hospital_id, u.username
+             u.hospital_id, u.username, h.hospital_uuid
        FROM users u
        INNER JOIN hospital_employees e ON e.user_id = u.id
+       LEFT JOIN hospital_branches h ON h.id = u.hospital_id
        WHERE u.user_id = ? AND u.status = 'active'
          AND e.account_status = 'active' AND LOWER(e.employment_status) = 'active'
          AND e.deleted_at IS NULL AND ${LAB_EMPLOYEE_CONDITION}
@@ -311,6 +312,39 @@ function createLabTestService(pool, labCodeSettingsService = null) {
   }
 
   return {
+    async employeeDashboard(actorUserId) {
+      const employee = await getLabEmployee(pool, actorUserId);
+      if (employee.error) return employee;
+      const [catalogRows] = await pool.execute(
+        `SELECT
+           SUM(CASE WHEN test_type IN ('Blood','Urine') THEN 1 ELSE 0 END) AS laboratory_tests,
+           SUM(CASE WHEN test_type IN ('Scan','ECG','X-Ray') THEN 1 ELSE 0 END) AS diagnostic_studies
+         FROM lab_tests
+         WHERE hospital_id = ?`,
+        [employee.hospital_uuid],
+      );
+      const [[pendingRow]] = await pool.execute(
+        `SELECT COUNT(*) AS total
+         FROM lab_sample_records
+         WHERE hospital_id = ? AND lab_employee_id = ?
+           AND status IN ('Assigned','Accepted','Sample Collected','Processing')`,
+        [employee.hospital_id, employee.employee_id],
+      );
+      const [[reportRow]] = await pool.execute(
+        `SELECT COUNT(*) AS total
+         FROM lab_sample_records
+         WHERE hospital_id = ? AND lab_employee_id = ?
+           AND report_file IS NOT NULL`,
+        [employee.hospital_id, employee.employee_id],
+      );
+      return {
+        laboratoryTests: Number(catalogRows[0]?.laboratory_tests || 0),
+        diagnosticStudies: Number(catalogRows[0]?.diagnostic_studies || 0),
+        pendingSamples: Number(pendingRow?.total || 0),
+        reportsCompleted: Number(reportRow?.total || 0),
+      };
+    },
+
     async tests(actorUserId, testTypeValue) {
       const doctor = await getDoctor(pool, actorUserId);
       if (doctor.error) return doctor;

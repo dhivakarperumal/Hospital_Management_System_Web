@@ -87,6 +87,16 @@ function createLabTestController(service) {
       }
     },
 
+    async employeeDashboard(request, response, next) {
+      try {
+        const result = await service.employeeDashboard(request.auth.user_id);
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
     async superAdminAssignments(request, response, next) {
       try {
         const result = await service.superAdminAssignments(request.auth.user_id, {

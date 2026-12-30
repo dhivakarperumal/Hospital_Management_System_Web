@@ -10,11 +10,13 @@ import {
   Stethoscope,
   TestTube2,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../PrivateRouter/AuthContext";
 import { GlassMetric } from "../Pharmacist/Medicine/CatalogueUI";
 import { getLabTechnicianIdentity } from "./Utils/identity";
 import TodayAttendanceCard from "../Components/Attendance/TodayAttendanceCard";
+import api from "../api";
 
 const glassCardStyle = {
   background: "linear-gradient(135deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.9) 55%, rgba(220,244,240,0.48) 100%)",
@@ -65,6 +67,39 @@ const DIAGNOSTICS_LINKS = [
 export default function LabTechnicianDashboard() {
   const { user } = useAuth();
   const { name } = getLabTechnicianIdentity(user);
+  const [metrics, setMetrics] = useState({
+    laboratoryTests: 0,
+    diagnosticStudies: 0,
+    pendingSamples: 0,
+    reportsCompleted: 0,
+  });
+  const [metricsLoading, setMetricsLoading] = useState(true);
+  const [metricsError, setMetricsError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get("/lab-tests/employee/dashboard")
+      .then(({ data }) => {
+        if (cancelled) return;
+        setMetrics({
+          laboratoryTests: Number(data.laboratoryTests || 0),
+          diagnosticStudies: Number(data.diagnosticStudies || 0),
+          pendingSamples: Number(data.pendingSamples || 0),
+          reportsCompleted: Number(data.reportsCompleted || 0),
+        });
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setMetricsError(error.response?.data?.message || "Could not load dashboard data.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setMetricsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <div className="animate-in fade-in space-y-5">
@@ -123,30 +158,35 @@ export default function LabTechnicianDashboard() {
           label="Laboratory Tests"
           tone="teal"
           trend="Blood & Urine ready"
-          value={0}
+          value={metricsLoading ? "..." : metrics.laboratoryTests}
         />
         <GlassMetric
           icon={Stethoscope}
           label="Diagnostic Studies"
           tone="blue"
           trend="Scan, ECG & X-ray"
-          value={0}
+          value={metricsLoading ? "..." : metrics.diagnosticStudies}
         />
         <GlassMetric
           icon={Droplets}
           label="Pending Samples"
           tone="cyan"
           trend="Awaiting processing"
-          value={0}
+          value={metricsLoading ? "..." : metrics.pendingSamples}
         />
         <GlassMetric
           icon={CheckCircle2}
           label="Reports Completed"
           tone="navyTeal"
           trend="Ready for doctor review"
-          value={0}
+          value={metricsLoading ? "..." : metrics.reportsCompleted}
         />
       </section>
+      {metricsError && (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+          {metricsError}
+        </p>
+      )}
 
       {/* Quick Access Grids */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
