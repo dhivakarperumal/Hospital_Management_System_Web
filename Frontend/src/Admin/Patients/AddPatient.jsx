@@ -1960,19 +1960,78 @@ export default function AddPatient() {
             </div>
 
             <div className="p-6 sm:p-8">
-              <div className="grid gap-3 text-left sm:grid-cols-2">
+              <div role="tablist" aria-label="Registration results" className="mb-5 flex gap-2 border-b border-[var(--color-border)]">
+                {[
+                  ["barcode", "Barcode"],
+                  ["details", "Patient Details"],
+                ].map(([tab, label]) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    id={`patient-success-tab-${tab}`}
+                    aria-selected={successTab === tab}
+                    aria-controls={`patient-success-panel-${tab}`}
+                    onClick={() => setSuccessTab(tab)}
+                    className={`cursor-pointer rounded-t-xl px-4 py-2.5 text-sm font-bold transition ${
+                      successTab === tab
+                        ? "superadmin-shop-view-active"
+                        : "superadmin-text-muted hover:bg-[var(--color-surface-muted)]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <section
+                role="tabpanel"
+                id="patient-success-panel-barcode"
+                aria-labelledby="patient-success-tab-barcode"
+                tabIndex={0}
+                hidden={successTab !== "barcode"}
+                className="superadmin-shop-info-card rounded-2xl border p-4 sm:p-5"
+              >
+                <div className="mb-3 text-center">
+                  <h3 className="superadmin-heading text-sm font-extrabold">Patient Barcode</h3>
+                  <p className="superadmin-text-muted mt-1 text-xs">
+                    Scan this CODE128 barcode to retrieve the patient record.
+                  </p>
+                </div>
+                {successTab === "barcode" && (
+                  <PatientBarcode
+                    value={savedPatient.barcodeValue || savedPatient.patientId}
+                    patientName={[savedPatient.firstName, savedPatient.lastName].filter(Boolean).join(" ")}
+                  />
+                )}
+              </section>
+
+              <section
+                role="tabpanel"
+                id="patient-success-panel-details"
+                aria-labelledby="patient-success-tab-details"
+                tabIndex={0}
+                hidden={successTab !== "details"}
+                className="grid gap-3 text-left sm:grid-cols-2"
+              >
                 {[
                   ["Patient ID", savedPatient.patientId],
                   ["Receipt Number", savedPatient.receiptNumber],
                   ["Hospital ID", savedPatient.hospitalId],
                   ["Registered By", savedPatient.registeredByName || savedPatient.registeredBy],
+                  ["Login Username", savedPatient.loginAccount?.username],
+                  ["Login Email", savedPatient.loginAccount?.email],
+                  ["Login Mobile", savedPatient.loginAccount?.phone],
+                  ["Login Role", savedPatient.loginAccount?.role],
+                  ["Account Status", savedPatient.loginAccount?.status],
+                  ["Initial Password (Mobile)", form.mobileNumber],
                 ].map(([label, value]) => (
                   <div key={label} className="superadmin-shop-info-card rounded-xl border p-4">
                     <p className="superadmin-text-subtle text-[10px] font-bold uppercase tracking-wider">{label}</p>
                     <p className="superadmin-heading mt-1 break-all text-base font-extrabold">{value || "—"}</p>
                   </div>
                 ))}
-              </div>
+              </section>
 
               <div className="mt-7 flex flex-wrap justify-center gap-3">
                 {savedPatient.id && (
