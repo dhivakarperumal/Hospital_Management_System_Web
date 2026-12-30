@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -16,6 +15,7 @@ import {
   LayoutGrid,
   List,
   LoaderCircle,
+  Pencil,
   Phone,
   Pill,
   RefreshCw,
@@ -24,6 +24,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Stethoscope,
+  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -91,6 +92,13 @@ function formatDateTime(value) {
   return Number.isNaN(date.getTime())
     ? "—"
     : date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function formatVisitShort(visitType) {
+  const raw = String(visitType || "").trim();
+  if (!raw) return "—";
+  const match = raw.match(/^([A-Za-z]+)\s*\(/);
+  return match ? match[1] : raw;
 }
 
 function getPatientName(patient) {
@@ -319,6 +327,7 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
   const [assigningPatient, setAssigningPatient] = useState(null);
   const [creatingPrescription, setCreatingPrescription] = useState(false);
   const [prescriptionPatient, setPrescriptionPatient] = useState(null);
+  const [deletingPatientId, setDeletingPatientId] = useState(null);
 
   const refreshPatients = useCallback(async () => {
     setRefreshing(true);
@@ -416,6 +425,42 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
     }
   };
 
+  const updatePatientStatus = async (patient, nextStatus) => {
+    if (!nextStatus || nextStatus === patient.status) return;
+    try {
+      await api.put(`/doctor/patients/${encodeURIComponent(patient.id)}/status`, {
+        newStatus: nextStatus,
+        doctorNotes: patient.doctorNotes || "",
+        followUpDate: patient.followUpDate || "",
+      });
+      setRefreshKey((current) => current + 1);
+      toast.success("Patient status updated.");
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not update patient status.");
+    }
+  };
+
+  const deletePatient = async (patient) => {
+    const name = getPatientName(patient);
+    if (!window.confirm(`Permanently delete ${name} (${patient.patientCode || "patient record"})? This cannot be undone.`)) {
+      return;
+    }
+    setDeletingPatientId(patient.id);
+    try {
+      const { data } = await api.delete(`/doctor/patients/${encodeURIComponent(patient.id)}`);
+      toast.success(data.message || "Patient deleted successfully.");
+      if (patients.length === 1 && page > 1) {
+        setPage((current) => Math.max(current - 1, 1));
+      } else {
+        setRefreshKey((current) => current + 1);
+      }
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not delete patient.");
+    } finally {
+      setDeletingPatientId(null);
+    }
+  };
+
   const openHistory = async (patient) => {
     setHistoryPatient(patient);
     setStatusHistory([]);
@@ -454,7 +499,7 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
   const firstVisible = patients.length ? (page - 1) * PAGE_SIZE + 1 : 0;
   const lastVisible = patients.length ? firstVisible + patients.length - 1 : 0;
 
-  const renderActionButtons = (patient) => {
+  const renderActionButtons = (patient, compact = false) => {
     const name = getPatientName(patient);
     return (
       <div className="superadmin-shop-view-shell inline-flex flex-wrap items-center gap-0.5 rounded-xl border p-1">
@@ -469,61 +514,84 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
         </button>
         <button
           type="button"
-          title="Update status"
-          aria-label={`Update status for ${name}`}
-          onClick={() => openStatusEditor(patient)}
+          title="Edit patient"
+          aria-label={`Edit patient ${name}`}
+          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}/edit`)}
           className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
         >
-          <ClipboardList size={15} />
+          <Pencil size={15} />
         </button>
         <button
           type="button"
-          title="Medication prescription"
-          aria-label={`Create prescription for ${name}`}
-          onClick={() => {
-            setPrescriptionPatient(patient);
-            setCreatingPrescription(true);
-          }}
-          className="superadmin-shop-icon-btn-emerald cursor-pointer rounded-lg p-2 transition"
+          title="Delete patient"
+          aria-label={`Delete patient ${name}`}
+          disabled={deletingPatientId === patient.id}
+          onClick={() => void deletePatient(patient)}
+          className="superadmin-table-action-danger cursor-pointer rounded-lg border p-2 transition disabled:cursor-wait disabled:opacity-50"
         >
-          <Pill size={15} />
+          {deletingPatientId === patient.id ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} />}
         </button>
-        <button
-          type="button"
-          title="Treatment"
-          aria-label={`Open treatment for ${name}`}
-          onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}/treatment`)}
-          className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
-        >
-          <Stethoscope size={15} />
-        </button>
-        <button
-          type="button"
-          title="Assign lab test"
-          aria-label={`Assign lab test for ${name}`}
-          onClick={() => setAssigningPatient(patient)}
-          className="superadmin-shop-icon-btn-emerald cursor-pointer rounded-lg p-2 transition"
-        >
-          <FlaskConical size={15} />
-        </button>
-        <button
-          type="button"
-          title="View lab reports"
-          aria-label={`View lab reports for ${name}`}
-          onClick={() => navigate(`/doctor/lab-reports?patientId=${encodeURIComponent(patient.id)}`)}
-          className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
-        >
-          <FileText size={15} />
-        </button>
-        <button
-          type="button"
-          title="Status history"
-          aria-label={`View status history for ${name}`}
-          onClick={() => void openHistory(patient)}
-          className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
-        >
-          <History size={15} />
-        </button>
+        {!compact && (
+          <>
+            <button
+              type="button"
+              title="Update status notes"
+              aria-label={`Update status notes for ${name}`}
+              onClick={() => openStatusEditor(patient)}
+              className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+            >
+              <ClipboardList size={15} />
+            </button>
+            <button
+              type="button"
+              title="Medication prescription"
+              aria-label={`Create prescription for ${name}`}
+              onClick={() => {
+                setPrescriptionPatient(patient);
+                setCreatingPrescription(true);
+              }}
+              className="superadmin-shop-icon-btn-emerald cursor-pointer rounded-lg p-2 transition"
+            >
+              <Pill size={15} />
+            </button>
+            <button
+              type="button"
+              title="Treatment"
+              aria-label={`Open treatment for ${name}`}
+              onClick={() => navigate(`/doctor/patients/${encodeURIComponent(patient.id)}/treatment`)}
+              className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+            >
+              <Stethoscope size={15} />
+            </button>
+            <button
+              type="button"
+              title="Assign lab test"
+              aria-label={`Assign lab test for ${name}`}
+              onClick={() => setAssigningPatient(patient)}
+              className="superadmin-shop-icon-btn-emerald cursor-pointer rounded-lg p-2 transition"
+            >
+              <FlaskConical size={15} />
+            </button>
+            <button
+              type="button"
+              title="View lab reports"
+              aria-label={`View lab reports for ${name}`}
+              onClick={() => navigate(`/doctor/lab-reports?patientId=${encodeURIComponent(patient.id)}`)}
+              className="superadmin-shop-icon-btn-blue cursor-pointer rounded-lg p-2 transition"
+            >
+              <FileText size={15} />
+            </button>
+            <button
+              type="button"
+              title="Status history"
+              aria-label={`View status history for ${name}`}
+              onClick={() => void openHistory(patient)}
+              className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition"
+            >
+              <History size={15} />
+            </button>
+          </>
+        )}
       </div>
     );
   };
@@ -902,15 +970,15 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
           </div>
         ) : (
           <div className="overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[1040px] table-auto border-separate border-spacing-0 text-left text-sm">
+            <table className="w-full min-w-[1180px] table-auto border-separate border-spacing-0 text-left text-sm">
               <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
                 <tr>
                   <th scope="col" className="whitespace-nowrap px-4 py-4">Patient ID</th>
                   <th scope="col" className="px-4 py-4">Patient</th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-4">Mobile</th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-4">Visit Date</th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-4">Status</th>
-                  <th scope="col" className="px-4 py-4">Lab Tests</th>
+                  <th scope="col" className="px-4 py-4">Department</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-4">Contact</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-4">Type</th>
+                  <th scope="col" className="px-4 py-4">Current / Payment Status</th>
                   <th scope="col" className="whitespace-nowrap px-4 py-4">Actions</th>
                 </tr>
               </thead>
@@ -932,69 +1000,71 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
                           </span>
                           <div className="min-w-0">
                             <p className="superadmin-heading truncate font-extrabold uppercase tracking-tight">{name}</p>
-                            <p className="superadmin-text-muted mt-0.5 truncate text-xs">{patient.department || "—"}</p>
+                            <p className="superadmin-text-muted mt-0.5 truncate text-xs">
+                              {[patient.gender, patient.age ? `${patient.age} yrs` : ""].filter(Boolean).join(" · ") || "—"}
+                            </p>
+                            <span className="superadmin-badge-success mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold">
+                              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+                              Patient {patient.patientStatus || "Active"}
+                            </span>
                           </div>
                         </div>
                       </td>
 
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <p className="superadmin-heading text-xs font-bold">{patient.department || "—"}</p>
+                        <p className="superadmin-text-muted mt-1 text-xs">{patient.doctorName || "—"}</p>
+                      </td>
+
                       <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
                         {patient.mobileNumber ? (
-                          <a
-                            href={`tel:${patient.mobileNumber}`}
-                            className="inline-flex items-center gap-2 hover:text-[var(--color-primary-dark)]"
-                          >
-                            <span className="superadmin-table-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full border">
-                              <Phone size={13} aria-hidden="true" />
-                            </span>
-                            <span className="superadmin-text-body text-xs font-semibold">{patient.mobileNumber}</span>
-                          </a>
+                          <div>
+                            <a
+                              href={`tel:${patient.mobileNumber}`}
+                              className="superadmin-heading inline-flex items-center gap-2 text-xs font-semibold hover:text-[var(--color-primary-dark)]"
+                            >
+                              <span className="superadmin-table-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full border">
+                                <Phone size={13} aria-hidden="true" />
+                              </span>
+                              {patient.mobileNumber}
+                            </a>
+                            <p className="superadmin-text-muted mt-1 pl-10 text-xs">
+                              Reg. {formatDate(patient.registeredAt)}
+                            </p>
+                          </div>
                         ) : (
                           <span className="superadmin-text-muted text-xs">—</span>
                         )}
                       </td>
 
-                      <td className="superadmin-text-body whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 text-xs font-semibold tabular-nums group-last/row:border-b-0">
-                        <span className="inline-flex items-center gap-1.5">
-                          <CalendarDays size={13} className="superadmin-icon-muted" aria-hidden="true" />
-                          {formatDate(patient.statusUpdatedAt)}
-                        </span>
-                      </td>
-
                       <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        <StatusBadge status={patient.status} />
+                        <span className="superadmin-shop-view-shell inline-flex rounded-full border px-3 py-1.5 text-xs font-bold">
+                          {patient.patientType || "—"}
+                        </span>
+                        <p className="superadmin-text-muted mt-1.5 text-xs">{formatVisitShort(patient.visitType)}</p>
                       </td>
 
                       <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        {patient.labAssignments?.length ? (
-                          <div className="min-w-44 space-y-1.5">
-                            {groupLabAssignmentsByTechnician(patient.labAssignments).map((technician, index) => (
-                              <div
-                                key={`${technician.employeeName || "lab-technician"}-${index}`}
-                                className="superadmin-shop-info-card rounded-xl border px-2.5 py-2"
-                              >
-                                <p className="superadmin-heading text-[11px] font-bold">
-                                  {technician.employeeName || "Name unavailable"}
-                                </p>
-                                <div className="mt-1 flex flex-wrap gap-1">
-                                  {technician.statuses.map(({ label, status }) => (
-                                    <span
-                                      key={label}
-                                      className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold ${getLabTestStatusClass(status)}`}
-                                    >
-                                      {label}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="superadmin-text-muted text-xs">No lab tests</span>
-                        )}
+                        <label className="sr-only" htmlFor={`patient-status-${patient.id}`}>
+                          Current status for {name}
+                        </label>
+                        <CustomSelect
+                          id={`patient-status-${patient.id}`}
+                          value={patient.status || "Registered"}
+                          onChange={(event) => void updatePatientStatus(patient, event.target.value)}
+                          className="superadmin-profile-input min-h-10 w-full min-w-52 cursor-pointer rounded-xl border px-3 text-xs font-bold outline-none transition"
+                        >
+                          {PATIENT_STATUSES.map((status) => (
+                            <option key={status} value={status}>{status}</option>
+                          ))}
+                        </CustomSelect>
+                        <p className="superadmin-text-muted mt-1.5 text-xs">
+                          Payment: {patient.paymentStatus || "Pending"}
+                        </p>
                       </td>
 
                       <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        {renderActionButtons(patient)}
+                        {renderActionButtons(patient, true)}
                       </td>
                     </tr>
                   );

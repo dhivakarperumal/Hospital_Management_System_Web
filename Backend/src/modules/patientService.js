@@ -1,5 +1,6 @@
 const { randomUUID } = require("node:crypto");
 const { allocateBedOnConnection } = require("./roomBedService");
+const { ASSIGNED_TO_DOCTOR, doctorAssignmentValues } = require("./patientAssignment");
 
 function parsePatientRow(row) {
   const patientData = typeof row.patient_data === "string"
@@ -47,6 +48,22 @@ function validatePatient(body) {
     return { error: "Enter a valid patient email address.", status: 400 };
   }
   return null;
+}
+
+async function getDoctorContext(pool, actorUserId) {
+  const [users] = await pool.execute(
+    `SELECT u.user_id, u.hospital_id, u.username,
+            COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''), u.username) AS doctor_name
+     FROM users u
+     LEFT JOIN hospital_employees e ON e.user_id = u.id
+     WHERE u.user_id = ? AND u.status = 'active' AND LOWER(u.role) = 'doctor' LIMIT 1`,
+    [actorUserId],
+  );
+  if (!users[0]) return { error: "The doctor account was not found.", status: 401 };
+  if (!users[0].hospital_id) {
+    return { error: "Your doctor account is not associated with a hospital branch.", status: 403 };
+  }
+  return users[0];
 }
 
 async function resolveDoctorAssignment(executor, hospitalId, body) {
@@ -400,34 +417,59 @@ function createPatientService(pool) {
       return { patient: updatedPatient };
     },
 
-    async update(id, body, actorUserId) {
-      const patientId = Number(id);
-      if (!Number.isSafeInteger(patientId) || patientId < 1) {
+    async update(id, body, actorUserId, options = {}) {
+      const assignedDoctorOnly = Boolean(options.assignedDoctorOnly);
+      let patientId = Number(id);
+      if (!assignedDoctorOnly && (!Number.isSafeInteger(patientId) || patientId < 1)) {
         return { error: "Invalid patient ID.", status: 400 };
       }
       const validationError = validatePatient(body);
       if (validationError) return validationError;
       const email = String(body.email || "").trim();
 
-      const [users] = await pool.execute(
-        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
-        [actorUserId],
-      );
-      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
-      if (!users[0].hospital_id) {
-        return { error: "Your account is not associated with a hospital.", status: 403 };
+      let hospitalId;
+      let doctor;
+      if (assignedDoctorOnly) {
+        doctor = await getDoctorContext(pool, actorUserId);
+        if (doctor.error) return doctor;
+        hospitalId = doctor.hospital_id;
+      } else {
+        const [users] = await pool.execute(
+          "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+          [actorUserId],
+        );
+        if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+        if (!users[0].hospital_id) {
+          return { error: "Your account is not associated with a hospital.", status: 403 };
+        }
+        hospitalId = users[0].hospital_id;
       }
 
+      const patientLookup = assignedDoctorOnly
+        ? `SELECT p.id, p.patient_uuid, p.patient_code, p.receipt_number, p.hospital_id, p.registered_by, p.created_by, p.updated_by,
+                  p.patient_type, p.first_name, p.last_name, p.mobile_number, p.email, p.patient_data, p.created_at
+           FROM patients p
+           WHERE p.patient_uuid = ? AND p.hospital_id = ? AND ${ASSIGNED_TO_DOCTOR} LIMIT 1`
+        : `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by,
+                  patient_type, first_name, last_name, mobile_number, email, patient_data, created_at
+           FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`;
+      const patientLookupValues = assignedDoctorOnly
+        ? [id, hospitalId, ...doctorAssignmentValues(doctor)]
+        : [patientId, hospitalId];
       const [rows] = await pool.execute(
-        `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by,
-                patient_type, first_name, last_name, mobile_number, email, patient_data, created_at
-         FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
-        [patientId, users[0].hospital_id],
+        patientLookup,
+        patientLookupValues,
       );
       if (!rows[0]) return null;
+      patientId = Number(rows[0].id);
 
       const current = parsePatientRow(rows[0]);
-      const doctorAssignment = await resolveDoctorAssignment(pool, users[0].hospital_id, body);
+      const doctorAssignment = assignedDoctorOnly
+        ? {
+            ...(current.doctorId ? { doctorId: current.doctorId } : {}),
+            doctorName: current.doctorName || doctor.doctor_name,
+          }
+        : await resolveDoctorAssignment(pool, hospitalId, body);
       if (doctorAssignment?.error) return doctorAssignment;
       const currentVisitType = String(current.visitType || "").trim();
       const nextVisitType = String(body.visitType || "").trim();
@@ -461,74 +503,120 @@ function createPatientService(pool) {
         mobileNumber: String(body.mobileNumber).trim(),
         email,
       };
-      await pool.execute(
-        `UPDATE patients
-         SET patient_type = ?, first_name = ?, last_name = ?, mobile_number = ?,
-             email = ?, patient_data = ?, updated_by = ?
-         WHERE id = ? AND hospital_id = ?`,
-        [
-          patientData.patientType,
-          patientData.firstName,
-          patientData.lastName,
-          patientData.mobileNumber,
-          email || null,
-          JSON.stringify(patientData),
-          actorUserId,
-          patientId,
-          users[0].hospital_id,
-        ],
-      );
+      const updateSql = assignedDoctorOnly
+        ? `UPDATE patients p
+           SET patient_type = ?, first_name = ?, last_name = ?, mobile_number = ?,
+               email = ?, patient_data = ?, updated_by = ?
+           WHERE p.id = ? AND p.hospital_id = ? AND ${ASSIGNED_TO_DOCTOR}`
+        : `UPDATE patients
+           SET patient_type = ?, first_name = ?, last_name = ?, mobile_number = ?,
+               email = ?, patient_data = ?, updated_by = ?
+           WHERE id = ? AND hospital_id = ?`;
+      const updateValues = [
+        patientData.patientType,
+        patientData.firstName,
+        patientData.lastName,
+        patientData.mobileNumber,
+        email || null,
+        JSON.stringify(patientData),
+        actorUserId,
+        patientId,
+        hospitalId,
+        ...(assignedDoctorOnly ? doctorAssignmentValues(doctor) : []),
+      ];
+      const [result] = await pool.execute(updateSql, updateValues);
+      if (!result.affectedRows) return null;
       return { patient: patientData };
     },
 
-    async remove(id, actorUserId) {
-      const patientId = Number(id);
-      if (!Number.isSafeInteger(patientId) || patientId < 1) {
-        return { error: "Invalid patient ID.", status: 400 };
-      }
-      const [users] = await pool.execute(
-        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
-        [actorUserId],
-      );
-      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
-      if (!users[0].hospital_id) {
-        return { error: "Your account is not associated with a hospital.", status: 403 };
+    async remove(id, actorUserId, options = {}) {
+      const assignedDoctorOnly = Boolean(options.assignedDoctorOnly);
+      let patientId = Number(id);
+      let hospitalId;
+      let doctor;
+      if (assignedDoctorOnly) {
+        doctor = await getDoctorContext(pool, actorUserId);
+        if (doctor.error) return doctor;
+        hospitalId = doctor.hospital_id;
+      } else {
+        if (!Number.isSafeInteger(patientId) || patientId < 1) {
+          return { error: "Invalid patient ID.", status: 400 };
+        }
+        const [users] = await pool.execute(
+          "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+          [actorUserId],
+        );
+        if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+        if (!users[0].hospital_id) {
+          return { error: "Your account is not associated with a hospital.", status: 403 };
+        }
+        hospitalId = users[0].hospital_id;
       }
       const [patients] = await pool.execute(
-        "SELECT patient_uuid FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1",
-        [patientId, users[0].hospital_id],
+        assignedDoctorOnly
+          ? `SELECT p.id, p.patient_uuid FROM patients p
+             WHERE p.patient_uuid = ? AND p.hospital_id = ? AND ${ASSIGNED_TO_DOCTOR} LIMIT 1`
+          : "SELECT patient_uuid FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1",
+        assignedDoctorOnly
+          ? [id, hospitalId, ...doctorAssignmentValues(doctor)]
+          : [patientId, hospitalId],
       );
       if (!patients[0]) return null;
+      patientId = Number(patients[0].id || patientId);
+      const patientUuid = patients[0].patient_uuid;
       const [allocations] = await pool.execute(
         "SELECT id FROM bed_allocations WHERE hospital_id = (SELECT hospital_uuid FROM hospital_branches WHERE id = ?) AND patient_id = ? LIMIT 1",
-        [users[0].hospital_id, patients[0].patient_uuid],
+        [hospitalId, patientUuid],
       );
       if (allocations[0]) {
         return { error: "This patient has bed allocation history and cannot be deleted.", status: 409 };
       }
-      const [result] = await pool.execute(
-        "DELETE FROM patients WHERE id = ? AND hospital_id = ?",
-        [patientId, users[0].hospital_id],
-      );
+      const deleteSql = assignedDoctorOnly
+        ? `DELETE p FROM patients p
+           WHERE p.id = ? AND p.hospital_id = ? AND ${ASSIGNED_TO_DOCTOR}`
+        : "DELETE FROM patients WHERE id = ? AND hospital_id = ?";
+      const deleteValues = [
+        patientId,
+        hospitalId,
+        ...(assignedDoctorOnly ? doctorAssignmentValues(doctor) : []),
+      ];
+      const [result] = await pool.execute(deleteSql, deleteValues);
       return result.affectedRows > 0 ? { deleted: true } : null;
     },
 
-    async get(id, actorUserId) {
-      const patientId = Number(id);
-      if (!Number.isSafeInteger(patientId) || patientId < 1) return null;
-      const [users] = await pool.execute(
-        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
-        [actorUserId],
-      );
-      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
-      if (!users[0].hospital_id) {
-        return { error: "Your account is not associated with a hospital.", status: 403 };
+    async get(id, actorUserId, options = {}) {
+      const assignedDoctorOnly = Boolean(options.assignedDoctorOnly);
+      let patientId = Number(id);
+      let hospitalId;
+      let doctor;
+      if (assignedDoctorOnly) {
+        doctor = await getDoctorContext(pool, actorUserId);
+        if (doctor.error) return doctor;
+        hospitalId = doctor.hospital_id;
+      } else {
+        if (!Number.isSafeInteger(patientId) || patientId < 1) return null;
+        const [users] = await pool.execute(
+          "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+          [actorUserId],
+        );
+        if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+        if (!users[0].hospital_id) {
+          return { error: "Your account is not associated with a hospital.", status: 403 };
+        }
+        hospitalId = users[0].hospital_id;
       }
       const [rows] = await pool.execute(
-        `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
-                first_name, last_name, mobile_number, email, patient_data, created_at
-         FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
-        [patientId, users[0].hospital_id],
+        assignedDoctorOnly
+          ? `SELECT p.id, p.patient_uuid, p.patient_code, p.receipt_number, p.hospital_id, p.registered_by, p.created_by, p.updated_by,
+                    p.patient_type, p.first_name, p.last_name, p.mobile_number, p.email, p.patient_data, p.created_at
+             FROM patients p
+             WHERE p.patient_uuid = ? AND p.hospital_id = ? AND ${ASSIGNED_TO_DOCTOR} LIMIT 1`
+          : `SELECT id, patient_uuid, patient_code, receipt_number, hospital_id, registered_by, created_by, updated_by, patient_type,
+                    first_name, last_name, mobile_number, email, patient_data, created_at
+             FROM patients WHERE id = ? AND hospital_id = ? LIMIT 1`,
+        assignedDoctorOnly
+          ? [id, hospitalId, ...doctorAssignmentValues(doctor)]
+          : [patientId, hospitalId],
       );
       return rows[0] ? parsePatientRow(rows[0]) : null;
     },

@@ -27,6 +27,9 @@ function createPatientRouter(controller, appointmentAccess) {
   router.delete("/admin/patients/:id", requireAdmin, controller.remove);
   router.post("/admin/patients", appointmentAccess, controller.create);
   router.post("/doctor/patients", requireDoctor, controller.createForDoctor);
+  router.get("/doctor/patients/:id", requireDoctor, controller.getForDoctor);
+  router.put("/doctor/patients/:id", requireDoctor, controller.updateForDoctor);
+  router.delete("/doctor/patients/:id", requireDoctor, controller.removeForDoctor);
   return router;
 }
 

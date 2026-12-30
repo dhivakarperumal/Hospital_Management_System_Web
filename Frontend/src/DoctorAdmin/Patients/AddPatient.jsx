@@ -572,7 +572,7 @@ export default function AddPatient({ doctorMode = false }) {
   useEffect(() => {
     if (!id) return undefined;
     const controller = new AbortController();
-    api.get(`/admin/patients/${id}`, { signal: controller.signal })
+    api.get(`${doctorMode ? "/doctor/patients" : "/admin/patients"}/${id}`, { signal: controller.signal })
       .then(({ data }) => {
         const patient = data?.patient;
         if (!patient) throw new Error("Patient record was not returned.");
@@ -607,7 +607,7 @@ export default function AddPatient({ doctorMode = false }) {
         });
       });
     return () => controller.abort();
-  }, [id]);
+  }, [doctorMode, id]);
 
   const activeIndex = SECTIONS.findIndex((section) => section.id === activeSection);
   const currentSection = SECTIONS[activeIndex] || SECTIONS[0];
@@ -894,7 +894,7 @@ export default function AddPatient({ doctorMode = false }) {
         },
       };
       const { data } = isEditing
-        ? await api.put(`/admin/patients/${id}`, payload)
+        ? await api.put(`${doctorMode ? "/doctor/patients" : "/admin/patients"}/${id}`, payload)
         : await api.post(doctorMode ? "/doctor/patients" : "/admin/patients", payload);
       if (isEditing) {
         toast.success(data.message || "Patient updated successfully.");

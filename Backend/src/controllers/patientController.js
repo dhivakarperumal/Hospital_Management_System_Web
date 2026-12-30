@@ -34,6 +34,16 @@ function createPatientController(service) {
         next(error);
       }
     },
+    async getForDoctor(request, response, next) {
+      try {
+        const result = await service.get(request.params.id, request.auth.user_id, { assignedDoctorOnly: true });
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        if (!result) return response.status(404).json({ message: "Assigned patient not found." });
+        return response.json({ patient: result });
+      } catch (error) {
+        return next(error);
+      }
+    },
     async update(request, response, next) {
       try {
         const actorUserId = request.auth.user_id;
@@ -43,6 +53,21 @@ function createPatientController(service) {
         const result = await service.update(request.params.id, request.body || {}, actorUserId);
         if (result?.error) return response.status(result.status || 400).json({ message: result.error });
         if (!result) return response.status(404).json({ message: "Patient not found." });
+        return response.json({ message: "Patient updated successfully.", patient: result.patient });
+      } catch (error) {
+        return next(error);
+      }
+    },
+    async updateForDoctor(request, response, next) {
+      try {
+        const result = await service.update(
+          request.params.id,
+          request.body || {},
+          request.auth.user_id,
+          { assignedDoctorOnly: true },
+        );
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        if (!result) return response.status(404).json({ message: "Assigned patient not found." });
         return response.json({ message: "Patient updated successfully.", patient: result.patient });
       } catch (error) {
         return next(error);
@@ -71,6 +96,20 @@ function createPatientController(service) {
         const result = await service.remove(request.params.id, actorUserId);
         if (result?.error) return response.status(result.status || 400).json({ message: result.error });
         if (!result) return response.status(404).json({ message: "Patient not found." });
+        return response.json({ message: "Patient deleted successfully." });
+      } catch (error) {
+        return next(error);
+      }
+    },
+    async removeForDoctor(request, response, next) {
+      try {
+        const result = await service.remove(
+          request.params.id,
+          request.auth.user_id,
+          { assignedDoctorOnly: true },
+        );
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        if (!result) return response.status(404).json({ message: "Assigned patient not found." });
         return response.json({ message: "Patient deleted successfully." });
       } catch (error) {
         return next(error);
