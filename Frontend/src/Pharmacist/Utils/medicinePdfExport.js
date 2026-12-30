@@ -179,7 +179,7 @@ function renderMedicineCard(medicine, index) {
     </article>`;
 }
 
-export function exportMedicinesPdf(medicines, filters = {}) {
+export function exportMedicinesPdf(medicines) {
   const logoUrl = new URL("images/logo.png", document.baseURI).href;
   const generatedAt = new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
@@ -188,19 +188,6 @@ export function exportMedicinesPdf(medicines, filters = {}) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date());
-
-  const totalUnits = medicines.reduce((sum, item) => sum + Number(item.stock ?? item.stockQuantity ?? 0), 0);
-  const inStockCount = medicines.filter((item) => Number(item.stock ?? item.stockQuantity ?? 0) > 0).length;
-  const lowStockCount = medicines.filter((item) => item.status === "Low Stock").length;
-  const expiredCount = medicines.filter((item) => item.status === "Expired").length;
-
-  const activeFilters = [
-    filters.query ? `Search: "${filters.query}"` : null,
-    filters.category ? `Category: ${filters.category}` : null,
-    filters.type ? `Type: ${filters.type}` : null,
-    filters.status ? `Status: ${filters.status}` : null,
-    filters.sort && filters.sort !== "recent" ? `Sort: ${filters.sort}` : null,
-  ].filter(Boolean);
 
   const cardsHtml = medicines.length
     ? medicines.map((medicine, index) => renderMedicineCard(medicine, index)).join("")
@@ -290,50 +277,6 @@ export function exportMedicinesPdf(medicines, filters = {}) {
         color: #082B59;
         font-size: 12px;
         display: block;
-      }
-
-      .filters-bar {
-        margin-top: 9px;
-        padding: 6px 10px;
-        background: #f1f5f9;
-        border-left: 3px solid #00877F;
-        font-size: 9px;
-        color: #334155;
-      }
-
-      .summary-grid {
-        display: table;
-        width: 100%;
-        table-layout: fixed;
-        border-collapse: separate;
-        border-spacing: 6px 0;
-        margin: 10px -6px 12px -6px;
-      }
-
-      .summary-cell {
-        display: table-cell;
-        padding: 7px 10px;
-        border: 1px solid #cbd5e1;
-        border-top: 3px solid #082B59;
-        background: #f8fafc;
-      }
-
-      .summary-cell.accent-teal { border-top-color: #00877F; }
-      .summary-cell.accent-blue { border-top-color: #087EBD; }
-
-      .summary-label {
-        font-size: 7.5px;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: #64748b;
-      }
-
-      .summary-value {
-        margin-top: 2px;
-        font-size: 14px;
-        font-weight: 800;
-        color: #082B59;
       }
 
       .med-card {
@@ -668,34 +611,6 @@ export function exportMedicinesPdf(medicines, filters = {}) {
           <div>Format: A4 Portrait</div>
         </div>
       </header>
-
-      <div class="filters-bar">
-        <strong>Applied Filters:</strong>
-        ${activeFilters.length ? escapeHtml(activeFilters.join("  ·  ")) : "None (All medicines)"}
-      </div>
-
-      <section class="summary-grid">
-        <div class="summary-cell accent-teal">
-          <div class="summary-label">Total Listed</div>
-          <div class="summary-value">${medicines.length}</div>
-        </div>
-        <div class="summary-cell accent-blue">
-          <div class="summary-label">In Stock</div>
-          <div class="summary-value">${inStockCount}</div>
-        </div>
-        <div class="summary-cell">
-          <div class="summary-label">Total Units</div>
-          <div class="summary-value">${totalUnits.toLocaleString("en-IN")}</div>
-        </div>
-        <div class="summary-cell accent-blue">
-          <div class="summary-label">Low Stock (&lt; 20)</div>
-          <div class="summary-value">${lowStockCount}</div>
-        </div>
-        <div class="summary-cell accent-teal">
-          <div class="summary-label">Expired</div>
-          <div class="summary-value">${expiredCount}</div>
-        </div>
-      </section>
 
       ${cardsHtml}
 

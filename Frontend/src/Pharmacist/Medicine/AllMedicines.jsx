@@ -566,7 +566,7 @@ export default function AllMedicines() {
       setNotice("No medicines available to export.");
       return;
     }
-    exportMedicinesPdf(filteredMedicines, { query, category, type, status, sort });
+    exportMedicinesPdf(filteredMedicines);
   };
 
   const handleImport = (event) => {
