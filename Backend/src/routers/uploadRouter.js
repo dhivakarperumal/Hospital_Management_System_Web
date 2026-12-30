@@ -135,19 +135,19 @@ function createUploadRouter(authService, appointmentAccess, equipmentAccess) {
     "/medicine-categories/upload-image",
     requireAuthentication,
     requirePharmacistAccess,
-    createUploadHandler({ field: "image", maxCount: 1, category: "medicine-categories" }),
+    createUploadHandler({ field: "image", maxCount: 1, category: "Pharmacist/medicine-categories" }),
   );
   router.post(
     "/medicine-types/upload-image",
     requireAuthentication,
     requirePharmacistAccess,
-    createUploadHandler({ field: "image", maxCount: 1, category: "medicine-types" }),
+    createUploadHandler({ field: "image", maxCount: 1, category: "Pharmacist/medicine-types" }),
   );
   router.post(
     "/medicines/upload-images",
     requireAuthentication,
     requirePharmacistAccess,
-    createUploadHandler({ field: "images", maxCount: 10, category: "medicines" }),
+    createUploadHandler({ field: "images", maxCount: 10, category: "Pharmacist/medicines" }),
   );
   router.post(
     "/prescriptions/upload-image",
