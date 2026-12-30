@@ -118,6 +118,7 @@ export default function AdminLeaveManagement() {
   const [requestSearch, setRequestSearch] = useState("");
   const [requestStatusFilter, setRequestStatusFilter] = useState("All");
   const [requestTypeFilter, setRequestTypeFilter] = useState("All");
+  const [selectedRequestEmployeeId, setSelectedRequestEmployeeId] = useState("");
   const [assignmentOpen, setAssignmentOpen] = useState(false);
   const [assignmentMode, setAssignmentMode] = useState("common");
   const [popupEmployeeSearch, setPopupEmployeeSearch] = useState("");
@@ -220,6 +221,9 @@ export default function AdminLeaveManagement() {
       const typeMatches =
         requestTypeFilter === "All" ||
         leave.leave_type === requestTypeFilter;
+      const employeeMatches =
+        !selectedRequestEmployeeId ||
+        String(leave.employee_id) === String(selectedRequestEmployeeId);
       const searchMatches =
         !query ||
         [
@@ -230,7 +234,13 @@ export default function AdminLeaveManagement() {
           leave.reason,
           leave.hospital_name,
         ].some((value) => String(value || "").toLowerCase().includes(query));
-      return hospitalMatches && statusMatches && typeMatches && searchMatches;
+      return (
+        hospitalMatches &&
+        statusMatches &&
+        typeMatches &&
+        employeeMatches &&
+        searchMatches
+      );
     });
   }, [
     data.leaves,
@@ -238,6 +248,7 @@ export default function AdminLeaveManagement() {
     requestSearch,
     requestStatusFilter,
     requestTypeFilter,
+    selectedRequestEmployeeId,
   ]);
 
   const leaveTypes = useMemo(
@@ -247,6 +258,11 @@ export default function AdminLeaveManagement() {
         ...new Set((data.leaves || []).map((leave) => leave.leave_type).filter(Boolean)),
       ],
     [data.leaves],
+  );
+
+  const selectedRequestEmployee = (data.employees || []).find(
+    (employee) =>
+      String(employee.id) === String(selectedRequestEmployeeId),
   );
 
   const stats = useMemo(() => {
@@ -443,12 +459,32 @@ export default function AdminLeaveManagement() {
           </div>
           <div className="max-h-[760px] space-y-2 overflow-y-auto p-3">
             {employees.map((employee) => (
-              <div key={employee.id} className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-white px-3 py-2 transition hover:border-teal-200 hover:bg-teal-50/30">
+              <div
+                key={employee.id}
+                onClick={() =>
+                  setSelectedRequestEmployeeId(
+                    String(selectedRequestEmployeeId) === String(employee.id)
+                      ? ""
+                      : String(employee.id),
+                  )
+                }
+                className={`grid min-h-[58px] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border bg-white px-3 py-2 transition hover:border-teal-200 hover:bg-teal-50/30 ${
+                  String(selectedRequestEmployeeId) === String(employee.id)
+                    ? "border-[#00877F] bg-teal-50"
+                    : "border-[var(--color-border)]"
+                }`}
+              >
                 <div className="min-w-0">
                   <p className="superadmin-heading truncate font-extrabold">{employee.first_name} {employee.last_name}</p>
-                  <span className="superadmin-table-pill mt-1 inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold">{roleLabel(employee.effective_role)}</span>
+                  <span className="mt-1 inline-flex shrink-0 rounded-full border border-[#082B59] bg-[#082B59] px-2 py-0.5 text-[10px] font-bold text-white">{roleLabel(employee.effective_role)}</span>
                 </div>
-                <button onClick={() => openAssignment(employee)} className="superadmin-action-pill inline-flex shrink-0 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition">
+                <button
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openAssignment(employee);
+                  }}
+                  className="superadmin-action-pill inline-flex shrink-0 cursor-pointer rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition"
+                >
                   {data.readOnly ? "View" : "Assign leave"}
                 </button>
               </div>
@@ -463,6 +499,14 @@ export default function AdminLeaveManagement() {
           <div>
             <h2 className="font-black text-[#082B59]">Leave Requests</h2>
             <p className="mt-1 text-xs text-slate-500">Review submitted requests and update pending status.</p>
+            {selectedRequestEmployee && (
+              <button
+                onClick={() => setSelectedRequestEmployeeId("")}
+                className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-[11px] font-bold text-teal-700"
+              >
+                Showing {selectedRequestEmployee.first_name} {selectedRequestEmployee.last_name} · Clear
+              </button>
+            )}
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
             <div className="relative">
