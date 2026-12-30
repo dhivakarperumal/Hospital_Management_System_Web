@@ -34,6 +34,16 @@ function createPatientController(service) {
         next(error);
       }
     },
+    async getByBarcode(request, response, next) {
+      try {
+        const result = await service.getByBarcode(request.params.barcode, request.auth.user_id);
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        if (!result) return response.status(404).json({ message: "Patient not found." });
+        return response.json({ patient: result });
+      } catch (error) {
+        return next(error);
+      }
+    },
     async getForDoctor(request, response, next) {
       try {
         const result = await service.get(request.params.id, request.auth.user_id, { assignedDoctorOnly: true });

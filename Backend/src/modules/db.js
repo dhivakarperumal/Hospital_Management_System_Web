@@ -3540,6 +3540,7 @@ async function initializeDatabase(pool) {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       patient_uuid CHAR(36) NOT NULL UNIQUE,
       patient_code VARCHAR(24) NULL UNIQUE,
+      barcode_value VARCHAR(24) NULL,
       receipt_number VARCHAR(24) NULL UNIQUE,
       hospital_id BIGINT UNSIGNED NOT NULL,
       registered_by VARCHAR(255) NOT NULL,
@@ -3577,6 +3578,25 @@ async function initializeDatabase(pool) {
   );
   if (!patientUuidIndexes.length) {
     await pool.query("ALTER TABLE patients ADD UNIQUE KEY patients_uuid_unique (patient_uuid)");
+  }
+  const [patientBarcodeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients' AND COLUMN_NAME = 'barcode_value'`,
+  );
+  if (!patientBarcodeColumns.length) {
+    await pool.query("ALTER TABLE patients ADD COLUMN barcode_value VARCHAR(24) NULL AFTER patient_code");
+  }
+  await pool.query(
+    "UPDATE patients SET barcode_value = patient_code WHERE barcode_value IS NULL AND patient_code IS NOT NULL",
+  );
+  const [patientBarcodeIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients'
+       AND INDEX_NAME = 'patients_barcode_value_unique'`,
+  );
+  if (!patientBarcodeIndexes.length) {
+    await pool.query("ALTER TABLE patients ADD UNIQUE KEY patients_barcode_value_unique (barcode_value)");
   }
   const [patientClinicalStatusColumns] = await pool.execute(
     `SELECT COLUMN_NAME

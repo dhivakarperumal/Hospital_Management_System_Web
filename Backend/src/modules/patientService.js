@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const bcrypt = require("bcryptjs");
 const { allocateBedOnConnection } = require("./roomBedService");
 const { ASSIGNED_TO_DOCTOR, doctorAssignmentValues } = require("./patientAssignment");
 
@@ -11,6 +12,7 @@ function parsePatientRow(row) {
     id: Number(row.id),
     patientUuid: row.patient_uuid,
     patientId: row.patient_code,
+    barcodeValue: row.barcode_value || row.patient_code,
     receiptNumber: row.receipt_number,
     hospitalId: Number(row.hospital_id),
     registeredBy: row.registered_by,
@@ -44,8 +46,22 @@ function validatePatient(body) {
   }
 
   const email = String(body.email || "").trim();
+  const createLoginAccount = body.createLoginAccount === true;
+  if (createLoginAccount && !email) {
+    return { error: "Patient email is required to create a login account.", status: 400 };
+  }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { error: "Enter a valid patient email address.", status: 400 };
+  }
+  if (createLoginAccount) {
+    const username = String(body.loginUsername || `${body.firstName} ${body.lastName}`).trim();
+    if (!username || username.length > 120) {
+      return { error: "Enter a login username between 1 and 120 characters.", status: 400 };
+    }
+    const accountStatus = String(body.loginAccountStatus || "active").trim().toLowerCase();
+    if (!["active", "inactive"].includes(accountStatus)) {
+      return { error: "Select a valid login account status.", status: 400 };
+    }
   }
   return null;
 }
@@ -100,7 +116,11 @@ function createPatientService(pool) {
       if (needsBed && !body.bedAllocation) {
         return { error: "Select an available floor, room, and bed for this inpatient admission.", status: 400 };
       }
-      const email = String(body.email || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const mobileNumber = String(body.mobileNumber || "").trim();
+      const createLoginAccount = body.createLoginAccount === true;
+      const loginUsername = String(body.loginUsername || `${body.firstName} ${body.lastName}`).trim();
+      const loginAccountStatus = String(body.loginAccountStatus || "active").trim().toLowerCase();
 
       const connection = await pool.getConnection();
       let transactionStarted = false;
@@ -139,9 +159,57 @@ function createPatientService(pool) {
           transactionStarted = false;
           return doctorAssignment;
         }
+        let customerUserId = null;
+        let loginAccount = null;
+        if (createLoginAccount) {
+          const [existingAccounts] = await connection.execute(
+            "SELECT user_id FROM users WHERE email = ? OR phone = ? LIMIT 1",
+            [email, mobileNumber],
+          );
+          if (existingAccounts[0]) {
+            await connection.rollback();
+            transactionStarted = false;
+            return { error: "A login account already exists with this email address or mobile number.", status: 409 };
+          }
+          customerUserId = randomUUID();
+          const passwordHash = await bcrypt.hash(mobileNumber, 12);
+          await connection.execute(
+            `INSERT INTO users (
+              user_id, username, email, phone, password_hash, role, status, created_by, updated_by
+            ) VALUES (?, ?, ?, ?, ?, 'customer', ?, ?, ?)`,
+            [
+              customerUserId,
+              loginUsername,
+              email,
+              mobileNumber,
+              passwordHash,
+              loginAccountStatus,
+              actorUserId,
+              actorUserId,
+            ],
+          );
+          loginAccount = {
+            username: loginUsername,
+            email,
+            phone: mobileNumber,
+            role: "customer",
+            status: loginAccountStatus,
+          };
+        }
+        const patientFields = { ...body };
+        delete patientFields.password;
+        delete patientFields.loginPassword;
+        delete patientFields.initialPassword;
+        delete patientFields.createLoginAccount;
         const patientData = {
-          ...body,
+          ...patientFields,
           ...doctorAssignment,
+          ...(customerUserId ? {
+            customerUserId,
+            loginRole: "customer",
+            loginAccountStatus,
+            loginAccount,
+          } : {}),
           patientUuid: randomUUID(),
           registeredBy: actorUserId,
           registeredByName: users[0].username,
@@ -163,19 +231,24 @@ function createPatientService(pool) {
             String(body.patientType).trim(),
             String(body.firstName).trim(),
             String(body.lastName).trim(),
-            String(body.mobileNumber).trim(),
+            mobileNumber,
             email || null,
             JSON.stringify(patientData),
           ],
         );
 
         const patientId = Number(result.insertId);
-        const patientCode = `PAT${String(patientId).padStart(3, "0")}`;
+        const patientCode = `PAT${String(patientId).padStart(5, "0")}`;
         const receiptNumber = `RCT${String(patientId).padStart(3, "0")}`;
-        const finalPatientData = { ...patientData, patientId: patientCode, receiptNumber };
+        const finalPatientData = {
+          ...patientData,
+          patientId: patientCode,
+          barcodeValue: patientCode,
+          receiptNumber,
+        };
         await connection.execute(
-          "UPDATE patients SET patient_code = ?, receipt_number = ?, patient_data = ? WHERE id = ?",
-          [patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
+          "UPDATE patients SET patient_code = ?, barcode_value = ?, receipt_number = ?, patient_data = ? WHERE id = ?",
+          [patientCode, patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
         );
         await connection.execute(
           `UPDATE patients SET status_history = ?
@@ -230,6 +303,12 @@ function createPatientService(pool) {
         };
       } catch (error) {
         if (transactionStarted) await connection.rollback();
+        if (
+          error.code === "ER_DUP_ENTRY"
+          && /users_(email|phone)_unique/.test(String(error.message || ""))
+        ) {
+          return { error: "A login account already exists with this email address or mobile number.", status: 409 };
+        }
         throw error;
       } finally {
         connection.release();
@@ -582,6 +661,29 @@ function createPatientService(pool) {
       ];
       const [result] = await pool.execute(deleteSql, deleteValues);
       return result.affectedRows > 0 ? { deleted: true } : null;
+    },
+
+    async getByBarcode(barcode, actorUserId) {
+      const barcodeValue = String(barcode || "").trim().toUpperCase();
+      if (!/^PAT\d{3,}$/.test(barcodeValue)) return null;
+      const [users] = await pool.execute(
+        "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
+        [actorUserId],
+      );
+      if (!users[0]) return { error: "The authenticated user account was not found.", status: 401 };
+      if (!users[0].hospital_id) {
+        return { error: "Your account is not associated with a hospital.", status: 403 };
+      }
+      const [rows] = await pool.execute(
+        `SELECT id, patient_uuid, patient_code, barcode_value, receipt_number, hospital_id,
+                registered_by, created_by, updated_by, patient_type, first_name, last_name,
+                mobile_number, email, patient_data, created_at
+         FROM patients
+         WHERE hospital_id = ? AND (barcode_value = ? OR patient_code = ?)
+         LIMIT 1`,
+        [users[0].hospital_id, barcodeValue, barcodeValue],
+      );
+      return rows[0] ? parsePatientRow(rows[0]) : null;
     },
 
     async get(id, actorUserId, options = {}) {

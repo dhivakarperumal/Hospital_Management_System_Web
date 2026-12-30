@@ -1583,6 +1583,10 @@ body{
 
 /* Print Specific Styles for Invoices */
 @media print {
+  @page {
+    size: 75mm 45mm;
+    margin: 3mm;
+  }
 
   /* Hide all UI elements except the main order container if properly targeted, 
      but more safely hide fixed/sticky global elements */
@@ -1618,5 +1622,34 @@ body{
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .patient-barcode-print-target,
+  .patient-barcode-print-target * {
+    visibility: visible !important;
+  }
+
+  .patient-barcode-print-target {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    display: inline-flex !important;
+    width: 69mm !important;
+    max-width: 69mm !important;
+    align-items: center !important;
+    border: 0 !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    padding: 2mm !important;
+    box-shadow: none !important;
+  }
+
+  .patient-barcode-print-target svg {
+    display: block !important;
+    max-width: 100% !important;
   }
 }

@@ -21,6 +21,7 @@ function requireAdmin(request, response, next) {
 function createPatientRouter(controller, appointmentAccess) {
   const router = express.Router();
   router.get("/admin/patients", appointmentAccess, controller.list);
+  router.get("/admin/patients/barcode/:barcode", appointmentAccess, controller.getByBarcode);
   router.get("/admin/patients/:id", appointmentAccess, controller.get);
   router.put("/admin/patients/:id/doctor", appointmentAccess, controller.assignDoctor);
   router.put("/admin/patients/:id", appointmentAccess, controller.update);

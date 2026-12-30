@@ -621,7 +621,7 @@ function createAppointmentService(pool) {
         }
 
         const [existingPatients] = await connection.execute(
-          `SELECT patient_uuid, patient_code, receipt_number, mobile_number, email
+          `SELECT patient_uuid, patient_code, barcode_value, receipt_number, mobile_number, email
            FROM patients
            WHERE hospital_id = ?
              AND JSON_UNQUOTE(JSON_EXTRACT(patient_data, '$.customerUserId')) = ?
@@ -662,16 +662,22 @@ function createAppointmentService(pool) {
             ],
           );
           const patientId = Number(patientResult.insertId);
-          const patientCode = `PAT${String(patientId).padStart(3, "0")}`;
+          const patientCode = `PAT${String(patientId).padStart(5, "0")}`;
           const receiptNumber = `RCT${String(patientId).padStart(3, "0")}`;
-          const finalPatientData = { ...patientData, patientId: patientCode, receiptNumber };
+          const finalPatientData = {
+            ...patientData,
+            patientId: patientCode,
+            barcodeValue: patientCode,
+            receiptNumber,
+          };
           await connection.execute(
-            "UPDATE patients SET patient_code = ?, receipt_number = ?, patient_data = ? WHERE id = ?",
-            [patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
+            "UPDATE patients SET patient_code = ?, barcode_value = ?, receipt_number = ?, patient_data = ? WHERE id = ?",
+            [patientCode, patientCode, receiptNumber, JSON.stringify(finalPatientData), patientId],
           );
           patient = {
             patient_uuid: patientUuid,
             patient_code: patientCode,
+            barcode_value: patientCode,
             receipt_number: receiptNumber,
             mobile_number: phone,
             email,

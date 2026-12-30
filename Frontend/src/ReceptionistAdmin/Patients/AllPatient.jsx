@@ -22,6 +22,7 @@ import {
   Users,
 } from "lucide-react";
 import CustomSelect from "../../Components/CustomSelect.jsx";
+import PatientBarcodeScanner from "../../Components/PatientBarcodeScanner.jsx";
 import api from "../../api.js";
 import { formatCurrency } from "../../utils/currency.js";
 import { resolveMediaUrl } from "../../utils/media.js";
@@ -419,17 +420,20 @@ export default function AllPatient({ patientListMode = "all" }) {
       {/* Search & Filters Bar */}
       <section aria-label="Patient search and filters" className="superadmin-dashboard-section rounded-2xl border p-3 sm:p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <label className="relative w-full min-w-0 lg:max-w-sm">
-            <span className="sr-only">Search patients</span>
-            <Search className="superadmin-icon-muted absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" aria-hidden="true" />
-            <input
-              type="search"
-              value={search}
-              onChange={updateSearch}
-              className="superadmin-profile-input min-h-11 w-full rounded-xl border pl-10 pr-3.5 text-sm outline-none transition"
-              placeholder="Search ID, name, mobile, or email..."
-            />
-          </label>
+          <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row lg:w-auto">
+            <label className="relative w-full min-w-0 lg:max-w-sm">
+              <span className="sr-only">Search patients</span>
+              <Search className="superadmin-icon-muted absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" aria-hidden="true" />
+              <input
+                type="search"
+                value={search}
+                onChange={updateSearch}
+                className="superadmin-profile-input min-h-11 w-full rounded-xl border pl-10 pr-3.5 text-sm outline-none transition"
+                placeholder="Search ID, name, mobile, or email..."
+              />
+            </label>
+            <PatientBarcodeScanner />
+          </div>
 
           <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:justify-end">
             <span className="superadmin-text-subtle inline-flex items-center gap-1.5 pr-1 text-[11px] font-bold uppercase tracking-wide">
