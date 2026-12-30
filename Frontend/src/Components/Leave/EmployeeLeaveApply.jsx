@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Eye,
   FileText,
   Plus,
   Search,
@@ -165,6 +166,7 @@ export default function EmployeeLeaveApply({ basePath, variant = "default", role
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [availableOpen, setAvailableOpen] = useState(false);
   const [requestSearch, setRequestSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [leaveTypeFilter, setLeaveTypeFilter] = useState("All");
@@ -301,20 +303,31 @@ export default function EmployeeLeaveApply({ basePath, variant = "default", role
                 </button>
               )}
             </label>
-            <button
-              onClick={() => {
-                if (pending) {
-                  toast.error("You cannot apply for leave while another leave request is pending.");
-                  return;
-                }
-                setFormOpen(true);
-              }}
-              disabled={!settings.length}
-              className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.25} />
-              Apply Leave
-            </button>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <button
+                type="button"
+                onClick={() => setAvailableOpen(true)}
+                disabled={!settings.length}
+                className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#00877F]/30 bg-white px-5 text-xs font-semibold text-[#007a73] shadow-sm transition hover:bg-[#e7f7f4] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Eye className="h-4 w-4" strokeWidth={2.25} />
+                View Available Leave
+              </button>
+              <button
+                onClick={() => {
+                  if (pending) {
+                    toast.error("You cannot apply for leave while another leave request is pending.");
+                    return;
+                  }
+                  setFormOpen(true);
+                }}
+                disabled={!settings.length}
+                className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.25} />
+                Apply Leave
+              </button>
+            </div>
           </div>
           <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-end">
             <div className="flex flex-wrap gap-3">
@@ -446,12 +459,95 @@ export default function EmployeeLeaveApply({ basePath, variant = "default", role
                   <div><label className="text-xs font-bold uppercase text-slate-500">From Date</label><input type="date" name="from_date" min={minDate} value={form.from_date} onChange={change} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
                   <div><label className="text-xs font-bold uppercase text-slate-500">To Date</label><input type="date" name="to_date" min={form.from_date || minDate} value={form.day_type === "Half Day" ? form.from_date : form.to_date} disabled={form.day_type === "Half Day"} onChange={change} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50" /></div>
                 </div>
+                {selectedSetting && (
+                  <div className="mt-5 rounded-2xl border border-[#00877F]/20 bg-gradient-to-r from-[#eef9f7] to-[#f7fbff] p-4">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-black uppercase tracking-[0.12em] text-[#00877F]">Selected Leave Balance</p>
+                        <h3 className="mt-1 text-sm font-black text-[#082B59]">{selectedSetting.leave_type}</h3>
+                      </div>
+                      <span className="rounded-full bg-white px-3 py-1 text-[10px] font-bold text-slate-500 shadow-sm">Pending + Approved count as taken</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-3 text-center">
+                      <div className="rounded-xl border border-slate-100 bg-white p-3">
+                        <p className="text-[10px] font-bold uppercase text-slate-400">Total Given</p>
+                        <p className="mt-1 text-xl font-black text-[#082B59]">{Number(selectedSetting.max_days || 0)} days</p>
+                      </div>
+                      <div className="rounded-xl border border-amber-100 bg-amber-50 p-3">
+                        <p className="text-[10px] font-bold uppercase text-amber-600">Taken</p>
+                        <p className="mt-1 text-xl font-black text-amber-700">{takenByType[selectedSetting.leave_type] || 0} days</p>
+                      </div>
+                      <div className="rounded-xl border border-teal-100 bg-teal-50 p-3">
+                        <p className="text-[10px] font-bold uppercase text-[#00877F]">Available</p>
+                        <p className="mt-1 text-xl font-black text-[#00877F]">{remaining} days</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div className="mt-4"><label className="text-xs font-bold uppercase text-slate-500">Reason</label><textarea name="reason" rows="4" value={form.reason} onChange={change} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
                 <div className="sticky bottom-0 mt-5 flex justify-end gap-3 border-t border-slate-100 bg-white px-0 py-4">
                   <button type="button" onClick={() => setFormOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600">Close</button>
                   <button disabled={submitting || pending || !settings.length} className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50" style={{ background: "linear-gradient(135deg,#00877F,#5FE3D4)" }}><Send size={16} /> {submitting ? "Submitting..." : "Submit Request"}</button>
                 </div>
               </form>
+            </div>
+          </div>,
+          document.body,
+        )}
+        {availableOpen && createPortal(
+          <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && setAvailableOpen(false)}>
+            <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+              <div className="flex shrink-0 items-center justify-between px-5 py-5 text-white sm:px-6" style={{ background: "linear-gradient(135deg,#082B59 0%,#123B70 55%,#00877F 100%)" }}>
+                <div className="flex items-center gap-3">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/20" style={{ background: "linear-gradient(135deg,#5FE3D4,#00877F)" }}>
+                    <Eye size={22} />
+                  </span>
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.16em] text-teal-100">{roleLabel} Leave</p>
+                    <h2 className="mt-1 text-xl font-black">Available Leave Details</h2>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setAvailableOpen(false)} className="rounded-xl border border-white/25 bg-white/10 p-2 text-white hover:bg-white/20"><X size={18} /></button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+                <p className="mb-4 text-sm text-slate-500">Admin-assigned leave types and your current balance. Pending and approved requests are counted as taken.</p>
+                {!settings.length && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">No leave settings are assigned to you.</div>}
+                <div className="space-y-3">
+                  {settings.map((setting) => {
+                    const total = Number(setting.max_days || 0);
+                    const taken = takenByType[setting.leave_type] || 0;
+                    const available = Math.max(total - taken, 0);
+                    return (
+                      <div key={setting.leave_type} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                          <h3 className="text-sm font-black text-[#082B59]">{setting.leave_type}</h3>
+                          <span className="rounded-full bg-[#e7f7f4] px-3 py-1 text-[10px] font-bold text-[#007a73]">Admin Assigned</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-3 text-center">
+                          <div className="rounded-xl bg-slate-50 p-3">
+                            <p className="text-[10px] font-bold uppercase text-slate-400">Total Given</p>
+                            <p className="mt-1 text-xl font-black text-[#082B59]">{total}</p>
+                            <p className="text-[10px] text-slate-400">days</p>
+                          </div>
+                          <div className="rounded-xl bg-amber-50 p-3">
+                            <p className="text-[10px] font-bold uppercase text-amber-600">Taken</p>
+                            <p className="mt-1 text-xl font-black text-amber-700">{taken}</p>
+                            <p className="text-[10px] text-amber-500">days</p>
+                          </div>
+                          <div className="rounded-xl bg-teal-50 p-3">
+                            <p className="text-[10px] font-bold uppercase text-[#00877F]">Available</p>
+                            <p className="mt-1 text-xl font-black text-[#00877F]">{available}</p>
+                            <p className="text-[10px] text-teal-600">days</p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-5 flex justify-end">
+                  <button type="button" onClick={() => setAvailableOpen(false)} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-600">Close</button>
+                </div>
+              </div>
             </div>
           </div>,
           document.body,
