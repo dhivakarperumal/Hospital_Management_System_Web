@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import api from "../../api";
@@ -418,10 +419,10 @@ export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
           </div>
         </section>
 
-        {formOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && setFormOpen(false)}>
-            <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-              <div className="flex items-center justify-between px-5 py-5 text-white sm:px-6" style={{ background: "linear-gradient(135deg,#082B59 0%,#123B70 55%,#00877F 100%)" }}>
+        {formOpen && createPortal(
+          <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && setFormOpen(false)}>
+            <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+              <div className="flex shrink-0 items-center justify-between px-5 py-5 text-white sm:px-6" style={{ background: "linear-gradient(135deg,#082B59 0%,#123B70 55%,#00877F 100%)" }}>
                 <div className="flex items-center gap-3">
                   <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/20" style={{ background: "linear-gradient(135deg,#5FE3D4,#00877F)" }}>
                     <FileText size={22} />
@@ -433,7 +434,7 @@ export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
                 </div>
                 <button onClick={() => setFormOpen(false)} className="rounded-xl border border-white/25 bg-white/10 p-2 text-white hover:bg-white/20"><X size={18} /></button>
               </div>
-              <form onSubmit={submit} className="max-h-[calc(92vh-170px)] overflow-y-auto p-5 sm:p-6">
+              <form onSubmit={submit} className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
                 {!settings.length && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">No leave settings are assigned to you. Contact your hospital admin.</div>}
                 {pending && <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">A pending request already exists. Wait for review before applying again.</div>}
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -446,13 +447,14 @@ export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
                   <div><label className="text-xs font-bold uppercase text-slate-500">To Date</label><input type="date" name="to_date" min={form.from_date || minDate} value={form.day_type === "Half Day" ? form.from_date : form.to_date} disabled={form.day_type === "Half Day"} onChange={change} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50" /></div>
                 </div>
                 <div className="mt-4"><label className="text-xs font-bold uppercase text-slate-500">Reason</label><textarea name="reason" rows="4" value={form.reason} onChange={change} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></div>
-                <div className="mt-5 flex justify-end gap-3">
+                <div className="sticky bottom-0 mt-5 flex justify-end gap-3 border-t border-slate-100 bg-white px-0 py-4">
                   <button type="button" onClick={() => setFormOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600">Close</button>
                   <button disabled={submitting || pending || !settings.length} className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50" style={{ background: "linear-gradient(135deg,#00877F,#5FE3D4)" }}><Send size={16} /> {submitting ? "Submitting..." : "Submit Request"}</button>
                 </div>
               </form>
             </div>
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
     );
