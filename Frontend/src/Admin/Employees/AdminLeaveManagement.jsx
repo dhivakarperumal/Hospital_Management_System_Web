@@ -37,20 +37,67 @@ const formatDate = (value) =>
     ? new Date(`${String(value).slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN")
     : "—";
 
-function StatCard({ label, value, note, icon: Icon, color }) {
+function StatCard({ label, value, note, icon: Icon, theme }) {
+  const themes = {
+    teal: {
+      card: "superadmin-stat-card-purple",
+      icon: "superadmin-metric-forest",
+      note: "superadmin-stat-note-purple",
+      dot: "superadmin-metric-dot-forest",
+      glow: "superadmin-metric-glow-forest",
+      bar: "superadmin-stat-bar-purple",
+    },
+    amber: {
+      card: "superadmin-stat-card-amber",
+      icon: "superadmin-metric-blue",
+      note: "superadmin-stat-note-amber",
+      dot: "superadmin-metric-dot-blue",
+      glow: "superadmin-metric-glow-blue",
+      bar: "superadmin-stat-bar-amber",
+    },
+    emerald: {
+      card: "superadmin-stat-card-emerald",
+      icon: "superadmin-metric-gold",
+      note: "superadmin-stat-note-emerald",
+      dot: "superadmin-metric-dot-gold",
+      glow: "superadmin-metric-glow-gold",
+      bar: "superadmin-stat-bar-emerald",
+    },
+    rose: {
+      card: "superadmin-stat-card-rose",
+      icon: "superadmin-metric-rust",
+      note: "superadmin-stat-note-rose",
+      dot: "superadmin-metric-dot-rust",
+      glow: "superadmin-metric-glow-rust",
+      bar: "superadmin-stat-bar-rose",
+    },
+  };
+  const colors = themes[theme];
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-          <p className="mt-2 text-3xl font-black text-[#082B59]">{value}</p>
-          <p className="mt-1 text-xs text-slate-500">{note}</p>
+    <article className={`group relative isolate flex min-h-36 flex-col justify-between overflow-hidden rounded-2xl border p-5 shadow-[0_10px_28px_color-mix(in_srgb,var(--color-primary-dark)_6%,transparent)] transition duration-200 hover:-translate-y-1 hover:shadow-xl ${colors.card}`}>
+      <span aria-hidden="true" className={`absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl transition duration-300 group-hover:scale-125 ${colors.glow}`} />
+      <div className="relative flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="superadmin-text-subtle truncate text-[11px] font-extrabold uppercase tracking-[0.12em]">{label}</p>
+          <p className="superadmin-heading mt-2 text-3xl font-black leading-none tracking-tight tabular-nums">{Number(value || 0).toLocaleString("en-IN")}</p>
         </div>
-        <span className={`flex h-11 w-11 items-center justify-center rounded-2xl ${color}`}>
-          <Icon size={20} />
+        <span className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${colors.icon}`}>
+          <Icon size={22} strokeWidth={2} aria-hidden="true" />
         </span>
       </div>
-    </div>
+      <div className="relative mt-4 flex items-center justify-between gap-2">
+        <p className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-[11px] font-bold ${colors.note}`}>
+          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
+          <span className="truncate">{note}</span>
+        </p>
+        <span className="flex shrink-0 items-end gap-0.5 opacity-65" aria-hidden="true">
+          <span className={`h-2 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-3.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-2.5 w-1 rounded-full ${colors.bar}`} />
+          <span className={`h-4 w-1 rounded-full ${colors.bar}`} />
+        </span>
+      </div>
+    </article>
   );
 }
 
@@ -271,21 +318,22 @@ export default function AdminLeaveManagement() {
   return (
     <div className="min-h-screen space-y-6 pb-10">
       <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 sm:p-6">
+        <div aria-hidden="true" className="superadmin-profile-hero-ring pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]" />
+        <div aria-hidden="true" className="superadmin-profile-hero-glow-gold pointer-events-none absolute -right-2 -top-14 -z-10 h-44 w-44 rounded-full blur-2xl" />
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#00877F]">
-              Admin · Leave Operations
-            </p>
-            <h1 className="mt-1 text-2xl font-black tracking-tight text-[#082B59]">
-              Leave Management
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Assign employee-specific leave balances and review leave requests.
-            </p>
+          <div className="flex items-start gap-4">
+            <span className="superadmin-profile-code-icon mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
+              <Briefcase size={23} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">Admin · Leave Operations</p>
+              <h1 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">Leave Management</h1>
+              <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">Assign employee-specific leave balances and review leave requests.</p>
+            </div>
           </div>
           <button
             onClick={() => loadData(hospitalId)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700"
+            className="superadmin-dashboard-accent-button inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5"
           >
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             Refresh
@@ -302,25 +350,25 @@ export default function AdminLeaveManagement() {
       )}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard label="Eligible Employees" value={stats.employees} note="Doctor, pharmacist, receptionist, lab technician" icon={Users} color="bg-teal-100 text-teal-700" />
-        <StatCard label="Leave Requests" value={stats.requests} note="All submitted requests" icon={Briefcase} color="bg-blue-100 text-blue-700" />
-        <StatCard label="Pending" value={stats.pending} note="Awaiting review" icon={Clock3} color="bg-amber-100 text-amber-700" />
-        <StatCard label="Approved" value={stats.approved} note="Approved requests" icon={CheckCircle2} color="bg-emerald-100 text-emerald-700" />
-        <StatCard label="Rejected" value={stats.rejected} note="Rejected requests" icon={XCircle} color="bg-rose-100 text-rose-700" />
+        <StatCard label="Eligible Employees" value={stats.employees} note="Doctor, pharmacist, receptionist, lab technician" icon={Users} theme="teal" />
+        <StatCard label="Leave Requests" value={stats.requests} note="All submitted requests" icon={Briefcase} theme="amber" />
+        <StatCard label="Pending" value={stats.pending} note="Awaiting review" icon={Clock3} theme="amber" />
+        <StatCard label="Approved" value={stats.approved} note="Approved requests" icon={CheckCircle2} theme="emerald" />
+        <StatCard label="Rejected" value={stats.rejected} note="Rejected requests" icon={XCircle} theme="rose" />
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4">
+      <section aria-label="Employee search and filters" className="superadmin-dashboard-section rounded-2xl border p-3 sm:p-4">
         <div className="grid gap-3 lg:grid-cols-[1fr_180px_180px]">
           <div className="relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={16} className="superadmin-icon-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               value={employeeSearch}
               onChange={(event) => setEmployeeSearch(event.target.value)}
               placeholder="Search employee name, code or hospital..."
-              className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-[#00877F]"
+              className="superadmin-profile-input min-h-11 w-full rounded-xl border pl-10 pr-3.5 text-sm outline-none transition"
             />
           </div>
-          <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+          <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} className="superadmin-profile-input min-h-10 rounded-xl border px-3 text-xs font-semibold outline-none transition">
             <option value="All">All roles</option>
             <option value="doctor">Doctor</option>
             <option value="pharmacist">Pharmacist</option>
@@ -328,21 +376,22 @@ export default function AdminLeaveManagement() {
             <option value="lab technician">Lab Technician</option>
           </select>
           {isSuperAdmin ? (
-            <select value={hospitalId} onChange={(event) => { setHospitalId(event.target.value); setEmployeeId(""); loadData(event.target.value); }} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+            <select value={hospitalId} onChange={(event) => { setHospitalId(event.target.value); setEmployeeId(""); loadData(event.target.value); }} className="superadmin-profile-input min-h-10 rounded-xl border px-3 text-xs font-semibold outline-none transition">
               <option value="">All hospitals</option>
               {(data.hospitals || []).map((hospital) => (
                 <option key={hospital.id} value={hospital.id}>{hospital.hospital_name}</option>
               ))}
             </select>
           ) : (
-            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500">
+            <div className="superadmin-profile-input flex min-h-10 items-center rounded-xl border px-3 text-xs font-semibold text-slate-500">
               Current hospital
             </div>
           )}
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.22)]">
+        <div className="p-5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="font-black text-[#082B59]">Eligible Employees</h2>
@@ -352,8 +401,8 @@ export default function AdminLeaveManagement() {
         </div>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase tracking-wide text-slate-400">
+            <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
+              <tr className="text-left">
                 <th className="py-3">Employee</th>
                 <th>Role</th>
                 {isSuperAdmin && <th>Hospital</th>}
@@ -365,16 +414,16 @@ export default function AdminLeaveManagement() {
               {employees.map((employee) => {
                 const assigned = (data.settings || []).filter((item) => Number(item.employee_id) === Number(employee.id));
                 return (
-                  <tr key={employee.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="py-3">
-                      <p className="font-bold text-[#082B59]">{employee.first_name} {employee.last_name}</p>
-                      <p className="text-xs text-slate-400">{employee.employee_code}</p>
+                  <tr key={employee.id} className="superadmin-table-row group/row transition-colors">
+                    <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                      <p className="superadmin-heading font-extrabold">{employee.first_name} {employee.last_name}</p>
+                      <span className="superadmin-table-cell-accent mt-1 inline-flex rounded-md border px-2 py-1 font-mono text-[10px] font-black">{employee.employee_code}</span>
                     </td>
-                    <td><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{roleLabel(employee.effective_role)}</span></td>
-                    {isSuperAdmin && <td className="text-slate-600">{employee.hospital_name || "—"}</td>}
-                    <td className="text-slate-600">{assigned.length ? `${assigned.length} assigned` : "No settings"}</td>
-                    <td className="text-right">
-                      <button onClick={() => openAssignment(employee)} className="rounded-xl border border-[#00877F]/30 bg-teal-50 px-3 py-2 text-xs font-bold text-[#00877F] hover:bg-teal-100">
+                    <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0"><span className="superadmin-table-pill inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold">{roleLabel(employee.effective_role)}</span></td>
+                    {isSuperAdmin && <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0 superadmin-text-body">{employee.hospital_name || "—"}</td>}
+                    <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0 superadmin-text-body">{assigned.length ? `${assigned.length} assigned` : "No settings"}</td>
+                    <td className="border-b border-[var(--color-border)] px-4 py-4 text-right group-last/row:border-b-0">
+                      <button onClick={() => openAssignment(employee)} className="superadmin-action-pill inline-flex rounded-xl border px-3 py-2 text-xs font-bold transition">
                         {data.readOnly ? "View assignments" : "Assign leave"}
                       </button>
                     </td>
@@ -385,9 +434,11 @@ export default function AdminLeaveManagement() {
           </table>
           {!employees.length && <p className="py-8 text-center text-sm text-slate-400">No eligible employees found.</p>}
         </div>
+        </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.22)]">
+        <div className="p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="font-black text-[#082B59]">Leave Requests</h2>
@@ -411,8 +462,8 @@ export default function AdminLeaveManagement() {
         </div>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase tracking-wide text-slate-400">
+            <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
+              <tr className="text-left">
                 <th className="py-3">Employee</th>
                 <th>Leave Type</th>
                 <th>Dates</th>
@@ -423,18 +474,18 @@ export default function AdminLeaveManagement() {
             </thead>
             <tbody>
               {requests.map((leave) => (
-                <tr key={leave.id} className="border-b border-slate-100">
-                  <td className="py-3">
-                    <p className="font-bold text-[#082B59]">{leave.first_name} {leave.last_name}</p>
-                    <p className="text-xs text-slate-400">{leave.employee_code} · {leave.hospital_name}</p>
+                <tr key={leave.id} className="superadmin-table-row group/row transition-colors">
+                  <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                    <p className="superadmin-heading font-extrabold">{leave.first_name} {leave.last_name}</p>
+                    <p className="superadmin-text-muted mt-1 text-xs">{leave.employee_code} · {leave.hospital_name}</p>
                   </td>
-                  <td>{leave.leave_type}</td>
-                  <td>{formatDate(leave.from_date)}{leave.from_date !== leave.to_date ? ` – ${formatDate(leave.to_date)}` : ""}</td>
-                  <td>{leave.no_of_days}</td>
-                  <td>
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${leave.status === "Approved" ? "bg-emerald-100 text-emerald-700" : leave.status === "Rejected" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700"}`}>{leave.status}</span>
+                  <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0 superadmin-text-body">{leave.leave_type}</td>
+                  <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0 superadmin-text-body">{formatDate(leave.from_date)}{leave.from_date !== leave.to_date ? ` – ${formatDate(leave.to_date)}` : ""}</td>
+                  <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0 superadmin-heading font-bold">{leave.no_of_days}</td>
+                  <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                    <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold ${leave.status === "Approved" ? "superadmin-status-approved" : leave.status === "Rejected" ? "superadmin-status-rejected" : "superadmin-status-pending"}`}>{leave.status}</span>
                   </td>
-                  <td className="text-right">
+                  <td className="border-b border-[var(--color-border)] px-4 py-4 text-right group-last/row:border-b-0">
                     {leave.status === "Pending" && !data.readOnly ? (
                       <div className="flex justify-end gap-2">
                         <button onClick={() => updateStatus(leave, "Approved")} title="Approve" className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50"><CheckCircle2 size={18} /></button>
@@ -447,6 +498,7 @@ export default function AdminLeaveManagement() {
             </tbody>
           </table>
           {!requests.length && <p className="py-8 text-center text-sm text-slate-400">No leave requests match the filters.</p>}
+        </div>
         </div>
       </section>
 
