@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import api from "../../api";
 import { toast } from "react-hot-toast";
 import {
   Briefcase,
+  ArrowDownRight,
   CalendarDays,
   CheckCircle2,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -14,11 +17,143 @@ import {
   Plus,
   Search,
   Send,
+  TrendingUp,
   X,
   XCircle,
 } from "lucide-react";
 
 const formatDate = (value) => value ? new Date(`${String(value).slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN") : "—";
+
+function LeaveMetric({ label, value, trend, icon: Icon, tone, direction = "up" }) {
+  const tones = {
+    teal: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(204,244,237,0.52) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(0,135,127,.28),0 4px 14px -6px rgba(8,43,89,.08)",
+      ring: "ring-[#00A99D]/20",
+      iconWrap: "bg-gradient-to-br from-[#e2faf5] to-[#b8ece3] text-[#00877F]",
+      footer: "text-[#00877F]",
+      waveOuter: "rgba(153,230,219,.42)",
+      waveInner: "rgba(193,240,232,.58)",
+    },
+    blue: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(212,231,255,.56) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(8,43,89,.26),0 4px 14px -6px rgba(8,43,89,.08)",
+      ring: "ring-[#082B59]/15",
+      iconWrap: "bg-gradient-to-br from-[#e6f0ff] to-[#c4dcff] text-[#082B59]",
+      footer: "text-[#082B59]",
+      waveOuter: "rgba(166,203,255,.42)",
+      waveInner: "rgba(202,224,255,.58)",
+    },
+    cyan: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(209,240,247,.56) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(8,126,189,.24),0 4px 14px -6px rgba(8,43,89,.08)",
+      ring: "ring-[#087EBD]/20",
+      iconWrap: "bg-gradient-to-br from-[#e3f5fc] to-[#bce4f5] text-[#087EBD]",
+      footer: "text-[#087EBD]",
+      waveOuter: "rgba(165,218,240,.44)",
+      waveInner: "rgba(200,234,247,.58)",
+    },
+    navyTeal: {
+      cardBg: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.9) 55%, rgba(214,234,244,.56) 100%)",
+      cardShadow: "0 14px 32px -18px rgba(8,43,89,.24),0 4px 14px -6px rgba(0,135,127,.14)",
+      ring: "ring-[#082B59]/15",
+      iconWrap: "bg-gradient-to-br from-[#e0f2f2] to-[#c5dfef] text-[#082B59]",
+      footer: "text-[#00877F]",
+      waveOuter: "rgba(154,206,224,.42)",
+      waveInner: "rgba(192,227,236,.58)",
+    },
+  };
+  const style = tones[tone] || tones.teal;
+  const TrendIcon = direction === "down" ? ArrowDownRight : TrendingUp;
+  return (
+    <div className={`group relative overflow-hidden rounded-[20px] border border-white/90 ring-1 ${style.ring} backdrop-blur-md transition duration-200 hover:-translate-y-0.5`} style={{ background: style.cardBg, boxShadow: style.cardShadow }}>
+      <svg aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 320 156">
+        <path d="M198 156 C206 106,252 68,320 62 L320 156 Z" fill={style.waveOuter} />
+        <path d="M226 156 C236 112,272 84,320 80 L320 156 Z" fill={style.waveInner} />
+        <path d="M192 156 C220 112,266 96,320 100 L320 156 Z" fill="rgba(255,255,255,.22)" />
+      </svg>
+      <div className="relative px-5 pb-3.5 pt-5">
+        <div className="flex items-center gap-4">
+          <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] border border-white/90 ${style.iconWrap}`}>
+            <Icon className="h-7 w-7" strokeWidth={2} />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-semibold text-slate-600">{label}</p>
+            <p className="mt-1.5 text-3xl font-extrabold leading-none tracking-tight text-[#082B59]">{value}</p>
+          </div>
+        </div>
+        <div className="mt-4 border-t border-slate-200/60 pt-2.5">
+          <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${style.footer}`}>
+            <TrendIcon className="h-3.5 w-3.5" strokeWidth={2.25} />
+            <span>{trend}</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PageSizePicker({ value, onChange }) {
+  const presets = [10, 20, 30];
+  const [isOpen, setIsOpen] = useState(false);
+  const [customValue, setCustomValue] = useState("");
+  const [customError, setCustomError] = useState("");
+  const containerRef = useRef(null);
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const close = (event) => {
+      if (!containerRef.current?.contains(event.target)) setIsOpen(false);
+    };
+    const escape = (event) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [isOpen]);
+  const applyCustom = (event) => {
+    event.preventDefault();
+    const parsed = Number(customValue.trim());
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      setCustomError("Enter a whole number ≥ 1");
+      return;
+    }
+    onChange(parsed);
+    setCustomValue("");
+    setCustomError("");
+    setIsOpen(false);
+  };
+  return (
+    <div className="relative ml-2 flex items-center gap-2 font-medium" ref={containerRef}>
+      <span>Items per page</span>
+      <button type="button" onClick={() => setIsOpen((open) => !open)} className={`inline-flex h-8 min-w-[64px] cursor-pointer items-center justify-between gap-2 rounded-lg border bg-white px-2.5 text-xs font-semibold text-[#082B59] ${isOpen ? "border-[#00877F] ring-4 ring-[#00A99D]/15" : "border-slate-200/90"}`}>
+        <span>{value}</span>
+        <ChevronDown className={`h-3.5 w-3.5 text-[#00877F] transition-transform ${isOpen ? "rotate-180" : ""}`} />
+      </button>
+      {isOpen && (
+        <div className="absolute bottom-full right-0 z-40 mb-2 w-44 rounded-2xl border border-[#00877F]/20 bg-white p-1.5 shadow-xl">
+          {presets.map((preset) => (
+            <button key={preset} type="button" onClick={() => { onChange(preset); setIsOpen(false); }} className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs ${value === preset ? "bg-[#e5f6f3] font-semibold text-[#007a73]" : "font-medium text-slate-700 hover:bg-[#eef4fb]"}`}>
+              <span>{preset}</span>
+              {value === preset && <Check className="h-3.5 w-3.5 text-[#00877F]" />}
+            </button>
+          ))}
+          <form className="mt-1 border-t border-slate-100 px-1.5 pb-1 pt-2" onSubmit={applyCustom}>
+            <p className="mb-1.5 text-[10px] font-semibold uppercase text-slate-400">Custom</p>
+            <div className="flex items-center gap-1.5">
+              <input value={customValue} onChange={(event) => setCustomValue(event.target.value)} type="number" min="1" step="1" className="h-8 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-[#082B59]" />
+              <button type="submit" className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#082B59] text-white"><Check className="h-3.5 w-3.5" /></button>
+            </div>
+            {customError && <p className="mt-1 text-[10px] text-rose-600">{customError}</p>}
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
   const { user } = useAuth();
@@ -134,35 +269,10 @@ export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
     return (
       <div className="animate-in fade-in space-y-5 pb-10">
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            { label: "Total Requests", value: leaves.length, icon: Briefcase, tone: "teal" },
-            { label: "Pending", value: pendingCount, icon: Clock3, tone: "blue" },
-            { label: "Approved", value: approvedCount, icon: CheckCircle2, tone: "cyan" },
-            { label: "Rejected", value: rejectedCount, icon: XCircle, tone: "navyTeal" },
-          ].map((card) => {
-            const Icon = card.icon;
-            const toneClass =
-              card.tone === "teal"
-                ? "from-[#e4f7f4] to-[#ccefeb] text-[#007a73]"
-                : card.tone === "blue"
-                  ? "from-[#e7efff] to-[#d7e5ff] text-[#1d4ed8]"
-                  : card.tone === "cyan"
-                    ? "from-[#e4f8fb] to-[#cceff4] text-[#087f92]"
-                    : "from-[#e5eef8] to-[#cbdced] text-[#082B59]";
-            return (
-              <article key={card.label} className="relative overflow-hidden rounded-[20px] border border-white/90 bg-white/95 p-5 ring-1 ring-[#00877F]/15 shadow-[0_14px_32px_-20px_rgba(8,43,89,0.18)]">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">{card.label}</p>
-                    <p className="mt-2 text-3xl font-black text-[#082B59]">{card.value}</p>
-                  </div>
-                  <span className={`flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${toneClass}`}>
-                    <Icon size={22} strokeWidth={2} />
-                  </span>
-                </div>
-              </article>
-            );
-          })}
+          <LeaveMetric label="Total Requests" value={leaves.length} trend="all submitted requests" icon={Briefcase} tone="teal" />
+          <LeaveMetric label="Pending" value={pendingCount} trend="awaiting review" icon={Clock3} tone="blue" />
+          <LeaveMetric label="Approved" value={approvedCount} trend="approved requests" icon={CheckCircle2} tone="cyan" />
+          <LeaveMetric label="Rejected" value={rejectedCount} trend="rejected requests" icon={XCircle} tone="navyTeal" direction="down" />
         </section>
 
         <section
@@ -191,8 +301,14 @@ export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
               )}
             </label>
             <button
-              onClick={() => setFormOpen(true)}
-              disabled={pending || !settings.length}
+              onClick={() => {
+                if (pending) {
+                  toast.error("You cannot apply for leave while another leave request is pending.");
+                  return;
+                }
+                setFormOpen(true);
+              }}
+              disabled={!settings.length}
               className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" strokeWidth={2.25} />
@@ -200,8 +316,8 @@ export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
             </button>
           </div>
           <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-end">
-            <div className="flex flex-1 flex-wrap gap-3">
-              <label className="flex min-w-[150px] flex-1 flex-col gap-1 text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
+            <div className="flex flex-wrap gap-3">
+              <label className="flex w-[180px] flex-col gap-1 text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
                 Status
                 <select
                   value={statusFilter}
@@ -217,7 +333,7 @@ export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
                   <option value="Rejected">Rejected</option>
                 </select>
               </label>
-              <label className="flex min-w-[170px] flex-1 flex-col gap-1 text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
+              <label className="flex w-[220px] flex-col gap-1 text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
                 Leave Type
                 <select
                   value={leaveTypeFilter}
@@ -291,14 +407,16 @@ export default function EmployeeLeaveApply({ basePath, variant = "default" }) {
               <button disabled={currentPage >= pharmacistPageCount} onClick={() => setCurrentPage((page) => Math.min(pharmacistPageCount, page + 1))} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 disabled:cursor-not-allowed disabled:opacity-40">
                 <ChevronRight className="h-4 w-4" />
               </button>
-              <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setCurrentPage(1); }} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600">
-                {[10, 20, 50].map((size) => <option key={size} value={size}>{size} / page</option>)}
-              </select>
+              <PageSizePicker
+                value={pageSize}
+                onChange={(nextSize) => {
+                  setPageSize(nextSize);
+                  setCurrentPage(1);
+                }}
+              />
             </div>
           </div>
         </section>
-
-        <button onClick={() => navigate(basePath)} className="cursor-pointer text-sm font-semibold text-[#00877F]">Back to workspace</button>
 
         {formOpen && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && setFormOpen(false)}>
