@@ -73,7 +73,7 @@ function createLeaveManagementService(pool) {
     const params = hospitalId ? [hospitalId] : [];
     const [employees] = await pool.execute(
       `SELECT e.id, e.employee_code, e.first_name, e.last_name, e.role, e.login_role,
-              e.designation, u.hospital_id, h.hospital_name,
+              e.designation, u.hospital_id, h.shop_name AS hospital_name,
               COALESCE(NULLIF(e.login_role,''), NULLIF(e.role,''), u.role) AS effective_role
        FROM hospital_employees e
        INNER JOIN users u ON u.id = e.user_id
@@ -81,7 +81,7 @@ function createLeaveManagementService(pool) {
        WHERE e.deleted_at IS NULL AND u.hospital_id IS NOT NULL${hospitalClause}
        AND LOWER(TRIM(COALESCE(NULLIF(e.login_role,''), NULLIF(e.role,''), u.role))) IN
        ('doctor','pharmacist','receptionist','lab technician','lab_technician','laboratory technician')
-       ORDER BY h.hospital_name ASC, e.first_name ASC, e.last_name ASC`,
+       ORDER BY h.shop_name ASC, e.first_name ASC, e.last_name ASC`,
       params,
     );
 
@@ -99,7 +99,7 @@ function createLeaveManagementService(pool) {
       settings = settingRows;
       const [leaveRows] = await pool.execute(
         `SELECT l.*, e.employee_code, e.first_name, e.last_name,
-                e.role, e.login_role, u.hospital_id, h.hospital_name
+                e.role, e.login_role, u.hospital_id, h.shop_name AS hospital_name
          FROM employee_leaves l
          INNER JOIN hospital_employees e ON e.id = l.employee_id
          INNER JOIN users u ON u.id = e.user_id
@@ -112,7 +112,7 @@ function createLeaveManagementService(pool) {
     }
 
     const [hospitals] = isSuperAdmin
-      ? await pool.execute("SELECT id, hospital_name FROM hospital_branches ORDER BY hospital_name ASC")
+      ? await pool.execute("SELECT id, shop_name AS hospital_name FROM hospital_branches ORDER BY shop_name ASC")
       : [[]];
 
     return {
