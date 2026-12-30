@@ -21,8 +21,8 @@ import { getLabTechnicianIdentity } from "./Utils/identity";
 
 const navigation = [
   { label: "Dashboard", path: "/lab-technician", icon: LayoutDashboard, end: true },
-  { label: "Assigned Test", path: "/lab-technician/assigned-tests", icon: FlaskConical },
   { label: "Test Catalog", path: "/lab-technician/test-catalog", icon: ClipboardList },
+  { label: "Assigned Test", path: "/lab-technician/assigned-tests", icon: FlaskConical },
   {
     label: "Laboratory",
     path: "/lab-technician/laboratory/blood-test",
