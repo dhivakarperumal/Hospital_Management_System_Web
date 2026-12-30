@@ -134,7 +134,11 @@ function createLabTestsService(pool) {
          ORDER BY test_type, test_name, created_at DESC`,
         testType ? [context.hospitalId, testType] : [context.hospitalId],
       );
-      return { tests: rows.map(serializeTest), hospitalName: context.hospitalName };
+      return {
+        tests: rows.map(serializeTest),
+        hospitalId: context.hospitalId,
+        hospitalName: context.hospitalName,
+      };
     },
 
     async create(auth, value) {
