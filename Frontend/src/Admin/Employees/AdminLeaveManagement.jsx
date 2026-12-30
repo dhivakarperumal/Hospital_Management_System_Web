@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import api from "../../api";
 import { toast } from "react-hot-toast";
@@ -418,9 +419,9 @@ export default function AdminLeaveManagement() {
         </div>
       )}
 
-      {rejectModal.open && rejectModal.leave && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && setRejectModal({ open: false, leave: null, reason: "" })}>
-          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+      {rejectModal.open && rejectModal.leave && createPortal(
+        <div className="fixed inset-0 z-[110] bg-slate-950/55 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && setRejectModal({ open: false, leave: null, reason: "" })}>
+          <div className="fixed left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
             <div className="flex items-center justify-between px-5 py-5 text-white" style={{ background: "linear-gradient(135deg,#082B59 0%,#123B70 55%,#00877F 100%)" }}>
               <div className="flex items-center gap-3">
                 <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20" style={{ background: "linear-gradient(135deg,#5FE3D4,#00877F)" }}>
@@ -455,6 +456,8 @@ export default function AdminLeaveManagement() {
             </div>
           </div>
         </div>
+        ,
+        document.body,
       )}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
