@@ -218,7 +218,9 @@ export default function LabTestWorkspace({
           parameter: item.testName || title,
           notes: item.additionalNotes || item.instructions || "",
           resultSummary: item.reportSummary || item.sampleResultSummary || "",
-          status: item.status || "Assigned",
+          status: item.handoverStatus === "Handed Over"
+            ? "Handed Over"
+            : item.status || "Assigned",
           priority: item.priority || "Normal",
           requestedAt: formatDate(item.assignedAt || item.dueDate),
           source: "doctor",
@@ -526,6 +528,7 @@ export default function LabTestWorkspace({
   };
 
   const renderBloodAction = (record) => {
+    if (record.handoverStatus === "Handed Over") return null;
     const status = String(record.status || "").toLowerCase();
     const nextAction = status === "assigned"
       ? { label: "Accept Assignment", status: "Accepted" }
