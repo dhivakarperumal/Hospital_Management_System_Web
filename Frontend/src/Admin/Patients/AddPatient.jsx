@@ -1289,7 +1289,6 @@ export default function AddPatient() {
                   {select("Blood Group", "bloodGroup", ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"])}
                   {select("Marital Status", "maritalStatus", ["Single", "Married", "Divorced", "Widowed"])}
                   {field("Nationality", "nationality")}
-                  {field("Religion", "religion", { placeholder: "Optional" })}
                   {field("Occupation", "occupation")}
                   {field("Aadhaar Number", "aadhaarNumber", {
                     inputMode: "numeric",

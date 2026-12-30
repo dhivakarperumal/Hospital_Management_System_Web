@@ -25,6 +25,7 @@ import {
   SlidersHorizontal,
   Stethoscope,
   Trash2,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -627,6 +628,16 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 xl:justify-end">
+            {!treatmentManagement && patientListMode === "all" && (
+              <button
+                type="button"
+                onClick={() => navigate("/doctor/patients/add")}
+                className="superadmin-dashboard-accent-button inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition hover:-translate-y-0.5"
+              >
+                <UserPlus size={15} aria-hidden="true" />
+                Add New Patient
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSelectingLabPatient(true)}

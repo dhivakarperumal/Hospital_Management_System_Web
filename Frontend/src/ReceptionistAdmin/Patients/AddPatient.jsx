@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   CreditCard,
   Eye,
+  EyeOff,
   Files,
   HeartPulse,
   KeyRound,
@@ -500,6 +501,7 @@ export default function AddPatient() {
   const photoInputRef = useRef(null);
 
   const [activeSection, setActiveSection] = useState("basic");
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
   const [completedSections, setCompletedSections] = useState(() => new Set());
   const [form, setForm] = useState(createInitialForm);
   const [availableDoctors, setAvailableDoctors] = useState([]);
@@ -1307,7 +1309,6 @@ export default function AddPatient() {
                   {select("Blood Group", "bloodGroup", ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"])}
                   {select("Marital Status", "maritalStatus", ["Single", "Married", "Divorced", "Widowed"])}
                   {field("Nationality", "nationality")}
-                  {field("Religion", "religion", { placeholder: "Optional" })}
                   {field("Occupation", "occupation")}
                   {field("Aadhaar Number", "aadhaarNumber", {
                     inputMode: "numeric",
@@ -1781,14 +1782,33 @@ export default function AddPatient() {
                   <Field label="Mobile Number" name="loginMobilePreview" value={form.mobileNumber} readOnly />
                   <Field label="Role" name="loginRolePreview" value="customer" readOnly />
                   {select("Account Status", "loginAccountStatus", ["active", "inactive"], true)}
-                  <Field
-                    label="Initial Password"
-                    name="initialPasswordPreview"
-                    value={form.mobileNumber}
-                    type="password"
-                    readOnly
-                    hint="The password will be securely hashed before storage."
-                  />
+                  <label className={labelClass}>
+                    <span>Initial Password</span>
+                    <span className="relative mt-1.5 block">
+                      <input
+                        name="initialPasswordPreview"
+                        type={showInitialPassword ? "text" : "password"}
+                        value={form.mobileNumber ?? ""}
+                        readOnly
+                        aria-readonly="true"
+                        className={`${inputClass} superadmin-profile-input-readonly cursor-not-allowed pr-11 font-semibold`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowInitialPassword((visible) => !visible)}
+                        aria-label={showInitialPassword ? "Hide initial password" : "Show initial password"}
+                        aria-pressed={showInitialPassword}
+                        className="superadmin-table-action absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border-0 transition"
+                      >
+                        {showInitialPassword
+                          ? <EyeOff size={16} aria-hidden="true" />
+                          : <Eye size={16} aria-hidden="true" />}
+                      </button>
+                    </span>
+                    <span className="superadmin-text-muted mt-1 block text-[11px] font-normal normal-case tracking-normal">
+                      The password will be securely hashed before storage.
+                    </span>
+                  </label>
                 </div>
               </div>
             )}
