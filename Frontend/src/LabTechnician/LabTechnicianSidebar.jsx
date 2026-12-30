@@ -66,9 +66,8 @@ function SectionHeading({ label, collapsed }) {
     );
   }
   return (
-    <p className="relative mb-4 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7BE9DD]/70">
+    <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7BE9DD]/70">
       {label}
-      <span aria-hidden="true" className="absolute -bottom-2 left-3 h-px w-24 bg-gradient-to-r from-[#FF5D70] via-[#FF5D70] to-[#00A99D]/40" />
     </p>
   );
 }
