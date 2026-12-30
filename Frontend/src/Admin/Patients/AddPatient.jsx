@@ -12,12 +12,15 @@ import {
   ClipboardCheck,
   CreditCard,
   Eye,
+  EyeOff,
   Files,
   HeartPulse,
+  KeyRound,
   LoaderCircle,
   MapPin,
   Pencil,
   Phone,
+  ScanLine,
   ShieldPlus,
   Stethoscope,
   Trash2,
@@ -28,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import api from "../../api.js";
+import PatientBarcode from "../../Components/PatientBarcode.jsx";
 import { formatCurrency } from "../../utils/currency.js";
 import { resolveMediaUrl } from "../../utils/media.js";
 
@@ -73,7 +77,11 @@ const SECTIONS = [
   { id: "documents", label: "Documents", hint: "Reports & ID proofs", icon: Files },
   { id: "payment", label: "Fees & Payment", hint: "Billing & receipt", icon: CreditCard },
   { id: "additional", label: "Additional Info", hint: "Status & consents", icon: ClipboardCheck },
+  { id: "login", label: "Login Credentials", hint: "Patient account", icon: KeyRound },
+  { id: "barcode", label: "Barcode", hint: "Patient ID & print", icon: ScanLine },
 ];
+
+const EDIT_SECTIONS = SECTIONS.filter(({ id }) => id !== "login" && id !== "barcode");
 
 const ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
@@ -86,6 +94,7 @@ const REQUIRED_FIELDS = {
   contact: ["mobileNumber", "fullAddress"],
   emergency: ["emergencyContactPerson", "emergencyRelationship", "emergencyMobileNumber"],
   visit: ["visitType", "department", "doctorName", "chiefComplaint"],
+  login: ["loginUsername"],
 };
 
 const MEDICAL_TOGGLES = [
@@ -189,6 +198,8 @@ const createInitialForm = () => ({
   paymentStatus: "Pending",
   transactionId: "",
   patientStatus: "Active",
+  loginUsername: "",
+  loginAccountStatus: "active",
   registrationNotes: "",
   consentForTreatment: false,
   privacyConsent: false,
@@ -487,6 +498,7 @@ export default function AddPatient() {
   const photoInputRef = useRef(null);
 
   const [activeSection, setActiveSection] = useState("basic");
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
   const [completedSections, setCompletedSections] = useState(() => new Set());
   const [form, setForm] = useState(createInitialForm);
   const [patientPhoto, setPatientPhoto] = useState(null);
@@ -501,6 +513,7 @@ export default function AddPatient() {
   const [availableBeds, setAvailableBeds] = useState([]);
   const [bedOptionsLoading, setBedOptionsLoading] = useState(false);
   const [savedPatient, setSavedPatient] = useState(null);
+  const [successDialogOpen, setSuccessDialogOpen] = useState(false);
   const [recordState, setRecordState] = useState({ id: null, error: "" });
   const [existingFiles, setExistingFiles] = useState({
     patientPhotoUrl: "",
@@ -508,6 +521,10 @@ export default function AddPatient() {
     guardianIdProofUrl: "",
     patientDocuments: {},
   });
+  const sectionList = isEditing ? EDIT_SECTIONS : SECTIONS;
+  const submissionSections = sectionList.filter(({ id: sectionId }) => sectionId !== "barcode");
+  const generatedLoginUsername = [form.firstName, form.lastName].filter(Boolean).join(" ").trim();
+  const resolvedLoginUsername = form.loginUsername.trim() || generatedLoginUsername;
 
   useEffect(() => {
     if (isEditing || form.visitType !== "IPD (Inpatient)") {
@@ -606,10 +623,10 @@ export default function AddPatient() {
     return () => controller.abort();
   }, [id]);
 
-  const activeIndex = SECTIONS.findIndex((section) => section.id === activeSection);
-  const currentSection = SECTIONS[activeIndex] || SECTIONS[0];
+  const activeIndex = sectionList.findIndex((section) => section.id === activeSection);
+  const currentSection = sectionList[activeIndex] || sectionList[0];
   const SectionIcon = currentSection.icon;
-  const progressPercent = Math.round(((activeIndex + 1) / SECTIONS.length) * 100);
+  const progressPercent = Math.round(((activeIndex + 1) / sectionList.length) * 100);
 
   const age = useMemo(() => calculateAge(form.dateOfBirth), [form.dateOfBirth]);
   const registrationFee = Number(form.registrationFee || 0);
@@ -627,6 +644,8 @@ export default function AddPatient() {
   };
 
   const goToSection = (sectionId) => {
+    if (sectionId === "barcode" && !savedPatient) return;
+    if (savedPatient && sectionId !== "barcode") return;
     setActiveSection(sectionId);
     scrollToTop();
   };

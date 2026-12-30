@@ -12,13 +12,16 @@ import {
   ClipboardCheck,
   CreditCard,
   Eye,
+  EyeOff,
   Files,
   HeartPulse,
+  KeyRound,
   LoaderCircle,
   MapPin,
   Pencil,
   Phone,
   ShieldPlus,
+  ScanLine,
   Stethoscope,
   Trash2,
   UploadCloud,
@@ -28,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import api from "../../api.js";
+import PatientBarcode from "../../Components/PatientBarcode.jsx";
 import { useAuth } from "../../PrivateRouter/AuthContext.jsx";
 import { formatCurrency } from "../../utils/currency.js";
 import { resolveMediaUrl } from "../../utils/media.js";
@@ -74,7 +78,11 @@ const SECTIONS = [
   { id: "documents", label: "Documents", hint: "Reports & ID proofs", icon: Files },
   { id: "payment", label: "Fees & Payment", hint: "Billing & receipt", icon: CreditCard },
   { id: "additional", label: "Additional Info", hint: "Status & consents", icon: ClipboardCheck },
+  { id: "login", label: "Login Credentials", hint: "Patient account", icon: KeyRound },
+  { id: "barcode", label: "Barcode", hint: "Patient ID & print", icon: ScanLine },
 ];
+
+const EDIT_SECTIONS = SECTIONS.filter(({ id }) => id !== "login" && id !== "barcode");
 
 const ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
@@ -87,6 +95,7 @@ const REQUIRED_FIELDS = {
   contact: ["mobileNumber", "fullAddress"],
   emergency: ["emergencyContactPerson", "emergencyRelationship", "emergencyMobileNumber"],
   visit: ["visitType", "department", "doctorName", "chiefComplaint"],
+  login: ["loginUsername"],
 };
 
 const MEDICAL_TOGGLES = [
@@ -190,6 +199,8 @@ const createInitialForm = () => ({
   paymentStatus: "Pending",
   transactionId: "",
   patientStatus: "Active",
+  loginUsername: "",
+  loginAccountStatus: "active",
   registrationNotes: "",
   consentForTreatment: false,
   privacyConsent: false,
@@ -490,6 +501,7 @@ export default function AddPatient({ doctorMode = false }) {
   const photoInputRef = useRef(null);
 
   const [activeSection, setActiveSection] = useState("basic");
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
   const [completedSections, setCompletedSections] = useState(() => new Set());
   const [form, setForm] = useState(createInitialForm);
   const [patientPhoto, setPatientPhoto] = useState(null);
@@ -504,6 +516,7 @@ export default function AddPatient({ doctorMode = false }) {
   const [availableBeds, setAvailableBeds] = useState([]);
   const [bedOptionsLoading, setBedOptionsLoading] = useState(false);
   const [savedPatient, setSavedPatient] = useState(null);
+  const [successDialogOpen, setSuccessDialogOpen] = useState(false);
   const [recordState, setRecordState] = useState({ id: null, error: "" });
   const [existingFiles, setExistingFiles] = useState({
     patientPhotoUrl: "",
@@ -511,6 +524,10 @@ export default function AddPatient({ doctorMode = false }) {
     guardianIdProofUrl: "",
     patientDocuments: {},
   });
+  const sectionList = isEditing ? EDIT_SECTIONS : SECTIONS;
+  const submissionSections = sectionList.filter(({ id: sectionId }) => sectionId !== "barcode");
+  const generatedLoginUsername = [form.firstName, form.lastName].filter(Boolean).join(" ").trim();
+  const resolvedLoginUsername = form.loginUsername.trim() || generatedLoginUsername;
 
   useEffect(() => {
     if (doctorMode || isEditing || form.visitType !== "IPD (Inpatient)") {
@@ -609,10 +626,10 @@ export default function AddPatient({ doctorMode = false }) {
     return () => controller.abort();
   }, [doctorMode, id]);
 
-  const activeIndex = SECTIONS.findIndex((section) => section.id === activeSection);
-  const currentSection = SECTIONS[activeIndex] || SECTIONS[0];
+  const activeIndex = sectionList.findIndex((section) => section.id === activeSection);
+  const currentSection = sectionList[activeIndex] || sectionList[0];
   const SectionIcon = currentSection.icon;
-  const progressPercent = Math.round(((activeIndex + 1) / SECTIONS.length) * 100);
+  const progressPercent = Math.round(((activeIndex + 1) / sectionList.length) * 100);
 
   const age = useMemo(() => calculateAge(form.dateOfBirth), [form.dateOfBirth]);
   const registrationFee = Number(form.registrationFee || 0);
@@ -630,6 +647,8 @@ export default function AddPatient({ doctorMode = false }) {
   };
 
   const goToSection = (sectionId) => {
+    if (sectionId === "barcode" && !savedPatient) return;
+    if (savedPatient && sectionId !== "barcode") return;
     setActiveSection(sectionId);
     scrollToTop();
   };
@@ -731,7 +750,11 @@ export default function AddPatient({ doctorMode = false }) {
     for (const [sectionId, fields] of Object.entries(REQUIRED_FIELDS)) {
       if (!checkSet.has(sectionId)) continue;
       for (const field of fields) {
-        const value = doctorMode && field === "doctorName" ? profileName : form[field];
+        const value = doctorMode && field === "doctorName"
+          ? profileName
+          : field === "loginUsername"
+            ? resolvedLoginUsername
+            : form[field];
         if (!String(value || "").trim()) {
           nextErrors[field] = "This field is required.";
         }
@@ -743,6 +766,9 @@ export default function AddPatient({ doctorMode = false }) {
     if (checkSet.has("contact")) {
       if (form.mobileNumber && digits(form.mobileNumber).length < 10) {
         nextErrors.mobileNumber = "Enter a valid mobile number.";
+      }
+      if (!isEditing && !form.email.trim()) {
+        nextErrors.email = "This field is required.";
       }
       if (form.email && !EMAIL_REGEX.test(form.email.trim())) {
         nextErrors.email = "Enter a valid email address.";
@@ -767,7 +793,7 @@ export default function AddPatient({ doctorMode = false }) {
       }
     }
 
-    const firstInvalidSection = SECTIONS.find((section) =>
+    const firstInvalidSection = sectionList.find((section) =>
       Object.keys(nextErrors).some((field) => getSectionForError(field) === section.id),
     );
     return { nextErrors, firstInvalidSection };
@@ -811,20 +837,25 @@ export default function AddPatient({ doctorMode = false }) {
     setCompletedSections(new Set());
     setActiveSection("basic");
     setSavedPatient(null);
+    setSuccessDialogOpen(false);
+    setShowInitialPassword(false);
   };
 
   useEffect(() => {
-    if (!savedPatient) return undefined;
+    if (!successDialogOpen) return undefined;
     const handleKeyDown = (event) => {
-      if (event.key === "Escape") resetForm();
+      if (event.key === "Escape") setSuccessDialogOpen(false);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [savedPatient]);
+  }, [successDialogOpen]);
 
   const submit = async (event) => {
     event.preventDefault();
-    const { nextErrors, firstInvalidSection } = computeErrors(SECTIONS.map((s) => s.id));
+    if (savedPatient) return;
+    const { nextErrors, firstInvalidSection } = computeErrors(
+      submissionSections.map(({ id: sectionId }) => sectionId),
+    );
     if (firstInvalidSection) {
       setErrors(nextErrors);
       setActiveSection(firstInvalidSection.id);
@@ -865,8 +896,16 @@ export default function AddPatient({ doctorMode = false }) {
       const patientPhotoUrl = uploadedPatientPhotoUrl || existingFiles.patientPhotoUrl || null;
       const insuranceCardUrl = uploadedInsuranceCardUrl || existingFiles.insuranceCardUrl || null;
       const guardianIdProofUrl = uploadedGuardianIdProofUrl || existingFiles.guardianIdProofUrl || null;
+      const patientForm = { ...form };
+      delete patientForm.loginUsername;
+      delete patientForm.loginAccountStatus;
       const payload = {
-        ...form,
+        ...patientForm,
+        ...(!isEditing ? {
+          loginUsername: resolvedLoginUsername,
+          loginAccountStatus: form.loginAccountStatus,
+          createLoginAccount: true,
+        } : {}),
         ...(doctorMode ? { doctorName: profileName } : {}),
         ...(!isEditing && form.visitType === "IPD (Inpatient)" ? {
           bedAllocation: { floorId: form.floorId, roomId: form.roomId, bedId: form.bedId },
@@ -902,6 +941,9 @@ export default function AddPatient({ doctorMode = false }) {
         return;
       }
       setSavedPatient(data.patient);
+      setCompletedSections(new Set(submissionSections.map(({ id: sectionId }) => sectionId)));
+      setActiveSection("barcode");
+      setSuccessDialogOpen(true);
       toast.success(data.message || "Patient registered successfully.");
     } catch (error) {
       console.error(isEditing ? "Could not update patient:" : "Could not register patient:", error);
@@ -916,7 +958,7 @@ export default function AddPatient({ doctorMode = false }) {
 
   const handleNext = (event) => {
     event.preventDefault();
-    if (activeIndex < SECTIONS.length - 1) {
+    if (activeIndex < submissionSections.length - 1) {
       const { nextErrors } = computeErrors([activeSection]);
       if (Object.keys(nextErrors).length > 0) {
         setErrors((current) => ({ ...current, ...nextErrors }));
@@ -924,7 +966,7 @@ export default function AddPatient({ doctorMode = false }) {
         return;
       }
       setCompletedSections((current) => new Set(current).add(activeSection));
-      goToSection(SECTIONS[activeIndex + 1].id);
+      goToSection(submissionSections[activeIndex + 1].id);
       return;
     }
     void submit(event);
@@ -1018,7 +1060,7 @@ export default function AddPatient({ doctorMode = false }) {
           <div className="flex flex-wrap items-center gap-3 sm:justify-end">
             <span className="superadmin-hero-chip inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-bold backdrop-blur">
               <span aria-hidden="true" className="superadmin-dashboard-accent-bg h-2 w-2 rounded-full" />
-              Step {activeIndex + 1} of {SECTIONS.length}
+              Step {activeIndex + 1} of {sectionList.length}
             </span>
             <button
               type="button"
@@ -1034,7 +1076,7 @@ export default function AddPatient({ doctorMode = false }) {
       {/* Mobile / Tablet Horizontal Stepper */}
       <div className="superadmin-dashboard-section hide-scrollbar overflow-x-auto rounded-2xl border p-2 lg:hidden">
         <div role="tablist" aria-label="Patient registration steps" className="flex min-w-max items-center gap-1.5">
-          {SECTIONS.map(({ id, label, icon: Icon }, index) => {
+          {sectionList.map(({ id, label, icon: Icon }, index) => {
             const isActive = activeSection === id;
             const hasErr = sectionHasErrors(id);
             const isDone = completedSections.has(id) && !isActive && !hasErr;
@@ -1088,7 +1130,7 @@ export default function AddPatient({ doctorMode = false }) {
           </div>
 
           <div role="tablist" aria-label="Patient registration sections" className="space-y-1">
-            {SECTIONS.map(({ id, label, hint, icon: Icon }, index) => {
+            {sectionList.map(({ id, label, hint, icon: Icon }, index) => {
               const isActive = activeSection === id;
               const hasErr = sectionHasErrors(id);
               const isDone = completedSections.has(id) && !isActive && !hasErr;
@@ -1175,7 +1217,7 @@ export default function AddPatient({ doctorMode = false }) {
                   {currentSection.label}
                 </h3>
                 <p className="superadmin-text-muted truncate text-xs font-medium">
-                  {currentSection.hint} · Step {activeIndex + 1} of {SECTIONS.length}
+                  {currentSection.hint} · Step {activeIndex + 1} of {sectionList.length}
                 </p>
               </div>
             </div>
@@ -1185,7 +1227,7 @@ export default function AddPatient({ doctorMode = false }) {
               </span>
             ) : (
               <span className="superadmin-table-pill rounded-full border px-3 py-1 text-[11px] font-bold tabular-nums">
-                {activeIndex + 1} / {SECTIONS.length}
+                {activeIndex + 1} / {sectionList.length}
               </span>
             )}
           </header>
@@ -1314,7 +1356,11 @@ export default function AddPatient({ doctorMode = false }) {
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {field("Mobile Number", "mobileNumber", { type: "tel", inputMode: "tel", required: true })}
                 {field("Alternative Mobile", "alternateMobileNumber", { type: "tel", inputMode: "tel" })}
-                {field("Email Address", "email", { type: "email", placeholder: "patient@example.com" })}
+                {field("Email Address", "email", {
+                  type: "email",
+                  placeholder: "patient@example.com",
+                  required: !isEditing,
+                })}
                 {field("WhatsApp Number", "whatsappNumber", { type: "tel", inputMode: "tel" })}
                 {field("Door Number", "doorNumber")}
                 {field("Street Name", "streetName")}
@@ -1756,66 +1802,141 @@ export default function AddPatient({ doctorMode = false }) {
                 </div>
               </div>
             )}
+
+            {activeSection === "login" && (
+              <div className="space-y-4">
+                <div className="superadmin-shop-accent-box rounded-2xl border px-4 py-3 text-xs font-medium text-[var(--color-secondary)]">
+                  A patient portal account will be created with this information. The initial password is the patient’s mobile number.
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <Field
+                    label="Username"
+                    name="loginUsername"
+                    value={form.loginUsername || generatedLoginUsername}
+                    onChange={handleChange}
+                    required
+                    hint="Defaults to the patient’s name; you can edit it."
+                    error={errors.loginUsername}
+                  />
+                  <Field label="Email Address" name="loginEmailPreview" value={form.email} readOnly />
+                  <Field label="Mobile Number" name="loginMobilePreview" value={form.mobileNumber} readOnly />
+                  <Field label="Role" name="loginRolePreview" value="customer" readOnly />
+                  {select("Account Status", "loginAccountStatus", ["active", "inactive"], true)}
+                  <label className={labelClass}>
+                    <span>Initial Password</span>
+                    <span className="relative mt-1.5 block">
+                      <input
+                        name="initialPasswordPreview"
+                        type={showInitialPassword ? "text" : "password"}
+                        value={form.mobileNumber ?? ""}
+                        readOnly
+                        aria-readonly="true"
+                        className={`${inputClass} superadmin-profile-input-readonly cursor-not-allowed pr-11 font-semibold`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowInitialPassword((visible) => !visible)}
+                        aria-label={showInitialPassword ? "Hide initial password" : "Show initial password"}
+                        aria-pressed={showInitialPassword}
+                        className="superadmin-table-action absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border-0 transition"
+                      >
+                        {showInitialPassword
+                          ? <EyeOff size={16} aria-hidden="true" />
+                          : <Eye size={16} aria-hidden="true" />}
+                      </button>
+                    </span>
+                    <span className="superadmin-text-muted mt-1 block text-[11px] font-normal normal-case tracking-normal">
+                      The password will be securely hashed before storage.
+                    </span>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {activeSection === "barcode" && (
+              <div className="mx-auto w-full max-w-xl">
+                {savedPatient ? (
+                  <section className="superadmin-shop-info-card rounded-2xl border p-4 sm:p-5">
+                    <div className="mb-3 text-center">
+                      <h3 className="superadmin-heading text-sm font-extrabold">Patient Barcode</h3>
+                      <p className="superadmin-text-muted mt-1 text-xs">
+                        {savedPatient.patientId} · {[savedPatient.firstName, savedPatient.lastName].filter(Boolean).join(" ")}
+                      </p>
+                    </div>
+                    <PatientBarcode
+                      value={savedPatient.barcodeValue || savedPatient.patientId}
+                      patientName={[savedPatient.firstName, savedPatient.lastName].filter(Boolean).join(" ")}
+                    />
+                  </section>
+                ) : (
+                  <p role="status" className="superadmin-text-muted rounded-xl border p-4 text-sm font-semibold">
+                    Register the patient to generate a barcode.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Card Footer */}
-          <footer className="superadmin-modal-footer flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() =>
-                activeIndex === 0
-                  ? navigate(patientListPath)
-                  : goToSection(SECTIONS[activeIndex - 1].id)
-              }
-              className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ArrowLeft size={16} aria-hidden="true" /> {activeIndex === 0 ? "Cancel" : "Previous"}
-            </button>
+          {activeSection !== "barcode" && !savedPatient && (
+            <footer className="superadmin-modal-footer flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  activeIndex === 0
+                    ? navigate(patientListPath)
+                    : goToSection(submissionSections[activeIndex - 1].id)
+                }
+                className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ArrowLeft size={16} aria-hidden="true" /> {activeIndex === 0 ? "Cancel" : "Previous"}
+              </button>
 
-            <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
-              {SECTIONS.map((section, index) => (
-                <span
-                  key={section.id}
-                  className={`h-1.5 rounded-full transition-all duration-200 ${
-                    index === activeIndex
-                      ? "w-6 bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent)]"
-                      : index < activeIndex || completedSections.has(section.id)
-                        ? "w-2 bg-[var(--color-primary)]/50"
-                        : "w-1.5 bg-[var(--color-border)]"
-                  }`}
-                />
-              ))}
-            </div>
+              <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
+                {submissionSections.map((section, index) => (
+                  <span
+                    key={section.id}
+                    className={`h-1.5 rounded-full transition-all duration-200 ${
+                      index === activeIndex
+                        ? "w-6 bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent)]"
+                        : index < activeIndex || completedSections.has(section.id)
+                          ? "w-2 bg-[var(--color-primary)]/50"
+                          : "w-1.5 bg-[var(--color-border)]"
+                    }`}
+                  />
+                ))}
+              </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="superadmin-dashboard-accent-button inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
-            >
-              {saving ? (
-                <>
-                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-                  {isEditing ? "Updating..." : "Saving..."}
-                </>
-              ) : activeIndex === SECTIONS.length - 1 ? (
-                <>
-                  {isEditing ? "Save Changes" : "Register Patient"} <CheckCircle2 size={16} aria-hidden="true" />
-                </>
-              ) : (
-                <>
-                  Save &amp; Next <ArrowRight size={16} aria-hidden="true" />
-                </>
-              )}
-            </button>
-          </footer>
+              <button
+                type="submit"
+                disabled={saving}
+                className="superadmin-dashboard-accent-button inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
+              >
+                {saving ? (
+                  <>
+                    <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                    {isEditing ? "Updating..." : "Saving..."}
+                  </>
+                ) : activeIndex === submissionSections.length - 1 ? (
+                  <>
+                    {isEditing ? "Save Changes" : "Register Patient"} <CheckCircle2 size={16} aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    Save &amp; Next <ArrowRight size={16} aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </footer>
+          )}
         </section>
       </form>
 
-      {savedPatient && (
+      {savedPatient && successDialogOpen && (
         <div
           onClick={(event) => {
-            if (event.target === event.currentTarget) resetForm();
+            if (event.target === event.currentTarget) setSuccessDialogOpen(false);
           }}
           className="superadmin-modal-backdrop fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto p-4 backdrop-blur-md"
         >
@@ -1836,7 +1957,7 @@ export default function AddPatient({ doctorMode = false }) {
               />
               <button
                 type="button"
-                onClick={resetForm}
+                onClick={() => setSuccessDialogOpen(false)}
                 aria-label="Close confirmation dialog"
                 className="superadmin-modal-close absolute right-4 top-4 cursor-pointer rounded-full p-2 transition"
               >
