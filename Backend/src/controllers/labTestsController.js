@@ -4,7 +4,9 @@ function createLabTestsController(service) {
   return {
     async list(request, response, next) {
       try {
-        return response.json(await service.list(request.auth));
+        const result = await service.list(request.auth, request.query.testType);
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        return response.json(result);
       } catch (error) {
         return next(error);
       }

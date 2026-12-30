@@ -19,6 +19,9 @@ function serializeTest(row) {
     id: row.id,
     testType: row.test_type,
     testName: row.test_name,
+    testCode: row.test_code,
+    shortForm: row.short_form,
+    serialNumber: row.serial_number,
     price: Number(row.price),
     offerPrice: row.offer_price === null ? null : Number(row.offer_price),
     labTechnicianId: row.lab_technician_id,
@@ -35,6 +38,9 @@ function readTest(body = {}) {
   const data = body && typeof body === "object" ? body : {};
   const testType = typeof data.testType === "string" ? data.testType.trim() : "";
   const testName = typeof data.testName === "string" ? data.testName.trim() : "";
+  const testCode = typeof data.testCode === "string" ? data.testCode.trim() : "";
+  const shortForm = typeof data.shortForm === "string" ? data.shortForm.trim() : "";
+  const serialNumber = typeof data.serialNumber === "string" ? data.serialNumber.trim() : "";
   const price = data.price === "" || data.price === null || data.price === undefined
     ? NaN
     : Number(data.price);
@@ -48,6 +54,15 @@ function readTest(body = {}) {
   if (!testName || testName.length > 191) {
     return { error: "Test name is required and must be 191 characters or fewer." };
   }
+  if (!testCode || testCode.length > 64) {
+    return { error: "Test code is required and must be 64 characters or fewer." };
+  }
+  if (!shortForm || shortForm.length > 80) {
+    return { error: "Short form is required and must be 80 characters or fewer." };
+  }
+  if (!serialNumber || serialNumber.length > 64) {
+    return { error: "Serial number is required and must be 64 characters or fewer." };
+  }
   if (!Number.isFinite(price) || price < 0 || price > 9999999999.99) {
     return { error: "Enter a valid test price." };
   }
@@ -55,7 +70,7 @@ function readTest(body = {}) {
       (!Number.isFinite(offerPrice) || offerPrice < 0 || offerPrice > price)) {
     return { error: "Offer price must be zero or more and cannot exceed the test price." };
   }
-  return { value: { testType, testName, price, offerPrice } };
+  return { value: { testType, testName, testCode, shortForm, serialNumber, price, offerPrice } };
 }
 
 function createLabTestsService(pool) {
@@ -107,13 +122,17 @@ function createLabTestsService(pool) {
   }
 
   return {
-    async list(auth) {
+    async list(auth, testTypeValue) {
       const context = await getContext(pool, auth);
+      const testType = String(testTypeValue || "").trim();
+      if (testType && !TEST_TYPES.has(testType)) {
+        return { error: "Select a valid lab test type.", status: 400 };
+      }
       const [rows] = await pool.execute(
         `SELECT * FROM lab_tests
-         WHERE hospital_id = ?
+         WHERE hospital_id = ?${testType ? " AND test_type = ?" : ""}
          ORDER BY test_type, test_name, created_at DESC`,
-        [context.hospitalId],
+        testType ? [context.hospitalId, testType] : [context.hospitalId],
       );
       return { tests: rows.map(serializeTest), hospitalName: context.hospitalName };
     },
@@ -125,25 +144,30 @@ function createLabTestsService(pool) {
         const context = await getContext(connection, auth);
         const [duplicates] = await connection.execute(
           `SELECT id FROM lab_tests
-           WHERE hospital_id = ? AND LOWER(test_name) = LOWER(?)
+           WHERE hospital_id = ?
+             AND (LOWER(test_name) = LOWER(?) OR LOWER(test_code) = LOWER(?)
+               OR LOWER(serial_number) = LOWER(?))
            LIMIT 1 FOR UPDATE`,
-          [context.hospitalId, value.testName],
+          [context.hospitalId, value.testName, value.testCode, value.serialNumber],
         );
         if (duplicates[0]) {
-          throw createServiceError("This test name already exists for your hospital.", 409);
+          throw createServiceError("Test name, test code, or serial number already exists for your hospital.", 409);
         }
 
         const id = randomUUID();
         await connection.execute(
           `INSERT INTO lab_tests (
-            id, test_type, test_name, price, offer_price,
+            id, test_type, test_name, test_code, short_form, serial_number, price, offer_price,
             lab_technician_id, lab_technician_name, hospital_id, hospital_name,
             admin_uuid, admin_name
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
             value.testType,
             value.testName,
+            value.testCode,
+            value.shortForm,
+            value.serialNumber,
             value.price,
             value.offerPrice,
             context.labTechnicianId,
@@ -170,7 +194,7 @@ function createLabTestsService(pool) {
       } catch (error) {
         await connection.rollback();
         if (error.code === "ER_DUP_ENTRY") {
-          throw createServiceError("This test name already exists for your hospital.", 409);
+          throw createServiceError("Test name, test code, or serial number already exists for your hospital.", 409);
         }
         throw error;
       } finally {

@@ -4,7 +4,15 @@ import { toast } from "react-hot-toast";
 import api from "../api";
 
 const TEST_TYPES = ["Blood", "Urine", "Scan", "X-Ray", "ECG"];
-const EMPTY_FORM = { testType: "", testName: "", price: "", offerPrice: "" };
+const EMPTY_FORM = {
+  testType: "",
+  testName: "",
+  testCode: "",
+  shortForm: "",
+  serialNumber: "",
+  price: "",
+  offerPrice: "",
+};
 const inputClass = "superadmin-profile-input w-full rounded-xl border px-3 py-2.5 text-sm";
 
 function formatPrice(value) {
@@ -121,6 +129,42 @@ export default function LabTestCatalog() {
             />
           </label>
           <label className="block">
+            <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">Test code</span>
+            <input
+              className={inputClass}
+              maxLength={64}
+              name="testCode"
+              onChange={updateField}
+              placeholder="e.g. BLD-HB"
+              required
+              value={form.testCode}
+            />
+          </label>
+          <label className="block">
+            <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">Short form</span>
+            <input
+              className={inputClass}
+              maxLength={80}
+              name="shortForm"
+              onChange={updateField}
+              placeholder="e.g. Hb"
+              required
+              value={form.shortForm}
+            />
+          </label>
+          <label className="block">
+            <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">Serial number</span>
+            <input
+              className={inputClass}
+              maxLength={64}
+              name="serialNumber"
+              onChange={updateField}
+              placeholder="e.g. 001"
+              required
+              value={form.serialNumber}
+            />
+          </label>
+          <label className="block">
             <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">Price (₹)</span>
             <input
               className={inputClass}
@@ -179,6 +223,9 @@ export default function LabTestCatalog() {
                     <h3 className="superadmin-heading text-sm font-bold">{test.testName}</h3>
                     <span className="rounded-full bg-teal-100 px-2.5 py-1 text-[10px] font-bold text-teal-800">{test.testType}</span>
                   </div>
+                  <p className="superadmin-text-muted mt-1 text-[11px]">
+                    Code: {test.testCode} · Short form: {test.shortForm} · Serial: {test.serialNumber}
+                  </p>
                   <p className="superadmin-text-muted mt-2 text-[11px]">
                     Technician: {test.labTechnicianName} ({test.labTechnicianId})
                   </p>

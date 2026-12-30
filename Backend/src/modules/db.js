@@ -1987,6 +1987,9 @@ async function initializeDatabase(pool) {
       id CHAR(36) NOT NULL PRIMARY KEY,
       test_type ENUM('Blood','Urine','Scan','X-Ray','ECG') NOT NULL,
       test_name VARCHAR(191) NOT NULL,
+      test_code VARCHAR(64) NOT NULL,
+      short_form VARCHAR(80) NOT NULL,
+      serial_number VARCHAR(64) NOT NULL,
       price DECIMAL(12,2) NOT NULL,
       offer_price DECIMAL(12,2) NULL,
       lab_technician_id CHAR(36) NOT NULL,
@@ -1998,12 +2001,62 @@ async function initializeDatabase(pool) {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY lab_tests_hospital_name (hospital_id, test_name),
+      UNIQUE KEY lab_tests_hospital_test_code (hospital_id, test_code),
+      UNIQUE KEY lab_tests_hospital_serial (hospital_id, serial_number),
       KEY lab_tests_hospital_created (hospital_id, created_at),
       KEY lab_tests_technician (lab_technician_id),
       CONSTRAINT lab_tests_hospital_fk
         FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [labTestColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_tests'`,
+  );
+  const labTestColumnNames = new Set(labTestColumns.map((column) => column.COLUMN_NAME));
+  let labTestSchemaUpdated = false;
+  if (!labTestColumnNames.has("test_code")) {
+    await pool.query("ALTER TABLE lab_tests ADD COLUMN test_code VARCHAR(64) NULL AFTER test_name");
+    labTestSchemaUpdated = true;
+  }
+  if (!labTestColumnNames.has("short_form")) {
+    await pool.query("ALTER TABLE lab_tests ADD COLUMN short_form VARCHAR(80) NULL AFTER test_code");
+    labTestSchemaUpdated = true;
+  }
+  if (!labTestColumnNames.has("serial_number")) {
+    await pool.query("ALTER TABLE lab_tests ADD COLUMN serial_number VARCHAR(64) NULL AFTER short_form");
+    labTestSchemaUpdated = true;
+  }
+  if (labTestSchemaUpdated) {
+    await pool.query(
+      `UPDATE lab_tests
+       SET test_code = COALESCE(NULLIF(TRIM(test_code), ''), CONCAT('LEGACY-', REPLACE(UPPER(id), '-', ''))),
+           short_form = COALESCE(NULLIF(TRIM(short_form), ''), LEFT(test_name, 80)),
+           serial_number = COALESCE(NULLIF(TRIM(serial_number), ''), CONCAT('LEGACY-', REPLACE(UPPER(id), '-', '')))`,
+    );
+    await pool.query("ALTER TABLE lab_tests MODIFY COLUMN test_code VARCHAR(64) NOT NULL");
+    await pool.query("ALTER TABLE lab_tests MODIFY COLUMN short_form VARCHAR(80) NOT NULL");
+    await pool.query("ALTER TABLE lab_tests MODIFY COLUMN serial_number VARCHAR(64) NOT NULL");
+  }
+  const [labTestIndexes] = await pool.execute(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_tests'
+       AND INDEX_NAME IN ('lab_tests_hospital_test_code', 'lab_tests_hospital_serial')`,
+  );
+  const labTestIndexNames = new Set(labTestIndexes.map((index) => index.INDEX_NAME));
+  if (!labTestIndexNames.has("lab_tests_hospital_test_code")) {
+    await pool.query(
+      "ALTER TABLE lab_tests ADD UNIQUE KEY lab_tests_hospital_test_code (hospital_id, test_code)",
+    );
+  }
+  if (!labTestIndexNames.has("lab_tests_hospital_serial")) {
+    await pool.query(
+      "ALTER TABLE lab_tests ADD UNIQUE KEY lab_tests_hospital_serial (hospital_id, serial_number)",
+    );
+  }
 
   await pool.query(`
     INSERT INTO lab_test_departments (hospital_id, name)

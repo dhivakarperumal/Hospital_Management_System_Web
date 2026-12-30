@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { Link } from "react-router-dom";
 import api from "../api";
 import FormModal from "../Pharmacist/FormModal";
 import {
@@ -116,20 +117,12 @@ export default function LabTestWorkspace({
   codeLabel = "Test ID",
   specimenLabel = "Test Name",
   sampleType = "",
-  testCatalog = [],
-  parameterOptions = [],
 }) {
-  const resolvedOptions = useMemo(() => {
-    if (testCatalog.length > 0) {
-      return testCatalog.map((item) =>
-        item.name === item.shortName ? item.name : `${item.name} (${item.shortName})`,
-      );
-    }
-    return parameterOptions;
-  }, [parameterOptions, testCatalog]);
-
   const [doctorRequests, setDoctorRequests] = useState([]);
   const [localRecords, setLocalRecords] = useState([]);
+  const [backendTests, setBackendTests] = useState([]);
+  const [catalogTypeLoaded, setCatalogTypeLoaded] = useState("");
+  const [catalogError, setCatalogError] = useState(null);
   const [loadingRequests, setLoadingRequests] = useState(Boolean(sampleType));
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -153,15 +146,57 @@ export default function LabTestWorkspace({
     patientName: "",
     doctorId: "",
     doctorName: "",
-    parameter: resolvedOptions[0] || "",
+    parameter: "",
     notes: "",
   });
+  const resolvedOptions = useMemo(() => backendTests.map((test) => ({
+    ...test,
+    label: [
+      test.testName,
+      test.shortForm && `(${test.shortForm})`,
+      test.testCode,
+      `#${test.serialNumber}`,
+    ].filter(Boolean).join(" · "),
+  })), [backendTests]);
+  const selectedCatalogTest = resolvedOptions.find((test) => test.testName === form.parameter)
+    || resolvedOptions[0]
+    || null;
+  const selectedTestName = selectedCatalogTest?.testName || "";
+  const loadingCatalog = Boolean(sampleType && catalogTypeLoaded !== sampleType);
+  const catalogErrorMessage = catalogError?.sampleType === sampleType ? catalogError.message : "";
   const diagnosticKind = getDiagnosticKind(sampleType);
   const diagnosticLabel = getDiagnosticLabel(diagnosticKind);
   const viewingDiagnosticKind = getDiagnosticKind(viewingRecord?.sampleType);
   const viewingDiagnosticDetails = parseDiagnosticSummary(
     viewingRecord?.resultSummary || viewingRecord?.sampleResultSummary,
   );
+
+  useEffect(() => {
+    if (!sampleType) return undefined;
+    const controller = new AbortController();
+    api.get("/lab-tests/catalog", {
+      params: { testType: sampleType },
+      signal: controller.signal,
+    })
+      .then(({ data }) => {
+        if (!Array.isArray(data?.tests)) {
+          throw new TypeError("Lab test catalog response is invalid.");
+        }
+        setBackendTests(data.tests);
+        setCatalogError(null);
+        setCatalogTypeLoaded(sampleType);
+      })
+      .catch((requestError) => {
+        if (controller.signal.aborted) return;
+        setBackendTests([]);
+        setCatalogError({
+          sampleType,
+          message: requestError.response?.data?.message || "Could not load backend lab tests.",
+        });
+        setCatalogTypeLoaded(sampleType);
+      });
+    return () => controller.abort();
+  }, [sampleType]);
 
   useEffect(() => {
     if (!sampleType) return undefined;
@@ -329,7 +364,7 @@ export default function LabTestWorkspace({
       patientName: "",
       doctorId: "",
       doctorName: "",
-      parameter: resolvedOptions[0] || "",
+      parameter: resolvedOptions[0]?.testName || "",
       notes: "",
     });
     setIsAddOpen(true);
@@ -337,6 +372,10 @@ export default function LabTestWorkspace({
 
   const handleCreateDraft = (event) => {
     event.preventDefault();
+    if (!selectedCatalogTest) {
+      toast.error("Select a test from the backend catalog.");
+      return;
+    }
     const nextNumber = String(localRecords.length + 1).padStart(4, "0");
     const prefix = title.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "LAB";
     const nextRecord = {
@@ -346,7 +385,11 @@ export default function LabTestWorkspace({
       patientId: form.patientId.trim() || "—",
       doctorId: form.doctorId.trim() || "—",
       doctorName: form.doctorName.trim() || "—",
-      parameter: form.parameter || title,
+      sampleType,
+      parameter: selectedCatalogTest.testName,
+      testCode: selectedCatalogTest.testCode,
+      shortForm: selectedCatalogTest.shortForm,
+      serialNumber: selectedCatalogTest.serialNumber,
       notes: form.notes.trim(),
       status: "pending",
       requestedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
@@ -452,7 +495,7 @@ export default function LabTestWorkspace({
           icon={ClipboardList}
           label={`Total ${title}`}
           tone="teal"
-          trend={`${testCatalog.length || resolvedOptions.length} standard tests`}
+          trend={loadingCatalog ? "Loading test catalog" : `${resolvedOptions.length} configured tests`}
           value={records.length}
         />
         <GlassMetric
@@ -764,7 +807,8 @@ export default function LabTestWorkspace({
                 Cancel
               </button>
               <button
-                className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389]"
+                className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={loadingCatalog || resolvedOptions.length === 0}
                 form="lab-record-create-form"
                 type="submit"
               >
@@ -818,19 +862,41 @@ export default function LabTestWorkspace({
                 />
               </label>
             </div>
-            {resolvedOptions.length > 0 && (
+            {loadingCatalog ? (
+              <p className="rounded-xl bg-[#eaf1fa] p-3 text-xs font-medium text-[#082B59]" role="status">
+                Loading tests from your hospital catalog…
+              </p>
+            ) : catalogErrorMessage ? (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700" role="alert">
+                {catalogErrorMessage}
+              </p>
+            ) : resolvedOptions.length > 0 ? (
               <label className="block text-xs font-semibold text-[#082B59]">
                 {specimenLabel}
                 <select
                   className="mt-1.5 h-10 w-full cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
                   onChange={(event) => setForm((current) => ({ ...current, parameter: event.target.value }))}
-                  value={form.parameter}
+                  required
+                  value={selectedTestName}
                 >
                   {resolvedOptions.map((option) => (
-                    <option key={option} value={option}>{option}</option>
+                    <option key={option.id} value={option.testName}>{option.label}</option>
                   ))}
                 </select>
+                {selectedCatalogTest && (
+                  <span className="mt-1.5 block text-[10px] font-medium text-slate-500">
+                    Test code: {selectedCatalogTest.testCode} · Short form: {selectedCatalogTest.shortForm} · Serial number: {selectedCatalogTest.serialNumber}
+                  </span>
+                )}
               </label>
+            ) : (
+              <p className="rounded-xl bg-[#eaf1fa] p-3 text-xs font-medium text-[#082B59]">
+                No {sampleType} tests are configured for this hospital.{" "}
+                <Link className="font-bold text-[#00877F] underline" to="/lab-technician/test-catalog">
+                  Add a test to the catalog
+                </Link>
+                .
+              </p>
             )}
             <label className="block text-xs font-semibold text-[#082B59]">
               Clinical Notes
@@ -876,6 +942,13 @@ export default function LabTestWorkspace({
                 <DetailField label="Department" value={viewingRecord.department} />
                 <DetailField label="Test Category" value={viewingRecord.sampleType} />
                 <DetailField label="Test Name(s)" value={viewingRecord.parameter} className="sm:col-span-2" />
+                {viewingRecord.source === "manual" && (
+                  <>
+                    <DetailField label="Test Code" value={viewingRecord.testCode} />
+                    <DetailField label="Short Form" value={viewingRecord.shortForm} />
+                    <DetailField label="Serial Number" value={viewingRecord.serialNumber} />
+                  </>
+                )}
                 <DetailField label="Status" value={<StatusBadge status={viewingRecord.status} />} />
                 <DetailField label="Priority" value={viewingRecord.priority} />
                 <DetailField label="Assigned Date" value={formatDateTime(viewingRecord.assignedAt)} />
