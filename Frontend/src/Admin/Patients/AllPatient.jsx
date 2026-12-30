@@ -582,6 +582,9 @@ export default function AllPatient() {
                       </div>
                       <div className="shrink-0 text-right">
                         <StatusBadge value={patient.paymentStatus || "Pending"} fallback="pending" />
+                        <p className="superadmin-heading mt-1 text-[10px] font-bold">
+                          {patient.clinicalStatus || "Registered"}
+                        </p>
                         <p className={`mt-1 text-[10px] font-bold capitalize ${isActive ? "text-[#0F7A4F]" : "superadmin-text-subtle"}`}>
                           {patient.patientStatus || "Active"}
                         </p>
@@ -667,7 +670,7 @@ export default function AllPatient() {
                   <th scope="col" className="px-4 py-4">Department</th>
                   <th scope="col" className="px-4 py-4">Contact</th>
                   <th scope="col" className="whitespace-nowrap px-4 py-4">Type</th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-4">Status</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-4">Current / Payment Status</th>
                   <th scope="col" className="whitespace-nowrap px-4 py-4">Actions</th>
                 </tr>
               </thead>
@@ -751,6 +754,12 @@ export default function AllPatient() {
                       </td>
 
                       <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <span className="superadmin-table-pill inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold">
+                          {patient.clinicalStatus || "Registered"}
+                        </span>
+                        <p className="superadmin-text-muted mt-1.5 text-[10px] font-bold uppercase tracking-wide">
+                          Payment
+                        </p>
                         <StatusBadge value={patient.paymentStatus || "Pending"} fallback="pending" />
                         {totalAmount > 0 && (
                           <p className="superadmin-heading mt-1 whitespace-nowrap text-[11px] font-bold tabular-nums">
