@@ -443,9 +443,11 @@ export default function AdminLeaveManagement() {
           </div>
           <div className="max-h-[760px] space-y-2 overflow-y-auto p-3">
             {employees.map((employee) => (
-              <div key={employee.id} className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-white px-3 py-2 transition hover:border-teal-200 hover:bg-teal-50/30">
-                <p className="superadmin-heading truncate font-extrabold">{employee.first_name} {employee.last_name}</p>
-                <span className="superadmin-table-pill inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold">{roleLabel(employee.effective_role)}</span>
+              <div key={employee.id} className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-white px-3 py-2 transition hover:border-teal-200 hover:bg-teal-50/30">
+                <div className="min-w-0">
+                  <p className="superadmin-heading truncate font-extrabold">{employee.first_name} {employee.last_name}</p>
+                  <span className="superadmin-table-pill mt-1 inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold">{roleLabel(employee.effective_role)}</span>
+                </div>
                 <button onClick={() => openAssignment(employee)} className="superadmin-action-pill inline-flex shrink-0 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition">
                   {data.readOnly ? "View" : "Assign leave"}
                 </button>
