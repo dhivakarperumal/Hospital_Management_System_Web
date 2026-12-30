@@ -122,6 +122,11 @@ export default function AdminLeaveManagement() {
   const [assignmentOpen, setAssignmentOpen] = useState(false);
   const [assignmentMode, setAssignmentMode] = useState("common");
   const [popupEmployeeSearch, setPopupEmployeeSearch] = useState("");
+  const [rejectModal, setRejectModal] = useState({
+    open: false,
+    leave: null,
+    reason: "",
+  });
   const [assignmentRows, setAssignmentRows] = useState([]);
   const [customType, setCustomType] = useState("");
   const [saving, setSaving] = useState(false);
@@ -343,23 +348,31 @@ export default function AdminLeaveManagement() {
     }
   };
 
-  const updateStatus = async (leave, status) => {
+  const updateStatus = async (leave, status, reason = "") => {
     if (data.readOnly) return;
-    const reason = status === "Rejected" ? window.prompt("Rejection reason") : "";
-    if (status === "Rejected" && !reason?.trim()) {
-      toast.error("A rejection reason is required.");
-      return;
-    }
     try {
       await api.put(`/leave-management/${leave.id}/status`, {
         status,
         admin_reason: reason || "",
       });
       toast.success(`Leave ${status.toLowerCase()}.`);
+      setRejectModal({ open: false, leave: null, reason: "" });
       await loadData(hospitalId);
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to update leave.");
     }
+  };
+
+  const openRejectModal = (leave) => {
+    setRejectModal({ open: true, leave, reason: "" });
+  };
+
+  const submitReject = async () => {
+    if (!rejectModal.reason.trim()) {
+      toast.error("Please enter a rejection reason.");
+      return;
+    }
+    await updateStatus(rejectModal.leave, "Rejected", rejectModal.reason.trim());
   };
 
   return (
@@ -402,6 +415,45 @@ export default function AdminLeaveManagement() {
           <ShieldCheck size={18} />
           Superadmin read-only access across hospitals. Assignment and status
           actions are disabled.
+        </div>
+      )}
+
+      {rejectModal.open && rejectModal.leave && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && setRejectModal({ open: false, leave: null, reason: "" })}>
+          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-5 text-white" style={{ background: "linear-gradient(135deg,#082B59 0%,#123B70 55%,#00877F 100%)" }}>
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20" style={{ background: "linear-gradient(135deg,#5FE3D4,#00877F)" }}>
+                  <XCircle size={21} />
+                </span>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.16em] text-teal-100">Leave Rejection</p>
+                  <h2 className="mt-1 text-lg font-black">Reject Leave Request</h2>
+                </div>
+              </div>
+              <button onClick={() => setRejectModal({ open: false, leave: null, reason: "" })} className="rounded-xl border border-white/25 bg-white/10 p-2 text-white hover:bg-white/20"><X size={18} /></button>
+            </div>
+            <div className="p-5 sm:p-6">
+              <p className="text-sm text-slate-600">
+                Reject <strong className="text-[#082B59]">{rejectModal.leave.first_name} {rejectModal.leave.last_name}</strong>’s {rejectModal.leave.leave_type} request.
+              </p>
+              <label className="mt-4 block text-xs font-black uppercase tracking-[0.1em] text-slate-500">
+                Rejection Reason
+                <textarea
+                  value={rejectModal.reason}
+                  onChange={(event) => setRejectModal((current) => ({ ...current, reason: event.target.value }))}
+                  rows="4"
+                  autoFocus
+                  placeholder="Enter the reason for rejecting this leave request..."
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium normal-case tracking-normal text-slate-700 outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/10"
+                />
+              </label>
+              <div className="mt-5 flex justify-end gap-3">
+                <button onClick={() => setRejectModal({ open: false, leave: null, reason: "" })} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600">Cancel</button>
+                <button onClick={submitReject} className="rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-rose-700">Reject Leave</button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -552,8 +604,8 @@ export default function AdminLeaveManagement() {
                   <td className="border-b border-[var(--color-border)] px-4 py-4 text-right group-last/row:border-b-0">
                     {leave.status === "Pending" && !data.readOnly ? (
                       <div className="flex justify-end gap-2">
-                        <button onClick={() => updateStatus(leave, "Approved")} title="Approve" className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50"><CheckCircle2 size={18} /></button>
-                        <button onClick={() => updateStatus(leave, "Rejected")} title="Reject" className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"><XCircle size={18} /></button>
+                        <button onClick={() => updateStatus(leave, "Approved")} className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"><CheckCircle2 size={14} /> Approve</button>
+                        <button onClick={() => openRejectModal(leave)} className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100"><XCircle size={14} /> Reject</button>
                       </div>
                     ) : "—"}
                   </td>
