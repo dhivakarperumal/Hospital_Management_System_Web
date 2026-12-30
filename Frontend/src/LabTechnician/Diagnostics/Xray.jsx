@@ -1,6 +1,5 @@
 import { ScanLine } from "lucide-react";
 import LabTestWorkspace from "../LabTestWorkspace";
-import { XRAY_TESTS } from "../Utils/testCatalog";
 
 export default function Xray() {
   return (
@@ -12,7 +11,6 @@ export default function Xray() {
       sectionLabel="Diagnostics"
       specimenLabel="X-Ray Test Name"
       subtitle="Manage radiographic X-ray imaging orders and doctor-assigned requests."
-      testCatalog={XRAY_TESTS}
       title="X-ray"
     />
   );

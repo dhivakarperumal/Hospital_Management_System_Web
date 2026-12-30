@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ClipboardList,
+  CalendarOff,
   ChevronLeft,
   Clock3,
   Droplets,
@@ -21,6 +22,7 @@ import { getLabTechnicianIdentity } from "./Utils/identity";
 const navigation = [
   { label: "Dashboard", path: "/lab-technician", icon: LayoutDashboard, end: true },
   { label: "Assigned Test", path: "/lab-technician/assigned-tests", icon: FlaskConical },
+  { label: "Test Catalog", path: "/lab-technician/test-catalog", icon: ClipboardList },
   {
     label: "Laboratory",
     path: "/lab-technician/laboratory/blood-test",
@@ -42,8 +44,8 @@ const navigation = [
       { label: "X-ray", path: "/lab-technician/diagnostics/xray", icon: ScanLine },
     ],
   },
-  { label: "Patient Report Portal", path: "/lab-technician/patient-portal", icon: ClipboardList },
   { label: "Attendance", path: "/lab-technician/attendance/summary", icon: Clock3 },
+  { label: "Apply Leave", path: "/lab-technician/leaves/apply", icon: CalendarOff },
 ];
 
 export default function LabTechnicianSidebar({ isOpen, onClose, collapsed = false, onToggleCollapse }) {

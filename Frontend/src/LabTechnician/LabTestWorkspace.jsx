@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { Link } from "react-router-dom";
 import api from "../api";
 import FormModal from "../Pharmacist/FormModal";
 import {
@@ -43,6 +44,7 @@ const STATUS_BADGE_MAP = {
   completed: { label: "Completed", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#00A99D]" },
   "report uploaded": { label: "Report Uploaded", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#00877F]" },
   "reviewed by doctor": { label: "Reviewed", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#16a36a]" },
+  "handed over": { label: "Handed Over", className: "bg-[#e0f7ee] text-[#0f7a4f]", dot: "bg-[#00877F]" },
   in_progress: { label: "In Progress", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },
   processing: { label: "Processing", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },
   "sample collected": { label: "Sample Collected", className: "bg-[#e3f5fc] text-[#087EBD]", dot: "bg-[#087EBD]" },
@@ -116,20 +118,12 @@ export default function LabTestWorkspace({
   codeLabel = "Test ID",
   specimenLabel = "Test Name",
   sampleType = "",
-  testCatalog = [],
-  parameterOptions = [],
 }) {
-  const resolvedOptions = useMemo(() => {
-    if (testCatalog.length > 0) {
-      return testCatalog.map((item) =>
-        item.name === item.shortName ? item.name : `${item.name} (${item.shortName})`,
-      );
-    }
-    return parameterOptions;
-  }, [parameterOptions, testCatalog]);
-
   const [doctorRequests, setDoctorRequests] = useState([]);
   const [localRecords, setLocalRecords] = useState([]);
+  const [backendTests, setBackendTests] = useState([]);
+  const [catalogTypeLoaded, setCatalogTypeLoaded] = useState("");
+  const [catalogError, setCatalogError] = useState(null);
   const [loadingRequests, setLoadingRequests] = useState(Boolean(sampleType));
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -153,15 +147,55 @@ export default function LabTestWorkspace({
     patientName: "",
     doctorId: "",
     doctorName: "",
-    parameter: resolvedOptions[0] || "",
+    parameter: "",
     notes: "",
   });
+  const resolvedOptions = useMemo(() => backendTests.map((test) => ({
+    ...test,
+    label: [
+      test.testName,
+      test.shortForm && `(${test.shortForm})`,
+    ].filter(Boolean).join(" · "),
+  })), [backendTests]);
+  const selectedCatalogTest = resolvedOptions.find((test) => test.testName === form.parameter)
+    || resolvedOptions[0]
+    || null;
+  const selectedTestName = selectedCatalogTest?.testName || "";
+  const loadingCatalog = Boolean(sampleType && catalogTypeLoaded !== sampleType);
+  const catalogErrorMessage = catalogError?.sampleType === sampleType ? catalogError.message : "";
   const diagnosticKind = getDiagnosticKind(sampleType);
   const diagnosticLabel = getDiagnosticLabel(diagnosticKind);
   const viewingDiagnosticKind = getDiagnosticKind(viewingRecord?.sampleType);
   const viewingDiagnosticDetails = parseDiagnosticSummary(
     viewingRecord?.resultSummary || viewingRecord?.sampleResultSummary,
   );
+
+  useEffect(() => {
+    if (!sampleType) return undefined;
+    const controller = new AbortController();
+    api.get("/lab-tests/catalog", {
+      params: { testType: sampleType },
+      signal: controller.signal,
+    })
+      .then(({ data }) => {
+        if (!Array.isArray(data?.tests)) {
+          throw new TypeError("Lab test catalog response is invalid.");
+        }
+        setBackendTests(data.tests);
+        setCatalogError(null);
+        setCatalogTypeLoaded(sampleType);
+      })
+      .catch((requestError) => {
+        if (controller.signal.aborted) return;
+        setBackendTests([]);
+        setCatalogError({
+          sampleType,
+          message: requestError.response?.data?.message || "Could not load backend lab tests.",
+        });
+        setCatalogTypeLoaded(sampleType);
+      });
+    return () => controller.abort();
+  }, [sampleType]);
 
   useEffect(() => {
     if (!sampleType) return undefined;
@@ -184,7 +218,9 @@ export default function LabTestWorkspace({
           parameter: item.testName || title,
           notes: item.additionalNotes || item.instructions || "",
           resultSummary: item.reportSummary || item.sampleResultSummary || "",
-          status: item.status || "Assigned",
+          status: item.handoverStatus === "Handed Over"
+            ? "Handed Over"
+            : item.status || "Assigned",
           priority: item.priority || "Normal",
           requestedAt: formatDate(item.assignedAt || item.dueDate),
           source: "doctor",
@@ -228,6 +264,16 @@ export default function LabTestWorkspace({
     return Array.from(groups.values()).flatMap((items) => {
       if (items.length === 1) return [{ ...items[0], itemIds: [items[0].itemId] }];
       const first = items[0];
+      const testFees = items.map((item) => ({
+        itemId: item.itemId,
+        amount: item.testFee === null || item.testFee === undefined ? null : Number(item.testFee),
+      }));
+      const hasCompleteTestFees = testFees.every((testFee) =>
+        testFee.amount !== null && Number.isFinite(testFee.amount)
+      );
+      const totalTestFee = hasCompleteTestFees
+        ? testFees.reduce((total, testFee) => total + Math.round(testFee.amount * 100), 0) / 100
+        : null;
       const earliestStatus = items
         .map((item) => item.status)
         .reduce((earliest, status) =>
@@ -239,6 +285,8 @@ export default function LabTestWorkspace({
         code: `BLD-${String(first.itemId).padStart(4, "0")}`,
         itemId: first.itemId,
         itemIds: items.map((item) => item.itemId),
+        testFees,
+        testFee: totalTestFee,
         parameter: items.map((item) => item.parameter).filter(Boolean).join(", "),
         status: earliestStatus,
         requestedAt: items
@@ -262,7 +310,6 @@ export default function LabTestWorkspace({
           resultSummary: item.resultSummary || item.sampleResultSummary,
           doctorReviewStatus: item.doctorReviewStatus,
           doctorComments: item.doctorComments,
-          sampleQuality: item.sampleQuality,
           storageLocation: item.storageLocation,
           collectionSite: item.collectionSite,
           reportAmount: item.reportAmount,
@@ -329,7 +376,7 @@ export default function LabTestWorkspace({
       patientName: "",
       doctorId: "",
       doctorName: "",
-      parameter: resolvedOptions[0] || "",
+      parameter: resolvedOptions[0]?.testName || "",
       notes: "",
     });
     setIsAddOpen(true);
@@ -337,6 +384,10 @@ export default function LabTestWorkspace({
 
   const handleCreateDraft = (event) => {
     event.preventDefault();
+    if (!selectedCatalogTest) {
+      toast.error("Select a test from the backend catalog.");
+      return;
+    }
     const nextNumber = String(localRecords.length + 1).padStart(4, "0");
     const prefix = title.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "LAB";
     const nextRecord = {
@@ -346,7 +397,11 @@ export default function LabTestWorkspace({
       patientId: form.patientId.trim() || "—",
       doctorId: form.doctorId.trim() || "—",
       doctorName: form.doctorName.trim() || "—",
-      parameter: form.parameter || title,
+      sampleType,
+      parameter: selectedCatalogTest.testName,
+      testCode: selectedCatalogTest.testCode,
+      shortForm: selectedCatalogTest.shortForm,
+      serialNumber: selectedCatalogTest.serialNumber,
       notes: form.notes.trim(),
       status: "pending",
       requestedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
@@ -375,6 +430,25 @@ export default function LabTestWorkspace({
       setRefreshTick((tick) => tick + 1);
     } catch (requestError) {
       toast.error(requestError.response?.data?.message || "Could not update the diagnostic status.");
+    } finally {
+      setUpdatingRecordId(null);
+    }
+  };
+
+  const updateBloodStatus = async (record, status) => {
+    const itemIds = record.itemIds?.length ? record.itemIds : [record.itemId];
+    setUpdatingRecordId(record.id);
+    try {
+      for (const itemId of itemIds) {
+        await api.put(`/lab-tests/${itemId}/status`, { status });
+      }
+      toast.success(itemIds.length > 1
+        ? `${itemIds.length} blood tests ${status.toLowerCase()}.`
+        : `${record.parameter} ${status.toLowerCase()}.`);
+      setLoadingRequests(true);
+      setRefreshTick((tick) => tick + 1);
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not update the blood test status.");
     } finally {
       setUpdatingRecordId(null);
     }
@@ -409,6 +483,14 @@ export default function LabTestWorkspace({
         : "/lab-tests/report-group";
       await api.post(reportUrl, formData);
       toast.success("PDF report uploaded securely.");
+      const handoverItemIds = uploadingRecord.itemIds?.length
+        ? uploadingRecord.itemIds
+        : [uploadingRecord.itemId];
+      setHandoverRecord({
+        ...uploadingRecord,
+        id: handoverItemIds[0],
+        itemIds: handoverItemIds,
+      });
       setUploadingRecord(null);
       setLoadingRequests(true);
       setRefreshTick((tick) => tick + 1);
@@ -445,6 +527,51 @@ export default function LabTestWorkspace({
     );
   };
 
+  const renderBloodAction = (record) => {
+    if (record.handoverStatus === "Handed Over") return null;
+    const status = String(record.status || "").toLowerCase();
+    const nextAction = status === "assigned"
+      ? { label: "Accept Assignment", status: "Accepted" }
+      : status === "accepted"
+        ? { label: "Collect Sample", action: "collect" }
+        : status === "sample collected"
+          ? { label: "Start Processing", status: "Processing" }
+          : status === "processing"
+            ? { label: "Complete Test", status: "Completed" }
+            : status === "completed"
+              ? { label: "Upload PDF Report", action: "upload" }
+              : ["report uploaded", "reviewed by doctor"].includes(status)
+                ? { label: "Hand Over Report", action: "handover" }
+                : null;
+    if (!nextAction) return null;
+
+    const onClick = () => {
+      if (nextAction.action === "collect") {
+        setCollectingRecord({ ...record, id: record.itemId });
+      } else if (nextAction.action === "upload") {
+        openReportUpload(record);
+      } else if (nextAction.action === "handover") {
+        setHandoverRecord({ ...record, id: record.itemId });
+      } else {
+        void updateBloodStatus(record, nextAction.status);
+      }
+    };
+
+    return (
+      <button
+        aria-label={`${nextAction.label} for ${record.code}`}
+        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[#087EBD] bg-white px-2 text-[10px] font-semibold text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white disabled:cursor-wait disabled:opacity-50"
+        disabled={updatingRecordId === record.id}
+        onClick={onClick}
+        title={nextAction.label}
+        type="button"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        {updatingRecordId === record.id ? "Updating…" : nextAction.label}
+      </button>
+    );
+  };
+
   return (
     <div className="animate-in fade-in space-y-5">
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -452,7 +579,7 @@ export default function LabTestWorkspace({
           icon={ClipboardList}
           label={`Total ${title}`}
           tone="teal"
-          trend={`${testCatalog.length || resolvedOptions.length} standard tests`}
+          trend={loadingCatalog ? "Loading test catalog" : `${resolvedOptions.length} configured tests`}
           value={records.length}
         />
         <GlassMetric
@@ -651,21 +778,25 @@ export default function LabTestWorkspace({
                           </button>
                           {record.source === "doctor" && (
                             <>
-                              {diagnosticKind ? renderDiagnosticAction(record) : (
-                                <button
-                                  aria-label={`Collect sample for ${record.code}`}
-                                  className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white ${collectSampleButtonLabel ? "px-2" : "w-8"}`}
-                                  onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
-                                  title="Collect sample (mL / Container ID)"
-                                  type="button"
-                                >
-                                  <Droplets className="h-3.5 w-3.5" />
-                                  {collectSampleButtonLabel && (
-                                    <span className="whitespace-nowrap text-[11px] font-semibold">{collectSampleButtonLabel}</span>
+                              {diagnosticKind
+                                ? renderDiagnosticAction(record)
+                                : sampleType === "Blood"
+                                  ? renderBloodAction(record)
+                                  : (
+                                    <button
+                                      aria-label={`Collect sample for ${record.code}`}
+                                      className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white ${collectSampleButtonLabel ? "px-2" : "w-8"}`}
+                                      onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
+                                      title="Collect sample (mL / Container ID)"
+                                      type="button"
+                                    >
+                                      <Droplets className="h-3.5 w-3.5" />
+                                      {collectSampleButtonLabel && (
+                                        <span className="whitespace-nowrap text-[11px] font-semibold">{collectSampleButtonLabel}</span>
+                                      )}
+                                    </button>
                                   )}
-                                </button>
-                              )}
-                              {String(record.status).toLowerCase() === "completed" && (
+                              {sampleType !== "Blood" && String(record.status).toLowerCase() === "completed" && (
                                 <button
                                   aria-label={`Upload PDF report for ${record.code}`}
                                   className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-violet-600 bg-violet-600 text-white transition hover:bg-white hover:text-violet-700"
@@ -676,19 +807,17 @@ export default function LabTestWorkspace({
                                   <FileUp className="h-3.5 w-3.5" />
                                 </button>
                               )}
-                              {!diagnosticKind
+                              {sampleType !== "Blood"
                                 && ["report uploaded", "reviewed by doctor"].includes(String(record.status).toLowerCase()) && (
-                                <>
-                                  <button
-                                    aria-label={`Handover report for ${record.code}`}
-                                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
-                                    onClick={() => setHandoverRecord({ ...record, id: record.itemId })}
-                                    title="Hand over to patient"
-                                    type="button"
-                                  >
-                                    <FileCheck2 className="h-3.5 w-3.5" />
-                                  </button>
-                                </>
+                                <button
+                                  aria-label={`Handover report for ${record.code}`}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#00877F] bg-white text-[#00877F] transition hover:bg-[#00877F] hover:text-white"
+                                  onClick={() => setHandoverRecord({ ...record, id: record.itemId })}
+                                  title="Hand over to patient"
+                                  type="button"
+                                >
+                                  <FileCheck2 className="h-3.5 w-3.5" />
+                                </button>
                               )}
                             </>
                           )}
@@ -764,7 +893,8 @@ export default function LabTestWorkspace({
                 Cancel
               </button>
               <button
-                className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389]"
+                className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={loadingCatalog || resolvedOptions.length === 0}
                 form="lab-record-create-form"
                 type="submit"
               >
@@ -818,19 +948,36 @@ export default function LabTestWorkspace({
                 />
               </label>
             </div>
-            {resolvedOptions.length > 0 && (
+            {loadingCatalog ? (
+              <p className="rounded-xl bg-[#eaf1fa] p-3 text-xs font-medium text-[#082B59]" role="status">
+                Loading tests from your hospital catalog…
+              </p>
+            ) : catalogErrorMessage ? (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700" role="alert">
+                {catalogErrorMessage}
+              </p>
+            ) : resolvedOptions.length > 0 ? (
               <label className="block text-xs font-semibold text-[#082B59]">
                 {specimenLabel}
                 <select
                   className="mt-1.5 h-10 w-full cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
                   onChange={(event) => setForm((current) => ({ ...current, parameter: event.target.value }))}
-                  value={form.parameter}
+                  required
+                  value={selectedTestName}
                 >
                   {resolvedOptions.map((option) => (
-                    <option key={option} value={option}>{option}</option>
+                    <option key={option.id} value={option.testName}>{option.label}</option>
                   ))}
                 </select>
               </label>
+            ) : (
+              <p className="rounded-xl bg-[#eaf1fa] p-3 text-xs font-medium text-[#082B59]">
+                No {sampleType} tests are configured for this hospital.{" "}
+                <Link className="font-bold text-[#00877F] underline" to="/lab-technician/test-catalog">
+                  Add a test to the catalog
+                </Link>
+                .
+              </p>
             )}
             <label className="block text-xs font-semibold text-[#082B59]">
               Clinical Notes
@@ -876,6 +1023,13 @@ export default function LabTestWorkspace({
                 <DetailField label="Department" value={viewingRecord.department} />
                 <DetailField label="Test Category" value={viewingRecord.sampleType} />
                 <DetailField label="Test Name(s)" value={viewingRecord.parameter} className="sm:col-span-2" />
+                {viewingRecord.source === "manual" && (
+                  <>
+                    <DetailField label="Test Code" value={viewingRecord.testCode} />
+                    <DetailField label="Short Form" value={viewingRecord.shortForm} />
+                    <DetailField label="Serial Number" value={viewingRecord.serialNumber} />
+                  </>
+                )}
                 <DetailField label="Status" value={<StatusBadge status={viewingRecord.status} />} />
                 <DetailField label="Priority" value={viewingRecord.priority} />
                 <DetailField label="Assigned Date" value={formatDateTime(viewingRecord.assignedAt)} />
@@ -959,7 +1113,6 @@ export default function LabTestWorkspace({
                     label="Sample Volume"
                     value={viewingRecord.sampleVolumeMl ? `${viewingRecord.sampleVolumeMl} mL` : ""}
                   />
-                  <DetailField label="Sample Quality" value={viewingRecord.sampleQuality} />
                   <DetailField label="Collected Date & Time" value={formatDateTime(viewingRecord.collectedAt)} />
                   <DetailField label="Result Date & Time" value={formatDateTime(viewingRecord.resultDate)} />
                   <DetailField label="Storage Location / Rack" value={viewingRecord.storageLocation} />

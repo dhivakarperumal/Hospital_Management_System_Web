@@ -2,7 +2,6 @@ const mysql = require("mysql2/promise");
 const bcrypt = require("bcryptjs");
 const { randomUUID } = require("node:crypto");
 const { getDatabaseConfig } = require("../config/db");
-const { DEFAULT_LAB_TESTS } = require("./labTestCatalog");
 
 function createPool() {
   return mysql.createPool(getDatabaseConfig());
@@ -3410,6 +3409,7 @@ async function initializeDatabase(pool) {
     CREATE TABLE IF NOT EXISTS hospital_employees (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       user_id BIGINT UNSIGNED NULL,
+      employee_uuid CHAR(36) NULL UNIQUE,
       created_by VARCHAR(255) NULL,
       updated_by VARCHAR(255) NULL,
       employee_code VARCHAR(64) NOT NULL UNIQUE,
@@ -3471,6 +3471,132 @@ async function initializeDatabase(pool) {
       deleted_at TIMESTAMP NULL DEFAULT NULL,
       CONSTRAINT hospital_employee_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  const [leaveEmployeeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_employees'`,
+  );
+  const employeeColumnNames = new Set(leaveEmployeeColumns.map((column) => column.COLUMN_NAME));
+  if (!employeeColumnNames.has("employee_uuid")) {
+    await pool.query(
+      "ALTER TABLE hospital_employees ADD COLUMN employee_uuid CHAR(36) NULL UNIQUE AFTER user_id",
+    );
+  }
+  await pool.query(
+    "UPDATE hospital_employees SET employee_uuid = UUID() WHERE employee_uuid IS NULL OR employee_uuid = ''",
+  );
+  await pool.query(
+    "ALTER TABLE hospital_employees MODIFY employee_uuid CHAR(36) NOT NULL",
+  );
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS employee_leave_settings (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      hospital_uuid CHAR(36) NULL,
+      hospital_name VARCHAR(191) NULL,
+      admin_uuid VARCHAR(255) NULL,
+      admin_name VARCHAR(191) NULL,
+      employee_id BIGINT UNSIGNED NOT NULL,
+      employee_uuid CHAR(36) NULL,
+      employee_name VARCHAR(241) NULL,
+      leave_type VARCHAR(100) NOT NULL,
+      max_days DECIMAL(6,2) NOT NULL DEFAULT 0,
+      is_active TINYINT(1) NOT NULL DEFAULT 1,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY employee_leave_setting_unique (hospital_id, employee_id, leave_type),
+      KEY employee_leave_setting_employee (employee_id, is_active),
+      KEY employee_leave_setting_hospital (hospital_id, employee_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS employee_leaves (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      hospital_uuid CHAR(36) NULL,
+      hospital_name VARCHAR(191) NULL,
+      admin_uuid VARCHAR(255) NULL,
+      admin_name VARCHAR(191) NULL,
+      employee_id BIGINT UNSIGNED NOT NULL,
+      employee_uuid CHAR(36) NULL,
+      employee_name VARCHAR(241) NULL,
+      leave_type VARCHAR(100) NOT NULL,
+      from_date DATE NOT NULL,
+      to_date DATE NOT NULL,
+      no_of_days DECIMAL(6,2) NOT NULL,
+      day_type ENUM('Full Day','Half Day') NOT NULL DEFAULT 'Full Day',
+      half_day_type ENUM('Morning','Afternoon') NULL,
+      reason TEXT NOT NULL,
+      status ENUM('Pending','Approved','Rejected') NOT NULL DEFAULT 'Pending',
+      admin_reason TEXT NULL,
+      created_by VARCHAR(255) NULL,
+      updated_by VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY employee_leave_hospital_status (hospital_id, status, created_at),
+      KEY employee_leave_employee_status (employee_id, status, created_at),
+      KEY employee_leave_date_range (hospital_id, from_date, to_date)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  for (const tableName of ["employee_leave_settings", "employee_leaves"]) {
+    const [leaveColumns] = await pool.execute(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+      [tableName],
+    );
+    const leaveColumnNames = new Set(leaveColumns.map((column) => column.COLUMN_NAME));
+    const columnsToAdd = [
+      ["hospital_uuid", "CHAR(36) NULL"],
+      ["hospital_name", "VARCHAR(191) NULL"],
+      ["admin_uuid", "VARCHAR(255) NULL"],
+      ["admin_name", "VARCHAR(191) NULL"],
+      ["employee_uuid", "CHAR(36) NULL"],
+      ["employee_name", "VARCHAR(241) NULL"],
+    ];
+    for (const [name, definition] of columnsToAdd) {
+      if (!leaveColumnNames.has(name)) {
+        await pool.query(`ALTER TABLE ${tableName} ADD COLUMN ${name} ${definition}`);
+      }
+    }
+  }
+
+  await pool.query(`
+    UPDATE employee_leave_settings s
+    INNER JOIN hospital_employees e ON e.id = s.employee_id
+    INNER JOIN users u ON u.id = e.user_id
+    INNER JOIN hospital_branches h ON h.id = u.hospital_id
+    SET s.hospital_uuid = COALESCE(s.hospital_uuid, h.hospital_uuid),
+        s.hospital_name = COALESCE(s.hospital_name, h.shop_name),
+        s.employee_uuid = COALESCE(s.employee_uuid, e.employee_uuid),
+        s.employee_name = COALESCE(s.employee_name, TRIM(CONCAT_WS(' ', e.first_name, e.last_name)))
+  `);
+  await pool.query(`
+    UPDATE employee_leave_settings s
+    INNER JOIN users u ON u.user_id = s.created_by
+    SET s.admin_uuid = COALESCE(s.admin_uuid, u.user_id),
+        s.admin_name = COALESCE(s.admin_name, u.username)
+  `);
+  await pool.query(`
+    UPDATE employee_leaves l
+    INNER JOIN hospital_employees e ON e.id = l.employee_id
+    INNER JOIN users u ON u.id = e.user_id
+    INNER JOIN hospital_branches h ON h.id = u.hospital_id
+    SET l.hospital_uuid = COALESCE(l.hospital_uuid, h.hospital_uuid),
+        l.hospital_name = COALESCE(l.hospital_name, h.shop_name),
+        l.employee_uuid = COALESCE(l.employee_uuid, e.employee_uuid),
+        l.employee_name = COALESCE(l.employee_name, TRIM(CONCAT_WS(' ', e.first_name, e.last_name)))
+  `);
+  await pool.query(`
+    UPDATE employee_leaves l
+    INNER JOIN users u ON u.user_id = l.updated_by
+    SET l.admin_uuid = COALESCE(l.admin_uuid, u.user_id),
+        l.admin_name = COALESCE(l.admin_name, u.username)
   `);
 
   await pool.query(`
@@ -3641,171 +3767,86 @@ async function initializeDatabase(pool) {
   await migratePatientStatusHistoryToJson(pool);
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS lab_test_departments (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      name VARCHAR(120) NOT NULL,
-      is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE KEY lab_department_hospital_name (hospital_id, name),
-      UNIQUE KEY lab_department_id_hospital (id, hospital_id),
-      CONSTRAINT lab_department_hospital_fk
-        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS lab_test_catalog (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      department_id BIGINT UNSIGNED NOT NULL,
+    CREATE TABLE IF NOT EXISTS lab_tests (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      test_type ENUM('Blood','Urine','Scan','X-Ray','ECG') NOT NULL,
       test_name VARCHAR(191) NOT NULL,
-      sample_type VARCHAR(120) NOT NULL,
-      is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE KEY lab_test_department_name (department_id, test_name),
-      UNIQUE KEY lab_test_id_scope (id, hospital_id, department_id),
-      KEY lab_test_hospital_department (hospital_id, department_id, is_active),
-      CONSTRAINT lab_test_department_fk
-        FOREIGN KEY (department_id, hospital_id)
-        REFERENCES lab_test_departments(id, hospital_id) ON DELETE CASCADE,
-      CONSTRAINT lab_test_hospital_fk
-        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    INSERT INTO lab_test_departments (hospital_id, name)
-    SELECT id, 'Laboratory' FROM hospital_branches
-    ON DUPLICATE KEY UPDATE is_active = TRUE
-  `);
-
-  for (const [testName, sampleType] of DEFAULT_LAB_TESTS) {
-    await pool.execute(
-      `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
-       SELECT d.hospital_id, d.id, ?, ? FROM lab_test_departments d
-       WHERE d.name = 'Laboratory'
-       ON DUPLICATE KEY UPDATE sample_type = VALUES(sample_type), is_active = TRUE`,
-      [testName, sampleType],
-    );
-  }
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS lab_test_assignments (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      patient_id CHAR(36) NOT NULL,
-      doctor_id VARCHAR(255) NOT NULL,
-      assigned_by VARCHAR(255) NOT NULL,
-      assigned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      priority ENUM('Normal','Urgent','Emergency') NOT NULL DEFAULT 'Normal',
-      instructions TEXT NULL,
-      status VARCHAR(32) NOT NULL DEFAULT 'Assigned',
-      UNIQUE KEY lab_assignment_id_hospital (id, hospital_id),
-      KEY lab_assignment_hospital_doctor (hospital_id, doctor_id, assigned_at),
-      KEY lab_assignment_hospital_status (hospital_id, status, assigned_at),
-      CONSTRAINT lab_assignment_hospital_fk
-        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
-      CONSTRAINT lab_assignment_patient_fk
-        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS lab_test_assignment_items (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      assignment_id BIGINT UNSIGNED NOT NULL,
-      lab_department_id BIGINT UNSIGNED NOT NULL,
-      lab_test_id BIGINT UNSIGNED NOT NULL,
-      lab_employee_id BIGINT UNSIGNED NOT NULL,
-      sample_type VARCHAR(120) NOT NULL,
-      required_date DATE NOT NULL,
-      additional_notes TEXT NULL,
-      status VARCHAR(32) NOT NULL DEFAULT 'Assigned',
+      test_code VARCHAR(64) NOT NULL,
+      short_form VARCHAR(80) NOT NULL,
+      serial_number VARCHAR(64) NOT NULL,
+      price DECIMAL(12,2) NOT NULL,
+      offer_price DECIMAL(12,2) NULL,
+      lab_technician_id CHAR(36) NOT NULL,
+      lab_technician_name VARCHAR(191) NOT NULL,
+      hospital_id CHAR(36) NOT NULL,
+      hospital_name VARCHAR(191) NOT NULL,
+      admin_uuid CHAR(36) NULL,
+      admin_name VARCHAR(191) NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY lab_assignment_item_id_hospital (id, hospital_id),
-      KEY lab_item_hospital_employee_status (hospital_id, lab_employee_id, status, created_at),
-      KEY lab_item_hospital_assignment (hospital_id, assignment_id),
-      CONSTRAINT lab_item_hospital_fk
-        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
-      CONSTRAINT lab_item_assignment_fk
-        FOREIGN KEY (assignment_id, hospital_id)
-        REFERENCES lab_test_assignments(id, hospital_id) ON DELETE CASCADE,
-      CONSTRAINT lab_item_department_fk
-        FOREIGN KEY (lab_department_id, hospital_id)
-        REFERENCES lab_test_departments(id, hospital_id) ON DELETE RESTRICT,
-      CONSTRAINT lab_item_test_fk
-        FOREIGN KEY (lab_test_id, hospital_id, lab_department_id)
-        REFERENCES lab_test_catalog(id, hospital_id, department_id) ON DELETE RESTRICT,
-      CONSTRAINT lab_item_employee_fk
-        FOREIGN KEY (lab_employee_id) REFERENCES hospital_employees(id) ON DELETE RESTRICT
+      UNIQUE KEY lab_tests_hospital_name (hospital_id, test_name),
+      UNIQUE KEY lab_tests_hospital_test_code (hospital_id, test_code),
+      UNIQUE KEY lab_tests_hospital_serial (hospital_id, serial_number),
+      KEY lab_tests_hospital_created (hospital_id, created_at),
+      KEY lab_tests_technician (lab_technician_id),
+      CONSTRAINT lab_tests_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS lab_test_status_history (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      assignment_item_id BIGINT UNSIGNED NOT NULL,
-      old_status VARCHAR(32) NULL,
-      new_status VARCHAR(32) NOT NULL,
-      updated_by VARCHAR(255) NOT NULL,
-      updated_by_role VARCHAR(32) NOT NULL,
-      updated_by_employee_id BIGINT UNSIGNED NULL,
-      remarks TEXT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      KEY lab_history_hospital_item (hospital_id, assignment_item_id, created_at),
-      CONSTRAINT lab_history_item_fk
-        FOREIGN KEY (assignment_item_id, hospital_id)
-        REFERENCES lab_test_assignment_items(id, hospital_id) ON DELETE CASCADE,
-      CONSTRAINT lab_history_employee_fk
-        FOREIGN KEY (updated_by_employee_id) REFERENCES hospital_employees(id) ON DELETE SET NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS lab_test_reports (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      assignment_item_id BIGINT UNSIGNED NOT NULL,
-      patient_id CHAR(36) NOT NULL,
-      report_file VARCHAR(512) NOT NULL,
-      result_summary TEXT NULL,
-      result_date DATETIME NULL,
-      report_amount DECIMAL(12,2) NULL,
-      payment_status ENUM('Unpaid','Partial','Paid') NULL,
-      amount_paid DECIMAL(12,2) NULL,
-      payment_method VARCHAR(32) NULL,
-      payment_reference VARCHAR(191) NULL,
-      payment_date DATETIME NULL,
-      finance_posted BOOLEAN NOT NULL DEFAULT FALSE,
-      uploaded_by VARCHAR(255) NOT NULL,
-      uploaded_by_employee_id BIGINT UNSIGNED NOT NULL,
-      uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      doctor_review_status ENUM('Pending','Reviewed') NOT NULL DEFAULT 'Pending',
-      doctor_comments TEXT NULL,
-      reviewed_by VARCHAR(255) NULL,
-      reviewed_at TIMESTAMP NULL,
-      UNIQUE KEY lab_report_item (assignment_item_id),
-      KEY lab_report_hospital_patient (hospital_id, patient_id, uploaded_at),
-      CONSTRAINT lab_report_item_fk
-        FOREIGN KEY (assignment_item_id, hospital_id)
-        REFERENCES lab_test_assignment_items(id, hospital_id) ON DELETE CASCADE,
-      CONSTRAINT lab_report_patient_fk
-        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE,
-      CONSTRAINT lab_report_employee_fk
-        FOREIGN KEY (uploaded_by_employee_id) REFERENCES hospital_employees(id) ON DELETE RESTRICT
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
+  const [labTestColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_tests'`,
+  );
+  const labTestColumnNames = new Set(labTestColumns.map((column) => column.COLUMN_NAME));
+  let labTestSchemaUpdated = false;
+  if (!labTestColumnNames.has("test_code")) {
+    await pool.query("ALTER TABLE lab_tests ADD COLUMN test_code VARCHAR(64) NULL AFTER test_name");
+    labTestSchemaUpdated = true;
+  }
+  if (!labTestColumnNames.has("short_form")) {
+    await pool.query("ALTER TABLE lab_tests ADD COLUMN short_form VARCHAR(80) NULL AFTER test_code");
+    labTestSchemaUpdated = true;
+  }
+  if (!labTestColumnNames.has("serial_number")) {
+    await pool.query("ALTER TABLE lab_tests ADD COLUMN serial_number VARCHAR(64) NULL AFTER short_form");
+    labTestSchemaUpdated = true;
+  }
+  if (labTestSchemaUpdated) {
+    await pool.query(
+      `UPDATE lab_tests
+       SET test_code = COALESCE(NULLIF(TRIM(test_code), ''), CONCAT('LEGACY-', REPLACE(UPPER(id), '-', ''))),
+           short_form = COALESCE(NULLIF(TRIM(short_form), ''), LEFT(test_name, 80)),
+           serial_number = COALESCE(NULLIF(TRIM(serial_number), ''), CONCAT('LEGACY-', REPLACE(UPPER(id), '-', '')))`,
+    );
+    await pool.query("ALTER TABLE lab_tests MODIFY COLUMN test_code VARCHAR(64) NOT NULL");
+    await pool.query("ALTER TABLE lab_tests MODIFY COLUMN short_form VARCHAR(80) NOT NULL");
+    await pool.query("ALTER TABLE lab_tests MODIFY COLUMN serial_number VARCHAR(64) NOT NULL");
+  }
+  const [labTestIndexes] = await pool.execute(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_tests'
+       AND INDEX_NAME IN ('lab_tests_hospital_test_code', 'lab_tests_hospital_serial')`,
+  );
+  const labTestIndexNames = new Set(labTestIndexes.map((index) => index.INDEX_NAME));
+  if (!labTestIndexNames.has("lab_tests_hospital_test_code")) {
+    await pool.query(
+      "ALTER TABLE lab_tests ADD UNIQUE KEY lab_tests_hospital_test_code (hospital_id, test_code)",
+    );
+  }
+  if (!labTestIndexNames.has("lab_tests_hospital_serial")) {
+    await pool.query(
+      "ALTER TABLE lab_tests ADD UNIQUE KEY lab_tests_hospital_serial (hospital_id, serial_number)",
+    );
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS lab_sample_records (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       sample_uuid CHAR(36) NOT NULL UNIQUE,
-      assignment_item_id BIGINT UNSIGNED NOT NULL UNIQUE,
-      assignment_id BIGINT UNSIGNED NOT NULL,
+      assignment_group_uuid CHAR(36) NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       hospital_uuid CHAR(36) NULL,
       hospital_name VARCHAR(191) NULL,
@@ -3813,27 +3854,54 @@ async function initializeDatabase(pool) {
       admin_name VARCHAR(191) NULL,
       lab_technician_uuid CHAR(36) NOT NULL,
       lab_technician_name VARCHAR(191) NOT NULL,
+      lab_employee_id BIGINT UNSIGNED NULL,
       patient_uuid CHAR(36) NOT NULL,
       patient_code VARCHAR(64) NULL,
       patient_name VARCHAR(191) NULL,
       doctor_uuid CHAR(36) NULL,
       doctor_code VARCHAR(64) NULL,
       doctor_name VARCHAR(191) NULL,
-      test_category VARCHAR(32) NOT NULL,
+      test_category VARCHAR(120) NOT NULL,
       test_name VARCHAR(191) NOT NULL,
-      container_id VARCHAR(64) NOT NULL,
+      lab_test_uuid CHAR(36) NULL,
+      department_name VARCHAR(120) NULL,
+      required_date DATE NULL,
+      additional_notes TEXT NULL,
+      assigned_by VARCHAR(255) NULL,
+      assigned_at DATETIME NULL,
+      assignment_item_created_at DATETIME NULL,
+      assignment_item_updated_at DATETIME NULL,
+      assignment_priority ENUM('Normal','Urgent','Emergency') NOT NULL DEFAULT 'Normal',
+      assignment_instructions TEXT NULL,
+      assignment_status VARCHAR(32) NOT NULL DEFAULT 'Assigned',
+      status VARCHAR(32) NOT NULL DEFAULT 'Assigned',
+      status_updated_by VARCHAR(255) NULL,
+      status_updated_by_role VARCHAR(32) NULL,
+      status_updated_by_employee_id BIGINT UNSIGNED NULL,
+      status_remarks TEXT NULL,
+      status_updated_at DATETIME NULL,
+      container_id VARCHAR(64) NULL,
       container_type VARCHAR(64) NULL,
       sample_volume_ml DECIMAL(8,2) NOT NULL DEFAULT 0,
       fasting_status VARCHAR(32) NULL,
-      sample_quality VARCHAR(32) NOT NULL DEFAULT 'Adequate',
       storage_location VARCHAR(120) NULL,
       collection_site VARCHAR(120) NULL,
-      collected_at DATETIME NOT NULL,
+      collected_at DATETIME NULL,
       processing_started_at DATETIME NULL,
       result_date DATETIME NULL,
       result_values JSON NULL,
       result_summary TEXT NULL,
       is_critical_value BOOLEAN NOT NULL DEFAULT FALSE,
+      report_id BIGINT UNSIGNED NULL,
+      report_file VARCHAR(512) NULL,
+      report_result_summary TEXT NULL,
+      report_uploaded_by VARCHAR(255) NULL,
+      report_uploaded_by_employee_id BIGINT UNSIGNED NULL,
+      report_uploaded_at DATETIME NULL,
+      doctor_review_status ENUM('Pending','Reviewed') NOT NULL DEFAULT 'Pending',
+      doctor_comments TEXT NULL,
+      reviewed_by VARCHAR(255) NULL,
+      reviewed_at DATETIME NULL,
       report_amount DECIMAL(12,2) NULL,
       payment_status ENUM('Unpaid','Partial','Paid') NOT NULL DEFAULT 'Unpaid',
       amount_paid DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -3854,58 +3922,388 @@ async function initializeDatabase(pool) {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY lab_sample_container_hospital (hospital_id, container_id),
+      KEY lab_sample_assignment_group_idx (hospital_id, assignment_group_uuid),
+      KEY lab_sample_employee_status_idx (hospital_id, lab_employee_id, status, created_at),
       KEY lab_sample_hospital_uuid_idx (hospital_uuid),
       KEY lab_sample_admin_uuid_idx (admin_uuid),
       KEY lab_sample_tech_uuid_idx (lab_technician_uuid),
       KEY lab_sample_patient_idx (patient_uuid),
-      CONSTRAINT lab_sample_item_fk
-        FOREIGN KEY (assignment_item_id, hospital_id)
-        REFERENCES lab_test_assignment_items(id, hospital_id) ON DELETE CASCADE
+      KEY lab_sample_report_idx (hospital_id, patient_uuid, report_uploaded_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
   const [sampleCols] = await pool.execute(
-    `SELECT COLUMN_NAME
+    `SELECT COLUMN_NAME, IS_NULLABLE, COLUMN_TYPE
      FROM INFORMATION_SCHEMA.COLUMNS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_sample_records'`,
   );
   const existingSampleCols = new Set(sampleCols.map((c) => c.COLUMN_NAME));
-  const samplePaymentMigrations = [
-    ["payment_status", "ENUM('Unpaid','Partial','Paid') NOT NULL DEFAULT 'Unpaid' AFTER report_amount"],
-    ["amount_paid", "DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER payment_status"],
-    ["payment_method", "VARCHAR(32) NULL AFTER amount_paid"],
-    ["payment_reference", "VARCHAR(191) NULL AFTER payment_method"],
-    ["payment_date", "DATETIME NULL AFTER payment_reference"],
+  const sampleColumnInfo = new Map(sampleCols.map((column) => [column.COLUMN_NAME, column]));
+  const consolidatedSampleColumns = [
+    ["payment_status", "ENUM('Unpaid','Partial','Paid') NOT NULL DEFAULT 'Unpaid'"],
+    ["amount_paid", "DECIMAL(12,2) NOT NULL DEFAULT 0"],
+    ["payment_method", "VARCHAR(32) NULL"],
+    ["payment_reference", "VARCHAR(191) NULL"],
+    ["payment_date", "DATETIME NULL"],
+    ["assignment_group_uuid", "CHAR(36) NULL"],
+    ["lab_employee_id", "BIGINT UNSIGNED NULL"],
+    ["lab_test_uuid", "CHAR(36) NULL"],
+    ["department_name", "VARCHAR(120) NULL"],
+    ["required_date", "DATE NULL"],
+    ["additional_notes", "TEXT NULL"],
+    ["assigned_by", "VARCHAR(255) NULL"],
+    ["assigned_at", "DATETIME NULL"],
+    ["assignment_item_created_at", "DATETIME NULL"],
+    ["assignment_item_updated_at", "DATETIME NULL"],
+    ["assignment_priority", "ENUM('Normal','Urgent','Emergency') NOT NULL DEFAULT 'Normal'"],
+    ["assignment_instructions", "TEXT NULL"],
+    ["assignment_status", "VARCHAR(32) NOT NULL DEFAULT 'Assigned'"],
+    ["status", "VARCHAR(32) NOT NULL DEFAULT 'Assigned'"],
+    ["status_updated_by", "VARCHAR(255) NULL"],
+    ["status_updated_by_role", "VARCHAR(32) NULL"],
+    ["status_updated_by_employee_id", "BIGINT UNSIGNED NULL"],
+    ["status_remarks", "TEXT NULL"],
+    ["status_updated_at", "DATETIME NULL"],
+    ["report_id", "BIGINT UNSIGNED NULL"],
+    ["report_file", "VARCHAR(512) NULL"],
+    ["report_result_summary", "TEXT NULL"],
+    ["report_uploaded_by", "VARCHAR(255) NULL"],
+    ["report_uploaded_by_employee_id", "BIGINT UNSIGNED NULL"],
+    ["report_uploaded_at", "DATETIME NULL"],
+    ["doctor_review_status", "ENUM('Pending','Reviewed') NOT NULL DEFAULT 'Pending'"],
+    ["doctor_comments", "TEXT NULL"],
+    ["reviewed_by", "VARCHAR(255) NULL"],
+    ["reviewed_at", "DATETIME NULL"],
   ];
-  for (const [col, def] of samplePaymentMigrations) {
+  for (const [col, def] of consolidatedSampleColumns) {
     if (!existingSampleCols.has(col)) {
       await pool.query(`ALTER TABLE lab_sample_records ADD COLUMN ${col} ${def}`);
+      existingSampleCols.add(col);
     }
   }
 
-  const [reportCols] = await pool.execute(
-    `SELECT COLUMN_NAME
-     FROM INFORMATION_SCHEMA.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_test_reports'`,
-  );
-  if (!reportCols.some((column) => column.COLUMN_NAME === "result_date")) {
-    await pool.query("ALTER TABLE lab_test_reports ADD COLUMN result_date DATETIME NULL AFTER result_summary");
-  }
-  const existingReportCols = new Set(reportCols.map((column) => column.COLUMN_NAME));
-  const reportPaymentMigrations = [
-    ["report_amount", "DECIMAL(12,2) NULL AFTER result_date"],
-    ["payment_status", "ENUM('Unpaid','Partial','Paid') NULL AFTER report_amount"],
-    ["amount_paid", "DECIMAL(12,2) NULL AFTER payment_status"],
-    ["payment_method", "VARCHAR(32) NULL AFTER amount_paid"],
-    ["payment_reference", "VARCHAR(191) NULL AFTER payment_method"],
-    ["payment_date", "DATETIME NULL AFTER payment_reference"],
-    ["finance_posted", "BOOLEAN NOT NULL DEFAULT FALSE AFTER payment_date"],
-  ];
-  for (const [column, definition] of reportPaymentMigrations) {
-    if (!existingReportCols.has(column)) {
-      await pool.query(`ALTER TABLE lab_test_reports ADD COLUMN ${column} ${definition}`);
+  for (const column of ["lab_technician_uuid", "container_id", "collected_at"]) {
+    if (sampleColumnInfo.get(column)?.IS_NULLABLE !== "YES") {
+      const type = column === "collected_at"
+        ? "DATETIME"
+        : column === "container_id"
+          ? "VARCHAR(64)"
+          : column === "lab_technician_uuid"
+            ? "CHAR(36)"
+            : "BIGINT UNSIGNED";
+      await pool.query(`ALTER TABLE lab_sample_records MODIFY COLUMN \`${column}\` ${type} NULL`);
     }
   }
+  if (String(sampleColumnInfo.get("test_category")?.COLUMN_TYPE || "").toLowerCase() !== "varchar(120)") {
+    await pool.query("ALTER TABLE lab_sample_records MODIFY COLUMN test_category VARCHAR(120) NOT NULL");
+  }
+  const [sampleIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_sample_records'
+       AND INDEX_NAME IN (
+         'lab_sample_assignment_idx', 'lab_sample_assignment_group_idx', 'lab_sample_employee_status_idx',
+         'lab_sample_report_idx', 'lab_sample_report_id'
+       )`,
+  );
+  const sampleIndexNames = new Set(sampleIndexes.map((index) => index.INDEX_NAME));
+  if (sampleIndexNames.has("lab_sample_report_id")) {
+    await pool.query("ALTER TABLE lab_sample_records DROP INDEX lab_sample_report_id");
+  }
+  if (!sampleIndexNames.has("lab_sample_assignment_group_idx")) {
+    await pool.query(
+      "ALTER TABLE lab_sample_records ADD KEY lab_sample_assignment_group_idx (hospital_id, assignment_group_uuid)",
+    );
+  }
+  if (!sampleIndexNames.has("lab_sample_employee_status_idx")) {
+    await pool.query(
+      "ALTER TABLE lab_sample_records ADD KEY lab_sample_employee_status_idx (hospital_id, lab_employee_id, status, created_at)",
+    );
+  }
+  if (!sampleIndexNames.has("lab_sample_report_idx")) {
+    await pool.query(
+      "ALTER TABLE lab_sample_records ADD KEY lab_sample_report_idx (hospital_id, patient_uuid, report_uploaded_at)",
+    );
+  }
+
+  const [legacyLabTables] = await pool.execute(
+    `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME IN (
+         'lab_test_assignments', 'lab_test_assignment_items',
+         'lab_test_reports', 'lab_test_status_history'
+       )`,
+  );
+  const legacyLabTableNames = new Set(legacyLabTables.map((table) => table.TABLE_NAME));
+  const hasLegacyAssignments = legacyLabTableNames.has("lab_test_assignments");
+  const hasLegacyItems = legacyLabTableNames.has("lab_test_assignment_items");
+  const hasLegacyReports = legacyLabTableNames.has("lab_test_reports");
+  if ((hasLegacyAssignments || hasLegacyItems) && !existingSampleCols.has("assignment_id")) {
+    throw new Error("Cannot migrate legacy lab assignments: the assignment linkage column is missing.");
+  }
+  if ((hasLegacyItems || hasLegacyReports) && !existingSampleCols.has("assignment_item_id")) {
+    throw new Error("Cannot migrate legacy lab tests or reports: the item linkage column is missing.");
+  }
+
+  if (hasLegacyReports) {
+    const [legacyReportColumns] = await pool.execute(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_test_reports'`,
+    );
+    const legacyReportColumnNames = new Set(legacyReportColumns.map((column) => column.COLUMN_NAME));
+    const legacyReportMigrations = [
+      ["result_date", "DATETIME NULL"],
+      ["report_amount", "DECIMAL(12,2) NULL"],
+      ["payment_status", "ENUM('Unpaid','Partial','Paid') NULL"],
+      ["amount_paid", "DECIMAL(12,2) NULL"],
+      ["payment_method", "VARCHAR(32) NULL"],
+      ["payment_reference", "VARCHAR(191) NULL"],
+      ["payment_date", "DATETIME NULL"],
+      ["finance_posted", "BOOLEAN NOT NULL DEFAULT FALSE"],
+    ];
+    for (const [column, definition] of legacyReportMigrations) {
+      if (!legacyReportColumnNames.has(column)) {
+        await pool.query(`ALTER TABLE lab_test_reports ADD COLUMN ${column} ${definition}`);
+      }
+    }
+  }
+
+  if (hasLegacyAssignments && hasLegacyItems) {
+    const [[unassignedHeaders]] = await pool.execute(
+      `SELECT COUNT(*) AS total
+       FROM lab_test_assignments a
+       LEFT JOIN lab_test_assignment_items i
+         ON i.assignment_id = a.id AND i.hospital_id = a.hospital_id
+       WHERE i.id IS NULL`,
+    );
+    if (Number(unassignedHeaders?.total || 0) > 0) {
+      throw new Error("Cannot consolidate lab assignments: one or more assignments contain no tests.");
+    }
+  }
+
+  if (hasLegacyItems && hasLegacyAssignments) {
+    await pool.query(
+      `UPDATE lab_sample_records sr
+       INNER JOIN lab_test_assignment_items i
+         ON i.id = sr.assignment_item_id AND i.hospital_id = sr.hospital_id
+       INNER JOIN lab_test_assignments a
+         ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
+       LEFT JOIN hospital_employees te ON te.id = i.lab_employee_id
+       LEFT JOIN users tu ON tu.id = te.user_id
+       LEFT JOIN hospital_employees de ON BINARY de.user_id = BINARY a.doctor_id AND de.deleted_at IS NULL
+       LEFT JOIN users du ON BINARY du.user_id = BINARY a.doctor_id
+       LEFT JOIN hospital_branches h ON h.id = i.hospital_id
+       LEFT JOIN users owner ON owner.id = h.owner_user_id
+       LEFT JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
+       SET sr.assignment_id = a.id,
+           sr.hospital_id = i.hospital_id,
+           sr.hospital_uuid = COALESCE(sr.hospital_uuid, h.hospital_uuid),
+           sr.hospital_name = COALESCE(sr.hospital_name, h.shop_name),
+           sr.admin_uuid = COALESCE(sr.admin_uuid, owner.user_id),
+           sr.admin_name = COALESCE(sr.admin_name, owner.username),
+           sr.lab_technician_uuid = COALESCE(sr.lab_technician_uuid, tu.user_id),
+           sr.lab_technician_name = COALESCE(NULLIF(TRIM(sr.lab_technician_name), ''),
+             NULLIF(TRIM(CONCAT_WS(' ', te.first_name, te.last_name)), ''), tu.username, 'Unknown technician'),
+           sr.lab_employee_id = i.lab_employee_id,
+           sr.patient_uuid = a.patient_id,
+           sr.patient_code = COALESCE(sr.patient_code, p.patient_code),
+           sr.patient_name = COALESCE(sr.patient_name, TRIM(CONCAT_WS(' ', p.first_name, p.last_name))),
+           sr.doctor_uuid = a.doctor_id,
+           sr.doctor_code = COALESCE(sr.doctor_code, de.employee_code, a.doctor_id),
+           sr.doctor_name = COALESCE(sr.doctor_name,
+             NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username),
+           sr.test_category = i.sample_type,
+           sr.test_name = i.test_name,
+           sr.lab_test_uuid = COALESCE(sr.lab_test_uuid, i.lab_test_uuid),
+           sr.department_name = COALESCE(sr.department_name, i.department_name),
+           sr.required_date = i.required_date,
+           sr.additional_notes = i.additional_notes,
+           sr.assigned_by = a.assigned_by,
+           sr.assigned_at = a.assigned_at,
+           sr.assignment_item_created_at = i.created_at,
+           sr.assignment_item_updated_at = i.updated_at,
+           sr.assignment_priority = a.priority,
+           sr.assignment_instructions = a.instructions,
+           sr.assignment_status = a.status,
+           sr.status = i.status,
+           sr.created_by = COALESCE(sr.created_by, a.assigned_by),
+           sr.updated_by = COALESCE(sr.updated_by, a.assigned_by)`,
+    );
+
+    await pool.query(
+      `INSERT INTO lab_sample_records (
+         sample_uuid, assignment_item_id, assignment_id, hospital_id, hospital_uuid, hospital_name,
+         admin_uuid, admin_name, lab_technician_uuid, lab_technician_name, lab_employee_id,
+         patient_uuid, patient_code, patient_name, doctor_uuid, doctor_code, doctor_name,
+         test_category, test_name, lab_test_uuid, department_name, required_date, additional_notes,
+         assigned_by, assigned_at, assignment_item_created_at, assignment_item_updated_at,
+         assignment_priority, assignment_instructions, assignment_status,
+         status, created_by, updated_by
+       )
+       SELECT UUID(), i.id, a.id, i.hospital_id, h.hospital_uuid, h.shop_name,
+              owner.user_id, owner.username, tu.user_id,
+              COALESCE(NULLIF(TRIM(CONCAT_WS(' ', te.first_name, te.last_name)), ''), tu.username, 'Unknown technician'),
+              i.lab_employee_id, a.patient_id, p.patient_code,
+              TRIM(CONCAT_WS(' ', p.first_name, p.last_name)),
+              a.doctor_id, COALESCE(de.employee_code, a.doctor_id),
+              COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username),
+              i.sample_type, i.test_name, i.lab_test_uuid, i.department_name, i.required_date,
+              i.additional_notes, a.assigned_by, a.assigned_at, i.created_at, i.updated_at,
+              a.priority, a.instructions, a.status,
+              i.status, a.assigned_by, a.assigned_by
+       FROM lab_test_assignment_items i
+       INNER JOIN lab_test_assignments a
+         ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
+       LEFT JOIN hospital_employees te ON te.id = i.lab_employee_id
+       LEFT JOIN users tu ON tu.id = te.user_id
+       LEFT JOIN hospital_employees de ON BINARY de.user_id = BINARY a.doctor_id AND de.deleted_at IS NULL
+       LEFT JOIN users du ON BINARY du.user_id = BINARY a.doctor_id
+       LEFT JOIN hospital_branches h ON h.id = i.hospital_id
+       LEFT JOIN users owner ON owner.id = h.owner_user_id
+       LEFT JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
+       LEFT JOIN lab_sample_records sr
+         ON sr.assignment_item_id = i.id AND sr.hospital_id = i.hospital_id
+       WHERE sr.id IS NULL`,
+    );
+  } else if (hasLegacyItems) {
+    const [[unmappedItems]] = await pool.execute(
+      `SELECT COUNT(*) AS total
+       FROM lab_test_assignment_items i
+       LEFT JOIN lab_sample_records sr
+         ON sr.assignment_item_id = i.id AND sr.hospital_id = i.hospital_id
+       WHERE sr.id IS NULL OR sr.assignment_id IS NULL OR sr.status IS NULL
+          OR sr.patient_uuid IS NULL OR sr.lab_employee_id IS NULL
+          OR sr.test_name IS NULL OR sr.assigned_by IS NULL OR sr.assigned_at IS NULL`,
+    );
+    if (Number(unmappedItems?.total || 0) > 0) {
+      throw new Error("Cannot finish lab consolidation: assignment headers are missing before all items were copied.");
+    }
+  }
+
+  if (hasLegacyAssignments && !hasLegacyItems) {
+    const [[unmappedHeaders]] = await pool.execute(
+      `SELECT COUNT(*) AS total
+       FROM lab_test_assignments a
+       LEFT JOIN lab_sample_records sr
+         ON sr.assignment_id = a.id AND sr.hospital_id = a.hospital_id
+       WHERE sr.id IS NULL`,
+    );
+    if (Number(unmappedHeaders?.total || 0) > 0) {
+      throw new Error("Cannot drop lab assignment headers: one or more assignments were not copied to lab_sample_records.");
+    }
+  }
+
+  if (hasLegacyReports) {
+    const [[legacyReportCount]] = await pool.execute("SELECT COUNT(*) AS total FROM lab_test_reports");
+    if (!hasLegacyItems && Number(legacyReportCount?.total || 0) > 0) {
+      throw new Error("Cannot migrate lab reports: their assignment items are missing.");
+    }
+    if (hasLegacyItems) {
+      await pool.query(
+        `UPDATE lab_sample_records sr
+         INNER JOIN lab_test_reports r
+           ON r.assignment_item_id = sr.assignment_item_id AND r.hospital_id = sr.hospital_id
+         SET sr.report_id = r.id,
+             sr.report_file = r.report_file,
+             sr.report_result_summary = r.result_summary,
+             sr.result_date = COALESCE(r.result_date, sr.result_date),
+             sr.report_amount = COALESCE(r.report_amount, sr.report_amount),
+             sr.payment_status = COALESCE(r.payment_status, sr.payment_status),
+             sr.amount_paid = COALESCE(r.amount_paid, sr.amount_paid),
+             sr.payment_method = COALESCE(r.payment_method, sr.payment_method),
+             sr.payment_reference = COALESCE(r.payment_reference, sr.payment_reference),
+             sr.payment_date = COALESCE(r.payment_date, sr.payment_date),
+             sr.finance_posted = GREATEST(sr.finance_posted, r.finance_posted),
+             sr.report_uploaded_by = r.uploaded_by,
+             sr.report_uploaded_by_employee_id = r.uploaded_by_employee_id,
+             sr.report_uploaded_at = r.uploaded_at,
+             sr.doctor_review_status = r.doctor_review_status,
+             sr.doctor_comments = r.doctor_comments,
+             sr.reviewed_by = r.reviewed_by,
+             sr.reviewed_at = r.reviewed_at`,
+      );
+    }
+  }
+
+  if (hasLegacyItems) {
+    const [[unmappedItemCount]] = await pool.execute(
+      `SELECT COUNT(*) AS total
+       FROM lab_test_assignment_items i
+       LEFT JOIN lab_sample_records sr
+         ON sr.assignment_item_id = i.id AND sr.hospital_id = i.hospital_id
+       WHERE sr.id IS NULL`,
+    );
+    if (Number(unmappedItemCount?.total || 0) > 0) {
+      throw new Error("Cannot drop lab assignment tables: some assigned tests were not copied to lab_sample_records.");
+    }
+  }
+  if (hasLegacyReports) {
+    const [[unmappedReportCount]] = await pool.execute(
+      `SELECT COUNT(*) AS total
+       FROM lab_test_reports r
+       LEFT JOIN lab_sample_records sr
+         ON sr.assignment_item_id = r.assignment_item_id AND sr.hospital_id = r.hospital_id
+       WHERE sr.id IS NULL`,
+    );
+    if (Number(unmappedReportCount?.total || 0) > 0) {
+      throw new Error("Cannot drop lab reports table: some reports were not copied to lab_sample_records.");
+    }
+  }
+
+  const assignmentGroups = existingSampleCols.has("assignment_id")
+    ? (await pool.execute(
+      `SELECT hospital_id, assignment_id
+       FROM lab_sample_records
+       WHERE assignment_group_uuid IS NULL AND assignment_id IS NOT NULL
+       GROUP BY hospital_id, assignment_id`,
+    ))[0]
+    : [];
+  for (const group of assignmentGroups) {
+    const groupUuid = randomUUID();
+    await pool.execute(
+      `UPDATE lab_sample_records
+       SET assignment_group_uuid = ?
+       WHERE hospital_id = ? AND assignment_id = ? AND assignment_group_uuid IS NULL`,
+      [groupUuid, group.hospital_id, group.assignment_id],
+    );
+  }
+  await pool.query(
+    "UPDATE lab_sample_records SET assignment_group_uuid = UUID() WHERE assignment_group_uuid IS NULL",
+  );
+  await pool.query("ALTER TABLE lab_sample_records MODIFY COLUMN assignment_group_uuid CHAR(36) NOT NULL");
+
+  const [sampleLegacyForeignKeys] = await pool.execute(
+    `SELECT DISTINCT CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_sample_records'
+       AND REFERENCED_TABLE_NAME = 'lab_test_assignment_items'`,
+  );
+  for (const foreignKey of sampleLegacyForeignKeys) {
+    const name = String(foreignKey.CONSTRAINT_NAME).replace(/`/g, "``");
+    await pool.query(`ALTER TABLE lab_sample_records DROP FOREIGN KEY \`${name}\``);
+  }
+  await pool.query("DROP TABLE IF EXISTS lab_test_status_history");
+  await pool.query("DROP TABLE IF EXISTS lab_test_reports");
+  await pool.query("DROP TABLE IF EXISTS lab_test_assignment_items");
+  await pool.query("DROP TABLE IF EXISTS lab_test_assignments");
+
+  if (sampleIndexNames.has("lab_sample_assignment_idx")) {
+    await pool.query("ALTER TABLE lab_sample_records DROP INDEX lab_sample_assignment_idx");
+  }
+  for (const column of ["assignment_id", "assignment_item_id", "sample_quality"]) {
+    if (existingSampleCols.has(column)) {
+      await pool.query(`ALTER TABLE lab_sample_records DROP COLUMN \`${column}\``);
+    }
+  }
+
+  const [[assignmentSequence]] = await pool.execute(
+    `SELECT GREATEST(
+       COALESCE(MAX(id), 0),
+       COALESCE(MAX(report_id), 0)
+     ) + 1 AS next_id
+     FROM lab_sample_records`,
+  );
+  const nextSampleRecordId = BigInt(assignmentSequence?.next_id || 1);
+  await pool.query(`ALTER TABLE lab_sample_records AUTO_INCREMENT = ${nextSampleRecordId.toString()}`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS lab_code_settings (

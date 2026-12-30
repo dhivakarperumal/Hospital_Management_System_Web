@@ -30,6 +30,7 @@ const STATUS_OPTIONS = [
   ["Processing", "Processing"],
   ["Completed", "Completed"],
   ["Report Uploaded", "Report uploaded"],
+  ["Handed Over", "Handed over"],
   ["Rejected", "Rejected"],
   ["Cancelled", "Cancelled"],
 ];
@@ -41,6 +42,7 @@ const STATUS_CLASSES = {
   Completed: "border-indigo-200 bg-indigo-50 text-indigo-800",
   "Report Uploaded": "border-violet-200 bg-violet-50 text-violet-800",
   "Reviewed by Doctor": "border-emerald-200 bg-emerald-50 text-emerald-800",
+  "Handed Over": "border-teal-200 bg-teal-50 text-teal-800",
   Cancelled: "border-rose-200 bg-rose-50 text-rose-800",
   Rejected: "border-red-200 bg-red-50 text-red-800",
 };
@@ -373,13 +375,29 @@ export default function LabAssignedTests() {
                 {groupedAssignments.map(({ id, items }) => {
                   const first = items[0];
                   const groupedBlood = items.length > 1 && String(first.sampleType || "").toLowerCase().includes("blood");
+                  const testFees = items.map((test) => ({
+                    itemId: test.id,
+                    amount: test.testFee === null || test.testFee === undefined ? null : Number(test.testFee),
+                  }));
+                  const hasCompleteTestFees = testFees.every((testFee) =>
+                    testFee.amount !== null && Number.isFinite(testFee.amount)
+                  );
+                  const totalTestFee = hasCompleteTestFees
+                    ? testFees.reduce((total, testFee) => total + Math.round(testFee.amount * 100), 0) / 100
+                    : null;
                   const actionItem = groupedBlood
-                    ? { ...first, testName: `${items.length} blood tests`, itemIds: items.map((item) => item.id) }
+                    ? {
+                      ...first,
+                      testName: `${items.length} blood tests`,
+                      itemIds: items.map((item) => item.id),
+                      testFees,
+                      testFee: totalTestFee,
+                    }
                     : first;
                   return (
                   <tr key={id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3">
-                      <p className="font-bold text-slate-900">{groupedBlood ? `${items.length} blood tests` : `LAB-${first.assignmentId}`}</p>
+                      <p className="font-bold text-slate-900">{groupedBlood ? `${items.length} blood tests` : "Lab test"}</p>
                       <p className="mt-1 text-slate-600">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
                       <p className="mt-1 text-[10px] text-slate-400">{first.patientId || "—"}</p>
                     </td>
@@ -388,7 +406,7 @@ export default function LabAssignedTests() {
                         {items.map((item) => (
                           <div key={item.id}>
                             <p className="font-semibold text-slate-800">{item.testName}</p>
-                            <p className="mt-1 text-[10px] text-slate-500">LAB-{item.assignmentId} · {item.department} · {item.sampleType}</p>
+                            <p className="mt-1 text-[10px] text-slate-500">{item.department} · {item.sampleType}</p>
                           </div>
                         ))}
                       </div>
@@ -438,7 +456,7 @@ export default function LabAssignedTests() {
               <button type="button" onClick={() => setRejecting(null)} aria-label="Close reject dialog" className="rounded-lg border border-slate-200 p-2 text-slate-500"><X size={15} /></button>
             </div>
             <p className="mb-3 text-xs text-slate-500">
-              {[rejecting.patientFirstName, rejecting.patientLastName].filter(Boolean).join(" ")} · {rejecting.itemIds?.length > 1 ? `${rejecting.itemIds.length} grouped blood tests` : `LAB-${rejecting.assignmentId}`}
+              {[rejecting.patientFirstName, rejecting.patientLastName].filter(Boolean).join(" ")} · {rejecting.itemIds?.length > 1 ? `${rejecting.itemIds.length} grouped blood tests` : "Lab test"}
             </p>
             <label className="block">
               <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Reason (required)</span>

@@ -45,6 +45,9 @@ const labelClass = "block text-xs font-bold text-[#082B59]";
 
 export function CollectSampleModal({ item, onClose, onSaved }) {
   const typeLower = String(item?.sampleType || "").toLowerCase();
+  const catalogTestFee = item?.testFee !== null && item?.testFee !== undefined && Number.isFinite(Number(item.testFee))
+    ? Number(item.testFee)
+    : null;
   const containerOptions = typeLower.includes("urine")
     ? URINE_CONTAINERS
     : typeLower.includes("blood")
@@ -57,10 +60,11 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
     containerType: item?.containerType || containerOptions[0],
     collectedAt: item?.collectedAt ? toLocalDateTimeInput(item.collectedAt) : nowLocalInput(),
     resultDate: item?.resultDate ? toLocalDateTimeInput(item.resultDate) : nowLocalInput(),
-    sampleQuality: item?.sampleQuality || "Adequate",
     storageLocation: item?.storageLocation || "",
     collectionSite: item?.collectionSite || (typeLower.includes("urine") ? "Mid-stream clean catch" : "Antecubital vein"),
-    reportAmount: item?.reportAmount !== null && item?.reportAmount !== undefined ? String(item.reportAmount) : "",
+    reportAmount: catalogTestFee !== null
+      ? catalogTestFee.toFixed(2)
+      : item?.reportAmount !== null && item?.reportAmount !== undefined ? String(item.reportAmount) : "",
     paymentStatus: item?.paymentStatus || "Unpaid",
     amountPaid: item?.amountPaid ? String(item.amountPaid) : "",
     paymentMethod: item?.paymentMethod || "Cash",
@@ -78,15 +82,46 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
         ...form,
         containerId: form.containerId.trim(),
         sampleVolumeMl: Number(form.sampleVolumeMl),
-        reportAmount: form.reportAmount === "" ? null : Number(form.reportAmount),
-        amountPaid: form.amountPaid === "" ? 0 : Number(form.amountPaid),
       };
       const itemIds = Array.isArray(item.itemIds) && item.itemIds.length
         ? item.itemIds
         : [item.id];
+      const testFees = Array.isArray(item.testFees) && item.testFees.length
+        ? item.testFees
+        : [{ itemId: item.id, amount: catalogTestFee }];
+      const testFeeById = new Map(testFees.map((testFee) => [String(testFee.itemId), testFee.amount]));
+      const hasCompleteTestFees = itemIds.every((itemId) => {
+        const amount = testFeeById.get(String(itemId));
+        return amount !== null && amount !== undefined && Number.isFinite(Number(amount));
+      });
+      const manualTotalCents = form.reportAmount === ""
+        ? null
+        : Math.max(0, Math.round(Number(form.reportAmount) * 100));
+      const totalFeeCents = hasCompleteTestFees
+        ? itemIds.reduce((total, itemId) => total + Math.round(Number(testFeeById.get(String(itemId))) * 100), 0)
+        : manualTotalCents || 0;
+      const enteredPaidCents = Math.max(0, Math.round(Number(form.amountPaid || 0) * 100));
+      let remainingPaidCents = form.paymentStatus === "Unpaid"
+        ? 0
+        : form.paymentStatus === "Paid" && enteredPaidCents === 0
+          ? totalFeeCents
+          : enteredPaidCents;
       let lastSampleRecord = null;
-      for (const itemId of itemIds) {
-        const { data } = await api.post(`/lab-tests/${itemId}/collect-sample`, payload);
+      for (const [index, itemId] of itemIds.entries()) {
+        const feeCents = hasCompleteTestFees
+          ? Math.round(Number(testFeeById.get(String(itemId))) * 100)
+          : itemIds.length === 1 || index === 0 ? manualTotalCents : manualTotalCents === null ? null : 0;
+        const paidCents = Math.min(remainingPaidCents, feeCents || 0);
+        remainingPaidCents -= paidCents;
+        const paymentStatus = feeCents > 0 && paidCents >= feeCents
+          ? "Paid"
+          : paidCents > 0 ? "Partial" : "Unpaid";
+        const { data } = await api.post(`/lab-tests/${itemId}/collect-sample`, {
+          ...payload,
+          reportAmount: feeCents === null ? null : feeCents / 100,
+          amountPaid: paidCents / 100,
+          paymentStatus,
+        });
         lastSampleRecord = data.sampleRecord;
       }
       toast.success(itemIds.length > 1
@@ -199,19 +234,6 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
           </label>
 
           <label className={labelClass}>
-            Sample Quality
-            <select
-              value={form.sampleQuality}
-              onChange={(e) => setForm((f) => ({ ...f, sampleQuality: e.target.value }))}
-              className={fieldClass}
-            >
-              {["Adequate", "Insufficient", "Hemolyzed", "Lipemic", "Clotted", "Contaminated"].map((opt) => (
-                <option key={opt} value={opt}>{opt}</option>
-              ))}
-            </select>
-          </label>
-
-          <label className={labelClass}>
             Storage Location / Rack
             <input
               type="text"
@@ -245,11 +267,17 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
                 type="number"
                 min="0"
                 step="0.01"
+                readOnly={catalogTestFee !== null}
                 value={form.reportAmount}
                 onChange={(e) => setForm((f) => ({ ...f, reportAmount: e.target.value }))}
                 placeholder="e.g. 350"
-                className={fieldClass}
+                className={`${fieldClass} ${catalogTestFee !== null ? "cursor-not-allowed bg-slate-50" : ""}`}
               />
+              {catalogTestFee !== null && (
+                <span className="mt-1 block text-[10px] font-medium text-slate-500">
+                  Automatically calculated from the selected test price{Array.isArray(item.itemIds) && item.itemIds.length > 1 ? "s" : ""}.
+                </span>
+              )}
             </label>
             <label className={labelClass}>
               Payment Status
@@ -642,9 +670,16 @@ export function HandoverReportModal({ item, onClose, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      const { data } = await api.post(`/lab-tests/${item.id}/handover`, form);
+      const itemIds = Array.isArray(item.itemIds) && item.itemIds.length
+        ? item.itemIds
+        : [item.id];
+      let lastSampleRecord = null;
+      for (const itemId of itemIds) {
+        const { data } = await api.post(`/lab-tests/${itemId}/handover`, form);
+        lastSampleRecord = data.sampleRecord;
+      }
       toast.success("Report handover recorded.");
-      onSaved?.(data.sampleRecord);
+      onSaved?.(lastSampleRecord);
       onClose();
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Could not record handover.");

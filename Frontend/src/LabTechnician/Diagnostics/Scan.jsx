@@ -1,6 +1,5 @@
 import { Scan as ScanIcon } from "lucide-react";
 import LabTestWorkspace from "../LabTestWorkspace";
-import { SCAN_TESTS } from "../Utils/testCatalog";
 
 export default function Scan() {
   return (
@@ -12,7 +11,6 @@ export default function Scan() {
       sectionLabel="Diagnostics"
       specimenLabel="Scan Test Name"
       subtitle="Schedule and review ultrasound, CT, and MRI diagnostic scan requests."
-      testCatalog={SCAN_TESTS}
       title="Scan"
     />
   );

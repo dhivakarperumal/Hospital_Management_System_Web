@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3,
+  CalendarOff,
   Building2,
   ChevronDown,
   ChevronLeft,
@@ -19,6 +20,7 @@ const navItems = [
   { path: "/superadmin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { path: "/superadmin/branches", label: "Hospital Management", icon: Building2 },
   { path: "/superadmin/users", label: "User Management", icon: Users },
+  { path: "/superadmin/leave-management", label: "Leave Management (Read Only)", icon: CalendarOff },
   { path: "/superadmin/subscription-plans", label: "Subscription Plans", icon: Layers3 },
   {
     label: "Payment Management",

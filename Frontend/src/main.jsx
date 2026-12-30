@@ -61,6 +61,7 @@ const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfil
 const LabTechnicianPanel = React.lazy(() => import("./LabTechnician/LabTechnicianPanel.jsx"));
 const LabTechnicianDashboard = React.lazy(() => import("./LabTechnician/LabTechnicianDashboard.jsx"));
 const LabAssignedTests = React.lazy(() => import("./LabTechnician/LabAssignedTests.jsx"));
+const LabTestCatalog = React.lazy(() => import("./LabTechnician/LabTestCatalog.jsx"));
 const LabBloodTest = React.lazy(() => import("./LabTechnician/Laboratory/BloodTest.jsx"));
 const LabUrineTest = React.lazy(() => import("./LabTechnician/Laboratory/UrineTest.jsx"));
 const DiagnosticsScan = React.lazy(() => import("./LabTechnician/Diagnostics/Scan.jsx"));
@@ -93,6 +94,8 @@ const ExpensesManagement = React.lazy(() => import("./Admin/Finance/ExpensesMana
 const EmployeeSalary = React.lazy(() => import("./Admin/Finance/EmployeeSalary.jsx"));
 const AttendancePage = React.lazy(() => import("./Admin/Attendance/AttendancePage.jsx"));
 const EmployeeAttendanceSummary = React.lazy(() => import("./Components/Attendance/EmployeeAttendanceSummary.jsx"));
+const AdminLeaveManagement = React.lazy(() => import("./Admin/Employees/AdminLeaveManagement.jsx"));
+const EmployeeLeaveApply = React.lazy(() => import("./Components/Leave/EmployeeLeaveApply.jsx"));
 const AttendanceGate = React.lazy(() => import("./Components/Attendance/AttendanceGate.jsx"));
 const AllEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AllEquipment.jsx"));
 const AddEquipment = React.lazy(() => import("./Admin/EquipmentManagement/AddEquipment.jsx"));
@@ -162,6 +165,7 @@ const router = createHashRouter([
       { path: "treatments", element: <DoctorTreatmentManagement /> },
       { path: "lab-reports", element: <DoctorLabReports /> },
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
+      { path: "leaves/apply", element: <EmployeeLeaveApply basePath="/doctor" variant="pharmacist" roleLabel="Doctor" /> },
       { path: "patients/:patientId", element: <DoctorPatientDetails /> },
       { path: "patients/:patientId/treatment", element: <DoctorTreatmentPage /> },
       { path: "equipment-requests", element: <EquipmentRequests /> },
@@ -194,6 +198,7 @@ const router = createHashRouter([
       { path: "doctors", element: <ReceptionistDoctorManagement /> },
       { path: "billing", element: <ReceptionistBilling /> },
       { path: "billing/new", element: <ReceptionistAddBilling /> },
+      { path: "leaves/apply", element: <EmployeeLeaveApply basePath="/receptionist" variant="pharmacist" roleLabel="Receptionist" /> },
     ],
   },
   {
@@ -209,6 +214,7 @@ const router = createHashRouter([
       { path: "employees", element: <AllEmployees /> },
       { path: "employees/add", element: <AddEmployees /> },
       { path: "employees/:id", element: <EmployeesDetails /> },
+      { path: "employees/leave", element: <AdminLeaveManagement /> },
       { path: "patients", element: <AllPatient /> },
       { path: "patients/add", element: <AddPatient /> },
       { path: "patients/:id/edit", element: <AddPatient /> },
@@ -278,6 +284,7 @@ const router = createHashRouter([
       { path: "revenue-reports", element: <RevenueReports /> },
       { path: "profile", element: <SuperProfile /> },
       { path: "settings", element: <SuperSettings /> },
+      { path: "leave-management", element: <AdminLeaveManagement /> },
       { path: "code-settings", element: <CodeSettings backTo="/superadmin/settings" scope="superadmin" /> },
       { path: "materials", element: <AllHospital /> },
     ],
@@ -303,6 +310,7 @@ const router = createHashRouter([
       { path: "sales", element: <PharmacistBilling /> },
       { path: "reports", element: <PharmacistReport /> },
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
+      { path: "leaves/apply", element: <EmployeeLeaveApply basePath="/pharmacist" variant="pharmacist" roleLabel="Pharmacist" /> },
       { path: "settings", element: <PharmacistSettings /> },
       { path: "settings/codes", element: <PharmacistCodeSettings /> },
       { path: "settings/receipts", element: <PharmacistReceiptSettings /> },
@@ -315,6 +323,7 @@ const router = createHashRouter([
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <LabTechnicianDashboard /> },
+      { path: "test-catalog", element: <LabTestCatalog /> },
       { path: "test-requests", element: <Navigate to="/lab-technician/assigned-tests" replace /> },
       { path: "assigned-tests", element: <LabAssignedTests /> },
       { path: "laboratory", element: <Navigate to="/lab-technician/laboratory/blood-test" replace /> },
@@ -325,10 +334,10 @@ const router = createHashRouter([
       { path: "diagnostics/ecg", element: <DiagnosticsEcg /> },
       { path: "diagnostics/xray", element: <DiagnosticsXray /> },
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
+      { path: "leaves/apply", element: <EmployeeLeaveApply basePath="/lab-technician" variant="pharmacist" roleLabel="Lab Technician" /> },
       { path: "profile", element: <LabTechnicianProfile /> },
       { path: "settings", element: <LabTechnicianSettings /> },
       { path: "settings/codes", element: <LabCodeSettings /> },
-      { path: "patient-portal", element: <LabPatientDeliveryPortal /> },
     ],
   },
   {

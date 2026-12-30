@@ -8,6 +8,14 @@ const LAB_CODE_DEFINITIONS = [
   { key: "ecg", label: "ECG", defaultPrefix: "ECG", defaultDigits: 4 },
 ];
 
+const CATALOG_TEST_CODE_DEFINITIONS = [
+  { key: "blood", label: "Blood Test", defaultPrefix: "TBLD", defaultDigits: 4 },
+  { key: "urine", label: "Urine Test", defaultPrefix: "TURN", defaultDigits: 4 },
+  { key: "scan", label: "Scan", defaultPrefix: "TSCN", defaultDigits: 4 },
+  { key: "xray", label: "X-Ray", defaultPrefix: "TXRY", defaultDigits: 4 },
+  { key: "ecg", label: "ECG", defaultPrefix: "TECG", defaultDigits: 4 },
+];
+
 const VALID_SEPARATORS = new Set(["-", "_", "/"]);
 
 function createHttpError(status, message) {
@@ -52,6 +60,15 @@ function buildDefaultCodes() {
   );
 }
 
+function buildDefaultCatalogTestCodes() {
+  return Object.fromEntries(
+    CATALOG_TEST_CODE_DEFINITIONS.map((def) => [
+      def.key,
+      { prefix: def.defaultPrefix, digits: def.defaultDigits, nextNumber: 1 },
+    ]),
+  );
+}
+
 function mergeCodes(existingRaw, incomingRaw = null, { strict = false } = {}) {
   const existing = parseJson(existingRaw, {});
   const defaults = buildDefaultCodes();
@@ -89,6 +106,46 @@ function mergeCodes(existingRaw, incomingRaw = null, { strict = false } = {}) {
   return result;
 }
 
+function mergeCatalogTestCodes(existingRaw, incomingRaw = null, { strict = false } = {}) {
+  const existing = parseJson(existingRaw, {});
+  const stored = existing?.catalogTestCodes && typeof existing.catalogTestCodes === "object"
+    ? existing.catalogTestCodes
+    : {};
+  const defaults = buildDefaultCatalogTestCodes();
+  const result = {};
+
+  for (const def of CATALOG_TEST_CODE_DEFINITIONS) {
+    const base = {
+      ...defaults[def.key],
+      ...(stored[def.key] && typeof stored[def.key] === "object" ? stored[def.key] : {}),
+    };
+    const nextNumberRaw = Number(base.nextNumber);
+    const nextNumber = Number.isInteger(nextNumberRaw) && nextNumberRaw >= 1 ? nextNumberRaw : 1;
+
+    if (incomingRaw && Object.prototype.hasOwnProperty.call(incomingRaw, def.key)) {
+      const incoming = incomingRaw[def.key] || {};
+      const prefix = cleanPrefix(incoming.prefix, 12, strict ? "" : base.prefix);
+      if (!prefix) {
+        throw createHttpError(400, `${def.label} catalog test code prefix is required (letters and numbers only).`);
+      }
+      const digitsRaw = Number(incoming.digits);
+      if (!Number.isInteger(digitsRaw) || digitsRaw < 1 || digitsRaw > 8) {
+        throw createHttpError(400, `${def.label} catalog test code length must be between 1 and 8.`);
+      }
+      result[def.key] = { prefix, digits: digitsRaw, nextNumber };
+    } else {
+      const digitsRaw = Number(base.digits);
+      result[def.key] = {
+        prefix: cleanPrefix(base.prefix, 12, def.defaultPrefix),
+        digits: Number.isInteger(digitsRaw) && digitsRaw >= 1 && digitsRaw <= 8 ? digitsRaw : def.defaultDigits,
+        nextNumber,
+      };
+    }
+  }
+
+  return result;
+}
+
 function sampleTypeToCodeKey(sampleType) {
   const lower = String(sampleType || "").trim().toLowerCase();
   if (lower.includes("blood")) return "blood";
@@ -100,6 +157,7 @@ function sampleTypeToCodeKey(sampleType) {
 }
 
 function serializeRow(row) {
+  const storedCodes = parseJson(row.codes, {});
   return {
     id: row.id,
     settingUuid: row.setting_uuid,
@@ -112,7 +170,8 @@ function serializeRow(row) {
     labTechnicianName: row.lab_technician_name || null,
     shopPrefix: row.shop_prefix || "LB",
     separator: VALID_SEPARATORS.has(row.separator_value) ? row.separator_value : "-",
-    codes: mergeCodes(row.codes),
+    codes: mergeCodes(storedCodes),
+    catalogTestCodes: mergeCatalogTestCodes(storedCodes),
     createdBy: row.created_by || null,
     updatedBy: row.updated_by || null,
     createdAt: row.created_at,
@@ -239,7 +298,10 @@ function createLabCodeSettingsService(pool) {
           context.labTechnicianUserId,
           context.labTechnicianName,
           buildDefaultShopPrefix(context.hospitalName),
-          JSON.stringify(buildDefaultCodes()),
+          JSON.stringify({
+            ...buildDefaultCodes(),
+            catalogTestCodes: buildDefaultCatalogTestCodes(),
+          }),
           context.labTechnicianId,
           context.labTechnicianId,
         ],
@@ -278,6 +340,11 @@ function createLabCodeSettingsService(pool) {
         await connection.beginTransaction();
         const existingRow = await ensureRow(connection, context, { forUpdate: true });
         const mergedCodes = mergeCodes(existingRow.codes, body.codes || {}, { strict: true });
+        const mergedCatalogTestCodes = mergeCatalogTestCodes(
+          existingRow.codes,
+          body.catalogTestCodes || {},
+          { strict: true },
+        );
 
         await connection.execute(
           `UPDATE lab_code_settings
@@ -294,7 +361,7 @@ function createLabCodeSettingsService(pool) {
             context.labTechnicianName,
             shopPrefix,
             body.separator,
-            JSON.stringify(mergedCodes),
+            JSON.stringify({ ...mergedCodes, catalogTestCodes: mergedCatalogTestCodes }),
             context.labTechnicianId,
             existingRow.id,
           ],
@@ -317,7 +384,8 @@ function createLabCodeSettingsService(pool) {
     async generateNextContainerCode(connection, auth, sampleType, hospitalId) {
       const context = await resolveContext(connection, auth);
       const row = await ensureRow(connection, context, { forUpdate: true });
-      const codes = mergeCodes(row.codes);
+      const storedCodes = parseJson(row.codes, {});
+      const codes = mergeCodes(storedCodes);
       const key = sampleTypeToCodeKey(sampleType);
       const config = codes[key];
 
@@ -343,7 +411,55 @@ function createLabCodeSettingsService(pool) {
       codes[key] = { ...config, prefix: typePrefix, digits, nextNumber: sequence + 1 };
       await connection.execute(
         "UPDATE lab_code_settings SET codes = ?, updated_by = ? WHERE id = ?",
-        [JSON.stringify(codes), context.labTechnicianId, row.id],
+        [JSON.stringify({
+          ...codes,
+          catalogTestCodes: mergeCatalogTestCodes(storedCodes),
+        }), context.labTechnicianId, row.id],
+      );
+      return candidate;
+    },
+
+    async generateNextCatalogTestCode(connection, auth, testType, hospitalId) {
+      const context = await resolveContext(connection, auth);
+      const row = await ensureRow(connection, context, { forUpdate: true });
+      const storedCodes = parseJson(row.codes, {});
+      const catalogTestCodes = mergeCatalogTestCodes(storedCodes);
+      const key = sampleTypeToCodeKey(testType);
+      const config = catalogTestCodes[key];
+
+      const shopPrefix = cleanPrefix(row.shop_prefix, 10, buildDefaultShopPrefix(context.hospitalName));
+      const separator = VALID_SEPARATORS.has(row.separator_value) ? row.separator_value : "-";
+      const typePrefix = cleanPrefix(config.prefix, 12, "TEST");
+      const digits = Number(config.digits) || 4;
+      let sequence = Number(config.nextNumber) >= 1 ? Number(config.nextNumber) : 1;
+      let candidate = "";
+      let isAvailable = false;
+
+      for (let attempt = 0; attempt < 5000; attempt += 1) {
+        candidate = [shopPrefix, typePrefix, String(sequence).padStart(digits, "0")]
+          .join(separator)
+          .slice(0, 64);
+        const [duplicates] = await connection.execute(
+          "SELECT 1 FROM lab_tests WHERE hospital_id = ? AND test_code = ? LIMIT 1",
+          [hospitalId, candidate],
+        );
+        if (!duplicates[0]) {
+          isAvailable = true;
+          break;
+        }
+        sequence += 1;
+      }
+      if (!isAvailable) {
+        throw createHttpError(409, "Could not generate a unique catalog test code. Update the prefix in Lab Code Settings.");
+      }
+
+      catalogTestCodes[key] = { ...config, prefix: typePrefix, digits, nextNumber: sequence + 1 };
+      await connection.execute(
+        "UPDATE lab_code_settings SET codes = ?, updated_by = ? WHERE id = ?",
+        [JSON.stringify({
+          ...mergeCodes(storedCodes),
+          catalogTestCodes,
+        }), context.labTechnicianId, row.id],
       );
       return candidate;
     },

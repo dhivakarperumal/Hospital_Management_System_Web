@@ -12,19 +12,9 @@ function createLabTestController(service) {
   }
 
   return {
-    async departments(request, response, next) {
-      try {
-        const result = await service.departments(request.auth.user_id);
-        if (sendServiceResult(response, result)) return;
-        return response.json(result);
-      } catch (error) {
-        return next(error);
-      }
-    },
-
     async tests(request, response, next) {
       try {
-        const result = await service.tests(request.auth.user_id, request.query.departmentId);
+        const result = await service.tests(request.auth.user_id, request.query.testType);
         if (sendServiceResult(response, result)) return;
         return response.json(result);
       } catch (error) {
@@ -34,7 +24,7 @@ function createLabTestController(service) {
 
     async employees(request, response, next) {
       try {
-        const result = await service.employees(request.auth.user_id, request.query.departmentId);
+        const result = await service.employees(request.auth.user_id);
         if (sendServiceResult(response, result)) return;
         return response.json(result);
       } catch (error) {

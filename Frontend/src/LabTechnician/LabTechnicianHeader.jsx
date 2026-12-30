@@ -18,6 +18,7 @@ import { getLabTechnicianIdentity } from "./Utils/identity";
 const pageNames = {
   "/lab-technician": "Dashboard",
   "/lab-technician/assigned-tests": "Assigned Test",
+  "/lab-technician/test-catalog": "Lab Test Catalog",
   "/lab-technician/laboratory": "Laboratory",
   "/lab-technician/laboratory/blood-test": "Blood Test",
   "/lab-technician/laboratory/urine-test": "Urine Test",
@@ -29,7 +30,6 @@ const pageNames = {
   "/lab-technician/profile": "Profile",
   "/lab-technician/settings": "Settings",
   "/lab-technician/settings/codes": "Lab Code Settings",
-  "/lab-technician/patient-portal": "Patient Report Portal",
 };
 
 export default function LabTechnicianHeader({ onMenuClick }) {
