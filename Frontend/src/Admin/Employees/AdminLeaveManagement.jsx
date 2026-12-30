@@ -119,6 +119,7 @@ export default function AdminLeaveManagement() {
   const [requestStatusFilter, setRequestStatusFilter] = useState("All");
   const [requestTypeFilter, setRequestTypeFilter] = useState("All");
   const [assignmentOpen, setAssignmentOpen] = useState(false);
+  const [popupEmployeeSearch, setPopupEmployeeSearch] = useState("");
   const [assignmentRows, setAssignmentRows] = useState([]);
   const [customType, setCustomType] = useState("");
   const [saving, setSaving] = useState(false);
@@ -150,6 +151,20 @@ export default function AdminLeaveManagement() {
   const selectedEmployee = (data.employees || []).find(
     (employee) => String(employee.id) === String(employeeId),
   );
+
+  const popupEmployees = useMemo(() => {
+    const query = popupEmployeeSearch.trim().toLowerCase();
+    return (data.employees || []).filter((employee) =>
+      !query ||
+      [
+        employee.first_name,
+        employee.last_name,
+        employee.employee_code,
+        employee.effective_role,
+        employee.hospital_name,
+      ].some((value) => String(value || "").toLowerCase().includes(query)),
+    );
+  }, [data.employees, popupEmployeeSearch]);
 
   useEffect(() => {
     if (!selectedEmployee) {
@@ -246,6 +261,7 @@ export default function AdminLeaveManagement() {
 
   const openAssignment = (employee) => {
     setEmployeeId(String(employee.id));
+    setPopupEmployeeSearch("");
     setAssignmentOpen(true);
     setCustomType("");
   };
@@ -504,58 +520,82 @@ export default function AdminLeaveManagement() {
 
       {assignmentOpen && selectedEmployee && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && setAssignmentOpen(false)}>
-          <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-5 sm:px-6">
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#00877F]">{data.readOnly ? "Read-only assignment" : "Employee leave assignment"}</p>
-                <h2 className="mt-1 text-xl font-black text-[#082B59]">{selectedEmployee.first_name} {selectedEmployee.last_name}</h2>
-                <p className="mt-1 text-xs text-slate-500">{selectedEmployee.employee_code} · {roleLabel(selectedEmployee.effective_role)} · {selectedEmployee.hospital_name || "Current hospital"}</p>
-              </div>
-              <button onClick={() => setAssignmentOpen(false)} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><X size={18} /></button>
-            </div>
-
-            <div className="max-h-[calc(92vh-170px)] overflow-y-auto p-5 sm:p-6">
-              {!data.readOnly && (
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input value={customType} onChange={(event) => setCustomType(event.target.value)} onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      addCustomType();
-                    }
-                  }} placeholder="Custom leave type" className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-[#00877F]" />
-                  <button onClick={addCustomType} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"><Plus size={16} /> Add type</button>
+          <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <div className="z-20 flex shrink-0 items-center justify-between px-5 py-5 text-white sm:px-6" style={{ background: "linear-gradient(135deg,#082B59 0%,#123B70 55%,#00877F 100%)" }}>
+              <div className="flex items-center gap-3">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/20 shadow-lg" style={{ background: "linear-gradient(135deg,#5FE3D4,#00877F)" }}>
+                  <Briefcase size={22} aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.16em] text-teal-100">{data.readOnly ? "Read-only assignment" : "Employee leave assignment"}</p>
+                  <h2 className="mt-1 text-xl font-black">{selectedEmployee.first_name} {selectedEmployee.last_name}</h2>
+                  <p className="mt-1 text-xs text-white/75">{selectedEmployee.employee_code} · {roleLabel(selectedEmployee.effective_role)} · {selectedEmployee.hospital_name || "Current hospital"}</p>
                 </div>
-              )}
+              </div>
+              <button onClick={() => setAssignmentOpen(false)} className="rounded-xl border border-white/25 bg-white/10 p-2 text-white hover:bg-white/20"><X size={18} /></button>
+            </div>
 
-              <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-black uppercase tracking-wide text-slate-500">
-                      <th className="px-4 py-3">Assigned</th>
-                      <th className="px-4 py-3">Leave Type</th>
-                      <th className="px-4 py-3">Maximum Days</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {assignmentRows.map((row) => (
-                      <tr key={row.leave_type} className="border-b border-slate-100 last:border-b-0">
-                        <td className="px-4 py-3">
-                          <input disabled={data.readOnly} type="checkbox" checked={row.is_active} onChange={(event) => changeAssignment(row.leave_type, "is_active", event.target.checked)} className="h-4 w-4 accent-[#00877F]" />
-                        </td>
-                        <td className="px-4 py-3 font-semibold text-slate-700">{row.leave_type}</td>
-                        <td className="px-4 py-3">
-                          <input disabled={data.readOnly || !row.is_active} type="number" min="0" step="0.5" value={row.max_days} onChange={(event) => changeAssignment(row.leave_type, "max_days", event.target.value)} className="w-28 rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-[#00877F] disabled:bg-slate-100" />
-                        </td>
+            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[280px_1fr]">
+              <aside className="border-b border-slate-200 bg-slate-50 p-4 md:border-b-0 md:border-r">
+                <div className="relative">
+                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input value={popupEmployeeSearch} onChange={(event) => setPopupEmployeeSearch(event.target.value)} placeholder="Search employee..." className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#00877F]" />
+                </div>
+                <div className="mt-3 max-h-[405px] space-y-2 overflow-y-auto">
+                  {popupEmployees.map((employee) => (
+                    <button key={employee.id} onClick={() => setEmployeeId(String(employee.id))} className={`w-full rounded-xl border px-3 py-3 text-left transition ${String(employeeId) === String(employee.id) ? "border-[#00877F] bg-teal-50 shadow-sm" : "border-slate-200 bg-white hover:border-teal-200 hover:bg-teal-50/40"}`}>
+                      <p className="font-bold text-[#082B59]">{employee.first_name} {employee.last_name}</p>
+                      <p className="mt-1 text-xs text-slate-500">{employee.employee_code} · {roleLabel(employee.effective_role)}</p>
+                      {isSuperAdmin && <p className="mt-1 text-[10px] text-slate-400">{employee.hospital_name}</p>}
+                    </button>
+                  ))}
+                  {!popupEmployees.length && <p className="py-8 text-center text-xs text-slate-400">No employees found.</p>}
+                </div>
+              </aside>
+
+              <div className="overflow-y-auto p-5 sm:p-6">
+                {!data.readOnly && (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input value={customType} onChange={(event) => setCustomType(event.target.value)} onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addCustomType();
+                      }
+                    }} placeholder="Custom leave type" className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-[#00877F]" />
+                    <button onClick={addCustomType} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"><Plus size={16} /> Add type</button>
+                  </div>
+                )}
+
+                <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-black uppercase tracking-wide text-slate-500">
+                        <th className="px-4 py-3">Assigned</th>
+                        <th className="px-4 py-3">Leave Type</th>
+                        <th className="px-4 py-3">Maximum Days</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {assignmentRows.map((row) => (
+                        <tr key={row.leave_type} className="border-b border-slate-100 last:border-b-0">
+                          <td className="px-4 py-3">
+                            <input disabled={data.readOnly} type="checkbox" checked={row.is_active} onChange={(event) => changeAssignment(row.leave_type, "is_active", event.target.checked)} className="h-4 w-4 accent-[#00877F]" />
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-slate-700">{row.leave_type}</td>
+                          <td className="px-4 py-3">
+                            <input disabled={data.readOnly || !row.is_active} type="number" min="0" step="0.5" value={row.max_days} onChange={(event) => changeAssignment(row.leave_type, "max_days", event.target.value)} className="w-28 rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-[#00877F] disabled:bg-slate-100" />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 border-t border-slate-100 px-5 py-4 sm:px-6">
+            <div className="z-20 flex shrink-0 justify-end gap-3 border-t border-slate-100 bg-white px-5 py-4 sm:px-6">
               <button onClick={() => setAssignmentOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600">Close</button>
-              {!data.readOnly && <button disabled={saving} onClick={saveAssignments} className="rounded-xl bg-[#00877F] px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? "Saving..." : "Save assignments"}</button>}
+              {!data.readOnly && <button disabled={saving} onClick={saveAssignments} className="rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50" style={{ background: "linear-gradient(135deg,#00877F,#5FE3D4)" }}>{saving ? "Saving..." : "Save assignments"}</button>}
             </div>
           </div>
         </div>
