@@ -1342,7 +1342,11 @@ export default function AddPatient() {
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {field("Mobile Number", "mobileNumber", { type: "tel", inputMode: "tel", required: true })}
                 {field("Alternative Mobile", "alternateMobileNumber", { type: "tel", inputMode: "tel" })}
-                {field("Email Address", "email", { type: "email", placeholder: "patient@example.com" })}
+                {field("Email Address", "email", {
+                  type: "email",
+                  placeholder: "patient@example.com",
+                  required: !isEditing,
+                })}
                 {field("WhatsApp Number", "whatsappNumber", { type: "tel", inputMode: "tel" })}
                 {field("Door Number", "doorNumber")}
                 {field("Street Name", "streetName")}
@@ -1777,66 +1781,141 @@ export default function AddPatient() {
                 </div>
               </div>
             )}
+
+            {activeSection === "login" && (
+              <div className="space-y-4">
+                <div className="superadmin-shop-accent-box rounded-2xl border px-4 py-3 text-xs font-medium text-[var(--color-secondary)]">
+                  A patient portal account will be created with this information. The initial password is the patient’s mobile number.
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <Field
+                    label="Username"
+                    name="loginUsername"
+                    value={form.loginUsername || generatedLoginUsername}
+                    onChange={handleChange}
+                    required
+                    hint="Defaults to the patient’s name; you can edit it."
+                    error={errors.loginUsername}
+                  />
+                  <Field label="Email Address" name="loginEmailPreview" value={form.email} readOnly />
+                  <Field label="Mobile Number" name="loginMobilePreview" value={form.mobileNumber} readOnly />
+                  <Field label="Role" name="loginRolePreview" value="customer" readOnly />
+                  {select("Account Status", "loginAccountStatus", ["active", "inactive"], true)}
+                  <label className={labelClass}>
+                    <span>Initial Password</span>
+                    <span className="relative mt-1.5 block">
+                      <input
+                        name="initialPasswordPreview"
+                        type={showInitialPassword ? "text" : "password"}
+                        value={form.mobileNumber ?? ""}
+                        readOnly
+                        aria-readonly="true"
+                        className={`${inputClass} superadmin-profile-input-readonly cursor-not-allowed pr-11 font-semibold`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowInitialPassword((visible) => !visible)}
+                        aria-label={showInitialPassword ? "Hide initial password" : "Show initial password"}
+                        aria-pressed={showInitialPassword}
+                        className="superadmin-table-action absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border-0 transition"
+                      >
+                        {showInitialPassword
+                          ? <EyeOff size={16} aria-hidden="true" />
+                          : <Eye size={16} aria-hidden="true" />}
+                      </button>
+                    </span>
+                    <span className="superadmin-text-muted mt-1 block text-[11px] font-normal normal-case tracking-normal">
+                      The password will be securely hashed before storage.
+                    </span>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {activeSection === "barcode" && (
+              <div className="mx-auto w-full max-w-xl">
+                {savedPatient ? (
+                  <section className="superadmin-shop-info-card rounded-2xl border p-4 sm:p-5">
+                    <div className="mb-3 text-center">
+                      <h3 className="superadmin-heading text-sm font-extrabold">Patient Barcode</h3>
+                      <p className="superadmin-text-muted mt-1 text-xs">
+                        {savedPatient.patientId} · {[savedPatient.firstName, savedPatient.lastName].filter(Boolean).join(" ")}
+                      </p>
+                    </div>
+                    <PatientBarcode
+                      value={savedPatient.barcodeValue || savedPatient.patientId}
+                      patientName={[savedPatient.firstName, savedPatient.lastName].filter(Boolean).join(" ")}
+                    />
+                  </section>
+                ) : (
+                  <p role="status" className="superadmin-text-muted rounded-xl border p-4 text-sm font-semibold">
+                    Register the patient to generate a barcode.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Card Footer */}
-          <footer className="superadmin-modal-footer flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() =>
-                activeIndex === 0
-                  ? navigate("/admin/patients")
-                  : goToSection(submissionSections[activeIndex - 1].id)
-              }
-              className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ArrowLeft size={16} aria-hidden="true" /> {activeIndex === 0 ? "Cancel" : "Previous"}
-            </button>
+          {activeSection !== "barcode" && !savedPatient && (
+            <footer className="superadmin-modal-footer flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  activeIndex === 0
+                    ? navigate("/admin/patients")
+                    : goToSection(submissionSections[activeIndex - 1].id)
+                }
+                className="superadmin-action-pill inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ArrowLeft size={16} aria-hidden="true" /> {activeIndex === 0 ? "Cancel" : "Previous"}
+              </button>
 
-            <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
-              {submissionSections.map((section, index) => (
-                <span
-                  key={section.id}
-                  className={`h-1.5 rounded-full transition-all duration-200 ${
-                    index === activeIndex
-                      ? "w-6 bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent)]"
-                      : index < activeIndex || completedSections.has(section.id)
-                        ? "w-2 bg-[var(--color-primary)]/50"
-                        : "w-1.5 bg-[var(--color-border)]"
-                  }`}
-                />
-              ))}
-            </div>
+              <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
+                {submissionSections.map((section, index) => (
+                  <span
+                    key={section.id}
+                    className={`h-1.5 rounded-full transition-all duration-200 ${
+                      index === activeIndex
+                        ? "w-6 bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent)]"
+                        : index < activeIndex || completedSections.has(section.id)
+                          ? "w-2 bg-[var(--color-primary)]/50"
+                          : "w-1.5 bg-[var(--color-border)]"
+                    }`}
+                  />
+                ))}
+              </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="superadmin-dashboard-accent-button inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
-            >
-              {saving ? (
-                <>
-                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-                  {isEditing ? "Updating..." : "Saving..."}
-                </>
-              ) : activeIndex === submissionSections.length - 1 ? (
-                <>
-                  {isEditing ? "Save Changes" : "Register Patient"} <CheckCircle2 size={16} aria-hidden="true" />
-                </>
-              ) : (
-                <>
-                  Save &amp; Next <ArrowRight size={16} aria-hidden="true" />
-                </>
-              )}
-            </button>
-          </footer>
+              <button
+                type="submit"
+                disabled={saving}
+                className="superadmin-dashboard-accent-button inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
+              >
+                {saving ? (
+                  <>
+                    <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                    {isEditing ? "Updating..." : "Saving..."}
+                  </>
+                ) : activeIndex === submissionSections.length - 1 ? (
+                  <>
+                    {isEditing ? "Save Changes" : "Register Patient"} <CheckCircle2 size={16} aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    Save &amp; Next <ArrowRight size={16} aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </footer>
+          )}
         </section>
       </form>
 
-      {savedPatient && (
+      {savedPatient && successDialogOpen && (
         <div
           onClick={(event) => {
-            if (event.target === event.currentTarget) resetForm();
+            if (event.target === event.currentTarget) setSuccessDialogOpen(false);
           }}
           className="superadmin-modal-backdrop fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto p-4 backdrop-blur-md"
         >
@@ -1857,7 +1936,7 @@ export default function AddPatient() {
               />
               <button
                 type="button"
-                onClick={resetForm}
+                onClick={() => setSuccessDialogOpen(false)}
                 aria-label="Close confirmation dialog"
                 className="superadmin-modal-close absolute right-4 top-4 cursor-pointer rounded-full p-2 transition"
               >
