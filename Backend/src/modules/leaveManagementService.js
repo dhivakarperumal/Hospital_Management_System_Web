@@ -215,10 +215,6 @@ function createLeaveManagementService(pool) {
     let noOfDays = dayType === "Half Day" ? 0.5 : Math.floor((actualTo - start) / 86400000) + 1;
     if (noOfDays <= 0) throw error("Invalid date range.", 400);
 
-    for (let date = new Date(start); date <= actualTo; date.setDate(date.getDate() + 1)) {
-      if (date.getDay() === 0) throw error("Leave cannot be applied for Sunday.", 400);
-    }
-
     const [settings] = await pool.execute(
       "SELECT max_days FROM employee_leave_settings WHERE hospital_id = ? AND employee_id = ? AND leave_type = ? AND is_active = 1 LIMIT 1",
       [employee.hospitalId, employee.id, leaveType],
