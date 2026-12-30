@@ -154,8 +154,6 @@ export default function LabTestWorkspace({
     label: [
       test.testName,
       test.shortForm && `(${test.shortForm})`,
-      test.testCode,
-      `#${test.serialNumber}`,
     ].filter(Boolean).join(" · "),
   })), [backendTests]);
   const selectedCatalogTest = resolvedOptions.find((test) => test.testName === form.parameter)
@@ -883,11 +881,6 @@ export default function LabTestWorkspace({
                     <option key={option.id} value={option.testName}>{option.label}</option>
                   ))}
                 </select>
-                {selectedCatalogTest && (
-                  <span className="mt-1.5 block text-[10px] font-medium text-slate-500">
-                    Test code: {selectedCatalogTest.testCode} · Short form: {selectedCatalogTest.shortForm} · Serial number: {selectedCatalogTest.serialNumber}
-                  </span>
-                )}
               </label>
             ) : (
               <p className="rounded-xl bg-[#eaf1fa] p-3 text-xs font-medium text-[#082B59]">
