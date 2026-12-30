@@ -149,21 +149,19 @@ function createPatientStatusService(pool) {
       if (patients.length) {
         const patientIds = patients.map((patient) => patient.id);
         const [labAssignments] = await pool.execute(
-          `SELECT a.patient_id AS patientId, i.id AS itemId, i.status,
+          `SELECT i.patient_uuid AS patientId, i.id AS itemId, i.status,
                   COALESCE(
                     NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''),
                     NULLIF(TRIM(e.username), ''),
                     u.username
                   ) AS employeeName,
                   e.id AS employeeId
-           FROM lab_test_assignment_items i
-           INNER JOIN lab_test_assignments a
-             ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
+           FROM lab_sample_records i
            INNER JOIN hospital_employees e ON e.id = i.lab_employee_id
-           INNER JOIN users u ON u.id = e.user_id AND u.hospital_id = a.hospital_id
-           WHERE a.hospital_id = ? AND a.doctor_id = ? AND i.hospital_id = ?
-             AND a.patient_id IN (${patientIds.map(() => "?").join(", ")})
-           ORDER BY a.assigned_at DESC, i.id DESC`,
+           INNER JOIN users u ON u.id = e.user_id AND u.hospital_id = i.hospital_id
+           WHERE i.hospital_id = ? AND i.doctor_uuid = ? AND i.hospital_id = ?
+             AND i.patient_uuid IN (${patientIds.map(() => "?").join(", ")})
+           ORDER BY i.assigned_at DESC, i.id DESC`,
           [doctor.hospital_id, doctor.user_id, doctor.hospital_id, ...patientIds],
         );
         const assignmentsByPatient = new Map();

@@ -584,17 +584,14 @@ function createDoctorTreatmentService(pool) {
       };
     });
     const [labReports] = await executor.execute(
-      `SELECT r.id, r.report_file AS reportFile, r.result_summary AS resultSummary,
-              r.uploaded_at AS uploadedAt, r.doctor_review_status AS reviewStatus,
-              r.doctor_comments AS doctorComments, i.status,
-              i.test_name AS testName, i.department_name AS department
-       FROM lab_test_reports r
-       INNER JOIN lab_test_assignment_items i
-         ON i.id = r.assignment_item_id AND i.hospital_id = r.hospital_id
-       INNER JOIN lab_test_assignments a
-         ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
-       WHERE r.hospital_id = ? AND r.patient_id = ? AND a.doctor_id = ?
-       ORDER BY r.uploaded_at DESC`,
+      `SELECT COALESCE(r.report_id, r.id) AS id, r.report_file AS reportFile,
+              r.report_result_summary AS resultSummary, r.report_uploaded_at AS uploadedAt,
+              r.doctor_review_status AS reviewStatus, r.doctor_comments AS doctorComments,
+              r.status, r.test_name AS testName, r.department_name AS department
+       FROM lab_sample_records r
+       WHERE r.hospital_id = ? AND r.patient_uuid = ? AND r.doctor_uuid = ?
+         AND r.report_file IS NOT NULL
+       ORDER BY r.report_uploaded_at DESC`,
       [doctor.hospital_id, patientId, doctor.user_id],
     );
 

@@ -138,12 +138,9 @@ function createAdminDashboardRouter(pool) {
             WHERE dp.hospital_id = ? AND dp.doctor_id = ?
               AND dp.prescription_date = CURRENT_DATE) AS prescriptionsToday,
            (SELECT COUNT(*)
-            FROM lab_test_reports r
-            INNER JOIN lab_test_assignment_items i
-              ON i.id = r.assignment_item_id AND i.hospital_id = r.hospital_id
-            INNER JOIN lab_test_assignments a
-              ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
-            WHERE r.hospital_id = ? AND a.doctor_id = ?
+            FROM lab_sample_records r
+            WHERE r.hospital_id = ? AND r.doctor_uuid = ?
+              AND r.report_file IS NOT NULL
               AND r.doctor_review_status = 'Pending') AS pendingLabReports`,
         [doctor.hospital_id, doctor.user_id, doctor.hospital_id, doctor.user_id],
       );
