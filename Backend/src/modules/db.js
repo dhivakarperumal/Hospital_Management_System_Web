@@ -2028,8 +2028,7 @@ async function initializeDatabase(pool) {
     CREATE TABLE IF NOT EXISTS lab_sample_records (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       sample_uuid CHAR(36) NOT NULL UNIQUE,
-      assignment_item_id BIGINT UNSIGNED NULL UNIQUE,
-      assignment_id BIGINT UNSIGNED NULL,
+      assignment_group_uuid CHAR(36) NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       hospital_uuid CHAR(36) NULL,
       hospital_name VARCHAR(191) NULL,
@@ -2067,7 +2066,6 @@ async function initializeDatabase(pool) {
       container_type VARCHAR(64) NULL,
       sample_volume_ml DECIMAL(8,2) NOT NULL DEFAULT 0,
       fasting_status VARCHAR(32) NULL,
-      sample_quality VARCHAR(32) NOT NULL DEFAULT 'Adequate',
       storage_location VARCHAR(120) NULL,
       collection_site VARCHAR(120) NULL,
       collected_at DATETIME NULL,
@@ -2106,7 +2104,7 @@ async function initializeDatabase(pool) {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY lab_sample_container_hospital (hospital_id, container_id),
-      KEY lab_sample_assignment_idx (hospital_id, assignment_id),
+      KEY lab_sample_assignment_group_idx (hospital_id, assignment_group_uuid),
       KEY lab_sample_employee_status_idx (hospital_id, lab_employee_id, status, created_at),
       KEY lab_sample_hospital_uuid_idx (hospital_uuid),
       KEY lab_sample_admin_uuid_idx (admin_uuid),
@@ -2129,6 +2127,7 @@ async function initializeDatabase(pool) {
     ["payment_method", "VARCHAR(32) NULL"],
     ["payment_reference", "VARCHAR(191) NULL"],
     ["payment_date", "DATETIME NULL"],
+    ["assignment_group_uuid", "CHAR(36) NULL"],
     ["lab_employee_id", "BIGINT UNSIGNED NULL"],
     ["lab_test_uuid", "CHAR(36) NULL"],
     ["department_name", "VARCHAR(120) NULL"],
@@ -2165,7 +2164,7 @@ async function initializeDatabase(pool) {
     }
   }
 
-  for (const column of ["assignment_item_id", "assignment_id", "lab_technician_uuid", "container_id", "collected_at"]) {
+  for (const column of ["lab_technician_uuid", "container_id", "collected_at"]) {
     if (sampleColumnInfo.get(column)?.IS_NULLABLE !== "YES") {
       const type = column === "collected_at"
         ? "DATETIME"
@@ -2184,7 +2183,7 @@ async function initializeDatabase(pool) {
     `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_sample_records'
        AND INDEX_NAME IN (
-         'lab_sample_assignment_idx', 'lab_sample_employee_status_idx',
+         'lab_sample_assignment_idx', 'lab_sample_assignment_group_idx', 'lab_sample_employee_status_idx',
          'lab_sample_report_idx', 'lab_sample_report_id'
        )`,
   );
@@ -2192,8 +2191,10 @@ async function initializeDatabase(pool) {
   if (sampleIndexNames.has("lab_sample_report_id")) {
     await pool.query("ALTER TABLE lab_sample_records DROP INDEX lab_sample_report_id");
   }
-  if (!sampleIndexNames.has("lab_sample_assignment_idx")) {
-    await pool.query("ALTER TABLE lab_sample_records ADD KEY lab_sample_assignment_idx (hospital_id, assignment_id)");
+  if (!sampleIndexNames.has("lab_sample_assignment_group_idx")) {
+    await pool.query(
+      "ALTER TABLE lab_sample_records ADD KEY lab_sample_assignment_group_idx (hospital_id, assignment_group_uuid)",
+    );
   }
   if (!sampleIndexNames.has("lab_sample_employee_status_idx")) {
     await pool.query(
@@ -2218,6 +2219,12 @@ async function initializeDatabase(pool) {
   const hasLegacyAssignments = legacyLabTableNames.has("lab_test_assignments");
   const hasLegacyItems = legacyLabTableNames.has("lab_test_assignment_items");
   const hasLegacyReports = legacyLabTableNames.has("lab_test_reports");
+  if ((hasLegacyAssignments || hasLegacyItems) && !existingSampleCols.has("assignment_id")) {
+    throw new Error("Cannot migrate legacy lab assignments: the assignment linkage column is missing.");
+  }
+  if ((hasLegacyItems || hasLegacyReports) && !existingSampleCols.has("assignment_item_id")) {
+    throw new Error("Cannot migrate legacy lab tests or reports: the item linkage column is missing.");
+  }
 
   if (hasLegacyReports) {
     const [legacyReportColumns] = await pool.execute(
@@ -2424,6 +2431,28 @@ async function initializeDatabase(pool) {
     }
   }
 
+  const assignmentGroups = existingSampleCols.has("assignment_id")
+    ? (await pool.execute(
+      `SELECT hospital_id, assignment_id
+       FROM lab_sample_records
+       WHERE assignment_group_uuid IS NULL AND assignment_id IS NOT NULL
+       GROUP BY hospital_id, assignment_id`,
+    ))[0]
+    : [];
+  for (const group of assignmentGroups) {
+    const groupUuid = randomUUID();
+    await pool.execute(
+      `UPDATE lab_sample_records
+       SET assignment_group_uuid = ?
+       WHERE hospital_id = ? AND assignment_id = ? AND assignment_group_uuid IS NULL`,
+      [groupUuid, group.hospital_id, group.assignment_id],
+    );
+  }
+  await pool.query(
+    "UPDATE lab_sample_records SET assignment_group_uuid = UUID() WHERE assignment_group_uuid IS NULL",
+  );
+  await pool.query("ALTER TABLE lab_sample_records MODIFY COLUMN assignment_group_uuid CHAR(36) NOT NULL");
+
   const [sampleLegacyForeignKeys] = await pool.execute(
     `SELECT DISTINCT CONSTRAINT_NAME
      FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
@@ -2439,17 +2468,24 @@ async function initializeDatabase(pool) {
   await pool.query("DROP TABLE IF EXISTS lab_test_assignment_items");
   await pool.query("DROP TABLE IF EXISTS lab_test_assignments");
 
+  if (sampleIndexNames.has("lab_sample_assignment_idx")) {
+    await pool.query("ALTER TABLE lab_sample_records DROP INDEX lab_sample_assignment_idx");
+  }
+  for (const column of ["assignment_id", "assignment_item_id", "sample_quality"]) {
+    if (existingSampleCols.has(column)) {
+      await pool.query(`ALTER TABLE lab_sample_records DROP COLUMN \`${column}\``);
+    }
+  }
+
   const [[assignmentSequence]] = await pool.execute(
     `SELECT GREATEST(
        COALESCE(MAX(id), 0),
-       COALESCE(MAX(assignment_id), 0),
-       COALESCE(MAX(assignment_item_id), 0),
        COALESCE(MAX(report_id), 0)
      ) + 1 AS next_id
      FROM lab_sample_records`,
   );
-  const nextAssignmentId = BigInt(assignmentSequence?.next_id || 1);
-  await pool.query(`ALTER TABLE lab_sample_records AUTO_INCREMENT = ${nextAssignmentId.toString()}`);
+  const nextSampleRecordId = BigInt(assignmentSequence?.next_id || 1);
+  await pool.query(`ALTER TABLE lab_sample_records AUTO_INCREMENT = ${nextSampleRecordId.toString()}`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS lab_code_settings (

@@ -106,8 +106,6 @@ function serializeSampleRecord(row) {
   return {
     id: row.id,
     sampleUuid: row.sample_uuid,
-    assignmentItemId: row.assignment_item_id,
-    assignmentId: row.assignment_id,
     hospitalId: Number(row.hospital_id),
     hospitalUuid: row.hospital_uuid || null,
     hospitalName: row.hospital_name || null,
@@ -127,7 +125,6 @@ function serializeSampleRecord(row) {
     containerType: row.container_type || "",
     sampleVolumeMl: Number(row.sample_volume_ml || 0),
     fastingStatus: row.fasting_status || "",
-    sampleQuality: row.sample_quality || "Adequate",
     storageLocation: row.storage_location || "",
     collectionSite: row.collection_site || "",
     collectedAt: row.collected_at,
@@ -229,11 +226,11 @@ function createLabTestService(pool, labCodeSettingsService = null) {
     return rows;
   }
 
-  async function updateAssignmentStatus(executor, assignmentId, hospitalId) {
+  async function updateAssignmentStatus(executor, assignmentGroupUuid, hospitalId) {
     const [items] = await executor.execute(
       `SELECT status FROM lab_sample_records
-       WHERE assignment_id = ? AND hospital_id = ?`,
-      [assignmentId, hospitalId],
+       WHERE assignment_group_uuid = ? AND hospital_id = ?`,
+      [assignmentGroupUuid, hospitalId],
     );
     const active = items.map((item) => item.status).filter((status) => STATUS_RANK.has(status));
     let status;
@@ -247,8 +244,8 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       );
     }
     await executor.execute(
-      "UPDATE lab_sample_records SET assignment_status = ? WHERE assignment_id = ? AND hospital_id = ?",
-      [status, assignmentId, hospitalId],
+      "UPDATE lab_sample_records SET assignment_status = ? WHERE assignment_group_uuid = ? AND hospital_id = ?",
+      [status, assignmentGroupUuid, hospitalId],
     );
     return status;
   }
@@ -344,7 +341,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       if (!patient) return null;
       const patientData = parsePatientData(patient.patient_data);
       const [assignments] = await pool.execute(
-        `SELECT i.id AS itemId, i.assignment_id AS assignmentId,
+        `SELECT i.id AS itemId,
                 i.assignment_priority AS priority, i.assignment_instructions AS instructions,
                 i.status, i.test_category AS sampleType, i.required_date AS dueDate,
                 i.additional_notes AS additionalNotes, i.department_name AS department,
@@ -471,7 +468,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
            WHERE h.id = ? LIMIT 1`,
           [doctor.hospital_id],
         );
-        let assignmentId = null;
+        const assignmentGroupUuid = randomUUID();
         const assignedAt = nowDateTime();
         const patientName = [patient.first_name, patient.last_name].filter(Boolean).join(" ");
         const employeeName = employee.name || employee.userUuid;
@@ -482,16 +479,17 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           }
           const [recordResult] = await connection.execute(
             `INSERT INTO lab_sample_records (
-              sample_uuid, hospital_id, hospital_uuid, hospital_name, admin_uuid, admin_name,
+              sample_uuid, assignment_group_uuid, hospital_id, hospital_uuid, hospital_name, admin_uuid, admin_name,
               lab_technician_uuid, lab_technician_name, lab_employee_id,
               patient_uuid, patient_code, patient_name, doctor_uuid, doctor_code, doctor_name,
               test_category, test_name, lab_test_uuid, department_name, required_date, additional_notes,
               assigned_by, assigned_at, assignment_item_created_at, assignment_item_updated_at,
               assignment_priority, assignment_instructions,
               assignment_status, status, created_by, updated_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Assigned', 'Assigned', ?, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Assigned', 'Assigned', ?, ?)`,
             [
               randomUUID(),
+              assignmentGroupUuid,
               doctor.hospital_id,
               hospital?.hospital_uuid || null,
               hospital?.hospital_name || patient.hospital_name,
@@ -523,13 +521,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             ],
           );
           const recordId = Number(recordResult.insertId);
-          if (!assignmentId) assignmentId = recordId;
-          await connection.execute(
-            `UPDATE lab_sample_records
-             SET assignment_item_id = ?, assignment_id = ?
-             WHERE id = ? AND hospital_id = ?`,
-            [recordId, assignmentId, recordId, doctor.hospital_id],
-          );
           await writeHistory(connection, {
             hospitalId: doctor.hospital_id,
             itemId: recordId,
@@ -541,7 +532,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
         await connection.commit();
         transactionStarted = false;
-        return { assignmentId, patientId: patient.patient_code, testCount: normalizedTests.length };
+        return { patientId: patient.patient_code, testCount: normalizedTests.length };
       } catch (error) {
         if (transactionStarted) await connection.rollback();
         throw error;
@@ -605,7 +596,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       );
       const total = Number(countRow?.total || 0);
       const [items] = await pool.execute(
-        `SELECT i.id, i.assignment_id AS assignmentId, p.patient_uuid AS patientUuid,
+        `SELECT i.id, p.patient_uuid AS patientUuid,
                 p.patient_code AS patientId,
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
@@ -689,7 +680,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       );
       const total = Number(countRow?.total || 0);
       const [assignments] = await pool.execute(
-        `SELECT i.id, i.assignment_id AS assignmentId, p.patient_code AS patientId,
+        `SELECT i.id, p.patient_code AS patientId,
                 p.patient_uuid AS patientUuid, p.mobile_number AS patientMobile,
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
                 COALESCE(NULLIF(TRIM(de.employee_code), ''), i.doctor_uuid) AS doctorId,
@@ -709,7 +700,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 IF(i.container_id IS NOT NULL, i.container_type, NULL) AS containerType,
                 IF(i.container_id IS NOT NULL, i.sample_volume_ml, NULL) AS sampleVolumeMl,
                 IF(i.container_id IS NOT NULL, i.fasting_status, NULL) AS fastingStatus,
-                IF(i.container_id IS NOT NULL, i.sample_quality, NULL) AS sampleQuality,
                 IF(i.container_id IS NOT NULL, i.storage_location, NULL) AS storageLocation,
                 IF(i.container_id IS NOT NULL, i.collection_site, NULL) AS collectionSite,
                 i.collected_at AS collectedAt, i.result_date AS resultDate,
@@ -801,7 +791,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       );
       const total = Number(countRow?.total || 0);
       const [assignments] = await pool.execute(
-        `SELECT i.id, i.assignment_id AS assignmentId, p.patient_code AS patientId,
+        `SELECT i.id, p.patient_code AS patientId,
                 p.patient_uuid AS patientUuid,
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
                 COALESCE(NULLIF(TRIM(de.employee_code), ''), i.doctor_uuid) AS doctorId,
@@ -850,7 +840,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
         const actor = isDoctor ? doctor : employee;
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id,
+          `SELECT i.id, i.hospital_id, i.assignment_group_uuid, i.lab_employee_id,
                   i.status, i.test_category AS sample_type, i.doctor_uuid AS doctor_id,
                   i.patient_uuid AS patient_id
            FROM lab_sample_records i
@@ -902,7 +892,11 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           employeeId: employee?.employee_id || doctor.employee_id || null,
           remarks: remarks || null,
         });
-        const assignmentStatus = await updateAssignmentStatus(connection, item.assignment_id, actor.hospital_id);
+        const assignmentStatus = await updateAssignmentStatus(
+          connection,
+          item.assignment_group_uuid,
+          actor.hospital_id,
+        );
         await connection.commit();
         transactionStarted = false;
         return { itemId, status: newStatus, assignmentStatus };
@@ -951,7 +945,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           return employee;
         }
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
+          `SELECT i.id, i.hospital_id, i.assignment_group_uuid, i.lab_employee_id, i.status,
                   i.test_category AS sample_type, i.patient_uuid AS patient_id, i.test_name,
                   i.report_file, p.patient_code,
                   TRIM(CONCAT_WS(' ', p.first_name, p.last_name)) AS patient_name,
@@ -1070,7 +1064,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         });
         const assignmentStatus = await updateAssignmentStatus(
           connection,
-          item.assignment_id,
+          item.assignment_group_uuid,
           employee.hospital_id,
         );
         await connection.commit();
@@ -1118,7 +1112,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
         const placeholders = itemIds.map(() => "?").join(", ");
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
+          `SELECT i.id, i.hospital_id, i.assignment_group_uuid, i.lab_employee_id, i.status,
                   i.test_category AS sample_type, i.patient_uuid AS patient_id, i.report_file
            FROM lab_sample_records i
            WHERE i.id IN (${placeholders})
@@ -1190,9 +1184,9 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             remarks: "Grouped PDF lab report uploaded.",
           });
         }
-        const assignmentIds = [...new Set(items.map((item) => item.assignment_id))];
-        for (const assignmentId of assignmentIds) {
-          await updateAssignmentStatus(connection, assignmentId, employee.hospital_id);
+        const assignmentGroups = [...new Set(items.map((item) => item.assignment_group_uuid))];
+        for (const assignmentGroupUuid of assignmentGroups) {
+          await updateAssignmentStatus(connection, assignmentGroupUuid, employee.hospital_id);
         }
         await connection.commit();
         transactionStarted = false;
@@ -1255,7 +1249,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           return doctor;
         }
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.status,
+          `SELECT i.id, i.hospital_id, i.assignment_group_uuid, i.status,
                   i.doctor_uuid AS doctor_id, i.patient_uuid AS patient_id, i.report_file
            FROM lab_sample_records i
            WHERE i.id = ? AND i.hospital_id = ? AND i.doctor_uuid = ?
@@ -1301,7 +1295,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             employeeId: doctor.employee_id || null,
             remarks: doctorComments || "Report reviewed by doctor.",
           });
-          await updateAssignmentStatus(connection, item.assignment_id, doctor.hospital_id);
+          await updateAssignmentStatus(connection, item.assignment_group_uuid, doctor.hospital_id);
         }
         await connection.commit();
         transactionStarted = false;
@@ -1323,9 +1317,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       const collectedAt = normalizeDateTime(body.collectedAt) || nowDateTime();
       const resultDate = normalizeDateTime(body.resultDate);
       const fastingStatus = String(body.fastingStatus || "").trim().slice(0, 32);
-      const sampleQuality = body.sampleQuality === undefined || body.sampleQuality === null
-        ? null
-        : String(body.sampleQuality).trim().slice(0, 32) || null;
       const storageLocation = String(body.storageLocation || "").trim().slice(0, 120);
       const collectionSite = String(body.collectionSite || "").trim().slice(0, 120);
       const rawReportAmount = body.reportAmount;
@@ -1366,7 +1357,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
 
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
+          `SELECT i.id, i.hospital_id, i.assignment_group_uuid, i.lab_employee_id, i.status,
                   i.test_category AS sample_type,
                   i.test_name, i.patient_uuid, p.patient_code,
                   TRIM(CONCAT_WS(' ', p.first_name, p.last_name)) AS patient_name,
@@ -1437,7 +1428,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
            SET hospital_uuid = ?, hospital_name = ?, admin_uuid = ?, admin_name = ?,
                lab_technician_uuid = ?, lab_technician_name = ?,
                container_id = ?, container_type = ?, sample_volume_ml = ?,
-               fasting_status = ?, sample_quality = COALESCE(?, sample_quality), storage_location = ?,
+               fasting_status = ?, storage_location = ?,
                collection_site = ?, collected_at = ?, result_date = ?,
                report_amount = COALESCE(?, report_amount),
                payment_status = ?, amount_paid = ?,
@@ -1458,7 +1449,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             containerType || null,
             sampleVolumeMl,
             fastingStatus || null,
-            sampleQuality,
             storageLocation || null,
             collectionSite || null,
             collectedAt,
@@ -1489,7 +1479,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             employeeId: employee.employee_id,
             remarks: `Sample collected (Container: ${containerId}).`,
           });
-          await updateAssignmentStatus(connection, item.assignment_id, employee.hospital_id);
+          await updateAssignmentStatus(connection, item.assignment_group_uuid, employee.hospital_id);
         }
 
         const [saved] = await connection.execute(
@@ -1547,7 +1537,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           return employee;
         }
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
+          `SELECT i.id, i.hospital_id, i.assignment_group_uuid, i.lab_employee_id, i.status,
                   i.container_id
            FROM lab_sample_records i
            WHERE i.id = ? AND i.hospital_id = ? LIMIT 1 FOR UPDATE`,
@@ -1627,7 +1617,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             employeeId: employee.employee_id,
             remarks: `Result recorded${isCriticalValue ? " (CRITICAL VALUE)" : ""}.`,
           });
-          await updateAssignmentStatus(connection, item.assignment_id, employee.hospital_id);
+          await updateAssignmentStatus(connection, item.assignment_group_uuid, employee.hospital_id);
         }
 
         const [saved] = await connection.execute(

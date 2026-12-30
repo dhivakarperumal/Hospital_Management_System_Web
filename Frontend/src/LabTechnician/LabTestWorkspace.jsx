@@ -307,7 +307,6 @@ export default function LabTestWorkspace({
           resultSummary: item.resultSummary || item.sampleResultSummary,
           doctorReviewStatus: item.doctorReviewStatus,
           doctorComments: item.doctorComments,
-          sampleQuality: item.sampleQuality,
           storageLocation: item.storageLocation,
           collectionSite: item.collectionSite,
           reportAmount: item.reportAmount,
@@ -1037,7 +1036,6 @@ export default function LabTestWorkspace({
                     label="Sample Volume"
                     value={viewingRecord.sampleVolumeMl ? `${viewingRecord.sampleVolumeMl} mL` : ""}
                   />
-                  <DetailField label="Sample Quality" value={viewingRecord.sampleQuality} />
                   <DetailField label="Collected Date & Time" value={formatDateTime(viewingRecord.collectedAt)} />
                   <DetailField label="Result Date & Time" value={formatDateTime(viewingRecord.resultDate)} />
                   <DetailField label="Storage Location / Rack" value={viewingRecord.storageLocation} />

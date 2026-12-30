@@ -395,7 +395,7 @@ export default function LabAssignedTests() {
                   return (
                   <tr key={id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3">
-                      <p className="font-bold text-slate-900">{groupedBlood ? `${items.length} blood tests` : `LAB-${first.assignmentId}`}</p>
+                      <p className="font-bold text-slate-900">{groupedBlood ? `${items.length} blood tests` : "Lab test"}</p>
                       <p className="mt-1 text-slate-600">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
                       <p className="mt-1 text-[10px] text-slate-400">{first.patientId || "—"}</p>
                     </td>
@@ -404,7 +404,7 @@ export default function LabAssignedTests() {
                         {items.map((item) => (
                           <div key={item.id}>
                             <p className="font-semibold text-slate-800">{item.testName}</p>
-                            <p className="mt-1 text-[10px] text-slate-500">LAB-{item.assignmentId} · {item.department} · {item.sampleType}</p>
+                            <p className="mt-1 text-[10px] text-slate-500">{item.department} · {item.sampleType}</p>
                           </div>
                         ))}
                       </div>
@@ -454,7 +454,7 @@ export default function LabAssignedTests() {
               <button type="button" onClick={() => setRejecting(null)} aria-label="Close reject dialog" className="rounded-lg border border-slate-200 p-2 text-slate-500"><X size={15} /></button>
             </div>
             <p className="mb-3 text-xs text-slate-500">
-              {[rejecting.patientFirstName, rejecting.patientLastName].filter(Boolean).join(" ")} · {rejecting.itemIds?.length > 1 ? `${rejecting.itemIds.length} grouped blood tests` : `LAB-${rejecting.assignmentId}`}
+              {[rejecting.patientFirstName, rejecting.patientLastName].filter(Boolean).join(" ")} · {rejecting.itemIds?.length > 1 ? `${rejecting.itemIds.length} grouped blood tests` : "Lab test"}
             </p>
             <label className="block">
               <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Reason (required)</span>
