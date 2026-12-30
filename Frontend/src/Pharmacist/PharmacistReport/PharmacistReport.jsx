@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
   CalendarDays,
@@ -12,52 +12,148 @@ import {
   X,
 } from "lucide-react";
 import { CustomFilterSelect, GlassMetric } from "../Medicine/CatalogueUI";
+import api from "../../api";
 
-const REPORTS = [
-  {
-    name: "Sales summary",
-    description: "Revenue, discounts and transaction totals",
-    period: "Daily · Weekly · Monthly",
-    availability: "Updated today",
-    category: "today",
-  },
-  {
-    name: "Medicine movement",
-    description: "Fast-moving and slow-moving products",
-    period: "Last 30 days",
-    availability: "Updated today",
-    category: "today",
-  },
-  {
-    name: "Inventory valuation",
-    description: "Current stock value by medicine category",
-    period: "As of today",
-    availability: "Updated today",
-    category: "today",
-  },
-  {
-    name: "Expiry & wastage",
-    description: "Expiring batches and recorded stock write-offs",
-    period: "Last 90 days",
-    availability: "Updated yesterday",
-    category: "yesterday",
-  },
-  {
-    name: "Supplier performance",
-    description: "Order fulfilment and supplier lead times",
-    period: "Last 6 months",
-    availability: "Updated yesterday",
-    category: "yesterday",
-  },
-];
+const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN", {
+  maximumFractionDigits: 2,
+})}`;
+
+function localDateKey(value = new Date()) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 export default function PharmacistReport() {
   const [query, setQuery] = useState("");
   const [availabilityFilter, setAvailabilityFilter] = useState("all");
+  const [data, setData] = useState({ medicines: [], orders: [], prescriptions: [], categories: [] });
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      api.get("/medicines"),
+      api.get("/pharmacy-orders"),
+      api.get("/prescriptions"),
+      api.get("/medicine-categories"),
+    ])
+      .then(([medicinesResponse, ordersResponse, prescriptionsResponse, categoriesResponse]) => {
+        if (cancelled) return;
+        setData({
+          medicines: medicinesResponse.data.medicines || [],
+          orders: ordersResponse.data.orders || [],
+          prescriptions: prescriptionsResponse.data.prescriptions || [],
+          categories: categoriesResponse.data.categories || [],
+        });
+      })
+      .catch((requestError) => {
+        if (!cancelled) setError(requestError.response?.data?.message || "Could not load pharmacy reports.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const summary = useMemo(() => {
+    const todayKey = localDateKey();
+    const currentMonth = todayKey.slice(0, 7);
+    const activeOrders = data.orders.filter((order) => order.orderStatus !== "cancelled");
+    const fulfilledOrders = activeOrders.filter((order) =>
+      ["confirmed", "dispensed"].includes(order.orderStatus)
+    );
+    const monthOrders = fulfilledOrders.filter((order) =>
+      String(order.createdAt || order.orderDate || "").slice(0, 7) === currentMonth
+    );
+    const soldUnits = fulfilledOrders.reduce((sum, order) =>
+      sum + (order.items || []).reduce((itemSum, item) => itemSum + Number(item.quantity || 0), 0),
+    0);
+    const currentStock = data.medicines.reduce(
+      (sum, medicine) => sum + Number(medicine.stockQuantity || 0),
+      0,
+    );
+    const inventoryValue = data.medicines.reduce(
+      (sum, medicine) =>
+        sum + Number(medicine.stockQuantity || 0) * Number(medicine.unitPrice || 0),
+      0,
+    );
+    const expiringSoon = data.medicines.filter((medicine) => {
+      const expiry = String(medicine.expiryDate || "").slice(0, 10);
+      if (!expiry) return false;
+      const expiryTime = new Date(`${expiry}T00:00:00`).getTime();
+      const todayTime = new Date(`${todayKey}T00:00:00`).getTime();
+      const days = Math.round((expiryTime - todayTime) / 86_400_000);
+      return days >= 0 && days <= 30;
+    }).length;
+    const expired = data.medicines.filter((medicine) => {
+      const expiry = String(medicine.expiryDate || "").slice(0, 10);
+      return expiry && new Date(`${expiry}T00:00:00`).getTime() < new Date(`${todayKey}T00:00:00`).getTime();
+    }).length;
+    const suppliers = new Set(
+      data.medicines.map((medicine) => String(medicine.supplierName || "").trim()).filter(Boolean),
+    );
+    return {
+      salesMonth: monthOrders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0),
+      monthOrders: monthOrders.length,
+      fulfilledOrders: fulfilledOrders.length,
+      soldUnits,
+      currentStock,
+      turnover: currentStock ? soldUnits / currentStock : 0,
+      inventoryValue,
+      expiringSoon,
+      expired,
+      suppliers: suppliers.size,
+      activeMedicines: data.medicines.filter((medicine) => medicine.status === "active").length,
+      prescriptions: data.prescriptions.length,
+      categories: data.categories.length,
+    };
+  }, [data]);
+
+  const reports = useMemo(() => [
+    {
+      name: "Sales summary",
+      description: `${money(summary.salesMonth)} sales this month from ${summary.monthOrders} fulfilled orders`,
+      period: "Current month",
+      availability: "Live",
+      category: "live",
+    },
+    {
+      name: "Medicine movement",
+      description: `${summary.soldUnits} sold units across ${summary.fulfilledOrders} fulfilled orders`,
+      period: "All fulfilled orders",
+      availability: "Live",
+      category: "live",
+    },
+    {
+      name: "Inventory valuation",
+      description: `${money(summary.inventoryValue)} at current unit price for ${summary.currentStock} units`,
+      period: "As of today",
+      availability: "Live",
+      category: "live",
+    },
+    {
+      name: "Expiry & wastage",
+      description: `${summary.expiringSoon} expiring within 30 days · ${summary.expired} expired`,
+      period: "Next 30 days",
+      availability: summary.expiringSoon + summary.expired ? "Needs Attention" : "Live",
+      category: summary.expiringSoon + summary.expired ? "attention" : "live",
+    },
+    {
+      name: "Supplier coverage",
+      description: `${summary.suppliers} suppliers recorded across ${summary.activeMedicines} active medicines`,
+      period: "Current catalog",
+      availability: "Live",
+      category: "live",
+    },
+  ], [summary]);
 
   const filteredReports = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return REPORTS.filter((report) => {
+    return reports.filter((report) => {
       const matchesQuery = !normalizedQuery || [
         report.name,
         report.description,
@@ -67,7 +163,7 @@ export default function PharmacistReport() {
       const matchesFilter = availabilityFilter === "all" || report.category === availabilityFilter;
       return matchesQuery && matchesFilter;
     });
-  }, [availabilityFilter, query]);
+  }, [availabilityFilter, query, reports]);
 
   return (
     <div className="animate-in fade-in space-y-5">
@@ -76,31 +172,36 @@ export default function PharmacistReport() {
           icon={IndianRupee}
           label="Sales This Month"
           tone="teal"
-          trend="+9.2% vs last month"
-          value="₹6.42L"
+          trend={`${summary.fulfilledOrders} fulfilled orders`}
+          value={isLoading ? "..." : money(summary.salesMonth)}
         />
         <GlassMetric
           icon={BarChart3}
           label="Orders Fulfilled"
           tone="blue"
-          trend="Across 26 operating days"
-          value="1,248"
+          trend={`${summary.prescriptions} prescriptions in system`}
+          value={isLoading ? "..." : summary.fulfilledOrders}
         />
         <GlassMetric
           icon={TrendingUp}
           label="Stock Turnover"
           tone="cyan"
-          trend="+0.6× this quarter"
-          value="4.8×"
+          trend={`${summary.soldUnits} sold units / ${summary.currentStock} stock`}
+          value={isLoading ? "..." : `${summary.turnover.toFixed(2)}×`}
         />
         <GlassMetric
           icon={PackageSearch}
           label="Inventory Value"
           tone="navyTeal"
-          trend="Current on-hand stock"
-          value="₹3.86L"
+          trend={`${summary.activeMedicines} active medicines`}
+          value={isLoading ? "..." : money(summary.inventoryValue)}
         />
       </section>
+      {error && (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+          {error}
+        </p>
+      )}
 
       <section
         className="relative z-20 rounded-[20px] border border-white/90 p-4 ring-1 ring-[#00877F]/15 backdrop-blur-md print:hidden sm:p-5"
@@ -141,8 +242,8 @@ export default function PharmacistReport() {
               onChange={setAvailabilityFilter}
               options={[
                 { value: "all", label: "All Updates" },
-                { value: "today", label: "Updated Today" },
-                { value: "yesterday", label: "Updated Yesterday" },
+                { value: "live", label: "Live" },
+                { value: "attention", label: "Needs Attention" },
               ]}
               value={availabilityFilter}
             />
@@ -207,7 +308,8 @@ export default function PharmacistReport() {
                 </thead>
                 <tbody>
                   {filteredReports.map((report) => {
-                    const isToday = report.category === "today";
+                    const isLive = report.category === "live";
+                    const needsAttention = report.category === "attention";
                     return (
                       <tr className="group transition hover:bg-[#f2f6fb]" key={report.name}>
                         <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
@@ -229,10 +331,16 @@ export default function PharmacistReport() {
                         <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
                           <span
                             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
-                              isToday ? "bg-[#e0f7ee] text-[#0f7a4f]" : "bg-[#eaf1fa] text-[#082B59]"
+                              needsAttention
+                                ? "bg-amber-50 text-amber-700"
+                                : isLive
+                                  ? "bg-[#e0f7ee] text-[#0f7a4f]"
+                                  : "bg-[#eaf1fa] text-[#082B59]"
                             }`}
                           >
-                            <span className={`h-1.5 w-1.5 rounded-full ${isToday ? "bg-[#00A99D]" : "bg-[#082B59]"}`} />
+                            <span className={`h-1.5 w-1.5 rounded-full ${
+                              needsAttention ? "bg-amber-500" : isLive ? "bg-[#00A99D]" : "bg-[#082B59]"
+                            }`} />
                             {report.availability}
                           </span>
                         </td>
@@ -253,7 +361,7 @@ export default function PharmacistReport() {
         </div>
 
         <div className="flex items-center justify-between rounded-b-[20px] border-t border-slate-100 px-4 py-3.5 text-xs font-medium text-slate-500 sm:px-5">
-          <span>Showing {filteredReports.length} of {REPORTS.length} reports</span>
+          <span>Showing {filteredReports.length} of {reports.length} reports</span>
           <span className="text-[#00877F]">Ready to print / export</span>
         </div>
       </section>
