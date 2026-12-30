@@ -373,8 +373,24 @@ export default function LabAssignedTests() {
                 {groupedAssignments.map(({ id, items }) => {
                   const first = items[0];
                   const groupedBlood = items.length > 1 && String(first.sampleType || "").toLowerCase().includes("blood");
+                  const testFees = items.map((test) => ({
+                    itemId: test.id,
+                    amount: test.testFee === null || test.testFee === undefined ? null : Number(test.testFee),
+                  }));
+                  const hasCompleteTestFees = testFees.every((testFee) =>
+                    testFee.amount !== null && Number.isFinite(testFee.amount)
+                  );
+                  const totalTestFee = hasCompleteTestFees
+                    ? testFees.reduce((total, testFee) => total + Math.round(testFee.amount * 100), 0) / 100
+                    : null;
                   const actionItem = groupedBlood
-                    ? { ...first, testName: `${items.length} blood tests`, itemIds: items.map((item) => item.id) }
+                    ? {
+                      ...first,
+                      testName: `${items.length} blood tests`,
+                      itemIds: items.map((item) => item.id),
+                      testFees,
+                      testFee: totalTestFee,
+                    }
                     : first;
                   return (
                   <tr key={id} className="hover:bg-slate-50/70">

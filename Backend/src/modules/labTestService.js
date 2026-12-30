@@ -690,6 +690,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
                 t.test_name AS testName, d.name AS department, i.sample_type AS sampleType,
+                COALESCE(dynamic_test.offer_price, dynamic_test.price) AS testFee,
                 i.required_date AS dueDate, i.status, a.priority, a.instructions,
                 a.assigned_at AS assignedAt, r.id AS reportId,
                 COALESCE(SHA2(r.report_file, 256), '') AS reportGroupKey,
@@ -707,6 +708,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
            ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
          INNER JOIN lab_test_departments d
            ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
+         LEFT JOIN hospital_branches price_hospital ON price_hospital.id = i.hospital_id
+         LEFT JOIN lab_tests dynamic_test
+           ON dynamic_test.hospital_id = price_hospital.hospital_uuid
+          AND dynamic_test.test_name = t.test_name AND dynamic_test.test_type = t.sample_type
          INNER JOIN users du ON du.user_id = a.doctor_id
          LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
          LEFT JOIN lab_test_reports r
@@ -1435,7 +1440,9 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       const collectedAt = normalizeDateTime(body.collectedAt) || nowDateTime();
       const resultDate = normalizeDateTime(body.resultDate);
       const fastingStatus = String(body.fastingStatus || "").trim().slice(0, 32);
-      const sampleQuality = String(body.sampleQuality || "Adequate").trim().slice(0, 32);
+      const sampleQuality = body.sampleQuality === undefined || body.sampleQuality === null
+        ? null
+        : String(body.sampleQuality).trim().slice(0, 32) || null;
       const storageLocation = String(body.storageLocation || "").trim().slice(0, 120);
       const collectionSite = String(body.collectionSite || "").trim().slice(0, 120);
       const rawReportAmount = body.reportAmount;
@@ -1553,7 +1560,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
              SET hospital_uuid = ?, hospital_name = ?, admin_uuid = ?, admin_name = ?,
                  lab_technician_uuid = ?, lab_technician_name = ?,
                  container_id = ?, container_type = ?, sample_volume_ml = ?,
-                 fasting_status = ?, sample_quality = ?, storage_location = ?,
+                 fasting_status = ?, sample_quality = COALESCE(?, sample_quality), storage_location = ?,
                  collection_site = ?, collected_at = ?, result_date = ?,
                  report_amount = COALESCE(?, report_amount),
                  payment_status = ?, amount_paid = ?,
@@ -1574,7 +1581,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
               containerType || null,
               sampleVolumeMl,
               fastingStatus || null,
-              sampleQuality || "Adequate",
+              sampleQuality,
               storageLocation || null,
               collectionSite || null,
               collectedAt,
