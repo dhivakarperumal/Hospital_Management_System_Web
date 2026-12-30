@@ -561,12 +561,16 @@ export default function AllMedicines() {
     URL.revokeObjectURL(url);
   };
 
-  const exportPdf = () => {
+  const exportPdf = async () => {
     if (!filteredMedicines.length) {
       setNotice("No medicines available to export.");
       return;
     }
-    exportMedicinesPdf(filteredMedicines);
+    try {
+      await exportMedicinesPdf(filteredMedicines);
+    } catch (requestError) {
+      setNotice(requestError.response?.data?.message || "Could not export the medicine report.");
+    }
   };
 
   const handleImport = (event) => {

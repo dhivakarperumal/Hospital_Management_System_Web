@@ -9,7 +9,6 @@ import {
   Eye,
   FileDown,
   PackageX,
-  Pencil,
   Pill,
   Search,
   TriangleAlert,
@@ -84,9 +83,21 @@ export default function ExpiryManagement() {
 
   useEffect(() => {
     let cancelled = false;
-    api.get("/medicines")
+    api.get("/medicine-batches")
       .then(({ data }) => {
-        if (!cancelled) setMedicines(data.medicines || []);
+        if (!cancelled) {
+          setMedicines((data.batches || []).map((batch) => ({
+            ...batch,
+            id: batch.medicine_id,
+            batchId: batch.id,
+            name: batch.medicine_name,
+            code: batch.medicine_code,
+            stockQuantity: batch.remaining_quantity,
+            expiryDate: batch.expiry_date,
+            images: [],
+            batchNumber: batch.batch_number,
+          })));
+        }
       })
       .catch((requestError) => {
         if (!cancelled) setError(requestError.response?.data?.message || "Could not load medicine expiry details.");
@@ -139,6 +150,41 @@ export default function ExpiryManagement() {
   const within30Days = expiringMedicines.filter((medicine) => medicine.days !== null && medicine.days >= 0 && medicine.days <= 30).length;
   const within90Days = expiringMedicines.filter((medicine) => medicine.days !== null && medicine.days >= 0 && medicine.days <= 90).length;
   const missingExpiryCount = expiringMedicines.filter((medicine) => medicine.days === null).length;
+
+  const handleBatchAction = async (medicine, action) => {
+    try {
+      if (action === "quarantine") {
+        await api.patch(`/medicine-batches/${medicine.batchId}`, { status: "quarantined" });
+      } else if (action === "writeoff") {
+        await api.patch(`/medicine-batches/${medicine.batchId}`, {
+          status: "written_off",
+          remainingQuantity: 0,
+        });
+      } else if (action === "expiry") {
+        const value = window.prompt("Enter corrected expiry date (YYYY-MM-DD):", medicine.expiryDate || "");
+        if (!value) return;
+        await api.patch(`/medicine-batches/${medicine.batchId}`, { expiryDate: value });
+      } else if (action === "quantity") {
+        const value = window.prompt("Enter corrected remaining quantity:", String(medicine.stockQuantity || 0));
+        if (value === null || value === "") return;
+        await api.patch(`/medicine-batches/${medicine.batchId}`, { remainingQuantity: Number(value) });
+      }
+      const { data } = await api.get("/medicine-batches");
+      setMedicines((data.batches || []).map((batch) => ({
+        ...batch,
+        id: batch.medicine_id,
+        batchId: batch.id,
+        name: batch.medicine_name,
+        code: batch.medicine_code,
+        stockQuantity: batch.remaining_quantity,
+        expiryDate: batch.expiry_date,
+        images: [],
+        batchNumber: batch.batch_number,
+      })));
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Could not update the batch.");
+    }
+  };
 
   const pageCount = Math.max(1, Math.ceil(filteredMedicines.length / pageSize));
   const safePage = Math.min(currentPage, pageCount);
@@ -302,6 +348,7 @@ export default function ExpiryManagement() {
                     <tr>
                       {[
                         { label: "Medicine", sortable: true },
+                        { label: "Batch / Lot", sortable: false },
                         { label: "Medicine code", sortable: false },
                         { label: "Stock", sortable: true },
                         { label: "Expiry date", sortable: true },
@@ -326,7 +373,7 @@ export default function ExpiryManagement() {
                       const firstImage = Array.isArray(medicine.images) ? medicine.images[0] : "";
                       const pStyle = priorityStyles[medicine.priority] || priorityStyles["Missing date"];
                       return (
-                        <tr className="group transition hover:bg-[#f2f6fb]" key={medicine.id}>
+                        <tr className="group transition hover:bg-[#f2f6fb]" key={medicine.batchId}>
                           <td className="border-b border-slate-100 px-4 py-3.5 group-last:border-b-0 sm:px-5">
                             <div className="flex items-center gap-3">
                               <RecordThumbnail alt={medicine.name} icon={Pill} image={firstImage} />
@@ -342,6 +389,9 @@ export default function ExpiryManagement() {
                                 )}
                               </div>
                             </div>
+                          </td>
+                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 font-mono text-[11px] font-medium text-[#00877F] group-last:border-b-0 sm:px-5">
+                            {medicine.batchNumber || "—"}
                           </td>
                           <td className="whitespace-nowrap border-b border-slate-100 px-4 py-3.5 font-mono text-[11px] font-medium text-[#00877F] group-last:border-b-0 sm:px-5">
                             {medicine.code || "—"}
@@ -371,14 +421,34 @@ export default function ExpiryManagement() {
                               >
                                 <Eye className="h-3.5 w-3.5" strokeWidth={2} />
                               </Link>
-                              <Link
-                                aria-label={`Edit ${medicine.name}`}
-                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#00877F]/50 bg-white text-[#00877F] transition hover:border-[#00877F] hover:bg-[#00877F] hover:text-white"
-                                title="Edit medicine"
-                                to={`/pharmacist/medicines/edit/${medicine.id}`}
+                              <button
+                                className="h-8 cursor-pointer rounded-lg border border-amber-200 bg-amber-50 px-2 text-[10px] font-bold text-amber-700"
+                                onClick={() => handleBatchAction(medicine, "quarantine")}
+                                type="button"
                               >
-                                <Pencil className="h-3.5 w-3.5" strokeWidth={2} />
-                              </Link>
+                                Quarantine
+                              </button>
+                              <button
+                                className="h-8 cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-2 text-[10px] font-bold text-rose-700"
+                                onClick={() => handleBatchAction(medicine, "writeoff")}
+                                type="button"
+                              >
+                                Write Off
+                              </button>
+                              <button
+                                className="h-8 cursor-pointer rounded-lg border border-[#00877F]/30 bg-white px-2 text-[10px] font-bold text-[#007a73]"
+                                onClick={() => handleBatchAction(medicine, "expiry")}
+                                type="button"
+                              >
+                                Fix Expiry
+                              </button>
+                              <button
+                                className="h-8 cursor-pointer rounded-lg border border-[#082B59]/30 bg-white px-2 text-[10px] font-bold text-[#082B59]"
+                                onClick={() => handleBatchAction(medicine, "quantity")}
+                                type="button"
+                              >
+                                Fix Qty
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -386,7 +456,7 @@ export default function ExpiryManagement() {
                     })}
                     {!pageMedicines.length && (
                       <tr>
-                        <td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={7}>
+                        <td className="px-5 py-14 text-center text-sm text-slate-500" colSpan={8}>
                           <TriangleAlert className="mx-auto mb-2 h-5 w-5 text-[#00877F]" />
                           {expiringMedicines.length
                             ? "No stocked medicines match this search or filter."

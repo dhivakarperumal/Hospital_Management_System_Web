@@ -1,4 +1,5 @@
 import { resolveMediaUrl } from "../../utils/media";
+import api from "../../api";
 import { formatUnitCount, formatUnitLabelSummary } from "./medicineUnits";
 
 function escapeHtml(value) {
@@ -57,7 +58,7 @@ function renderField(label, value, extraClass = "") {
     </div>`;
 }
 
-function renderMedicineCard(medicine, index) {
+function renderMedicineCard(medicine, index, batches) {
   const images = Array.isArray(medicine.images)
     ? medicine.images.map((img) => resolveMediaUrl(img)).filter(Boolean)
     : [];
@@ -101,6 +102,16 @@ function renderMedicineCard(medicine, index) {
         .map((effect) => `<span class="tag-chip">${escapeHtml(effect)}</span>`)
         .join("")}</div>`
     : `<span class="muted-text">No side effects listed.</span>`;
+  const medicineBatches = batches.filter((batch) => batch.medicine_id === medicine.id);
+  const batchHtml = medicineBatches.length
+    ? medicineBatches.map((batch) => `
+        <div class="batch-row">
+          <strong>${escapeHtml(batch.batch_number)}</strong>
+          <span>Expiry: ${escapeHtml(formatDate(batch.expiry_date))}</span>
+          <span>Remaining: ${escapeHtml(formatUnitCount(Number(batch.remaining_quantity || 0), medicine.unitLabel || "unit"))}</span>
+          <span>Status: ${escapeHtml(batch.status)}</span>
+        </div>`).join("")
+    : `<span class="muted-text">No batch records. Receive stock through Inventory Management.</span>`;
 
   return `
     <article class="med-card">
@@ -176,10 +187,16 @@ function renderMedicineCard(medicine, index) {
           ${sideEffectsHtml}
         </div>
       </div>
+      <div class="batch-section">
+        <div class="section-heading section-heading-teal">Batch / Lot Details</div>
+        ${batchHtml}
+      </div>
     </article>`;
 }
 
-export function exportMedicinesPdf(medicines) {
+export async function exportMedicinesPdf(medicines) {
+  const { data } = await api.get("/medicine-batches");
+  const batches = data.batches || [];
   const logoUrl = new URL("images/logo.png", document.baseURI).href;
   const generatedAt = new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
@@ -190,7 +207,7 @@ export function exportMedicinesPdf(medicines) {
   }).format(new Date());
 
   const cardsHtml = medicines.length
-    ? medicines.map((medicine, index) => renderMedicineCard(medicine, index)).join("")
+    ? medicines.map((medicine, index) => renderMedicineCard(medicine, index, batches)).join("")
     : `<div class="empty-box">No medicine records match the current selection.</div>`;
 
   const html = `<!DOCTYPE html>
@@ -546,6 +563,26 @@ export function exportMedicinesPdf(medicines) {
         border: 1px solid #e2e8f0;
         border-radius: 5px;
         background: #ffffff;
+      }
+
+      .batch-section {
+        margin-top: 6px;
+        padding: 6px 8px;
+        border: 1px solid #e2e8f0;
+        border-radius: 5px;
+        background: #ffffff;
+      }
+
+      .batch-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px 12px;
+        margin-top: 5px;
+        padding: 5px 7px;
+        border-radius: 4px;
+        background: #f8fafc;
+        font-size: 8px;
+        color: #334155;
       }
 
       .tag-list {
