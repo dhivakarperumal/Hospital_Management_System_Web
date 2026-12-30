@@ -324,7 +324,6 @@ const router = createHashRouter([
       { path: "profile", element: <LabTechnicianProfile /> },
       { path: "settings", element: <LabTechnicianSettings /> },
       { path: "settings/codes", element: <LabCodeSettings /> },
-      { path: "patient-portal", element: <LabPatientDeliveryPortal /> },
     ],
   },
   {

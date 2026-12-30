@@ -1,4 +1,4 @@
-import { ArrowRight, FileCheck2, Hash } from "lucide-react";
+import { ArrowRight, Hash } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const SETTINGS_CARDS = [
@@ -10,15 +10,6 @@ const SETTINGS_CARDS = [
     actionLabel: "Manage Codes",
     icon: Hash,
     tone: "blue",
-  },
-  {
-    to: "/lab-technician/patient-portal",
-    title: "Patient Report Portal",
-    badge: "Delivery",
-    description: "Lookup & print ready lab reports.",
-    actionLabel: "Open Portal",
-    icon: FileCheck2,
-    tone: "teal",
   },
 ];
 
