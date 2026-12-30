@@ -135,6 +135,7 @@ function createLabTestController(service) {
           request.file,
           request.body?.resultSummary,
           request.body?.resultDate,
+          request.body || {},
         );
         if (sendServiceResult(response, result, "Assigned lab test not found.")) return;
         return response.status(201).json({ message: "Lab report uploaded.", ...result });
@@ -169,6 +170,14 @@ function createLabTestController(service) {
       try {
         const result = await service.report(request.auth.user_id, request.params.id);
         if (sendServiceResult(response, result, "Lab report not found.")) return;
+        if (request.query.view === "1") {
+          return response
+            .type("application/pdf")
+            .set("Content-Disposition", 'inline; filename="lab-report.pdf"')
+            .sendFile(result.filePath, (error) => {
+              if (error) next(error);
+            });
+        }
         if (request.query.download === "1") {
           return response.download(result.filePath, `${result.report.patientId || "lab-report"}.pdf`, (error) => {
             if (error) next(error);

@@ -1,9 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Clock3, FileUp, FlaskConical, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api";
+import {
+  createDiagnosticDetails,
+  createDiagnosticPaymentDetails,
+  formatDiagnosticDetails,
+  getDiagnosticKind,
+  getDiagnosticLabel,
+} from "./diagnosticWorkflowUtils";
+import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
+import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
+import { CollectSampleModal } from "./LabWorkflowModals";
 
 const PAGE_SIZE = 25;
+const SAMPLE_TYPE_TABS = [
+  ["", "All"],
+  ["Blood", "Blood"],
+  ["Urine", "Urine"],
+  ["Scan", "Scan"],
+  ["ECG", "ECG"],
+  ["X-Ray", "X-ray"],
+];
 const STATUS_OPTIONS = [
   ["", "All statuses"],
   ["Assigned", "Assigned"],
@@ -50,6 +68,7 @@ export default function LabAssignedTests() {
   const [assignments, setAssignments] = useState([]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [sampleType, setSampleType] = useState("");
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -58,17 +77,43 @@ export default function LabAssignedTests() {
   const [updatingId, setUpdatingId] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [collectingSample, setCollectingSample] = useState(null);
   const [uploading, setUploading] = useState(null);
   const [reportFile, setReportFile] = useState(null);
   const [resultSummary, setResultSummary] = useState("");
   const [resultDate, setResultDate] = useState("");
+  const [diagnosticDetails, setDiagnosticDetails] = useState(createDiagnosticDetails(null));
+  const [diagnosticPayment, setDiagnosticPayment] = useState(createDiagnosticPaymentDetails(null));
   const [savingReport, setSavingReport] = useState(false);
+
+  const groupedAssignments = useMemo(() => {
+    const groups = new Map();
+    assignments.forEach((item) => {
+      const sampleType = String(item.sampleType || "").toLowerCase();
+      const patientKey = String(item.patientUuid || item.patientId || "").trim().toLowerCase();
+      const groupKey = sampleType.includes("blood") && patientKey
+        ? `blood:${JSON.stringify([
+          patientKey,
+          item.status || "Assigned",
+          String(item.dueDate || "").slice(0, 10),
+          item.reportId ? "uploaded" : "not-uploaded",
+          item.doctorUserId || item.doctorName || "",
+          item.priority || "Normal",
+          String(item.assignedAt || "").slice(0, 10),
+        ])}`
+        : `item:${item.id}`;
+      if (!groups.has(groupKey)) groups.set(groupKey, []);
+      groups.get(groupKey).push(item);
+    });
+    return Array.from(groups, ([id, items]) => ({ id, items }));
+  }, [assignments]);
 
   useEffect(() => {
     const controller = new AbortController();
     const params = { page, pageSize: PAGE_SIZE };
     if (query.trim()) params.q = query.trim();
     if (status) params.status = status;
+    if (sampleType) params.sampleType = sampleType;
     api.get("/lab-tests/employee/assigned", { params, signal: controller.signal })
       .then(({ data }) => {
         if (!Array.isArray(data?.assignments) || !data?.pagination) {
@@ -87,7 +132,7 @@ export default function LabAssignedTests() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [page, query, refreshKey, status]);
+  }, [page, query, refreshKey, sampleType, status]);
 
   const refresh = () => {
     setLoading(true);
@@ -95,15 +140,26 @@ export default function LabAssignedTests() {
   };
 
   const updateStatus = async (item, nextStatus, remarks = "") => {
+    const itemIds = item.itemIds?.length ? item.itemIds : [item.id];
+    let updatedCount = 0;
     setUpdatingId(item.id);
     try {
-      await api.put(`/lab-tests/${item.id}/status`, { status: nextStatus, remarks });
-      toast.success(nextStatus === "Rejected" ? "Assignment rejected." : `Lab test ${nextStatus.toLowerCase()}.`);
+      for (const itemId of itemIds) {
+        await api.put(`/lab-tests/${itemId}/status`, { status: nextStatus, remarks });
+        updatedCount += 1;
+      }
+      toast.success(nextStatus === "Rejected"
+        ? `${itemIds.length > 1 ? "Assignments" : "Assignment"} rejected.`
+        : `${itemIds.length > 1 ? "Lab tests" : "Lab test"} ${nextStatus.toLowerCase()}.`);
       setRejecting(null);
       setRejectReason("");
       refresh();
     } catch (requestError) {
-      toast.error(requestError.response?.data?.message || "Could not update the lab test status.");
+      if (updatedCount > 0) refresh();
+      const message = requestError.response?.data?.message || "Could not update the lab test status.";
+      toast.error(updatedCount > 0
+        ? `Updated ${updatedCount} of ${itemIds.length} tests. ${message}`
+        : message);
     } finally {
       setUpdatingId(null);
     }
@@ -113,6 +169,8 @@ export default function LabAssignedTests() {
     setUploading(item);
     setReportFile(null);
     setResultSummary("");
+    setDiagnosticDetails(createDiagnosticDetails(item));
+    setDiagnosticPayment(createDiagnosticPaymentDetails(item));
     const now = new Date();
     const pad = (value) => String(value).padStart(2, "0");
     setResultDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`);
@@ -126,11 +184,24 @@ export default function LabAssignedTests() {
     }
     const formData = new FormData();
     formData.append("report", reportFile);
-    formData.append("resultSummary", resultSummary);
+    const diagnosticKind = getDiagnosticKind(uploading.sampleType);
+    const acquisitionSummary = formatDiagnosticDetails(diagnosticKind, diagnosticDetails);
+    formData.append("resultSummary", [acquisitionSummary, resultSummary.trim()].filter(Boolean).join("\n\n"));
     formData.append("resultDate", resultDate);
+    if (diagnosticKind) {
+      formData.append("reportAmount", diagnosticPayment.reportAmount);
+      formData.append("amountPaid", diagnosticPayment.amountPaid);
+      formData.append("paymentMethod", diagnosticPayment.paymentMethod);
+      formData.append("paymentReference", diagnosticPayment.paymentReference);
+    }
+    const itemIds = uploading.itemIds?.length ? uploading.itemIds : [uploading.id];
+    if (itemIds.length > 1) formData.append("itemIds", JSON.stringify(itemIds));
     setSavingReport(true);
     try {
-      await api.post(`/lab-tests/${uploading.id}/report`, formData);
+      await api.post(
+        itemIds.length > 1 ? "/lab-tests/report-group" : `/lab-tests/${uploading.id}/report`,
+        formData,
+      );
       toast.success("Lab report uploaded securely.");
       setUploading(null);
       refresh();
@@ -149,7 +220,15 @@ export default function LabAssignedTests() {
       className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-bold transition disabled:cursor-wait disabled:opacity-50 ${className}`}
     >
       <CheckCircle2 size={12} aria-hidden="true" />
-      {updatingId === item.id ? "Updating..." : label}
+      {updatingId === item.id
+        ? "Updating..."
+        : item.itemIds?.length > 1
+          ? ({
+            "Accept Assignment": "Accept All",
+            "Start Processing": "Start Processing All",
+            "Complete Test": "Complete All",
+          }[label] || label)
+          : label}
     </button>
   );
 
@@ -167,18 +246,42 @@ export default function LabAssignedTests() {
             }}
             className="rounded-lg border border-rose-200 px-2.5 py-2 text-[10px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
           >
-            Reject Assignment
+            {item.itemIds?.length > 1 ? "Reject All" : "Reject Assignment"}
           </button>
         </div>
       );
     }
-    if (item.status === "Accepted") return actionButton(item, "Sample Collected", "Sample Collected", "bg-cyan-700 text-white hover:bg-cyan-800");
+    if (item.status === "Accepted") {
+      const diagnosticKind = getDiagnosticKind(item.sampleType);
+      if (diagnosticKind) {
+        const label = getDiagnosticLabel(diagnosticKind);
+        return actionButton(item, `Start ${label}`, "Processing", "bg-amber-600 text-white hover:bg-amber-700");
+      }
+      return (
+        <button
+          type="button"
+          onClick={() => setCollectingSample(item)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-cyan-800"
+        >
+          <CheckCircle2 size={12} aria-hidden="true" /> {item.itemIds?.length > 1 ? "Collect Sample for All" : "Sample Collected"}
+        </button>
+      );
+    }
+    if (item.status === "Sample Collected" && getDiagnosticKind(item.sampleType)) {
+      const label = getDiagnosticLabel(getDiagnosticKind(item.sampleType));
+      return actionButton(item, `Start ${label}`, "Processing", "bg-amber-600 text-white hover:bg-amber-700");
+    }
+    if (item.status === "Processing" && getDiagnosticKind(item.sampleType)) {
+      const label = getDiagnosticLabel(getDiagnosticKind(item.sampleType));
+      return actionButton(item, `Complete ${label}`, "Completed", "bg-indigo-700 text-white hover:bg-indigo-800");
+    }
     if (item.status === "Sample Collected") return actionButton(item, "Start Processing", "Processing", "bg-amber-600 text-white hover:bg-amber-700");
     if (item.status === "Processing") return actionButton(item, "Complete Test", "Completed", "bg-indigo-700 text-white hover:bg-indigo-800");
     if (item.status === "Completed") {
+      const reportLabel = getDiagnosticKind(item.sampleType) ? "Upload Diagnostic Report" : "Upload Lab Report";
       return (
-        <button type="button" onClick={() => openUpload(item)} className="inline-flex items-center gap-1.5 rounded-lg bg-violet-700 px-2.5 py-2 text-[10px] font-bold text-white hover:bg-violet-800">
-          <FileUp size={12} aria-hidden="true" /> Upload Lab Report
+        <button type="button" onClick={() => openUpload(item)} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-violet-700 px-2.5 py-2 text-[10px] font-bold text-white hover:bg-violet-800">
+          <FileUp size={12} aria-hidden="true" /> {item.itemIds?.length > 1 ? "Upload Common Lab Report" : reportLabel}
         </button>
       );
     }
@@ -194,7 +297,7 @@ export default function LabAssignedTests() {
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/70">Lab technician workspace</p>
-            <h1 className="mt-2 text-2xl font-black sm:text-3xl">My Assigned Lab Tests</h1>
+            <h1 className="mt-2 text-2xl font-black sm:text-3xl">Assigned Test</h1>
             <p className="mt-2 text-sm text-white/75">Manage assigned samples, processing, and secure report uploads.</p>
           </div>
           <button type="button" onClick={refresh} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-bold hover:bg-white/15 disabled:opacity-50">
@@ -212,6 +315,28 @@ export default function LabAssignedTests() {
             <p className="mt-1 text-xs text-slate-500">{pagination.total} assigned test{pagination.total === 1 ? "" : "s"}</p>
           </div>
           <span className="text-[11px] text-slate-500">Page {pagination.page} of {pagination.totalPages}</span>
+        </div>
+        <div role="group" aria-label="Filter assigned tests by category" className="flex gap-2 overflow-x-auto border-b border-slate-200 px-5 pt-4">
+          {SAMPLE_TYPE_TABS.map(([value, label]) => (
+            <button
+              key={value || "all"}
+              type="button"
+              aria-pressed={sampleType === value}
+              onClick={() => {
+                if (sampleType === value) return;
+                setLoading(true);
+                setSampleType(value);
+                setPage(1);
+              }}
+              className={`whitespace-nowrap rounded-t-xl border border-b-0 px-4 py-2.5 text-xs font-bold transition ${
+                sampleType === value
+                  ? "border-teal-200 bg-teal-50 text-teal-800"
+                  : "border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <div className="grid gap-3 border-b border-slate-200 p-5 sm:grid-cols-2">
           <label className="relative block">
@@ -245,29 +370,44 @@ export default function LabAssignedTests() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {assignments.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70">
+                {groupedAssignments.map(({ id, items }) => {
+                  const first = items[0];
+                  const groupedBlood = items.length > 1 && String(first.sampleType || "").toLowerCase().includes("blood");
+                  const actionItem = groupedBlood
+                    ? { ...first, testName: `${items.length} blood tests`, itemIds: items.map((item) => item.id) }
+                    : first;
+                  return (
+                  <tr key={id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3">
-                      <p className="font-bold text-slate-900">LAB-{item.assignmentId}</p>
-                      <p className="mt-1 text-slate-600">{[item.patientFirstName, item.patientLastName].filter(Boolean).join(" ")}</p>
-                      <p className="mt-1 text-[10px] text-slate-400">{item.patientId || "—"}</p>
+                      <p className="font-bold text-slate-900">{groupedBlood ? `${items.length} blood tests` : `LAB-${first.assignmentId}`}</p>
+                      <p className="mt-1 text-slate-600">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
+                      <p className="mt-1 text-[10px] text-slate-400">{first.patientId || "—"}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-800">{item.testName}</p>
-                      <p className="mt-1 text-[10px] text-slate-500">{item.department} · {item.sampleType}</p>
+                      <div className={groupedBlood ? "space-y-1.5" : "space-y-3"}>
+                        {items.map((item) => (
+                          <div key={item.id}>
+                            <p className="font-semibold text-slate-800">{item.testName}</p>
+                            <p className="mt-1 text-[10px] text-slate-500">LAB-{item.assignmentId} · {item.department} · {item.sampleType}</p>
+                          </div>
+                        ))}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{item.doctorName}</td>
+                    <td className="px-4 py-3 text-slate-600">{first.doctorName}</td>
                     <td className="px-4 py-3">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[item.priority] || PRIORITY_CLASSES.Normal}`}>{item.priority}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[first.priority] || PRIORITY_CLASSES.Normal}`}>{first.priority}</span>
                     </td>
                     <td className="px-4 py-3 text-slate-500">
-                      <p className="inline-flex items-center gap-1"><Clock3 size={11} /> {formatDate(item.assignedAt)}</p>
-                      <p className="mt-1">Due {formatDate(item.dueDate)}</p>
+                      <p className="inline-flex items-center gap-1"><Clock3 size={11} /> {formatDate(first.assignedAt)}</p>
+                      <p className="mt-1">Due {formatDate(first.dueDate)}</p>
                     </td>
-                    <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
-                    <td className="px-4 py-3">{renderAction(item)}</td>
+                    <td className="px-4 py-3"><StatusBadge status={first.status} /></td>
+                    <td className="px-4 py-3">
+                      {renderAction(actionItem)}
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -298,7 +438,7 @@ export default function LabAssignedTests() {
               <button type="button" onClick={() => setRejecting(null)} aria-label="Close reject dialog" className="rounded-lg border border-slate-200 p-2 text-slate-500"><X size={15} /></button>
             </div>
             <p className="mb-3 text-xs text-slate-500">
-              {[rejecting.patientFirstName, rejecting.patientLastName].filter(Boolean).join(" ")} · LAB-{rejecting.assignmentId}
+              {[rejecting.patientFirstName, rejecting.patientLastName].filter(Boolean).join(" ")} · {rejecting.itemIds?.length > 1 ? `${rejecting.itemIds.length} grouped blood tests` : `LAB-${rejecting.assignmentId}`}
             </p>
             <label className="block">
               <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Reason (required)</span>
@@ -337,13 +477,25 @@ export default function LabAssignedTests() {
                 />
               </label>
               <label className="block">
-                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Lab report PDF</span>
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {getDiagnosticKind(uploading.sampleType) ? "Diagnostic report or tracing PDF" : "Lab report PDF"}
+                </span>
                 <input required type="file" accept="application/pdf,.pdf" onChange={(event) => setReportFile(event.target.files?.[0] || null)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-teal-700 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white" />
                 <span className="mt-1 block text-[10px] text-slate-500">PDF only · maximum 10 MB</span>
               </label>
+              <DiagnosticAcquisitionFields
+                details={diagnosticDetails}
+                onChange={setDiagnosticDetails}
+                sampleType={uploading.sampleType}
+              />
+              {getDiagnosticKind(uploading.sampleType) && (
+                <DiagnosticPaymentFields details={diagnosticPayment} onChange={setDiagnosticPayment} />
+              )}
               <label className="block">
-                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Result summary</span>
-                <textarea rows={4} maxLength={5000} value={resultSummary} onChange={(event) => setResultSummary(event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500" placeholder="Optional result summary for the doctor" />
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {getDiagnosticKind(uploading.sampleType) ? "Additional report summary" : "Result summary"}
+                </span>
+                <textarea rows={4} maxLength={getDiagnosticKind(uploading.sampleType) ? 4000 : 5000} value={resultSummary} onChange={(event) => setResultSummary(event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500" placeholder="Optional result summary for the doctor" />
               </label>
               <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
                 <button type="button" disabled={savingReport} onClick={() => setUploading(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold">Cancel</button>
@@ -354,6 +506,13 @@ export default function LabAssignedTests() {
             </form>
           </section>
         </div>
+      )}
+      {collectingSample && (
+        <CollectSampleModal
+          item={collectingSample}
+          onClose={() => setCollectingSample(null)}
+          onSaved={refresh}
+        />
       )}
     </div>
   );

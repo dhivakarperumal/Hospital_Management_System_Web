@@ -32,6 +32,9 @@ const EMPLOYEE_TRANSITIONS = {
   "Sample Collected": ["Processing"],
   Processing: ["Completed"],
 };
+function isDiagnosticSampleType(sampleType) {
+  return ["scan", "xray", "ecg"].includes(String(sampleType || "").trim().toLowerCase().replace(/[^a-z]/g, ""));
+}
 const LAB_EMPLOYEE_CONDITION = `(
   LOWER(TRIM(e.role)) IN ('lab technician', 'lab_technician', 'laboratory technician')
   OR LOWER(TRIM(e.login_role)) IN ('lab technician', 'lab_technician', 'laboratory technician')
@@ -667,12 +670,14 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       );
       const total = Number(countRow?.total || 0);
       const [items] = await pool.execute(
-        `SELECT i.id, a.id AS assignmentId, p.patient_code AS patientId,
+        `SELECT i.id, a.id AS assignmentId, p.patient_uuid AS patientUuid,
+                p.patient_code AS patientId,
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
                 t.test_name AS testName, d.name AS department, i.sample_type AS sampleType,
                 i.required_date AS dueDate, i.status, a.priority, a.instructions,
                 a.assigned_at AS assignedAt, r.id AS reportId,
+                COALESCE(SHA2(r.report_file, 256), '') AS reportGroupKey,
                 COALESCE(r.result_summary, sr.result_summary) AS resultSummary,
                 r.doctor_review_status AS doctorReviewStatus, r.doctor_comments AS doctorComments,
                 sr.container_id AS containerId, sr.container_type AS containerType,
@@ -764,17 +769,21 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 d.name AS department, t.test_name AS testName, i.sample_type AS sampleType,
                 i.required_date AS dueDate, i.status, a.priority, a.instructions,
                 i.additional_notes AS additionalNotes, a.assigned_at AS assignedAt,
-                r.id AS reportId, r.doctor_review_status AS doctorReviewStatus,
+                r.id AS reportId, r.result_summary AS reportSummary, r.uploaded_at AS reportUploadedAt,
+                r.doctor_review_status AS doctorReviewStatus, r.doctor_comments AS doctorComments,
                 sr.sample_uuid AS sampleUuid, sr.container_id AS containerId,
                 sr.container_type AS containerType, sr.sample_volume_ml AS sampleVolumeMl,
                 sr.fasting_status AS fastingStatus, sr.sample_quality AS sampleQuality,
                 sr.storage_location AS storageLocation, sr.collection_site AS collectionSite,
-                sr.collected_at AS collectedAt, sr.result_date AS resultDate,
+                sr.collected_at AS collectedAt, COALESCE(r.result_date, sr.result_date) AS resultDate,
                 sr.result_values AS resultValues, sr.result_summary AS sampleResultSummary,
-                sr.is_critical_value AS isCriticalValue, sr.report_amount AS reportAmount,
-                sr.payment_status AS paymentStatus, sr.amount_paid AS amountPaid,
-                sr.payment_method AS paymentMethod, sr.payment_reference AS paymentReference,
-                sr.payment_date AS paymentDate,
+                sr.is_critical_value AS isCriticalValue,
+                COALESCE(r.report_amount, sr.report_amount) AS reportAmount,
+                COALESCE(r.payment_status, sr.payment_status) AS paymentStatus,
+                COALESCE(r.amount_paid, sr.amount_paid) AS amountPaid,
+                COALESCE(r.payment_method, sr.payment_method) AS paymentMethod,
+                COALESCE(r.payment_reference, sr.payment_reference) AS paymentReference,
+                COALESCE(r.payment_date, sr.payment_date) AS paymentDate,
                 sr.handover_status AS handoverStatus, sr.handed_over_at AS handedOverAt,
                 sr.handover_mode AS handoverMode, sr.received_by_name AS receivedByName,
                 sr.received_by_relation AS receivedByRelation, sr.received_by_mobile AS receivedByMobile,
@@ -913,7 +922,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
         const actor = isDoctor ? doctor : employee;
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
+          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status, i.sample_type,
                   a.doctor_id, a.patient_id
            FROM lab_test_assignment_items i
            INNER JOIN lab_test_assignments a
@@ -940,7 +949,9 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             return { error: "This lab assignment can no longer be cancelled.", status: 409 };
           }
         } else {
-          const allowed = EMPLOYEE_TRANSITIONS[item.status] || [];
+          const allowed = item.status === "Accepted" && isDiagnosticSampleType(item.sample_type)
+            ? ["Processing"]
+            : EMPLOYEE_TRANSITIONS[item.status] || [];
           if (!allowed.includes(newStatus)) {
             await connection.rollback();
             transactionStarted = false;
@@ -978,7 +989,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       }
     },
 
-    async uploadReport(actorUserId, itemIdValue, file, resultSummary = "", resultDateValue = "") {
+    async uploadReport(actorUserId, itemIdValue, file, resultSummary = "", resultDateValue = "", paymentDetails = {}) {
       const itemId = numericId(itemIdValue);
       if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };
       if (!file?.buffer?.length || file.buffer.length > LAB_REPORT_MAX_BYTES) {
@@ -991,6 +1002,16 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       if (summary.length > 5000) return { error: "Result summary must be 5,000 characters or fewer.", status: 400 };
       const resultDate = normalizeDateTime(resultDateValue);
       if (!resultDate) return { error: "Enter a valid result date and time.", status: 400 };
+      const reportAmount = paymentDetails.reportAmount === "" || paymentDetails.reportAmount == null
+        ? null
+        : Number(paymentDetails.reportAmount);
+      const amountPaid = paymentDetails.amountPaid === "" || paymentDetails.amountPaid == null
+        ? null
+        : Number(paymentDetails.amountPaid);
+      const normalizedReportAmount = Number.isFinite(reportAmount) ? Number(reportAmount.toFixed(2)) : null;
+      const normalizedAmountPaid = Number.isFinite(amountPaid) ? Number(amountPaid.toFixed(2)) : null;
+      const paymentMethod = String(paymentDetails.paymentMethod || "").trim();
+      const paymentReference = String(paymentDetails.paymentReference || "").trim().slice(0, 191) || null;
 
       const connection = await pool.getConnection();
       let transactionStarted = false;
@@ -1005,11 +1026,17 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           return employee;
         }
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
-                  a.patient_id
+          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status, i.sample_type,
+                  a.patient_id, t.test_name, p.patient_code,
+                  TRIM(CONCAT_WS(' ', p.first_name, p.last_name)) AS patient_name,
+                  h.shop_name AS hospital_name
            FROM lab_test_assignment_items i
            INNER JOIN lab_test_assignments a
              ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
+           INNER JOIN lab_test_catalog t
+             ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
+           INNER JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
+           INNER JOIN hospital_branches h ON h.id = i.hospital_id
            WHERE i.id = ? AND i.hospital_id = ? AND i.lab_employee_id = ?
            LIMIT 1 FOR UPDATE`,
           [itemId, employee.hospital_id, employee.employee_id],
@@ -1025,15 +1052,36 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           transactionStarted = false;
           return { error: "Complete the lab test before uploading its report.", status: 409 };
         }
+        const isDiagnostic = isDiagnosticSampleType(item.sample_type);
+        if (isDiagnostic) {
+          const validPaymentMethods = ["Cash", "UPI", "Card", "Bank Transfer"];
+          if (!Number.isFinite(reportAmount) || reportAmount <= 0 || reportAmount !== normalizedReportAmount) {
+            await connection.rollback();
+            transactionStarted = false;
+            return { error: "Enter a valid diagnostic test fee.", status: 400 };
+          }
+          if (!Number.isFinite(amountPaid) || amountPaid !== normalizedAmountPaid || normalizedAmountPaid !== normalizedReportAmount) {
+            await connection.rollback();
+            transactionStarted = false;
+            return { error: "Enter the full diagnostic test fee collected before uploading the report.", status: 400 };
+          }
+          if (!validPaymentMethods.includes(paymentMethod)) {
+            await connection.rollback();
+            transactionStarted = false;
+            return { error: "Select a valid diagnostic payment method.", status: 400 };
+          }
+        }
         const filename = `${randomUUID()}.pdf`;
         await fs.mkdir(PRIVATE_REPORT_DIRECTORY, { recursive: true });
         reportPath = path.join(PRIVATE_REPORT_DIRECTORY, filename);
         await fs.writeFile(reportPath, file.buffer, { flag: "wx" });
-        await connection.execute(
+        const paymentDate = isDiagnostic ? nowDateTime() : null;
+        const [reportResult] = await connection.execute(
           `INSERT INTO lab_test_reports
             (hospital_id, assignment_item_id, patient_id, report_file, result_summary, result_date,
+             report_amount, payment_status, amount_paid, payment_method, payment_reference, payment_date,
              uploaded_by, uploaded_by_employee_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             employee.hospital_id,
             itemId,
@@ -1041,10 +1089,41 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             filename,
             summary || null,
             resultDate,
+            isDiagnostic ? normalizedReportAmount : null,
+            isDiagnostic ? "Paid" : null,
+            isDiagnostic ? normalizedAmountPaid : null,
+            isDiagnostic ? paymentMethod : null,
+            isDiagnostic ? paymentReference : null,
+            paymentDate,
             actorUserId,
             employee.employee_id,
           ],
         );
+        if (isDiagnostic) {
+          const ledgerEntry = await recordExternalLedgerEntry(connection, {
+            hospitalId: employee.hospital_id,
+            hospitalName: item.hospital_name,
+            sourceModule: "lab_technician",
+            sourceId: `diagnostic-report-${reportResult.insertId}`,
+            sourceReference: String(item.id),
+            entryType: "credit",
+            category: "Diagnostic Test Fee",
+            title: item.test_name,
+            partyName: item.patient_name || "Patient",
+            amount: normalizedReportAmount,
+            paymentMethod: paymentMethod.toLowerCase(),
+            paymentStatus: "paid",
+            transactionReference: paymentReference || `LAB-${item.id}`,
+            entryDate: paymentDate.slice(0, 10),
+            notes: `Diagnostic test fee collected by ${employee.first_name || employee.username}`,
+            actorUserId,
+          });
+          if (!ledgerEntry) throw new Error("Diagnostic payment could not be posted to the hospital ledger.");
+          await connection.execute(
+            "UPDATE lab_test_reports SET finance_posted = TRUE WHERE id = ? AND hospital_id = ?",
+            [reportResult.insertId, employee.hospital_id],
+          );
+        }
         await connection.execute(
           `UPDATE lab_test_assignment_items SET status = 'Report Uploaded'
            WHERE id = ? AND hospital_id = ?`,
@@ -1133,6 +1212,11 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           transactionStarted = false;
           return { error: "One or more assigned lab tests could not be found.", status: 404 };
         }
+        if (items.some((item) => isDiagnosticSampleType(item.sample_type))) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Diagnostic reports must be uploaded individually with payment collection.", status: 400 };
+        }
         const patientIds = new Set(items.map((item) => item.patient_id));
         const sampleTypes = new Set(items.map((item) => String(item.sample_type || "").toLowerCase()));
         if (patientIds.size !== 1 || sampleTypes.size !== 1) {
@@ -1151,23 +1235,24 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         reportPath = path.join(PRIVATE_REPORT_DIRECTORY, filename);
         await fs.writeFile(reportPath, file.buffer, { flag: "wx" });
 
-        const representative = items[0];
-        await connection.execute(
-          `INSERT INTO lab_test_reports
-            (hospital_id, assignment_item_id, patient_id, report_file, result_summary, result_date,
-             uploaded_by, uploaded_by_employee_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            employee.hospital_id,
-            representative.id,
-            representative.patient_id,
-            filename,
-            summary || null,
-            resultDate,
-            actorUserId,
-            employee.employee_id,
-          ],
-        );
+        for (const item of items) {
+          await connection.execute(
+            `INSERT INTO lab_test_reports
+              (hospital_id, assignment_item_id, patient_id, report_file, result_summary, result_date,
+               uploaded_by, uploaded_by_employee_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              employee.hospital_id,
+              item.id,
+              item.patient_id,
+              filename,
+              summary || null,
+              resultDate,
+              actorUserId,
+              employee.employee_id,
+            ],
+          );
+        }
         await connection.execute(
           `UPDATE lab_test_assignment_items
            SET status = 'Report Uploaded'
@@ -1331,8 +1416,9 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       if (!itemId) return { error: "Invalid lab assignment item.", status: 400 };
       let containerId = String(body.containerId || "").trim().toUpperCase().slice(0, 64);
       const containerType = String(body.containerType || "").trim().slice(0, 64);
-      const sampleVolumeMl = 0;
+      const sampleVolumeMl = Number(body.sampleVolumeMl);
       const collectedAt = normalizeDateTime(body.collectedAt) || nowDateTime();
+      const resultDate = normalizeDateTime(body.resultDate);
       const fastingStatus = String(body.fastingStatus || "").trim().slice(0, 32);
       const sampleQuality = String(body.sampleQuality || "Adequate").trim().slice(0, 32);
       const storageLocation = String(body.storageLocation || "").trim().slice(0, 120);
@@ -1357,6 +1443,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       );
 
       if (!containerId) return { error: "Enter a stored container or tube ID.", status: 400 };
+      if (!Number.isFinite(sampleVolumeMl) || sampleVolumeMl <= 0 || sampleVolumeMl > 5000) {
+        return { error: "Enter a valid sample volume in mL.", status: 400 };
+      }
+      if (!resultDate) return { error: "Enter a valid result date and time.", status: 400 };
 
       const connection = await pool.getConnection();
       let transactionStarted = false;
@@ -1449,7 +1539,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                  lab_technician_uuid = ?, lab_technician_name = ?,
                  container_id = ?, container_type = ?, sample_volume_ml = ?,
                  fasting_status = ?, sample_quality = ?, storage_location = ?,
-                 collection_site = ?, collected_at = ?,
+                 collection_site = ?, collected_at = ?, result_date = ?,
                  report_amount = COALESCE(?, report_amount),
                  payment_status = ?, amount_paid = ?,
                  payment_method = COALESCE(?, payment_method),
@@ -1473,6 +1563,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
               storageLocation || null,
               collectionSite || null,
               collectedAt,
+              resultDate,
               reportAmount,
               paymentStatus,
               effectivePaid,
@@ -1495,10 +1586,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
               test_category, test_name,
               container_id, container_type, sample_volume_ml,
               fasting_status, sample_quality, storage_location,
-              collection_site, collected_at,
+              collection_site, collected_at, result_date,
               report_amount, payment_status, amount_paid, payment_method, payment_reference, payment_date, finance_posted,
               handover_status, created_by, updated_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?)`,
             [
               randomUUID(),
               itemId,
@@ -1526,6 +1617,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
               storageLocation || null,
               collectionSite || null,
               collectedAt,
+              resultDate,
               reportAmount,
               paymentStatus,
               effectivePaid,

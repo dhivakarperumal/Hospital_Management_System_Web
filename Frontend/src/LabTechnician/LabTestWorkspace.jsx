@@ -24,6 +24,16 @@ import {
   HandoverReportModal,
 } from "./LabWorkflowModals";
 import {
+  createDiagnosticDetails,
+  createDiagnosticPaymentDetails,
+  formatDiagnosticDetails,
+  getDiagnosticKind,
+  getDiagnosticLabel,
+  parseDiagnosticSummary,
+} from "./diagnosticWorkflowUtils";
+import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
+import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
+import {
   CustomFilterSelect,
   GlassMetric,
   PageSizePicker,
@@ -71,12 +81,38 @@ function nowLocalInput() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
+function formatDateTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+}
+
+function DetailField({ label, value, className = "" }) {
+  return (
+    <div className={`rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5 ${className}`}>
+      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-xs font-semibold text-[#082B59]">
+        {value === null || value === undefined || value === "" ? "—" : value}
+      </p>
+    </div>
+  );
+}
+
 export default function LabTestWorkspace({
   sectionLabel,
   title,
   subtitle,
   icon: Icon,
   addButtonLabel,
+  collectSampleButtonLabel,
   codeLabel = "Test ID",
   specimenLabel = "Test Name",
   sampleType = "",
@@ -95,7 +131,6 @@ export default function LabTestWorkspace({
   const [doctorRequests, setDoctorRequests] = useState([]);
   const [localRecords, setLocalRecords] = useState([]);
   const [loadingRequests, setLoadingRequests] = useState(Boolean(sampleType));
-  const [catalogQuery, setCatalogQuery] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
@@ -107,8 +142,11 @@ export default function LabTestWorkspace({
   const [uploadingRecord, setUploadingRecord] = useState(null);
   const [reportFile, setReportFile] = useState(null);
   const [reportSummary, setReportSummary] = useState("");
+  const [diagnosticDetails, setDiagnosticDetails] = useState(createDiagnosticDetails(null));
+  const [diagnosticPayment, setDiagnosticPayment] = useState(createDiagnosticPaymentDetails(null));
   const [resultDate, setResultDate] = useState(nowLocalInput());
   const [savingReport, setSavingReport] = useState(false);
+  const [updatingRecordId, setUpdatingRecordId] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [form, setForm] = useState({
     patientId: "",
@@ -118,6 +156,12 @@ export default function LabTestWorkspace({
     parameter: resolvedOptions[0] || "",
     notes: "",
   });
+  const diagnosticKind = getDiagnosticKind(sampleType);
+  const diagnosticLabel = getDiagnosticLabel(diagnosticKind);
+  const viewingDiagnosticKind = getDiagnosticKind(viewingRecord?.sampleType);
+  const viewingDiagnosticDetails = parseDiagnosticSummary(
+    viewingRecord?.resultSummary || viewingRecord?.sampleResultSummary,
+  );
 
   useEffect(() => {
     if (!sampleType) return undefined;
@@ -139,6 +183,7 @@ export default function LabTestWorkspace({
           doctorName: item.doctorName || "—",
           parameter: item.testName || title,
           notes: item.additionalNotes || item.instructions || "",
+          resultSummary: item.reportSummary || item.sampleResultSummary || "",
           status: item.status || "Assigned",
           priority: item.priority || "Normal",
           requestedAt: formatDate(item.assignedAt || item.dueDate),
@@ -199,6 +244,40 @@ export default function LabTestWorkspace({
         requestedAt: items
           .map((item) => item.requestedAt)
           .find(Boolean) || first.requestedAt,
+        groupedTests: items.map((item) => ({
+          code: item.code,
+          name: item.parameter,
+          reportId: item.reportId,
+          reportUploadedAt: item.reportUploadedAt,
+          status: item.status,
+          priority: item.priority,
+          department: item.department,
+          dueDate: item.dueDate,
+          requestedAt: item.requestedAt,
+          containerId: item.containerId,
+          containerType: item.containerType,
+          sampleVolumeMl: item.sampleVolumeMl,
+          collectedAt: item.collectedAt,
+          resultDate: item.resultDate,
+          resultSummary: item.resultSummary || item.sampleResultSummary,
+          doctorReviewStatus: item.doctorReviewStatus,
+          doctorComments: item.doctorComments,
+          sampleQuality: item.sampleQuality,
+          storageLocation: item.storageLocation,
+          collectionSite: item.collectionSite,
+          reportAmount: item.reportAmount,
+          paymentStatus: item.paymentStatus,
+          amountPaid: item.amountPaid,
+          paymentMethod: item.paymentMethod,
+          paymentReference: item.paymentReference,
+          paymentDate: item.paymentDate,
+          handoverStatus: item.handoverStatus,
+          handedOverAt: item.handedOverAt,
+          handoverMode: item.handoverMode,
+          receivedByName: item.receivedByName,
+          receivedByRelation: item.receivedByRelation,
+          receivedByMobile: item.receivedByMobile,
+        })),
       }];
     });
   }, [doctorRequests, sampleType]);
@@ -227,15 +306,6 @@ export default function LabTestWorkspace({
       return matchesQuery && matchesStatus;
     });
   }, [query, records, statusFilter]);
-
-  const filteredCatalog = useMemo(() => {
-    const normalized = catalogQuery.trim().toLowerCase();
-    if (!normalized) return testCatalog;
-    return testCatalog.filter((item) =>
-      String(item.name).toLowerCase().includes(normalized)
-      || String(item.shortName).toLowerCase().includes(normalized),
-    );
-  }, [catalogQuery, testCatalog]);
 
   const completedCount = records.filter((item) =>
     ["completed", "report uploaded", "reviewed by doctor"].includes(String(item.status || "").toLowerCase()),
@@ -291,7 +361,23 @@ export default function LabTestWorkspace({
     setUploadingRecord(record);
     setReportFile(null);
     setReportSummary("");
+    setDiagnosticDetails(createDiagnosticDetails(record));
+    setDiagnosticPayment(createDiagnosticPaymentDetails(record));
     setResultDate(nowLocalInput());
+  };
+
+  const updateDiagnosticStatus = async (record, status) => {
+    setUpdatingRecordId(record.id);
+    try {
+      await api.put(`/lab-tests/${record.itemId}/status`, { status });
+      toast.success(`${record.parameter} ${status.toLowerCase()}.`);
+      setLoadingRequests(true);
+      setRefreshTick((tick) => tick + 1);
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not update the diagnostic status.");
+    } finally {
+      setUpdatingRecordId(null);
+    }
   };
 
   const uploadPdfReport = async (event) => {
@@ -302,14 +388,26 @@ export default function LabTestWorkspace({
     }
     const formData = new FormData();
     formData.append("report", reportFile);
-    formData.append("resultSummary", reportSummary);
+    const acquisitionSummary = formatDiagnosticDetails(diagnosticKind, diagnosticDetails);
+    formData.append("resultSummary", [acquisitionSummary, reportSummary.trim()].filter(Boolean).join("\n\n"));
     formData.append("resultDate", resultDate);
-    formData.append("itemIds", JSON.stringify(uploadingRecord.itemIds?.length
+    const itemIds = uploadingRecord.itemIds?.length
       ? uploadingRecord.itemIds
-      : [uploadingRecord.itemId]));
+      : [uploadingRecord.itemId];
+    if (diagnosticKind) {
+      formData.append("reportAmount", diagnosticPayment.reportAmount);
+      formData.append("amountPaid", diagnosticPayment.amountPaid);
+      formData.append("paymentMethod", diagnosticPayment.paymentMethod);
+      formData.append("paymentReference", diagnosticPayment.paymentReference);
+    } else {
+      formData.append("itemIds", JSON.stringify(itemIds));
+    }
     setSavingReport(true);
     try {
-      await api.post("/lab-tests/report-group", formData);
+      const reportUrl = diagnosticKind
+        ? `/lab-tests/${uploadingRecord.itemId}/report`
+        : "/lab-tests/report-group";
+      await api.post(reportUrl, formData);
       toast.success("PDF report uploaded securely.");
       setUploadingRecord(null);
       setLoadingRequests(true);
@@ -319,6 +417,32 @@ export default function LabTestWorkspace({
     } finally {
       setSavingReport(false);
     }
+  };
+
+  const renderDiagnosticAction = (record) => {
+    const status = String(record.status || "").toLowerCase();
+    const nextAction = status === "assigned"
+      ? { label: "Accept Assignment", status: "Accepted" }
+      : ["accepted", "sample collected"].includes(status)
+        ? { label: `Start ${diagnosticLabel}`, status: "Processing" }
+        : status === "processing"
+          ? { label: `Complete ${diagnosticLabel}`, status: "Completed" }
+          : null;
+    if (!nextAction) return null;
+
+    return (
+      <button
+        aria-label={`${nextAction.label} for ${record.code}`}
+        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[#087EBD] bg-white px-2 text-[10px] font-semibold text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white disabled:cursor-wait disabled:opacity-50"
+        disabled={updatingRecordId === record.id}
+        onClick={() => void updateDiagnosticStatus(record, nextAction.status)}
+        title={nextAction.label}
+        type="button"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        {updatingRecordId === record.id ? "Updating…" : nextAction.label}
+      </button>
+    );
   };
 
   return (
@@ -527,15 +651,20 @@ export default function LabTestWorkspace({
                           </button>
                           {record.source === "doctor" && (
                             <>
-                              <button
-                                aria-label={`Collect sample for ${record.code}`}
-                                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white"
-                                onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
-                                title="Collect sample (mL / Container ID)"
-                                type="button"
-                              >
-                                <Droplets className="h-3.5 w-3.5" />
-                              </button>
+                              {diagnosticKind ? renderDiagnosticAction(record) : (
+                                <button
+                                  aria-label={`Collect sample for ${record.code}`}
+                                  className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#087EBD] bg-white text-[#087EBD] transition hover:bg-[#087EBD] hover:text-white ${collectSampleButtonLabel ? "px-2" : "w-8"}`}
+                                  onClick={() => setCollectingRecord({ ...record, id: record.itemId })}
+                                  title="Collect sample (mL / Container ID)"
+                                  type="button"
+                                >
+                                  <Droplets className="h-3.5 w-3.5" />
+                                  {collectSampleButtonLabel && (
+                                    <span className="whitespace-nowrap text-[11px] font-semibold">{collectSampleButtonLabel}</span>
+                                  )}
+                                </button>
+                              )}
                               {String(record.status).toLowerCase() === "completed" && (
                                 <button
                                   aria-label={`Upload PDF report for ${record.code}`}
@@ -547,7 +676,8 @@ export default function LabTestWorkspace({
                                   <FileUp className="h-3.5 w-3.5" />
                                 </button>
                               )}
-                              {["report uploaded", "reviewed by doctor"].includes(String(record.status).toLowerCase()) && (
+                              {!diagnosticKind
+                                && ["report uploaded", "reviewed by doctor"].includes(String(record.status).toLowerCase()) && (
                                 <>
                                   <button
                                     aria-label={`Handover report for ${record.code}`}
@@ -621,89 +751,9 @@ export default function LabTestWorkspace({
         </div>
       </section>
 
-      {testCatalog.length > 0 && (
-        <section
-          className="rounded-[20px] border border-white/90 bg-white/95 ring-1 ring-[#082B59]/12 backdrop-blur-md"
-          style={{
-            boxShadow: "0 14px 32px -20px rgba(8, 43, 89, 0.16), 0 4px 14px -6px rgba(0, 135, 127, 0.1)",
-          }}
-        >
-          <div className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#e6f0ff] to-[#c4dcff] text-[#082B59]">
-                <ClipboardList className="h-5 w-5" strokeWidth={2} />
-              </span>
-              <div>
-                <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">
-                  {title} Directory ({filteredCatalog.length} tests)
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Standard {title.toLowerCase()} panels available for doctor test orders and lab entry
-                </p>
-              </div>
-            </div>
-            <label className="flex h-9 w-full items-center gap-2 rounded-full border border-slate-200/80 bg-white px-3.5 sm:w-64">
-              <Search className="h-3.5 w-3.5 shrink-0 text-[#00877F]" />
-              <input
-                aria-label={`Search ${title} catalog`}
-                className="w-full bg-transparent text-xs font-medium text-slate-700 outline-none placeholder:text-slate-400"
-                onChange={(event) => setCatalogQuery(event.target.value)}
-                placeholder="Filter test name or short name..."
-                value={catalogQuery}
-              />
-            </label>
-          </div>
-          <div className="px-4 pb-4 sm:px-5">
-            <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] border-separate border-spacing-0 text-left">
-                  <thead className="bg-[#082B59]">
-                    <tr>
-                      <th className="w-20 border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.07em] text-white first:rounded-tl-2xl">
-                        No.
-                      </th>
-                      <th className="border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.07em] text-white">
-                        Test Name
-                      </th>
-                      <th className="border-b-[3px] border-[#00A99D] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.07em] text-white last:rounded-tr-2xl">
-                        Short Name
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredCatalog.map((item) => (
-                      <tr className="transition hover:bg-[#f2f6fb]" key={item.no}>
-                        <td className="border-b border-slate-100 px-4 py-2.5 text-xs font-bold text-[#082B59]">
-                          {item.no}
-                        </td>
-                        <td className="border-b border-slate-100 px-4 py-2.5 text-xs font-semibold text-[#082B59]">
-                          {item.name}
-                        </td>
-                        <td className="border-b border-slate-100 px-4 py-2.5">
-                          <span className="inline-flex rounded-full bg-[#e2faf5] px-3 py-0.5 text-[11px] font-bold text-[#007a73]">
-                            {item.shortName}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                    {!filteredCatalog.length && (
-                      <tr>
-                        <td className="px-4 py-8 text-center text-xs text-slate-500" colSpan={3}>
-                          No tests match your filter.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
       {isAddOpen && (
         <FormModal
-          className="max-w-lg"
+          className="max-w-3xl"
           footer={(
             <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
               <button
@@ -797,7 +847,7 @@ export default function LabTestWorkspace({
 
       {viewingRecord && (
         <FormModal
-          className="max-w-lg"
+          className="max-w-3xl"
           footer={(
             <div className="flex justify-end">
               <button
@@ -815,41 +865,150 @@ export default function LabTestWorkspace({
           subtitle={viewingRecord.requestedAt}
           title={viewingRecord.code}
         >
-          <div className="space-y-3 p-5 text-sm sm:p-6">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient ID</p>
-                <p className="mt-1 font-mono font-semibold text-[#082B59]">{viewingRecord.patientId}</p>
+          <div className="max-h-[70vh] space-y-4 overflow-y-auto p-5 text-sm sm:p-6">
+            <section>
+              <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Patient &amp; Request</h4>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <DetailField label="Patient ID" value={viewingRecord.patientId} />
+                <DetailField label="Patient Name" value={viewingRecord.patientName} />
+                <DetailField label="Doctor ID" value={viewingRecord.doctorId} />
+                <DetailField label="Doctor Name" value={viewingRecord.doctorName} />
+                <DetailField label="Department" value={viewingRecord.department} />
+                <DetailField label="Test Category" value={viewingRecord.sampleType} />
+                <DetailField label="Test Name(s)" value={viewingRecord.parameter} className="sm:col-span-2" />
+                <DetailField label="Status" value={<StatusBadge status={viewingRecord.status} />} />
+                <DetailField label="Priority" value={viewingRecord.priority} />
+                <DetailField label="Assigned Date" value={formatDateTime(viewingRecord.assignedAt)} />
+                <DetailField label="Required Date" value={formatDate(viewingRecord.dueDate)} />
               </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient Name</p>
-                <p className="mt-1 font-bold text-[#082B59]">{viewingRecord.patientName}</p>
-              </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Referred by Doctor ID</p>
-                <p className="mt-1 font-mono font-semibold text-[#082B59]">{viewingRecord.doctorId}</p>
-              </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor Name</p>
-                <p className="mt-1 font-semibold text-[#082B59]">{viewingRecord.doctorName}</p>
-              </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5 sm:col-span-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{specimenLabel}</p>
-                <p className="mt-1 font-semibold text-[#00877F]">{viewingRecord.parameter}</p>
-              </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</p>
-                <div className="mt-1.5"><StatusBadge status={viewingRecord.status} /></div>
-              </div>
-              <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Date</p>
-                <p className="mt-1 font-semibold text-[#082B59]">{viewingRecord.requestedAt}</p>
-              </div>
-            </div>
-            <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Clinical Notes</p>
-              <p className="mt-1 text-xs leading-5 text-slate-600">{viewingRecord.notes || "No notes recorded."}</p>
-            </div>
+            </section>
+
+            {viewingRecord.groupedTests?.length > 1 && (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Grouped Blood Tests</h4>
+                <div className="space-y-2">
+                  {viewingRecord.groupedTests.map((test) => (
+                    <div className="rounded-xl border border-[#082B59]/10 bg-white/90 p-3.5" key={test.code}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#082B59]">{test.name}</p>
+                        <StatusBadge status={test.status} />
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {test.code} · Priority: {test.priority || "—"} · Required: {formatDate(test.dueDate)}
+                      </p>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <DetailField label="Container ID / Type" value={[test.containerId, test.containerType].filter(Boolean).join(" / ")} />
+                        <DetailField label="Sample Volume" value={test.sampleVolumeMl ? `${test.sampleVolumeMl} mL` : ""} />
+                        <DetailField label="Collected" value={formatDateTime(test.collectedAt)} />
+                        <DetailField label="Result Date" value={formatDateTime(test.resultDate)} />
+                        <DetailField label="Report PDF" value={test.reportId ? `Uploaded ${formatDateTime(test.reportUploadedAt)}` : ""} />
+                        <DetailField label="Doctor Review" value={test.doctorReviewStatus} />
+                        <DetailField label="Result Summary" value={test.resultSummary} className="sm:col-span-2" />
+                        <DetailField label="Doctor Comments" value={test.doctorComments} className="sm:col-span-2" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {viewingDiagnosticKind ? (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Diagnostic Study &amp; Result</h4>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <DetailField label="Performed / Result Date & Time" value={formatDateTime(viewingRecord.resultDate)} />
+                  <DetailField
+                    label="Report PDF"
+                    value={viewingRecord.reportId ? `Uploaded ${formatDateTime(viewingRecord.reportUploadedAt)}` : ""}
+                  />
+                  {viewingDiagnosticKind === "scan" && (
+                    <>
+                      <DetailField label="Modality" value={viewingDiagnosticDetails.modality} />
+                      <DetailField label="Body Region" value={viewingDiagnosticDetails.bodyRegion} />
+                      <DetailField label="Study / PACS Reference" value={viewingDiagnosticDetails.studyReference} />
+                    </>
+                  )}
+                  {viewingDiagnosticKind === "xray" && (
+                    <>
+                      <DetailField label="Body Region" value={viewingDiagnosticDetails.bodyRegion} />
+                      <DetailField label="View / Projection" value={viewingDiagnosticDetails.projection} />
+                      <DetailField label="Study / PACS Reference" value={viewingDiagnosticDetails.studyReference} />
+                    </>
+                  )}
+                  {viewingDiagnosticKind === "ecg" && (
+                    <>
+                      <DetailField label="ECG Type" value={viewingDiagnosticDetails.ecgType} />
+                      <DetailField label="Acquisition Quality" value={viewingDiagnosticDetails.acquisitionQuality} />
+                      <DetailField label="Tracing Reference" value={viewingDiagnosticDetails.studyReference} />
+                    </>
+                  )}
+                  {viewingDiagnosticDetails.additionalSummary && (
+                    <DetailField label="Additional Report Summary" value={viewingDiagnosticDetails.additionalSummary} className="sm:col-span-2" />
+                  )}
+                  <DetailField label="Report Review Status" value={viewingRecord.doctorReviewStatus} />
+                  <DetailField label="Doctor Comments" value={viewingRecord.doctorComments} className="sm:col-span-2" />
+                </div>
+              </section>
+            ) : (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Specimen &amp; Result</h4>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <DetailField label="Container / Tube ID" value={viewingRecord.containerId} />
+                  <DetailField label="Container / Tube Type" value={viewingRecord.containerType} />
+                  <DetailField
+                    label="Sample Volume"
+                    value={viewingRecord.sampleVolumeMl ? `${viewingRecord.sampleVolumeMl} mL` : ""}
+                  />
+                  <DetailField label="Sample Quality" value={viewingRecord.sampleQuality} />
+                  <DetailField label="Collected Date & Time" value={formatDateTime(viewingRecord.collectedAt)} />
+                  <DetailField label="Result Date & Time" value={formatDateTime(viewingRecord.resultDate)} />
+                  <DetailField label="Storage Location / Rack" value={viewingRecord.storageLocation} />
+                  <DetailField label="Collection Site / Method" value={viewingRecord.collectionSite} />
+                  <DetailField label="Result Summary" value={viewingRecord.resultSummary || viewingRecord.sampleResultSummary} className="sm:col-span-2" />
+                  <DetailField label="Critical Result" value={viewingRecord.isCriticalValue ? "Yes" : "No"} />
+                  <DetailField
+                    label="Report PDF"
+                    value={viewingRecord.reportId ? `Uploaded ${formatDateTime(viewingRecord.reportUploadedAt)}` : ""}
+                  />
+                  <DetailField label="Report Review Status" value={viewingRecord.doctorReviewStatus} />
+                  <DetailField label="Doctor Comments" value={viewingRecord.doctorComments} className="sm:col-span-2" />
+                </div>
+              </section>
+            )}
+
+            {viewingDiagnosticKind ? (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Payment</h4>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <DetailField label="Test Fee" value={viewingRecord.reportAmount != null ? `₹${viewingRecord.reportAmount}` : ""} />
+                  <DetailField label="Payment Status" value={viewingRecord.paymentStatus} />
+                  <DetailField label="Amount Collected" value={viewingRecord.amountPaid != null ? `₹${viewingRecord.amountPaid}` : ""} />
+                  <DetailField label="Payment Method" value={viewingRecord.paymentMethod} />
+                  <DetailField label="Payment Reference" value={viewingRecord.paymentReference} />
+                  <DetailField label="Payment Date" value={formatDateTime(viewingRecord.paymentDate)} />
+                </div>
+              </section>
+            ) : (
+              <section>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#00877F]">Payment &amp; Handover</h4>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <DetailField label="Test Fee" value={viewingRecord.reportAmount != null ? `₹${viewingRecord.reportAmount}` : ""} />
+                  <DetailField label="Payment Status" value={viewingRecord.paymentStatus} />
+                  <DetailField label="Amount Paid" value={viewingRecord.amountPaid != null ? `₹${viewingRecord.amountPaid}` : ""} />
+                  <DetailField label="Payment Method" value={viewingRecord.paymentMethod} />
+                  <DetailField label="Payment Reference" value={viewingRecord.paymentReference} />
+                  <DetailField label="Payment Date" value={formatDateTime(viewingRecord.paymentDate)} />
+                  <DetailField label="Handover Status" value={viewingRecord.handoverStatus} />
+                  <DetailField label="Handover Date & Time" value={formatDateTime(viewingRecord.handedOverAt)} />
+                  <DetailField label="Handover Mode" value={viewingRecord.handoverMode} />
+                  <DetailField label="Received By" value={viewingRecord.receivedByName} />
+                  <DetailField label="Receiver Relationship" value={viewingRecord.receivedByRelation} />
+                  <DetailField label="Receiver Mobile" value={viewingRecord.receivedByMobile} />
+                </div>
+              </section>
+            )}
+
+            <DetailField label="Clinical Notes / Instructions" value={viewingRecord.notes || viewingRecord.instructions} />
           </div>
         </FormModal>
       )}
@@ -906,7 +1065,7 @@ export default function LabTestWorkspace({
               />
             </label>
             <label className="block text-xs font-semibold text-[#082B59]">
-              Lab Report PDF <span className="text-rose-500">*</span>
+              {getDiagnosticKind(sampleType) ? "Diagnostic report or tracing PDF" : "Lab Report PDF"} <span className="text-rose-500">*</span>
               <input
                 accept="application/pdf,.pdf"
                 className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-violet-700 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"
@@ -916,10 +1075,19 @@ export default function LabTestWorkspace({
               />
               <span className="mt-1 block text-[10px] font-normal text-slate-400">PDF only · maximum 10 MB</span>
             </label>
+            <DiagnosticAcquisitionFields
+              details={diagnosticDetails}
+              onChange={setDiagnosticDetails}
+              sampleType={sampleType}
+            />
+            {diagnosticKind && (
+              <DiagnosticPaymentFields details={diagnosticPayment} onChange={setDiagnosticPayment} />
+            )}
             <label className="block text-xs font-semibold text-[#082B59]">
-              Result Summary
+              {getDiagnosticKind(sampleType) ? "Additional report summary" : "Result Summary"}
               <textarea
                 className="mt-1.5 min-h-24 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                maxLength={getDiagnosticKind(sampleType) ? 4000 : undefined}
                 onChange={(event) => setReportSummary(event.target.value)}
                 placeholder="Summary visible to the doctor and patient..."
                 value={reportSummary}

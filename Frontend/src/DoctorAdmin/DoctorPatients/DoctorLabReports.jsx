@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Download, Eye, FileText, RefreshCw, Search, X } from "lucide-react";
+import { Download, ExternalLink, Eye, FileText, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 
@@ -62,6 +62,37 @@ export default function DoctorLabReports() {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [savingReview, setSavingReview] = useState(false);
   const [reviewError, setReviewError] = useState("");
+
+  const groupedAssignments = useMemo(() => {
+    const groups = new Map();
+    assignments.forEach((item) => {
+      const sampleType = String(item.sampleType || "").toLowerCase();
+      const patientKey = String(item.patientUuid || item.patientId || "").trim().toLowerCase();
+      const groupKey = sampleType.includes("blood") && patientKey
+        ? `blood:${JSON.stringify([
+          patientKey,
+          item.status || "Assigned",
+          String(item.dueDate || "").slice(0, 10),
+          item.reportGroupKey || (item.reportId ? `report:${item.reportId}` : "no-report"),
+          item.doctorName || "",
+          item.priority || "Normal",
+          String(item.assignedAt || "").slice(0, 10),
+          item.doctorReviewStatus || "Pending",
+          String(item.collectedAt || "").slice(0, 10),
+          String(item.resultDate || "").slice(0, 10),
+        ])}`
+        : `item:${item.id}`;
+      if (!groups.has(groupKey)) groups.set(groupKey, []);
+      groups.get(groupKey).push(item);
+    });
+    return Array.from(groups, ([id, items]) => ({
+      id,
+      items,
+      itemIds: items.map((item) => item.id),
+      first: items[0],
+      groupedBlood: items.length > 1 && String(items[0].sampleType || "").toLowerCase().includes("blood"),
+    }));
+  }, [assignments]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -130,20 +161,53 @@ export default function DoctorLabReports() {
     }
   };
 
+  const viewReportPdf = async (item) => {
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) {
+      toast.error("Allow pop-ups to view the lab report.");
+      return;
+    }
+
+    reportWindow.document.title = "Loading lab report";
+    reportWindow.document.body.textContent = "Loading lab report…";
+    try {
+      const { data } = await api.get(`/lab-tests/${item.id}/report`, { params: { view: 1 }, responseType: "blob" });
+      const url = window.URL.createObjectURL(data);
+      reportWindow.location.href = url;
+      const cleanup = window.setInterval(() => {
+        if (reportWindow.closed) {
+          window.URL.revokeObjectURL(url);
+          window.clearInterval(cleanup);
+        }
+      }, 2000);
+    } catch (requestError) {
+      reportWindow.close();
+      toast.error(requestError.response?.data?.message || "Could not open the lab report.");
+    }
+  };
+
   const markReviewed = async (event) => {
     event.preventDefault();
     if (!reviewing) return;
     setSavingReview(true);
     setReviewError("");
+    const itemIds = reviewing.itemIds?.length ? reviewing.itemIds : [reviewing.id];
+    let reviewedCount = 0;
     try {
-      await api.put(`/lab-tests/${reviewing.id}/review`, { doctorComments });
-      toast.success("Lab report reviewed.");
+      for (const itemId of itemIds) {
+        await api.put(`/lab-tests/${itemId}/review`, { doctorComments });
+        reviewedCount += 1;
+      }
+      toast.success(itemIds.length > 1 ? "Grouped lab reports reviewed." : "Lab report reviewed.");
       setReviewing(null);
       refresh();
     } catch (requestError) {
       const message = requestError.response?.data?.message || "Could not review the lab report.";
+      if (reviewedCount > 0) refresh();
       setReviewError(message);
-      toast.error(message);
+      toast.error(reviewedCount > 0
+        ? `Reviewed ${reviewedCount} of ${itemIds.length} reports. ${message}`
+        : message);
     } finally {
       setSavingReview(false);
     }
@@ -155,7 +219,7 @@ export default function DoctorLabReports() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/75">Doctor portal</p>
           <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">Lab Reports</h1>
-          <p className="mt-2 text-sm text-white/75">Review results and download reports for your assigned patients.</p>
+          <p className="mt-2 text-sm text-white/75">View, review, and download reports for your assigned patients.</p>
         </div>
         <button
           type="button"
@@ -227,51 +291,69 @@ export default function DoctorLabReports() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
-                {assignments.map((item) => (
-                  <tr key={item.id} className="superadmin-table-row">
+                {groupedAssignments.map(({ id, items, itemIds, first, groupedBlood }) => {
+                  const actionItem = groupedBlood
+                    ? { ...first, testName: `${items.length} blood tests`, itemIds }
+                    : first;
+                  return (
+                  <tr key={id} className="superadmin-table-row">
                     <td className="px-5 py-3">
-                      <p className="superadmin-heading font-bold">{[item.patientFirstName, item.patientLastName].filter(Boolean).join(" ")}</p>
-                      <p className="superadmin-text-muted mt-1 text-[10px]">{item.patientId || "—"} · {item.doctorName || "Assigned doctor"}</p>
+                      <p className="superadmin-heading font-bold">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
+                      <p className="superadmin-text-muted mt-1 text-[10px]">{first.patientId || "—"} · {first.doctorName || "Assigned doctor"}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="superadmin-heading font-semibold">{item.testName}</p>
-                      <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
-                      {item.containerId && (
-                        <p className="mt-1 font-mono text-[10px] font-bold text-teal-700">
-                          {item.containerId}
-                          {item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}
-                        </p>
-                      )}
-                      {Boolean(item.isCriticalValue) && (
-                        <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">
-                          ⚠ CRITICAL VALUE
-                        </span>
-                      )}
+                      <div className={groupedBlood ? "space-y-1.5" : "space-y-3"}>
+                        {items.map((item) => (
+                          <div key={item.id}>
+                            <p className="superadmin-heading font-semibold">{item.testName}</p>
+                            <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
+                            {item.containerId && (
+                              <p className="mt-1 font-mono text-[10px] font-bold text-teal-700">
+                                {item.containerId}
+                                {item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}
+                              </p>
+                            )}
+                            {Boolean(item.isCriticalValue) && (
+                              <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">
+                                ⚠ CRITICAL VALUE
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[item.priority] || PRIORITY_CLASSES.Normal}`}>{item.priority}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[first.priority] || PRIORITY_CLASSES.Normal}`}>{first.priority}</span>
                     </td>
                     <td className="superadmin-text-muted px-4 py-3">
-                      <p>Assigned {formatDate(item.assignedAt)}</p>
-                      {item.collectedAt && <p className="mt-1 text-teal-700 font-semibold">Collected {formatDate(item.collectedAt)}</p>}
-                      {item.resultDate && <p className="mt-1 text-sky-700 font-semibold">Result {formatDate(item.resultDate)}</p>}
-                      <p className="mt-1">Due {formatDate(item.dueDate)}</p>
+                      <p>Assigned {formatDate(first.assignedAt)}</p>
+                      {first.collectedAt && <p className="mt-1 text-teal-700 font-semibold">Collected {formatDate(first.collectedAt)}</p>}
+                      {first.resultDate && <p className="mt-1 text-sky-700 font-semibold">Result {formatDate(first.resultDate)}</p>}
+                      <p className="mt-1">Due {formatDate(first.dueDate)}</p>
                     </td>
-                    <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
+                    <td className="px-4 py-3"><StatusBadge status={first.status} /></td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          disabled={!item.reportId}
-                          onClick={() => void openReport(item)}
+                          disabled={!first.reportId}
+                          onClick={() => void viewReportPdf(actionItem)}
+                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ExternalLink size={12} aria-hidden="true" /> View PDF
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!first.reportId}
+                          onClick={() => void openReport(actionItem)}
                           className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Eye size={12} aria-hidden="true" /> Review
                         </button>
                         <button
                           type="button"
-                          disabled={!item.reportId}
-                          onClick={() => void downloadReport(item)}
+                          disabled={!first.reportId}
+                          onClick={() => void downloadReport(actionItem)}
                           className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Download size={12} aria-hidden="true" /> Download
@@ -279,7 +361,8 @@ export default function DoctorLabReports() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -332,9 +415,10 @@ export default function DoctorLabReports() {
                   <textarea rows={4} maxLength={5000} value={doctorComments} onChange={(event) => setDoctorComments(event.target.value)} className="superadmin-profile-input w-full resize-y rounded-xl border px-3 py-2.5 text-sm" placeholder="Add your review notes" />
                 </label>
                 <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--color-border)] pt-4">
+                  <button type="button" onClick={() => void viewReportPdf(reviewing)} className="superadmin-action-pill inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold"><ExternalLink size={14} /> View PDF</button>
                   <button type="button" onClick={() => void downloadReport(reviewing)} className="superadmin-action-pill inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold"><Download size={14} /> Download report</button>
                   <button type="submit" disabled={savingReview || report.doctorReviewStatus === "Reviewed"} className="superadmin-profile-primary-btn rounded-xl px-4 py-2.5 text-xs font-bold disabled:opacity-50">
-                    {savingReview ? "Saving review..." : report.doctorReviewStatus === "Reviewed" ? "Already reviewed" : "Mark as reviewed"}
+                    {savingReview ? "Saving review..." : report.doctorReviewStatus === "Reviewed" ? "Already reviewed" : reviewing.itemIds?.length > 1 ? "Mark all as reviewed" : "Mark as reviewed"}
                   </button>
                 </div>
               </form>

@@ -3754,6 +3754,13 @@ async function initializeDatabase(pool) {
       report_file VARCHAR(512) NOT NULL,
       result_summary TEXT NULL,
       result_date DATETIME NULL,
+      report_amount DECIMAL(12,2) NULL,
+      payment_status ENUM('Unpaid','Partial','Paid') NULL,
+      amount_paid DECIMAL(12,2) NULL,
+      payment_method VARCHAR(32) NULL,
+      payment_reference VARCHAR(191) NULL,
+      payment_date DATETIME NULL,
+      finance_posted BOOLEAN NOT NULL DEFAULT FALSE,
       uploaded_by VARCHAR(255) NOT NULL,
       uploaded_by_employee_id BIGINT UNSIGNED NOT NULL,
       uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -3863,6 +3870,21 @@ async function initializeDatabase(pool) {
   );
   if (!reportCols.some((column) => column.COLUMN_NAME === "result_date")) {
     await pool.query("ALTER TABLE lab_test_reports ADD COLUMN result_date DATETIME NULL AFTER result_summary");
+  }
+  const existingReportCols = new Set(reportCols.map((column) => column.COLUMN_NAME));
+  const reportPaymentMigrations = [
+    ["report_amount", "DECIMAL(12,2) NULL AFTER result_date"],
+    ["payment_status", "ENUM('Unpaid','Partial','Paid') NULL AFTER report_amount"],
+    ["amount_paid", "DECIMAL(12,2) NULL AFTER payment_status"],
+    ["payment_method", "VARCHAR(32) NULL AFTER amount_paid"],
+    ["payment_reference", "VARCHAR(191) NULL AFTER payment_method"],
+    ["payment_date", "DATETIME NULL AFTER payment_reference"],
+    ["finance_posted", "BOOLEAN NOT NULL DEFAULT FALSE AFTER payment_date"],
+  ];
+  for (const [column, definition] of reportPaymentMigrations) {
+    if (!existingReportCols.has(column)) {
+      await pool.query(`ALTER TABLE lab_test_reports ADD COLUMN ${column} ${definition}`);
+    }
   }
 
   await pool.query(`
