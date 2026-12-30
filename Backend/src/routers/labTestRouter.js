@@ -74,7 +74,6 @@ function createLabTestRouter(controller, pool) {
   const router = express.Router();
   const requireLab = requireLabEmployee(pool);
 
-  router.get("/lab-tests/departments", requireDoctor, controller.departments);
   router.get("/lab-tests/list", requireDoctor, controller.tests);
   router.get("/lab-tests/employees", requireDoctor, controller.employees);
   router.post("/lab-tests/assign", requireDoctor, controller.assign);

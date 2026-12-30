@@ -199,15 +199,6 @@ function createLabTestsService(pool, labCodeSettingsService = null) {
           ],
         );
 
-        await connection.execute(
-          `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
-           SELECT d.hospital_id, d.id, ?, ?
-           FROM lab_test_departments d
-           WHERE d.hospital_id = ? AND d.is_active = TRUE
-           ON DUPLICATE KEY UPDATE is_active = TRUE, sample_type = VALUES(sample_type)`,
-          [value.testName, value.testType, context.hospitalInternalId],
-        );
-
         const [rows] = await connection.execute("SELECT * FROM lab_tests WHERE id = ? LIMIT 1", [id]);
         await connection.commit();
         return serializeTest(rows[0]);

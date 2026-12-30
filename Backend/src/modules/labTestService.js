@@ -15,6 +15,7 @@ const LAB_STATUSES = [
   "Reviewed by Doctor",
   "Cancelled",
 ];
+const TEST_TYPES = new Set(["Blood", "Urine", "Scan", "X-Ray", "ECG"]);
 const PRIORITIES = ["Normal", "Urgent", "Emergency"];
 const STATUS_RANK = new Map([
   ["Assigned", 0],
@@ -211,75 +212,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
     return rows[0] || null;
   }
 
-  async function ensureDepartmentCatalog(executor, hospitalId, departmentName) {
-    const [result] = await executor.execute(
-      `INSERT INTO lab_test_departments (hospital_id, name)
-       VALUES (?, ?) ON DUPLICATE KEY UPDATE is_active = TRUE`,
-      [hospitalId, departmentName],
-    );
-    const [departments] = await executor.execute(
-      "SELECT id FROM lab_test_departments WHERE hospital_id = ? AND name = ? LIMIT 1",
-      [hospitalId, departmentName],
-    );
-    const departmentId = Number(departments[0]?.id || result.insertId);
-    if (!departmentId) return null;
-    const [hospitalTests] = await executor.execute(
-      `SELECT t.test_name, t.test_type
-       FROM lab_tests t
-       INNER JOIN hospital_branches h ON h.hospital_uuid = t.hospital_id
-       WHERE h.id = ?`,
-      [hospitalId],
-    );
-    for (const test of hospitalTests) {
-      await executor.execute(
-        `INSERT INTO lab_test_catalog (hospital_id, department_id, test_name, sample_type)
-         VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE is_active = TRUE`,
-        [hospitalId, departmentId, test.test_name, test.test_type],
-      );
-    }
-    return departmentId;
-  }
-
-  async function listDepartmentsForHospital(executor, hospitalId) {
-    const [employeeDepartments] = await executor.execute(
-      `SELECT DISTINCT ${EMPLOYEE_DEPARTMENT} AS name
-       FROM users u
-       INNER JOIN hospital_employees e ON e.user_id = u.id
-       WHERE u.hospital_id = ? AND u.status = 'active'
-         AND e.account_status = 'active' AND LOWER(e.employment_status) = 'active'
-         AND e.deleted_at IS NULL AND ${EMPLOYEE_DEPARTMENT} IS NOT NULL
-         AND ${EMPLOYEE_DEPARTMENT} <> ''
-         AND ${LAB_EMPLOYEE_CONDITION}
-       ORDER BY name`,
-      [hospitalId],
-    );
-    for (const row of employeeDepartments) {
-      await ensureDepartmentCatalog(executor, hospitalId, row.name);
-    }
-    return employeeDepartments;
-  }
-
-  async function getDepartment(executor, hospitalId, departmentId) {
-    const [rows] = await executor.execute(
-      `SELECT d.id, d.name
-       FROM lab_test_departments d
-       WHERE d.id = ? AND d.hospital_id = ? AND d.is_active = TRUE
-         AND EXISTS (
-           SELECT 1 FROM users u
-           INNER JOIN hospital_employees e ON e.user_id = u.id
-           WHERE u.hospital_id = d.hospital_id AND u.status = 'active'
-             AND e.account_status = 'active' AND LOWER(e.employment_status) = 'active'
-             AND e.deleted_at IS NULL
-             AND LOWER(${EMPLOYEE_DEPARTMENT}) = LOWER(TRIM(d.name))
-             AND ${LAB_EMPLOYEE_CONDITION}
-         )
-       LIMIT 1`,
-      [departmentId, hospitalId],
-    );
-    return rows[0] || null;
-  }
-
-  async function getEmployeesForDepartment(executor, hospitalId, departmentName, lockRows = false) {
+  async function getEmployeesForHospital(executor, hospitalId, lockRows = false) {
     const [rows] = await executor.execute(
       `SELECT e.id, e.employee_code AS employeeId,
               TRIM(CONCAT_WS(' ', e.first_name, e.last_name)) AS name,
@@ -289,10 +222,9 @@ function createLabTestService(pool, labCodeSettingsService = null) {
        WHERE u.hospital_id = ? AND u.status = 'active'
          AND e.account_status = 'active' AND LOWER(e.employment_status) = 'active'
          AND e.deleted_at IS NULL
-         AND LOWER(${EMPLOYEE_DEPARTMENT}) = LOWER(TRIM(?))
          AND ${LAB_EMPLOYEE_CONDITION}
        ORDER BY e.first_name, e.last_name${lockRows ? " FOR UPDATE" : ""}`,
-      [hospitalId, departmentName],
+      [hospitalId],
     );
     return rows;
   }
@@ -384,59 +316,29 @@ function createLabTestService(pool, labCodeSettingsService = null) {
   }
 
   return {
-    async departments(actorUserId) {
+    async tests(actorUserId, testTypeValue) {
       const doctor = await getDoctor(pool, actorUserId);
       if (doctor.error) return doctor;
-      const departments = await listDepartmentsForHospital(pool, doctor.hospital_id);
-      const [rows] = await pool.execute(
-        `SELECT d.id, d.name
-         FROM lab_test_departments d
-         WHERE d.hospital_id = ? AND d.is_active = TRUE
-           AND EXISTS (
-             SELECT 1 FROM users u
-             INNER JOIN hospital_employees e ON e.user_id = u.id
-             WHERE u.hospital_id = d.hospital_id AND u.status = 'active'
-               AND e.account_status = 'active' AND LOWER(e.employment_status) = 'active'
-               AND e.deleted_at IS NULL
-               AND LOWER(${EMPLOYEE_DEPARTMENT}) = LOWER(TRIM(d.name))
-               AND ${LAB_EMPLOYEE_CONDITION}
-           )
-         ORDER BY d.name`,
-        [doctor.hospital_id],
-      );
-      return { departments: rows };
-    },
-
-    async tests(actorUserId, departmentIdValue) {
-      const doctor = await getDoctor(pool, actorUserId);
-      if (doctor.error) return doctor;
-      const departmentId = numericId(departmentIdValue);
-      if (!departmentId) return { error: "Select a valid lab department.", status: 400 };
-      const department = await getDepartment(pool, doctor.hospital_id, departmentId);
-      if (!department) return { error: "The lab department is unavailable.", status: 404 };
+      const testType = String(testTypeValue || "").trim();
+      if (testType && !TEST_TYPES.has(testType)) {
+        return { error: "Select a valid test category.", status: 400 };
+      }
       const [tests] = await pool.execute(
-        `SELECT c.id, c.test_name AS name, c.sample_type AS sampleType,
-                t.id AS labTestId, t.price, t.offer_price AS offerPrice
-         FROM lab_test_catalog c
-         INNER JOIN hospital_branches h ON h.id = c.hospital_id
-         INNER JOIN lab_tests t
-           ON t.hospital_id = h.hospital_uuid
-          AND t.test_name = c.test_name AND t.test_type = c.sample_type
-         WHERE c.hospital_id = ? AND c.department_id = ? AND c.is_active = TRUE
-         ORDER BY c.test_name`,
-        [doctor.hospital_id, departmentId],
+        `SELECT t.id, t.test_name AS name, t.test_type AS sampleType,
+                t.price, t.offer_price AS offerPrice
+         FROM lab_tests t
+         INNER JOIN hospital_branches h ON h.hospital_uuid = t.hospital_id
+         WHERE h.id = ?${testType ? " AND t.test_type = ?" : ""}
+         ORDER BY t.test_type, t.test_name`,
+        testType ? [doctor.hospital_id, testType] : [doctor.hospital_id],
       );
       return { tests };
     },
 
-    async employees(actorUserId, departmentIdValue) {
+    async employees(actorUserId) {
       const doctor = await getDoctor(pool, actorUserId);
       if (doctor.error) return doctor;
-      const departmentId = numericId(departmentIdValue);
-      if (!departmentId) return { error: "Select a valid lab department.", status: 400 };
-      const department = await getDepartment(pool, doctor.hospital_id, departmentId);
-      if (!department) return { error: "The lab department is unavailable.", status: 404 };
-      return { employees: await getEmployeesForDepartment(pool, doctor.hospital_id, department.name) };
+      return { employees: await getEmployeesForHospital(pool, doctor.hospital_id) };
     },
 
     async patient(actorUserId, patientId) {
@@ -448,18 +350,14 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       const [assignments] = await pool.execute(
         `SELECT i.id AS itemId, a.id AS assignmentId, a.priority, a.instructions,
                 i.status, i.sample_type AS sampleType, i.required_date AS dueDate,
-                i.additional_notes AS additionalNotes, d.name AS department,
-                t.test_name AS testName, e.employee_code AS employeeId,
+                i.additional_notes AS additionalNotes, i.department_name AS department,
+                i.test_name AS testName, e.employee_code AS employeeId,
                 TRIM(CONCAT_WS(' ', e.first_name, e.last_name)) AS employeeName,
                 r.id AS reportId, r.result_summary AS resultSummary,
                 r.doctor_review_status AS doctorReviewStatus, r.doctor_comments AS doctorComments
          FROM lab_test_assignments a
          INNER JOIN lab_test_assignment_items i
            ON i.assignment_id = a.id AND i.hospital_id = a.hospital_id
-         INNER JOIN lab_test_departments d
-           ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
-         INNER JOIN lab_test_catalog t
-           ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
          INNER JOIN hospital_employees e ON e.id = i.lab_employee_id
          LEFT JOIN lab_test_reports r
            ON r.assignment_item_id = i.id AND r.hospital_id = i.hospital_id
@@ -499,7 +397,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
 
     async assign(actorUserId, body = {}) {
       const patientId = String(body.patientId || "").trim();
-      const departmentId = numericId(body.departmentId);
       const employeeId = numericId(body.employeeId);
       const requiredDate = String(body.requiredDate || "").trim();
       const priority = String(body.priority || "Normal").trim();
@@ -509,8 +406,8 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(patientId)) {
         return { error: "Select a valid patient.", status: 400 };
       }
-      if (!departmentId || !employeeId) {
-        return { error: "Select a lab department and active lab employee.", status: 400 };
+      if (!employeeId) {
+        return { error: "Select an active lab employee.", status: 400 };
       }
       if (!isValidDate(requiredDate)) return { error: "Enter a valid required date.", status: 400 };
       if (!PRIORITIES.includes(priority)) return { error: "Select a valid test priority.", status: 400 };
@@ -523,9 +420,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       const normalizedTests = [];
       const seenTestIds = new Set();
       for (const test of tests) {
-        const testId = numericId(test?.testId);
+        const testId = String(test?.testId || "").trim();
         const sampleType = String(test?.sampleType || "").trim();
-        if (!testId || !sampleType || sampleType.length > 120 || seenTestIds.has(testId)) {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(testId) ||
+            !sampleType || sampleType.length > 120 || seenTestIds.has(testId)) {
           return { error: "Each selected test needs a unique test and valid sample type.", status: 400 };
         }
         seenTestIds.add(testId);
@@ -549,35 +447,27 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           transactionStarted = false;
           return { error: "Assigned patient not found.", status: 404 };
         }
-        const department = await getDepartment(connection, doctor.hospital_id, departmentId);
-        if (!department) {
-          await connection.rollback();
-          transactionStarted = false;
-          return { error: "The lab department is unavailable.", status: 404 };
-        }
-        const employees = await getEmployeesForDepartment(connection, doctor.hospital_id, department.name, true);
+        const employees = await getEmployeesForHospital(connection, doctor.hospital_id, true);
         const employee = employees.find((candidate) => Number(candidate.id) === employeeId);
         if (!employee) {
           await connection.rollback();
           transactionStarted = false;
-          return { error: "Select an active lab employee from your hospital and department.", status: 400 };
+          return { error: "Select an active lab employee from your hospital.", status: 400 };
         }
         const placeholders = normalizedTests.map(() => "?").join(", ");
         const [catalogTests] = await connection.execute(
-          `SELECT c.id, c.test_name FROM lab_test_catalog c
-           INNER JOIN hospital_branches h ON h.id = c.hospital_id
-           INNER JOIN lab_tests t
-             ON t.hospital_id = h.hospital_uuid
-            AND t.test_name = c.test_name AND t.test_type = c.sample_type
-           WHERE c.hospital_id = ? AND c.department_id = ? AND c.is_active = TRUE
-             AND c.id IN (${placeholders})`,
-          [doctor.hospital_id, departmentId, ...normalizedTests.map((test) => test.testId)],
+          `SELECT t.id, t.test_name, t.test_type
+           FROM lab_tests t
+           INNER JOIN hospital_branches h ON h.hospital_uuid = t.hospital_id
+           WHERE h.id = ? AND t.id IN (${placeholders})`,
+          [doctor.hospital_id, ...normalizedTests.map((test) => test.testId)],
         );
         if (catalogTests.length !== normalizedTests.length) {
           await connection.rollback();
           transactionStarted = false;
           return { error: "One or more selected tests are no longer available.", status: 400 };
         }
+        const testsById = new Map(catalogTests.map((test) => [test.id, test]));
         const [assignmentResult] = await connection.execute(
           `INSERT INTO lab_test_assignments
             (hospital_id, patient_id, doctor_id, assigned_by, priority, instructions, status)
@@ -586,16 +476,21 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         );
         const assignmentId = Number(assignmentResult.insertId);
         for (const test of normalizedTests) {
+          const catalogTest = testsById.get(test.testId);
+          if (!catalogTest) {
+            throw new Error("A selected lab test disappeared during assignment.");
+          }
           const [itemResult] = await connection.execute(
             `INSERT INTO lab_test_assignment_items
-              (hospital_id, assignment_id, lab_department_id, lab_test_id, lab_employee_id,
+              (hospital_id, assignment_id, department_name, lab_test_uuid, test_name, lab_employee_id,
                sample_type, required_date, additional_notes, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Assigned')`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Assigned')`,
             [
               doctor.hospital_id,
               assignmentId,
-              departmentId,
+              employee.department || "Laboratory",
               test.testId,
+              catalogTest.test_name,
               employeeId,
               test.sampleType,
               requiredDate,
@@ -665,7 +560,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         const pattern = `%${query}%`;
         clauses.push(`(
           p.patient_code LIKE ? OR CONCAT(p.first_name, ' ', p.last_name) LIKE ?
-          OR t.test_name LIKE ? OR d.name LIKE ?
+          OR i.test_name LIKE ? OR i.department_name LIKE ?
         )`);
         values.push(pattern, pattern, pattern, pattern);
       }
@@ -676,10 +571,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
          INNER JOIN lab_test_assignments a
            ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
          INNER JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
-         INNER JOIN lab_test_catalog t
-           ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
-         INNER JOIN lab_test_departments d
-           ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
          WHERE ${where}`,
         values,
       );
@@ -689,7 +580,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 p.patient_code AS patientId,
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
-                t.test_name AS testName, d.name AS department, i.sample_type AS sampleType,
+                i.test_name AS testName, i.department_name AS department, i.sample_type AS sampleType,
                 COALESCE(dynamic_test.offer_price, dynamic_test.price) AS testFee,
                 i.required_date AS dueDate, i.status, a.priority, a.instructions,
                 a.assigned_at AS assignedAt, r.id AS reportId,
@@ -704,14 +595,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
          INNER JOIN lab_test_assignments a
            ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
          INNER JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
-         INNER JOIN lab_test_catalog t
-           ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
-         INNER JOIN lab_test_departments d
-           ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
          LEFT JOIN hospital_branches price_hospital ON price_hospital.id = i.hospital_id
          LEFT JOIN lab_tests dynamic_test
-           ON dynamic_test.hospital_id = price_hospital.hospital_uuid
-          AND dynamic_test.test_name = t.test_name AND dynamic_test.test_type = t.sample_type
+           ON dynamic_test.id = i.lab_test_uuid
+          AND dynamic_test.hospital_id = price_hospital.hospital_uuid
          INNER JOIN users du ON du.user_id = a.doctor_id
          LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
          LEFT JOIN lab_test_reports r
@@ -756,7 +643,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         const pattern = `%${query}%`;
         clauses.push(`(
           p.patient_code LIKE ? OR CONCAT(p.first_name, ' ', p.last_name) LIKE ?
-          OR t.test_name LIKE ?
+          OR i.test_name LIKE ?
           OR COALESCE(NULLIF(TRIM(de.employee_code), ''), a.doctor_id) LIKE ?
           OR COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) LIKE ?
         )`);
@@ -769,10 +656,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
          INNER JOIN lab_test_assignments a
            ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
          INNER JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
-         INNER JOIN lab_test_catalog t
-           ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
-         INNER JOIN lab_test_departments d
-           ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
          INNER JOIN users du ON du.user_id = a.doctor_id
          LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
          WHERE ${where}`,
@@ -786,7 +669,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 COALESCE(NULLIF(TRIM(de.employee_code), ''), a.doctor_id) AS doctorId,
                 a.doctor_id AS doctorUserId,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
-                d.name AS department, t.test_name AS testName, i.sample_type AS sampleType,
+                i.department_name AS department, i.test_name AS testName, i.sample_type AS sampleType,
                 i.required_date AS dueDate, i.status, a.priority, a.instructions,
                 i.additional_notes AS additionalNotes, a.assigned_at AS assignedAt,
                 r.id AS reportId, r.result_summary AS reportSummary, r.uploaded_at AS reportUploadedAt,
@@ -814,10 +697,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
          INNER JOIN lab_test_assignments a
            ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
          INNER JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
-         INNER JOIN lab_test_catalog t
-           ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
-         INNER JOIN lab_test_departments d
-           ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
          INNER JOIN users du ON du.user_id = a.doctor_id
          LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
          LEFT JOIN lab_test_reports r
@@ -870,7 +749,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         const pattern = `%${query}%`;
         clauses.push(`(
           p.patient_code LIKE ? OR CONCAT(p.first_name, ' ', p.last_name) LIKE ?
-          OR t.test_name LIKE ? OR COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) LIKE ?
+          OR i.test_name LIKE ? OR COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) LIKE ?
         )`);
         values.push(pattern, pattern, pattern, pattern);
       }
@@ -880,10 +759,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         INNER JOIN lab_test_assignments a
           ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
         INNER JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
-        INNER JOIN lab_test_catalog t
-          ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
-        INNER JOIN lab_test_departments d
-          ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
         INNER JOIN users du ON du.user_id = a.doctor_id
         LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
       `;
@@ -899,7 +774,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 COALESCE(NULLIF(TRIM(de.employee_code), ''), a.doctor_id) AS doctorId,
                 a.doctor_id AS doctorUserId,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
-                d.name AS department, t.test_name AS testName, i.sample_type AS sampleType,
+                i.department_name AS department, i.test_name AS testName, i.sample_type AS sampleType,
                 i.required_date AS dueDate, i.status, a.priority, a.assigned_at AS assignedAt,
                 a.instructions,
                 h.shop_name AS hospitalName, e.employee_code AS employeeId,
@@ -1047,14 +922,12 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
         const [items] = await connection.execute(
           `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status, i.sample_type,
-                  a.patient_id, t.test_name, p.patient_code,
+                  a.patient_id, i.test_name, p.patient_code,
                   TRIM(CONCAT_WS(' ', p.first_name, p.last_name)) AS patient_name,
                   h.shop_name AS hospital_name
            FROM lab_test_assignment_items i
            INNER JOIN lab_test_assignments a
              ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
-           INNER JOIN lab_test_catalog t
-             ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
            INNER JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
            INNER JOIN hospital_branches h ON h.id = i.hospital_id
            WHERE i.id = ? AND i.hospital_id = ? AND i.lab_employee_id = ?
@@ -1484,7 +1357,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
 
         const [items] = await connection.execute(
           `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status, i.sample_type,
-                  t.test_name, p.patient_uuid, p.patient_code,
+                  i.test_name, p.patient_uuid, p.patient_code,
                   TRIM(CONCAT_WS(' ', p.first_name, p.last_name)) AS patient_name,
                   a.doctor_id,
                   COALESCE(NULLIF(TRIM(de.employee_code), ''), a.doctor_id) AS doctor_code,
@@ -1494,8 +1367,6 @@ function createLabTestService(pool, labCodeSettingsService = null) {
            FROM lab_test_assignment_items i
            INNER JOIN lab_test_assignments a
              ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
-           INNER JOIN lab_test_catalog t
-             ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
            INNER JOIN patients p ON p.patient_uuid = a.patient_id AND p.hospital_id = a.hospital_id
            INNER JOIN hospital_branches h ON h.id = i.hospital_id
            LEFT JOIN users ou ON ou.id = h.owner_user_id

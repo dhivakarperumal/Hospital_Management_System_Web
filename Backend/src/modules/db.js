@@ -1949,40 +1949,6 @@ async function initializeDatabase(pool) {
   `);
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS lab_test_departments (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      name VARCHAR(120) NOT NULL,
-      is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE KEY lab_department_hospital_name (hospital_id, name),
-      UNIQUE KEY lab_department_id_hospital (id, hospital_id),
-      CONSTRAINT lab_department_hospital_fk
-        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS lab_test_catalog (
-      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      hospital_id BIGINT UNSIGNED NOT NULL,
-      department_id BIGINT UNSIGNED NOT NULL,
-      test_name VARCHAR(191) NOT NULL,
-      sample_type VARCHAR(120) NOT NULL,
-      is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE KEY lab_test_department_name (department_id, test_name),
-      UNIQUE KEY lab_test_id_scope (id, hospital_id, department_id),
-      KEY lab_test_hospital_department (hospital_id, department_id, is_active),
-      CONSTRAINT lab_test_department_fk
-        FOREIGN KEY (department_id, hospital_id)
-        REFERENCES lab_test_departments(id, hospital_id) ON DELETE CASCADE,
-      CONSTRAINT lab_test_hospital_fk
-        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  `);
-
-  await pool.query(`
     CREATE TABLE IF NOT EXISTS lab_tests (
       id CHAR(36) NOT NULL PRIMARY KEY,
       test_type ENUM('Blood','Urine','Scan','X-Ray','ECG') NOT NULL,
@@ -2059,12 +2025,6 @@ async function initializeDatabase(pool) {
   }
 
   await pool.query(`
-    INSERT INTO lab_test_departments (hospital_id, name)
-    SELECT id, 'Laboratory' FROM hospital_branches
-    ON DUPLICATE KEY UPDATE is_active = TRUE
-  `);
-
-  await pool.query(`
     CREATE TABLE IF NOT EXISTS lab_test_assignments (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       hospital_id BIGINT UNSIGNED NOT NULL,
@@ -2090,8 +2050,9 @@ async function initializeDatabase(pool) {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       hospital_id BIGINT UNSIGNED NOT NULL,
       assignment_id BIGINT UNSIGNED NOT NULL,
-      lab_department_id BIGINT UNSIGNED NOT NULL,
-      lab_test_id BIGINT UNSIGNED NOT NULL,
+      department_name VARCHAR(120) NOT NULL,
+      lab_test_uuid CHAR(36) NULL,
+      test_name VARCHAR(191) NOT NULL,
       lab_employee_id BIGINT UNSIGNED NOT NULL,
       sample_type VARCHAR(120) NOT NULL,
       required_date DATE NOT NULL,
@@ -2102,21 +2063,119 @@ async function initializeDatabase(pool) {
       UNIQUE KEY lab_assignment_item_id_hospital (id, hospital_id),
       KEY lab_item_hospital_employee_status (hospital_id, lab_employee_id, status, created_at),
       KEY lab_item_hospital_assignment (hospital_id, assignment_id),
+      KEY lab_item_test_uuid (lab_test_uuid),
       CONSTRAINT lab_item_hospital_fk
         FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
       CONSTRAINT lab_item_assignment_fk
         FOREIGN KEY (assignment_id, hospital_id)
         REFERENCES lab_test_assignments(id, hospital_id) ON DELETE CASCADE,
-      CONSTRAINT lab_item_department_fk
-        FOREIGN KEY (lab_department_id, hospital_id)
-        REFERENCES lab_test_departments(id, hospital_id) ON DELETE RESTRICT,
-      CONSTRAINT lab_item_test_fk
-        FOREIGN KEY (lab_test_id, hospital_id, lab_department_id)
-        REFERENCES lab_test_catalog(id, hospital_id, department_id) ON DELETE RESTRICT,
+      CONSTRAINT lab_item_test_uuid_fk
+        FOREIGN KEY (lab_test_uuid)
+        REFERENCES lab_tests(id) ON DELETE SET NULL,
       CONSTRAINT lab_item_employee_fk
         FOREIGN KEY (lab_employee_id) REFERENCES hospital_employees(id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [assignmentItemColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_test_assignment_items'`,
+  );
+  const assignmentItemColumnNames = new Set(assignmentItemColumns.map((column) => column.COLUMN_NAME));
+  if (!assignmentItemColumnNames.has("department_name")) {
+    await pool.query("ALTER TABLE lab_test_assignment_items ADD COLUMN department_name VARCHAR(120) NULL");
+    assignmentItemColumnNames.add("department_name");
+  }
+  if (!assignmentItemColumnNames.has("lab_test_uuid")) {
+    await pool.query("ALTER TABLE lab_test_assignment_items ADD COLUMN lab_test_uuid CHAR(36) NULL");
+    assignmentItemColumnNames.add("lab_test_uuid");
+  }
+  if (!assignmentItemColumnNames.has("test_name")) {
+    await pool.query("ALTER TABLE lab_test_assignment_items ADD COLUMN test_name VARCHAR(191) NULL");
+    assignmentItemColumnNames.add("test_name");
+  }
+
+  const hasLegacyAssignmentColumns = assignmentItemColumnNames.has("lab_department_id") ||
+    assignmentItemColumnNames.has("lab_test_id");
+  if (hasLegacyAssignmentColumns) {
+    const [legacyTables] = await pool.execute(
+      `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME IN ('lab_test_catalog', 'lab_test_departments')`,
+    );
+    const legacyTableNames = new Set(legacyTables.map((table) => table.TABLE_NAME));
+    const canBackfill = legacyTableNames.has("lab_test_catalog") &&
+       legacyTableNames.has("lab_test_departments") &&
+       assignmentItemColumnNames.has("lab_department_id") &&
+       assignmentItemColumnNames.has("lab_test_id");
+    if (canBackfill) {
+       await pool.query(
+         `UPDATE lab_test_assignment_items i
+          LEFT JOIN lab_test_catalog c
+            ON c.id = i.lab_test_id AND c.hospital_id = i.hospital_id
+          LEFT JOIN lab_test_departments d
+            ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
+          LEFT JOIN hospital_branches h ON h.id = i.hospital_id
+          LEFT JOIN lab_tests t
+            ON t.hospital_id = h.hospital_uuid
+           AND t.test_name = c.test_name AND t.test_type = c.sample_type
+          SET i.test_name = COALESCE(NULLIF(TRIM(i.test_name), ''), c.test_name),
+              i.department_name = COALESCE(NULLIF(TRIM(i.department_name), ''), d.name),
+              i.lab_test_uuid = COALESCE(i.lab_test_uuid, t.id)`,
+       );
+    }
+  }
+
+  const [[unmigratedAssignmentRow]] = await pool.execute(
+    `SELECT COUNT(*) AS total FROM lab_test_assignment_items
+     WHERE NULLIF(TRIM(test_name), '') IS NULL OR NULLIF(TRIM(department_name), '') IS NULL`,
+  );
+  if (Number(unmigratedAssignmentRow?.total || 0) > 0) {
+    throw new Error("Cannot migrate lab assignments: one or more historical test names or departments cannot be recovered.");
+  }
+  await pool.query("ALTER TABLE lab_test_assignment_items MODIFY COLUMN department_name VARCHAR(120) NOT NULL");
+  await pool.query("ALTER TABLE lab_test_assignment_items MODIFY COLUMN test_name VARCHAR(191) NOT NULL");
+
+  const [legacyAssignmentForeignKeys] = await pool.execute(
+    `SELECT DISTINCT CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_test_assignment_items'
+       AND REFERENCED_TABLE_NAME IN ('lab_test_catalog', 'lab_test_departments')`,
+  );
+  for (const foreignKey of legacyAssignmentForeignKeys) {
+    const name = String(foreignKey.CONSTRAINT_NAME).replace(/`/g, "``");
+    await pool.query(`ALTER TABLE lab_test_assignment_items DROP FOREIGN KEY \`${name}\``);
+  }
+  for (const legacyColumn of ["lab_department_id", "lab_test_id"]) {
+    if (assignmentItemColumnNames.has(legacyColumn)) {
+      await pool.query(`ALTER TABLE lab_test_assignment_items DROP COLUMN \`${legacyColumn}\``);
+    }
+  }
+  const [assignmentItemIndexes] = await pool.execute(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_test_assignment_items'
+       AND INDEX_NAME = 'lab_item_test_uuid'`,
+  );
+  if (!assignmentItemIndexes.length) {
+    await pool.query("ALTER TABLE lab_test_assignment_items ADD KEY lab_item_test_uuid (lab_test_uuid)");
+  }
+  const [assignmentItemForeignKeys] = await pool.execute(
+    `SELECT CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_test_assignment_items'
+       AND REFERENCED_TABLE_NAME = 'lab_tests' AND COLUMN_NAME = 'lab_test_uuid'`,
+  );
+  if (!assignmentItemForeignKeys.length) {
+    await pool.query(
+      `ALTER TABLE lab_test_assignment_items
+       ADD CONSTRAINT lab_item_test_uuid_fk
+       FOREIGN KEY (lab_test_uuid) REFERENCES lab_tests(id) ON DELETE SET NULL`,
+    );
+  }
+  await pool.query("DROP TABLE IF EXISTS lab_test_catalog");
+  await pool.query("DROP TABLE IF EXISTS lab_test_departments");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS lab_test_status_history (

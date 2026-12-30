@@ -32,8 +32,6 @@ function patientAge(patient) {
 
 export default function LabTestAssignmentModal({ patient: rowPatient, onClose, onAssigned }) {
   const [patient, setPatient] = useState(null);
-  const [departments, setDepartments] = useState([]);
-  const [departmentId, setDepartmentId] = useState("");
   const [tests, setTests] = useState([]);
   const [testCategory, setTestCategory] = useState("");
   const [selectedTests, setSelectedTests] = useState([]);
@@ -45,7 +43,7 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
   const [instructions, setInstructions] = useState("");
   const [additionalNotes, setAdditionalNotes] = useState("");
   const [loading, setLoading] = useState(true);
-  const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,51 +51,33 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
     const controller = new AbortController();
     Promise.all([
       api.get(`/lab-tests/doctor/patients/${rowPatient.id}`, { signal: controller.signal }),
-      api.get("/lab-tests/departments", { signal: controller.signal }),
+      api.get("/lab-tests/list", { signal: controller.signal }),
+      api.get("/lab-tests/employees", { signal: controller.signal }),
     ])
-      .then(([patientResponse, departmentResponse]) => {
-        if (!patientResponse.data?.patient || !Array.isArray(departmentResponse.data?.departments)) {
+      .then(([patientResponse, testResponse, employeeResponse]) => {
+        if (!patientResponse.data?.patient ||
+            !Array.isArray(testResponse.data?.tests) ||
+            !Array.isArray(employeeResponse.data?.employees)) {
           throw new TypeError("Lab assignment context response is invalid.");
         }
         setPatient(patientResponse.data.patient);
-        setDepartments(departmentResponse.data.departments);
-        setError("");
-      })
-      .catch((requestError) => {
-        if (controller.signal.aborted) return;
-        const message = requestError.response?.data?.message || "Could not load patient or lab department information.";
-        setError(message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [rowPatient.id]);
-
-  useEffect(() => {
-    if (!departmentId) return undefined;
-    const controller = new AbortController();
-    Promise.all([
-      api.get("/lab-tests/list", { params: { departmentId }, signal: controller.signal }),
-      api.get("/lab-tests/employees", { params: { departmentId }, signal: controller.signal }),
-    ])
-      .then(([testResponse, employeeResponse]) => {
-        if (!Array.isArray(testResponse.data?.tests) || !Array.isArray(employeeResponse.data?.employees)) {
-          throw new TypeError("Lab department catalog response is invalid.");
-        }
         setTests(testResponse.data.tests);
         setEmployees(employeeResponse.data.employees);
         setError("");
       })
       .catch((requestError) => {
         if (controller.signal.aborted) return;
-        setError(requestError.response?.data?.message || "Could not load tests and active lab employees.");
+        const message = requestError.response?.data?.message || "Could not load patient, tests, or lab employees.";
+        setError(message);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoadingCatalog(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setLoadingCatalog(false);
+        }
       });
     return () => controller.abort();
-  }, [departmentId]);
+  }, [rowPatient.id]);
 
   const filteredEmployees = useMemo(() => {
     const query = employeeSearch.trim().toLowerCase();
@@ -118,15 +98,6 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
 
   const selectedEmployee = employees.find((employee) => String(employee.id) === String(employeeId));
 
-  const changeDepartment = (value) => {
-    setLoadingCatalog(Boolean(value));
-    setTests([]);
-    setEmployees([]);
-    setSelectedTests([]);
-    setEmployeeId("");
-    setDepartmentId(value);
-  };
-
   const toggleTest = (test) => {
     setSelectedTests((current) => {
       const existing = current.find((item) => String(item.testId) === String(test.id));
@@ -144,8 +115,8 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
   const submit = async (event) => {
     event.preventDefault();
     setError("");
-    if (!departmentId || !selectedTests.length || !employeeId || !requiredDate) {
-      setError("Choose a department, at least one test, a lab employee, and a required date.");
+    if (!selectedTests.length || !employeeId || !requiredDate) {
+      setError("Choose at least one test, a lab employee, and a required date.");
       return;
     }
     if (selectedTests.some((test) => !String(test.sampleType || "").trim())) {
@@ -156,7 +127,6 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
     try {
       const { data } = await api.post("/lab-tests/assign", {
         patientId: rowPatient.id,
-        departmentId: Number(departmentId),
         employeeId: Number(employeeId),
         tests: selectedTests,
         priority,
@@ -237,31 +207,15 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                 </div>
               </section>
 
-              {departments.length === 0 ? (
-                <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
-                  No active lab employee departments are configured for this hospital.
-                </p>
-              ) : (
-                <form onSubmit={submit} className="space-y-5">
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <label className="block">
-                      <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">Lab department</span>
-                      <select required value={departmentId} onChange={(event) => changeDepartment(event.target.value)} className={inputClass}>
-                        <option value="">Select a lab department</option>
-                        {departments.map((department) => (
-                          <option key={department.id} value={department.id}>{department.name}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">Test priority</span>
-                      <select value={priority} onChange={(event) => setPriority(event.target.value)} className={inputClass}>
-                        <option value="Normal">Normal</option>
-                        <option value="Urgent">Urgent</option>
-                        <option value="Emergency">Emergency</option>
-                      </select>
-                    </label>
-                  </div>
+              <form onSubmit={submit} className="space-y-5">
+                <label className="block max-w-sm">
+                  <span className="superadmin-text-subtle mb-1.5 block text-[10px] font-bold uppercase tracking-wider">Test priority</span>
+                  <select value={priority} onChange={(event) => setPriority(event.target.value)} className={inputClass}>
+                    <option value="Normal">Normal</option>
+                    <option value="Urgent">Urgent</option>
+                    <option value="Emergency">Emergency</option>
+                  </select>
+                </label>
 
                   <section className="rounded-2xl border border-[var(--color-border)] p-4">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -291,8 +245,6 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                         <div className="superadmin-skeleton h-12 animate-pulse rounded-xl" />
                         <div className="superadmin-skeleton h-12 animate-pulse rounded-xl" />
                       </div>
-                    ) : !departmentId ? (
-                      <p className="superadmin-text-muted rounded-xl bg-[var(--color-background)] p-4 text-xs">Choose a department to load tests.</p>
                     ) : filteredTests.length ? (
                       <div className="space-y-2">
                         {filteredTests.map((test) => {
@@ -334,7 +286,7 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                       </div>
                     ) : (
                       <p className="superadmin-text-muted rounded-xl bg-[var(--color-background)] p-4 text-xs">
-                        No {testCategory ? `${testCategory} ` : ""}tests are configured for this department.
+                        No {testCategory ? `${testCategory} ` : ""}tests are configured for this hospital.
                       </p>
                     )}
                   </section>
@@ -342,10 +294,8 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                   <section className="rounded-2xl border border-[var(--color-border)] p-4">
                     <div className="mb-3">
                       <h3 className="superadmin-heading text-xs font-black uppercase tracking-wide">Lab employee</h3>
-                      <p className="superadmin-text-muted mt-1 text-[10px]">Only active employees in this hospital and department are shown.</p>
+                      <p className="superadmin-text-muted mt-1 text-[10px]">Only active lab employees in this hospital are shown.</p>
                     </div>
-                    {departmentId && (
-                      <>
                         <label className="relative mb-3 block">
                           <Search size={14} aria-hidden="true" className="superadmin-icon-muted pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
@@ -381,11 +331,9 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                           </div>
                         ) : (
                           <p className="superadmin-text-muted rounded-xl bg-[var(--color-background)] p-4 text-xs">
-                            {employees.length ? "No employees match your search." : "No active lab employees are available in this department."}
+                            {employees.length ? "No employees match your search." : "No active lab employees are available in this hospital."}
                           </p>
                         )}
-                      </>
-                    )}
                     {selectedEmployee && (
                       <p className="mt-3 text-[10px] font-semibold text-teal-700">
                         Selected: {selectedEmployee.name} ({selectedEmployee.employeeId})
@@ -438,8 +386,7 @@ export default function LabTestAssignmentModal({ patient: rowPatient, onClose, o
                       {saving ? "Assigning tests..." : `Assign ${selectedTests.length || ""} test${selectedTests.length === 1 ? "" : "s"}`}
                     </button>
                   </div>
-                </form>
-              )}
+              </form>
             </>
           ) : (
             <p className="superadmin-text-muted py-8 text-center text-sm">Patient information could not be loaded.</p>
