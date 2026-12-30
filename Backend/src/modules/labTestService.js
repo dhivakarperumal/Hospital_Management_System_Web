@@ -346,7 +346,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       const [assignments] = await pool.execute(
         `SELECT i.id AS itemId, i.assignment_id AS assignmentId,
                 i.assignment_priority AS priority, i.assignment_instructions AS instructions,
-                i.status, i.sample_type AS sampleType, i.required_date AS dueDate,
+                i.status, i.test_category AS sampleType, i.required_date AS dueDate,
                 i.additional_notes AS additionalNotes, i.department_name AS department,
                 i.test_name AS testName, e.employee_code AS employeeId,
                 TRIM(CONCAT_WS(' ', e.first_name, e.last_name)) AS employeeName,
@@ -609,7 +609,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 p.patient_code AS patientId,
                 p.first_name AS patientFirstName, p.last_name AS patientLastName,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
-                i.test_name AS testName, i.department_name AS department, i.sample_type AS sampleType,
+                i.test_name AS testName, i.department_name AS department, i.test_category AS sampleType,
                 COALESCE(dynamic_test.offer_price, dynamic_test.price) AS testFee,
                 i.required_date AS dueDate, i.status, i.assignment_priority AS priority,
                 i.assignment_instructions AS instructions, i.assigned_at AS assignedAt,
@@ -664,7 +664,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         values.push(status);
       }
       if (sampleType) {
-        clauses.push("LOWER(i.sample_type) = LOWER(?)");
+        clauses.push("LOWER(i.test_category) = LOWER(?)");
         values.push(sampleType);
       }
       if (query) {
@@ -695,7 +695,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 COALESCE(NULLIF(TRIM(de.employee_code), ''), i.doctor_uuid) AS doctorId,
                 i.doctor_uuid AS doctorUserId,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
-                i.department_name AS department, i.test_name AS testName, i.sample_type AS sampleType,
+                i.department_name AS department, i.test_name AS testName, i.test_category AS sampleType,
                 i.required_date AS dueDate, i.status, i.assignment_priority AS priority,
                 i.assignment_instructions AS instructions,
                 i.additional_notes AS additionalNotes, i.assigned_at AS assignedAt,
@@ -802,7 +802,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 COALESCE(NULLIF(TRIM(de.employee_code), ''), i.doctor_uuid) AS doctorId,
                 i.doctor_uuid AS doctorUserId,
                 COALESCE(NULLIF(TRIM(CONCAT_WS(' ', de.first_name, de.last_name)), ''), du.username) AS doctorName,
-                i.department_name AS department, i.test_name AS testName, i.sample_type AS sampleType,
+                i.department_name AS department, i.test_name AS testName, i.test_category AS sampleType,
                 i.required_date AS dueDate, i.status, i.assignment_priority AS priority,
                 i.assigned_at AS assignedAt, i.assignment_instructions AS instructions,
                 h.shop_name AS hospitalName, e.employee_code AS employeeId,
@@ -846,7 +846,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         const actor = isDoctor ? doctor : employee;
         const [items] = await connection.execute(
           `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id,
-                  i.status, i.sample_type, i.doctor_uuid AS doctor_id,
+                  i.status, i.test_category AS sample_type, i.doctor_uuid AS doctor_id,
                   i.patient_uuid AS patient_id
            FROM lab_sample_records i
            WHERE i.id = ? AND i.hospital_id = ? LIMIT 1 FOR UPDATE`,
@@ -947,7 +947,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
         const [items] = await connection.execute(
           `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
-                  i.sample_type, i.patient_uuid AS patient_id, i.test_name,
+                  i.test_category AS sample_type, i.patient_uuid AS patient_id, i.test_name,
                   i.report_file, p.patient_code,
                   TRIM(CONCAT_WS(' ', p.first_name, p.last_name)) AS patient_name,
                   h.shop_name AS hospital_name
@@ -1114,7 +1114,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         const placeholders = itemIds.map(() => "?").join(", ");
         const [items] = await connection.execute(
           `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
-                  i.sample_type, i.patient_uuid AS patient_id, i.report_file
+                  i.test_category AS sample_type, i.patient_uuid AS patient_id, i.report_file
            FROM lab_sample_records i
            WHERE i.id IN (${placeholders})
              AND i.hospital_id = ? AND i.lab_employee_id = ?
@@ -1361,7 +1361,8 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         }
 
         const [items] = await connection.execute(
-          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status, i.sample_type,
+          `SELECT i.id, i.hospital_id, i.assignment_id, i.lab_employee_id, i.status,
+                  i.test_category AS sample_type,
                   i.test_name, i.patient_uuid, p.patient_code,
                   TRIM(CONCAT_WS(' ', p.first_name, p.last_name)) AS patient_name,
                   i.doctor_uuid AS doctor_id, i.doctor_code, i.doctor_name,
