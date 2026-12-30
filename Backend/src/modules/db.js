@@ -3440,6 +3440,7 @@ async function initializeDatabase(pool) {
       employment_type VARCHAR(30) NULL,
       shift_type VARCHAR(30) NULL,
       role VARCHAR(32) NOT NULL DEFAULT 'employee',
+      doctor_fees DECIMAL(12,2) NULL,
       work_location VARCHAR(191) NULL,
       salary_type VARCHAR(30) NULL,
       basic_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -4973,6 +4974,9 @@ async function initializeDatabase(pool) {
   }
   if (!existingEmployeeColumns.has("shift_type")) {
     await pool.query("ALTER TABLE hospital_employees ADD COLUMN shift_type VARCHAR(30) NULL AFTER employment_type");
+  }
+  if (!existingEmployeeColumns.has("doctor_fees")) {
+    await pool.query("ALTER TABLE hospital_employees ADD COLUMN doctor_fees DECIMAL(12,2) NULL AFTER role");
   }
   if (existingEmployeeColumns.has("driving_license_number")) {
     await pool.query("ALTER TABLE hospital_employees DROP COLUMN driving_license_number");

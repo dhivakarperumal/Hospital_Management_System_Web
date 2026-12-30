@@ -10,6 +10,20 @@ function parseEmployee(employee) {
   };
 }
 
+function getDoctorFees(body) {
+  if (String(body.role || "").trim().toLowerCase() !== "doctor") {
+    return { value: null };
+  }
+  const fees = String(body.doctorFees ?? "").trim();
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(fees) || Number(fees) <= 0) {
+    return {
+      error: "Enter valid doctor consultation fees greater than 0 (up to 2 decimal places).",
+      status: 400,
+    };
+  }
+  return { value: fees };
+}
+
 function createEmployeeService(pool) {
   return {
     async list(actorUserId) {
@@ -31,6 +45,8 @@ function createEmployeeService(pool) {
     },
 
     async create(body, actorUserId) {
+      const doctorFees = getDoctorFees(body);
+      if (doctorFees.error) return doctorFees;
       const [actors] = await pool.execute(
         "SELECT hospital_id FROM users WHERE user_id = ? LIMIT 1",
         [actorUserId],
@@ -65,6 +81,7 @@ function createEmployeeService(pool) {
         body.emergencyContactAddress || null, body.department || null, body.designation || null,
         body.employeeCategory || null, body.joiningDate || null, body.confirmationDate || null,
         body.employmentStatus || "Active", body.employmentType || null, body.shiftType || null, body.role || "employee",
+        doctorFees.value,
         body.workLocation || null, body.salaryType || "Monthly", basic, allowances, deductions,
         Math.max(0, basic + allowances - deductions), body.bankName || null, body.accountHolderName || null,
         body.accountNumber || null, body.ifscCode || null, body.upiId || null,
@@ -82,7 +99,7 @@ function createEmployeeService(pool) {
           nationality, aadhaar_number, pan_number, mobile_number, alternate_mobile, personal_email, permanent_address,
           emergency_contact_person, emergency_contact_number, emergency_relationship, emergency_alternate_number, emergency_contact_address,
           department, designation, employee_category, joining_date, confirmation_date, employment_status, employment_type, shift_type,
-          role, work_location, salary_type, basic_salary, allowances, deductions, net_salary, bank_name,
+          role, doctor_fees, work_location, salary_type, basic_salary, allowances, deductions, net_salary, bank_name,
           account_holder_name, account_number, ifsc_code, upi_id,
           education, professional_registration_number, registration_council, professional_specialization,
           years_of_experience, previous_hospital_name, license_expiry_date, documents, username, official_email,
@@ -97,6 +114,8 @@ function createEmployeeService(pool) {
     async update(id, body, actorUserId) {
       const employeeId = Number(id);
       if (!Number.isSafeInteger(employeeId) || employeeId < 1) return { error: "Employee not found.", status: 404 };
+      const doctorFees = getDoctorFees(body);
+      if (doctorFees.error) return doctorFees;
 
       const connection = await pool.getConnection();
       let transactionStarted = false;
@@ -146,6 +165,7 @@ function createEmployeeService(pool) {
           ["employment_type", nullable(body.employmentType)],
           ["shift_type", nullable(body.shiftType)],
           ["role", body.role || "employee"],
+          ["doctor_fees", doctorFees.value],
           ["work_location", nullable(body.workLocation)],
           ["salary_type", body.salaryType || "Monthly"],
           ["basic_salary", basic],
