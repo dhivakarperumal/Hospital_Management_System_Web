@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { labCategoryCodeKey } = require("./adminCodeSettingsService");
 
 const TEST_TYPES = new Set(["Blood", "Urine", "Scan", "X-Ray", "ECG"]);
 const LAB_EMPLOYEE_CONDITION = `(
@@ -65,7 +66,7 @@ function readTest(body = {}) {
   return { value: { testType, testName, shortForm, price, offerPrice } };
 }
 
-function createLabTestsService(pool, labCodeSettingsService = null) {
+function createLabTestsService(pool, adminCodeSettingsService = null) {
   async function getContext(executor, auth) {
     const [rows] = await executor.execute(
       `SELECT u.id AS user_db_id, u.user_id, u.username, u.email, u.hospital_id,
@@ -156,14 +157,14 @@ function createLabTestsService(pool, labCodeSettingsService = null) {
           throw createServiceError("Test name already exists for your hospital.", 409);
         }
 
-        if (!labCodeSettingsService?.generateNextCatalogTestCode) {
+        if (!adminCodeSettingsService?.generateNextCode) {
           throw createServiceError("Lab test code generation is not configured.", 500);
         }
-        const testCode = await labCodeSettingsService.generateNextCatalogTestCode(
+        const testCode = await adminCodeSettingsService.generateNextCode(
           connection,
-          auth,
-          value.testType,
           context.hospitalId,
+          `lab_catalog_${labCategoryCodeKey(value.testType)}`,
+          { table: "lab_tests", column: "test_code" },
         );
         const [serialRows] = await connection.execute(
           `SELECT COALESCE(MAX(

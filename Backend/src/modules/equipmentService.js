@@ -461,7 +461,7 @@ async function selectEquipment(connection, equipmentId, hospitalId) {
   };
 }
 
-function createEquipmentService(pool) {
+function createEquipmentService(pool, adminCodeSettingsService = null) {
   return {
     async hospitals(access) {
       if (access.isSuperAdmin) {
@@ -544,7 +544,7 @@ function createEquipmentService(pool) {
       const hospitalId = await getTargetHospital(pool, access, requestedHospitalId);
       await ensureDefaultCategories(pool, hospitalId, access.userId);
       const [rows] = await pool.execute(
-        `SELECT id, name, description, status
+        `SELECT id, category_code AS categoryCode, name, description, status
          FROM equipment_categories
          WHERE hospital_id = ? AND is_deleted = FALSE
            ${includeInactive ? "" : "AND status = 'active'"}
@@ -702,14 +702,23 @@ function createEquipmentService(pool) {
         const category = await verifyCategory(connection, hospitalId, input.categoryId, input.subcategoryId);
         await verifyDepartment(connection, hospitalId, input.allocation.department);
         await verifyEmployee(connection, hospitalId, input.allocation.employeeId);
-        const [lastCodeRows] = await connection.execute(
-          `SELECT equipment_code FROM equipment
-           WHERE hospital_id = ? AND equipment_code REGEXP '^EQP[0-9]+$'
-           ORDER BY CAST(SUBSTRING(equipment_code, 4) AS UNSIGNED) DESC LIMIT 1`,
-          [hospitalId],
-        );
-        const nextCode = Number(lastCodeRows[0]?.equipment_code?.slice(3) || 0) + 1;
-        const equipmentCode = `EQP${String(nextCode).padStart(5, "0")}`;
+        let lastCodeRows = [];
+        if (!adminCodeSettingsService || access.isSuperAdmin) {
+          [lastCodeRows] = await connection.execute(
+            `SELECT equipment_code FROM equipment
+             WHERE hospital_id = ? AND equipment_code REGEXP '^EQP[0-9]+$'
+             ORDER BY CAST(SUBSTRING(equipment_code, 4) AS UNSIGNED) DESC LIMIT 1`,
+            [hospitalId],
+          );
+        }
+        const equipmentCode = adminCodeSettingsService && !access.isSuperAdmin
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            hospitalId,
+            "equipment",
+            { table: "equipment", column: "equipment_code" },
+          )
+          : `EQP${String(Number(lastCodeRows[0]?.equipment_code?.slice(3) || 0) + 1).padStart(5, "0")}`;
         const equipmentId = randomUUID();
         const now = new Date().toISOString();
         const version = (value) => ({
@@ -996,14 +1005,22 @@ function createEquipmentService(pool) {
         );
         if (duplicates[0]) throw makeError("That equipment category already exists.", 409);
         const description = optionalText(body.description, 5000, "Description");
+        const categoryCode = adminCodeSettingsService && !access.isSuperAdmin
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            hospitalId,
+            "equipment_category",
+            { table: "equipment_categories", column: "category_code" },
+          )
+          : null;
         const [result] = await connection.execute(
           `INSERT INTO equipment_categories
-           (id, hospital_id, name, description, subcategories, status, created_by, updated_by)
-           VALUES (NULL, ?, ?, ?, JSON_ARRAY(), 'active', ?, ?)`,
-          [hospitalId, name, description, access.userId, access.userId],
+           (id, hospital_id, category_code, name, description, subcategories, status, created_by, updated_by)
+           VALUES (NULL, ?, ?, ?, ?, JSON_ARRAY(), 'active', ?, ?)`,
+          [hospitalId, categoryCode, name, description, access.userId, access.userId],
         );
         await connection.commit();
-        return { id: String(result.insertId), name, description, status: "active" };
+        return { id: String(result.insertId), categoryCode, name, description, status: "active" };
       } catch (error) {
         await connection.rollback();
         if (error.code === "ER_DUP_ENTRY") {

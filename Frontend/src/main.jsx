@@ -59,7 +59,6 @@ const ExpiryManagement = React.lazy(() => import("./Pharmacist/Medicine/ExpiryMa
 const PharmacistBilling = React.lazy(() => import("./Pharmacist/PharmacistBilling/PharmacistBilling.jsx"));
 const PharmacistReport = React.lazy(() => import("./Pharmacist/PharmacistReport/PharmacistReport.jsx"));
 const PharmacistSettings = React.lazy(() => import("./Pharmacist/PharmacistSettings/PharmacistSettings.jsx"));
-const PharmacistCodeSettings = React.lazy(() => import("./Pharmacist/PharmacistSettings/PharmacistCodeSettings.jsx"));
 const PharmacistReceiptSettings = React.lazy(() => import("./Pharmacist/PharmacistSettings/PharmacistReceiptSettings.jsx"));
 const PharmacistProfile = React.lazy(() => import("./Pharmacist/PharmacistProfile/PharmacistProfile.jsx"));
 // Lazy Load Lab Technician Components
@@ -73,12 +72,10 @@ const DiagnosticsScan = React.lazy(() => import("./LabTechnician/Diagnostics/Sca
 const DiagnosticsEcg = React.lazy(() => import("./LabTechnician/Diagnostics/Ecg.jsx"));
 const DiagnosticsXray = React.lazy(() => import("./LabTechnician/Diagnostics/Xray.jsx"));
 const LabTechnicianProfile = React.lazy(() => import("./LabTechnician/LabTechnicianProfile/LabTechnicianProfile.jsx"));
-const LabTechnicianSettings = React.lazy(() => import("./LabTechnician/LabTechnicianSettings/LabTechnicianSettings.jsx"));
-const LabCodeSettings = React.lazy(() => import("./LabTechnician/LabTechnicianSettings/LabCodeSettings.jsx"));
 const LabPatientDeliveryPortal = React.lazy(() => import("./LabTechnician/PatientDeliveryPortal.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
-const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
+const AdminHospitalCodeSettings = React.lazy(() => import("./Admin/Settings/AdminCodeSettings.jsx"));
 const AdminLocationSettings = React.lazy(() => import("./Admin/Settings/LocationSettings.jsx"));
 const AdminDeliverySettings = React.lazy(() => import("./Admin/Settings/DeliverySettings.jsx"));
 const AdminPaymentSettings = React.lazy(() => import("./Admin/Settings/PaymentSettings.jsx"));
@@ -263,12 +260,12 @@ const router = createHashRouter([
       { path: "settings/payments", element: <AdminPaymentSettings /> },
       { path: "settings/receipt", element: <AdminReceiptSettings /> },
       { path: "settings/gst", element: <AdminGstSettings /> },
-      { path: "settings/codes", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
+      { path: "settings/codes", element: <PrivateRoute allowedRoles={["admin"]}><AdminHospitalCodeSettings /></PrivateRoute> },
       { path: "coupons", element: <AdminCoupons /> },
       { path: "tagoffers", element: <AdminTagOffers /> },
       { path: "profile", element: <AdminProfile /> },
       { path: "settings/profile", element: <AdminProfile /> },
-      { path: "code-settings", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
+      { path: "code-settings", element: <PrivateRoute allowedRoles={["admin"]}><AdminHospitalCodeSettings /></PrivateRoute> },
      
     ],
   },
@@ -330,7 +327,6 @@ const router = createHashRouter([
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
       { path: "leaves/apply", element: <EmployeeLeaveApply basePath="/pharmacist" variant="pharmacist" roleLabel="Pharmacist" /> },
       { path: "settings", element: <PharmacistSettings /> },
-      { path: "settings/codes", element: <PharmacistCodeSettings /> },
       { path: "settings/receipts", element: <PharmacistReceiptSettings /> },
       { path: "profile", element: <PharmacistProfile /> },
     ],
@@ -354,8 +350,6 @@ const router = createHashRouter([
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
       { path: "leaves/apply", element: <EmployeeLeaveApply basePath="/lab-technician" variant="pharmacist" roleLabel="Lab Technician" /> },
       { path: "profile", element: <LabTechnicianProfile /> },
-      { path: "settings", element: <LabTechnicianSettings /> },
-      { path: "settings/codes", element: <LabCodeSettings /> },
     ],
   },
   {

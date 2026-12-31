@@ -19,7 +19,8 @@ function parseJson(value, fallback) {
   return JSON.parse(value);
 }
 
-function createPharmacyOrderService(pool, codeSettingsService = null) {
+function createPharmacyOrderService(pool, adminCodeSettingsService = null) {
+  const postLedgerEntry = (executor, payload) => recordExternalLedgerEntry(executor, payload, adminCodeSettingsService);
   async function readOrder(connection, orderId) {
     const [orders] = await connection.execute(
       "SELECT * FROM pharmacy_orders WHERE id = ? LIMIT 1",
@@ -132,7 +133,10 @@ function createPharmacyOrderService(pool, codeSettingsService = null) {
         }
 
         const [users] = await connection.execute(
-          "SELECT username FROM users WHERE id = ? LIMIT 1",
+          `SELECT u.username, h.hospital_uuid
+           FROM users u
+           LEFT JOIN hospital_branches h ON h.id = u.hospital_id
+           WHERE u.id = ? LIMIT 1`,
           [actorId],
         );
         if (!users[0]) {
@@ -171,11 +175,11 @@ function createPharmacyOrderService(pool, codeSettingsService = null) {
         }
 
         const id = randomUUID();
-        const invoiceNumber = codeSettingsService
-          ? await codeSettingsService.generateNextCode(
+        const invoiceNumber = adminCodeSettingsService && users[0].hospital_uuid
+          ? await adminCodeSettingsService.generateNextCode(
             connection,
-            { id: actorId, user_id: actorUserId },
-            "billing",
+            users[0].hospital_uuid,
+            "pharmacy_order",
             { table: "pharmacy_orders", column: "invoice_number" },
           )
           : `INV-${id.toUpperCase()}`;
@@ -360,7 +364,7 @@ function createPharmacyOrderService(pool, codeSettingsService = null) {
           );
           const hospital = await resolvePharmacistHospital(connection, order.pharmacist_id);
           if (hospital) {
-            await recordExternalLedgerEntry(connection, {
+            await postLedgerEntry(connection, {
               hospitalId: hospital.id,
               hospitalName: hospital.name,
               sourceModule: "pharmacist",
@@ -431,7 +435,7 @@ function createPharmacyOrderService(pool, codeSettingsService = null) {
         );
         const hospital = await resolvePharmacistHospital(connection, order.pharmacist_id);
         if (hospital) {
-          await recordExternalLedgerEntry(connection, {
+          await postLedgerEntry(connection, {
             hospitalId: hospital.id,
             hospitalName: hospital.name,
             sourceModule: "pharmacist",

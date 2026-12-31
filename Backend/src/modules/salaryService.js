@@ -45,6 +45,7 @@ function serializeSalaryRow(row) {
   return {
     id: row.id,
     salary_uuid: row.salary_uuid,
+    salary_code: row.salary_code || "",
     admin_id: row.admin_id,
     hospital_id: row.hospital_id || null,
     hospital_name: row.hospital_name || "",
@@ -86,7 +87,7 @@ function serializeSalaryRow(row) {
   };
 }
 
-function createSalaryService(pool) {
+function createSalaryService(pool, adminCodeSettingsService = null) {
   async function resolveAdminContext(auth) {
     const role = String(auth?.role || "").toLowerCase();
     if (!["admin", "superadmin"].includes(role)) {
@@ -318,6 +319,14 @@ function createSalaryService(pool) {
 
         const employeeName = `${employee.first_name || ""} ${employee.last_name || ""}`.trim() || "Employee";
         const employeeCode = employee.employee_code || "";
+        const salaryCode = adminCodeSettingsService && context.hospitalId
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            context.hospitalId,
+            "salary",
+            { table: "hospital_employee_salaries", column: "salary_code" },
+          )
+          : buildCode("SAL");
         const partyLabel = employeeCode ? `${employeeName} (${employeeCode})` : employeeName;
         const monthLabel = new Date(Date.UTC(year, month - 1, 1)).toLocaleString("en-IN", {
           month: "short",
@@ -328,6 +337,14 @@ function createSalaryService(pool) {
         let expenseId = null;
         if (context.hospitalBranchId) {
           expenseId = randomUUID();
+          const expenseCode = adminCodeSettingsService && context.hospitalId
+            ? await adminCodeSettingsService.generateNextCode(
+              connection,
+              context.hospitalId,
+              "expense",
+              { table: "hospital_expenses", column: "transaction_code" },
+            )
+            : buildCode("SAL");
           await connection.execute(
             `INSERT INTO hospital_expenses (
                id, transaction_code, hospital_id, hospital_name,
@@ -339,7 +356,7 @@ function createSalaryService(pool) {
              ) VALUES (?, ?, ?, ?, 'manual', NULL, ?, 'debit', 'Salary', ?, ?, ?, ?, 'paid', ?, ?, ?, ?, ?)`,
             [
               expenseId,
-              buildCode("SAL"),
+              expenseCode,
               context.hospitalBranchId,
               context.hospitalName || "Hospital",
               `${year}-${String(month).padStart(2, "0")}`,
@@ -358,7 +375,7 @@ function createSalaryService(pool) {
 
         const [result] = await connection.execute(
           `INSERT INTO hospital_employee_salaries (
-             salary_uuid, admin_id, hospital_id, hospital_name,
+             salary_uuid, salary_code, admin_id, hospital_id, hospital_name,
              employee_id, employee_user_id, employee_code, employee_name, employee_role, designation,
              salary_month, salary_year,
              basic_salary, allowances, present_days, half_days, leave_days,
@@ -366,9 +383,10 @@ function createSalaryService(pool) {
              bank_name, account_holder_name, account_number, ifsc_code, upi_id,
              payment_method, payment_date, transaction_reference, notes, expense_id,
              created_by, updated_by
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             randomUUID(),
+            salaryCode,
             context.adminId,
             context.hospitalId,
             context.hospitalName || null,

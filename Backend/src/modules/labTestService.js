@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { labCategoryCodeKey } = require("./adminCodeSettingsService");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { ASSIGNED_TO_DOCTOR, doctorAssignmentValues } = require("./patientAssignment");
@@ -108,6 +109,7 @@ function serializeSampleRecord(row) {
   return {
     id: row.id,
     sampleUuid: row.sample_uuid,
+    reportCode: row.report_code || null,
     hospitalId: Number(row.hospital_id),
     hospitalUuid: row.hospital_uuid || null,
     hospitalName: row.hospital_name || null,
@@ -155,7 +157,8 @@ function serializeSampleRecord(row) {
   };
 }
 
-function createLabTestService(pool, labCodeSettingsService = null) {
+function createLabTestService(pool, adminCodeSettingsService = null) {
+  const postLedgerEntry = (executor, payload) => recordExternalLedgerEntry(executor, payload, adminCodeSettingsService);
   async function getDoctor(executor, actorUserId) {
     const [rows] = await executor.execute(
       `SELECT u.id AS user_db_id, u.user_id, u.hospital_id, u.username,
@@ -1267,6 +1270,14 @@ function createLabTestService(pool, labCodeSettingsService = null) {
             return { error: "Select a valid diagnostic payment method.", status: 400 };
           }
         }
+        const reportCode = adminCodeSettingsService && employee.hospital_uuid
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            employee.hospital_uuid,
+            "lab_report",
+            { table: "lab_sample_records", column: "report_code" },
+          )
+          : null;
         const filename = `${randomUUID()}.pdf`;
         await fs.mkdir(PRIVATE_REPORT_DIRECTORY, { recursive: true });
         reportPath = path.join(PRIVATE_REPORT_DIRECTORY, filename);
@@ -1274,7 +1285,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         const paymentDate = isDiagnostic ? nowDateTime() : null;
         await connection.execute(
           `UPDATE lab_sample_records
-           SET            report_file = ?, report_result_summary = ?, result_date = ?,
+           SET report_code = ?, report_file = ?, report_result_summary = ?, result_date = ?,
                report_amount = COALESCE(?, report_amount),
                payment_status = COALESCE(?, payment_status),
                amount_paid = COALESCE(?, amount_paid),
@@ -1291,6 +1302,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                updated_by = ?
            WHERE id = ? AND hospital_id = ?`,
           [
+            reportCode,
             filename,
             summary || null,
             resultDate,
@@ -1309,7 +1321,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           ],
         );
         if (isDiagnostic) {
-          const ledgerEntry = await recordExternalLedgerEntry(connection, {
+          const ledgerEntry = await postLedgerEntry(connection, {
             hospitalId: employee.hospital_id,
             hospitalName: item.hospital_name,
             sourceModule: "lab_technician",
@@ -1429,9 +1441,17 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         await fs.writeFile(reportPath, file.buffer, { flag: "wx" });
 
         for (const item of items) {
+          const reportCode = adminCodeSettingsService && employee.hospital_uuid
+            ? await adminCodeSettingsService.generateNextCode(
+              connection,
+              employee.hospital_uuid,
+              "lab_report",
+              { table: "lab_sample_records", column: "report_code" },
+            )
+            : null;
           await connection.execute(
             `UPDATE lab_sample_records
-             SET report_file = ?, report_result_summary = ?, result_date = ?,
+             SET report_code = ?, report_file = ?, report_result_summary = ?, result_date = ?,
                  report_uploaded_by = ?, report_uploaded_by_employee_id = ?,
                  report_uploaded_at = CURRENT_TIMESTAMP, doctor_review_status = 'Pending',
                  doctor_comments = NULL, reviewed_by = NULL, reviewed_at = NULL,
@@ -1440,6 +1460,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                  updated_by = ?
              WHERE id = ? AND hospital_id = ?`,
             [
+              reportCode,
               filename,
               summary || null,
               resultDate,
@@ -1665,6 +1686,17 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           transactionStarted = false;
           return { error: "Assigned lab test record was not found.", status: 404 };
         }
+        if (containerId === "AUTO") {
+          if (!adminCodeSettingsService?.generateNextCode || !employee.hospital_uuid) {
+            throw new Error("Admin lab test code generation is not configured for this hospital.");
+          }
+          containerId = await adminCodeSettingsService.generateNextCode(
+            connection,
+            employee.hospital_uuid,
+            `lab_sample_${labCategoryCodeKey(item.sample_type)}`,
+            { table: "lab_sample_records", column: "container_id" },
+          );
+        }
 
         const effectivePaid = paymentStatus === "Paid" && reportAmount !== null && amountPaid <= 0
           ? reportAmount
@@ -1674,7 +1706,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         let financePosted = Boolean(existingSample[0]?.finance_posted);
         if (!financePosted && effectivePaid > 0 && typeof recordExternalLedgerEntry === "function") {
           try {
-            await recordExternalLedgerEntry(connection, {
+            await postLedgerEntry(connection, {
               hospitalId: item.hospital_id,
               hospitalName: item.hospital_name || "Hospital",
               sourceModule: "lab_technician",
@@ -1837,7 +1869,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         let financePosted = Boolean(samples[0].finance_posted);
         if (!financePosted && reportAmount !== null && reportAmount > 0 && typeof recordExternalLedgerEntry === "function") {
           try {
-            await recordExternalLedgerEntry(connection, {
+            await postLedgerEntry(connection, {
               hospitalId: item.hospital_id,
               hospitalName: samples[0].hospital_name || "Hospital",
               sourceModule: "lab_technician",
@@ -2055,7 +2087,7 @@ function createLabTestService(pool, labCodeSettingsService = null) {
         let financePosted = Boolean(sample.finance_posted);
         if (!financePosted && effectivePaid > 0 && typeof recordExternalLedgerEntry === "function") {
           try {
-            await recordExternalLedgerEntry(connection, {
+            await postLedgerEntry(connection, {
               hospitalId: sample.hospital_id,
               hospitalName: sample.hospital_name || "Hospital",
               sourceModule: "lab_technician",

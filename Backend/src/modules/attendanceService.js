@@ -65,6 +65,7 @@ function serializeAttendanceRow(row) {
   return {
     id: row.id,
     attendance_uuid: row.attendance_uuid,
+    attendance_code: row.attendance_code || "",
     admin_id: row.admin_id,
     hospital_id: row.hospital_id ? Number(row.hospital_id) : null,
     employee_user_id: row.employee_user_id ? Number(row.employee_user_id) : null,
@@ -93,7 +94,7 @@ function serializeAttendanceRow(row) {
   };
 }
 
-function createAttendanceService(pool) {
+function createAttendanceService(pool, adminCodeSettingsService = null) {
   async function getBranchLocation(hospitalId, adminId = null) {
     const parseCoordsFromSettings = (settingsRaw) => {
       const stored = settingsRaw ? safeJson(settingsRaw, {}) : {};
@@ -439,42 +440,64 @@ function createAttendanceService(pool) {
       };
     }
 
-    await pool.execute(
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [branches] = context.hospitalId
+        ? await connection.execute("SELECT hospital_uuid FROM hospital_branches WHERE id = ? LIMIT 1", [context.hospitalId])
+        : [[]];
+      const attendanceCode = adminCodeSettingsService && branches[0]?.hospital_uuid && !context.isSuperAdmin
+        ? await adminCodeSettingsService.generateNextCode(
+          connection,
+          branches[0].hospital_uuid,
+          "attendance",
+          { table: "hospital_attendance", column: "attendance_code" },
+        )
+        : null;
+      await connection.execute(
       `INSERT INTO hospital_attendance (
-         attendance_uuid, admin_id, hospital_id, employee_user_id,
+         attendance_uuid, attendance_code, admin_id, hospital_id, employee_user_id,
          employee_id, employee_code, employee_name, employee_role,
          attendance_date, month, year,
          check_in_time, check_out_time, break_start_time, break_end_time,
          working_hours, late_entry, early_exit, overtime,
          attendance_status, location, notes, created_by, updated_by
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        randomUUID(),
-        context.adminId,
-        context.hospitalId,
-        target.employee_user_id,
-        target.employee_id,
-        target.employee_code || null,
-        target.employee_name,
-        target.employee_role || null,
-        attendanceDate,
-        month,
-        year,
-        data.check_in_time ?? null,
-        data.check_out_time ?? null,
-        data.break_start_time ?? null,
-        data.break_end_time ?? null,
-        computed.working_hours,
-        computed.late_entry,
-        computed.early_exit,
-        computed.overtime,
-        finalStatus,
-        data.location || null,
-        data.notes || null,
-        context.actorId,
-        context.actorId,
-      ],
-    );
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          randomUUID(),
+          attendanceCode,
+          context.adminId,
+          context.hospitalId,
+          target.employee_user_id,
+          target.employee_id,
+          target.employee_code || null,
+          target.employee_name,
+          target.employee_role || null,
+          attendanceDate,
+          month,
+          year,
+          data.check_in_time ?? null,
+          data.check_out_time ?? null,
+          data.break_start_time ?? null,
+          data.break_end_time ?? null,
+          computed.working_hours,
+          computed.late_entry,
+          computed.early_exit,
+          computed.overtime,
+          finalStatus,
+          data.location || null,
+          data.notes || null,
+          context.actorId,
+          context.actorId,
+        ],
+      );
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
 
     return {
       isNew: true,

@@ -15,7 +15,7 @@ function error(message, status = 400) {
   return value;
 }
 
-function createLeaveManagementService(pool) {
+function createLeaveManagementService(pool, adminCodeSettingsService = null) {
   async function resolveActor(auth) {
     const [rows] = await pool.execute(
       "SELECT id, user_id, username, role, hospital_id FROM users WHERE id = ? LIMIT 1",
@@ -162,24 +162,53 @@ function createLeaveManagementService(pool) {
       if (seen.has(leaveType.toLowerCase())) throw error(`Duplicate leave type: ${leaveType}`, 400);
       seen.add(leaveType.toLowerCase());
       if (!Number.isFinite(maxDays) || maxDays < 0) throw error(`Invalid maximum days for ${leaveType}.`, 400);
-      return [
-        actor.hospitalId, employees[0].hospital_uuid, employees[0].hospital_name,
-        actor.userId, actor.name, employeeId, employees[0].employee_uuid, employeeName,
-        leaveType, maxDays, Number(item.is_active) === 0 ? 0 : 1, actor.userId, actor.userId,
-      ];
+      return {
+        leaveType,
+        maxDays,
+        active: Number(item.is_active) === 0 ? 0 : 1,
+      };
     });
 
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
+      await connection.execute(
+        "SELECT id FROM hospital_branches WHERE id = ? LIMIT 1 FOR UPDATE",
+        [actor.hospitalId],
+      );
+      const settingsRows = [];
+      for (const setting of settings) {
+        const [existingCodes] = await connection.execute(
+          `SELECT leave_type_code FROM employee_leave_settings
+           WHERE hospital_id = ? AND leave_type = ? AND leave_type_code IS NOT NULL
+           LIMIT 1 FOR UPDATE`,
+          [actor.hospitalId, setting.leaveType],
+        );
+        const leaveTypeCode = existingCodes[0]?.leave_type_code || (
+          adminCodeSettingsService && employees[0].hospital_uuid
+            ? await adminCodeSettingsService.generateNextCode(
+              connection,
+              employees[0].hospital_uuid,
+              "leave_type",
+              { table: "employee_leave_settings", column: "leave_type_code" },
+            )
+            : null
+        );
+        settingsRows.push([
+          actor.hospitalId, employees[0].hospital_uuid, employees[0].hospital_name,
+          actor.userId, actor.name, employeeId, employees[0].employee_uuid, employeeName,
+          setting.leaveType, leaveTypeCode, setting.maxDays, setting.active, actor.userId, actor.userId,
+        ]);
+      }
       await connection.execute("DELETE FROM employee_leave_settings WHERE hospital_id = ? AND employee_id = ?", [actor.hospitalId, employeeId]);
-      if (settings.length) {
+      if (settingsRows.length) {
         await connection.query(
           `INSERT INTO employee_leave_settings
            (hospital_id, hospital_uuid, hospital_name, admin_uuid, admin_name,
-            employee_id, employee_uuid, employee_name, leave_type, max_days, is_active, created_by, updated_by)
+            employee_id, employee_uuid, employee_name, leave_type, leave_type_code,
+            max_days, is_active, created_by, updated_by)
            VALUES ?`,
-          [settings],
+          [settingsRows],
         );
       }
       await connection.commit();
@@ -263,20 +292,38 @@ function createLeaveManagementService(pool) {
     if (noOfDays > remaining) throw error(`${leaveType} limit exceeded. Remaining days: ${remaining}.`, 400);
 
     const actor = await resolveActor(auth);
-    const [result] = await pool.execute(
-      `INSERT INTO employee_leaves
-       (hospital_id, hospital_uuid, hospital_name, admin_uuid, admin_name,
-        employee_id, employee_uuid, employee_name, leave_type, from_date, to_date,
-        no_of_days, day_type, half_day_type, reason, status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)`,
-      [employee.hospitalId, employee.hospitalUuid, employee.hospitalName,
-       settings[0].admin_uuid, settings[0].admin_name,
-       employee.id, employee.employeeUuid, employee.name, leaveType, fromDate,
-       dayType === "Half Day" ? fromDate : toDate, noOfDays, dayType,
-       dayType === "Half Day" ? halfDayType : null, reason, actor.userId],
-    );
-    const [rows] = await pool.execute("SELECT * FROM employee_leaves WHERE id = ? LIMIT 1", [result.insertId]);
-    return rows[0];
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const leaveCode = adminCodeSettingsService && employee.hospitalUuid
+        ? await adminCodeSettingsService.generateNextCode(
+          connection,
+          employee.hospitalUuid,
+          "leave",
+          { table: "employee_leaves", column: "leave_code" },
+        )
+        : null;
+      const [result] = await connection.execute(
+        `INSERT INTO employee_leaves
+         (leave_code, hospital_id, hospital_uuid, hospital_name, admin_uuid, admin_name,
+          employee_id, employee_uuid, employee_name, leave_type, from_date, to_date,
+          no_of_days, day_type, half_day_type, reason, status, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)`,
+        [leaveCode, employee.hospitalId, employee.hospitalUuid, employee.hospitalName,
+         settings[0].admin_uuid, settings[0].admin_name,
+         employee.id, employee.employeeUuid, employee.name, leaveType, fromDate,
+         dayType === "Half Day" ? fromDate : toDate, noOfDays, dayType,
+         dayType === "Half Day" ? halfDayType : null, reason, actor.userId],
+      );
+      const [rows] = await connection.execute("SELECT * FROM employee_leaves WHERE id = ? LIMIT 1", [result.insertId]);
+      await connection.commit();
+      return rows[0];
+    } catch (value) {
+      await connection.rollback();
+      throw value;
+    } finally {
+      connection.release();
+    }
   }
 
   async function updateStatus(auth, leaveId, body) {

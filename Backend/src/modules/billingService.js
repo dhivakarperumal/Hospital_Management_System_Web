@@ -289,7 +289,7 @@ function normalizePayment(payment, maxCents) {
   };
 }
 
-function createBillingService(pool) {
+function createBillingService(pool, adminCodeSettingsService = null) {
   const billJsonColumns = new Set(["payments", "refunds", "audit_logs"]);
 
   async function readBillArray(executor, billId, column) {
@@ -522,6 +522,19 @@ function createBillingService(pool) {
   }
 
   async function allocateInvoiceNumber(executor, branchId) {
+    if (adminCodeSettingsService) {
+      const [branches] = await executor.execute(
+        "SELECT hospital_uuid FROM hospital_branches WHERE id = ? LIMIT 1",
+        [branchId],
+      );
+      if (!branches[0]?.hospital_uuid) throw httpError(404, "The billing hospital could not be found.");
+      return adminCodeSettingsService.generateNextCode(
+        executor,
+        branches[0].hospital_uuid,
+        "billing",
+        { table: "billing_bills", column: "invoice_number" },
+      );
+    }
     const year = new Date().getFullYear();
     await executor.execute(
       `INSERT INTO billing_sequences (hospital_id, branch_id, sequence_year, last_number)

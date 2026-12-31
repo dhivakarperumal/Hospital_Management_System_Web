@@ -1,4 +1,4 @@
-function createLabCodeSettingsController(service) {
+function createAdminCodeSettingsController(service) {
   return {
     async get(request, response, next) {
       try {
@@ -18,4 +18,4 @@ function createLabCodeSettingsController(service) {
   };
 }
 
-module.exports = { createLabCodeSettingsController };
+module.exports = { createAdminCodeSettingsController };

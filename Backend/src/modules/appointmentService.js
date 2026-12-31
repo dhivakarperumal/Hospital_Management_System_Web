@@ -112,7 +112,8 @@ function validateAppointment(body) {
   };
 }
 
-function createAppointmentService(pool) {
+function createAppointmentService(pool, adminCodeSettingsService = null) {
+  const postLedgerEntry = (executor, payload) => recordExternalLedgerEntry(executor, payload, adminCodeSettingsService);
   async function getActor(actorUserId) {
     const [rows] = await pool.execute(
       "SELECT id, user_id, hospital_id FROM users WHERE user_id = ? LIMIT 1",
@@ -133,7 +134,7 @@ function createAppointmentService(pool) {
 
   async function getBranch(executor, hospitalId) {
     const [rows] = await executor.execute(
-      "SELECT id, shop_name, departments, working_days, opening_time, closing_time FROM hospital_branches WHERE id = ? LIMIT 1",
+      "SELECT id, hospital_uuid, shop_name, departments, working_days, opening_time, closing_time FROM hospital_branches WHERE id = ? LIMIT 1",
       [hospitalId],
     );
     if (!rows[0]) {
@@ -152,7 +153,7 @@ function createAppointmentService(pool) {
       throw error;
     }
     const [rows] = await executor.execute(
-      `SELECT id, shop_name, departments, working_days, opening_time, closing_time
+      `SELECT id, hospital_uuid, shop_name, departments, working_days, opening_time, closing_time
        FROM hospital_branches
        WHERE id = ? AND status = 'active' AND approval_status = 'approved'
        LIMIT 1`,
@@ -387,7 +388,7 @@ function createAppointmentService(pool) {
       );
       const meta = metaRows[0];
       if (meta?.hospital_id) {
-        await recordExternalLedgerEntry(executor, {
+        await postLedgerEntry(executor, {
           hospitalId: meta.hospital_id,
           hospitalName: meta.hospital_name,
           sourceModule: "doctor",
@@ -662,7 +663,14 @@ function createAppointmentService(pool) {
             ],
           );
           const patientId = Number(patientResult.insertId);
-          const patientCode = `PAT${String(patientId).padStart(5, "0")}`;
+          const patientCode = adminCodeSettingsService
+            ? await adminCodeSettingsService.generateNextCode(
+              connection,
+              branch.hospital_uuid,
+              "patient",
+              { table: "patients", column: "patient_code" },
+            )
+            : `PAT${String(patientId).padStart(5, "0")}`;
           const receiptNumber = `RCT${String(patientId).padStart(3, "0")}`;
           const finalPatientData = {
             ...patientData,
@@ -684,11 +692,20 @@ function createAppointmentService(pool) {
           };
         }
 
-        const [[sequence]] = await connection.execute(
-          "SELECT COALESCE(MAX(CAST(SUBSTRING(appointment_code, 4) AS UNSIGNED)), 0) + 1 AS next_code FROM appointments WHERE hospital_id = ?",
-          [hospitalId],
-        );
-        const appointmentCode = `APT${String(sequence.next_code).padStart(6, "0")}`;
+        const appointmentCode = adminCodeSettingsService
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            branch.hospital_uuid,
+            "appointment",
+            { table: "appointments", column: "appointment_code" },
+          )
+          : await (async () => {
+            const [[sequence]] = await connection.execute(
+              "SELECT COALESCE(MAX(CAST(SUBSTRING(appointment_code, 4) AS UNSIGNED)), 0) + 1 AS next_code FROM appointments WHERE hospital_id = ?",
+              [hospitalId],
+            );
+            return `APT${String(sequence.next_code).padStart(6, "0")}`;
+          })();
         const fields = {
           appointment_code: appointmentCode,
           hospital_id: hospitalId,
@@ -979,11 +996,20 @@ function createAppointmentService(pool) {
           error.status = 409;
           throw error;
         }
-        const [[sequence]] = await connection.execute(
-          "SELECT COALESCE(MAX(CAST(SUBSTRING(appointment_code, 4) AS UNSIGNED)), 0) + 1 AS next_code FROM appointments WHERE hospital_id = ?",
-          [actor.hospital_id],
-        );
-        const code = `APT${String(sequence.next_code).padStart(6, "0")}`;
+        const code = adminCodeSettingsService
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            branch.hospital_uuid,
+            "appointment",
+            { table: "appointments", column: "appointment_code" },
+          )
+          : await (async () => {
+            const [[sequence]] = await connection.execute(
+              "SELECT COALESCE(MAX(CAST(SUBSTRING(appointment_code, 4) AS UNSIGNED)), 0) + 1 AS next_code FROM appointments WHERE hospital_id = ?",
+              [actor.hospital_id],
+            );
+            return `APT${String(sequence.next_code).padStart(6, "0")}`;
+          })();
         const status = "Booked";
         const total = Math.max(0, appointment.consultationFee - appointment.discount + appointment.tax);
         const paymentStatus = appointment.paymentStatus;

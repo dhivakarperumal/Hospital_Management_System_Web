@@ -1,6 +1,6 @@
 const { randomUUID } = require("node:crypto");
 
-function createMedicineTypeService(pool, codeSettingsService = null) {
+function createMedicineTypeService(pool, adminCodeSettingsService = null) {
   function createServiceError(message, status) {
     const error = new Error(message);
     error.status = status;
@@ -28,11 +28,17 @@ function createMedicineTypeService(pool, codeSettingsService = null) {
           throw createServiceError("A medicine type with this name already exists.", 409);
         }
         const id = randomUUID();
-        const typeCode = codeSettingsService
-          ? await codeSettingsService.generateNextCode(
+        const [hospitalRows] = await connection.execute(
+          `SELECT h.hospital_uuid FROM users u
+           LEFT JOIN hospital_branches h ON h.id = u.hospital_id
+           WHERE u.user_id = ? LIMIT 1`,
+          [actorUserId],
+        );
+        const typeCode = adminCodeSettingsService && hospitalRows[0]?.hospital_uuid
+          ? await adminCodeSettingsService.generateNextCode(
             connection,
-            { id: superadminId, user_id: actorUserId },
-            "medicineType",
+            hospitalRows[0].hospital_uuid,
+            "medicine_type",
             { table: "medicine_type", column: "type_code" },
           )
           : `MT-${id.toUpperCase()}`;

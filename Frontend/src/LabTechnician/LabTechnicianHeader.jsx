@@ -7,7 +7,6 @@ import {
   Maximize,
   Menu,
   Search,
-  Settings,
   UserRound,
   X,
 } from "lucide-react";
@@ -28,8 +27,6 @@ const pageNames = {
   "/lab-technician/diagnostics/xray": "X-ray",
   "/lab-technician/attendance/summary": "Attendance Summary",
   "/lab-technician/profile": "Profile",
-  "/lab-technician/settings": "Settings",
-  "/lab-technician/settings/codes": "Lab Code Settings",
 };
 
 export default function LabTechnicianHeader({ onMenuClick }) {
@@ -232,14 +229,6 @@ export default function LabTechnicianHeader({ onMenuClick }) {
                   >
                     <UserRound className="superadmin-header-accent-text h-4 w-4" />
                     Profile
-                  </Link>
-                  <Link
-                    className="superadmin-header-theme-hover superadmin-header-theme-link flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition"
-                    onClick={() => setIsProfileMenuOpen(false)}
-                    to="/lab-technician/settings"
-                  >
-                    <Settings className="superadmin-header-accent-text h-4 w-4" />
-                    Settings
                   </Link>
                   <button
                     className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-rose-500 transition hover:bg-rose-50 hover:text-rose-600"

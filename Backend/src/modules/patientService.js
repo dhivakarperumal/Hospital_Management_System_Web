@@ -126,7 +126,7 @@ async function resolveDoctorAssignment(executor, hospitalId, body) {
   return { doctorId: String(doctors[0].id), doctorName: String(doctors[0].name).trim() };
 }
 
-function createPatientService(pool) {
+function createPatientService(pool, adminCodeSettingsService = null) {
   return {
     async create(body, actorUserId, forcedDoctorAssignment = null) {
       const validationError = validatePatient(body);
@@ -257,7 +257,14 @@ function createPatientService(pool) {
         );
 
         const patientId = Number(result.insertId);
-        const patientCode = `PAT${String(patientId).padStart(5, "0")}`;
+        const patientCode = adminCodeSettingsService && users[0].hospital_uuid
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            users[0].hospital_uuid,
+            "patient",
+            { table: "patients", column: "patient_code" },
+          )
+          : `PAT${String(patientId).padStart(5, "0")}`;
         const receiptNumber = `RCT${String(patientId).padStart(3, "0")}`;
         const finalPatientData = {
           ...patientData,
