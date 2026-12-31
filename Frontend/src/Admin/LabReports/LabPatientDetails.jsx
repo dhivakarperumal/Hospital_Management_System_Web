@@ -16,6 +16,20 @@ import { useNavigate, useParams } from "react-router-dom";
 import api from "../../api";
 
 const dateLabel = (value) => value ? new Date(value).toLocaleString("en-IN") : "—";
+const tableDateLabel = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  let hours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const period = hours >= 12 ? "PM" : "AM";
+  hours %= 12;
+  if (hours === 0) hours = 12;
+  return `${day}/${month}/${year}, ${hours}:${minutes} ${period}`;
+};
 const dateOnlyLabel = (value) => value ? new Date(value).toLocaleDateString("en-IN") : "—";
 const valueLabel = (value) => value === null || value === undefined || value === "" ? "—" : String(value);
 const patientName = (patient) => [patient?.firstName, patient?.middleName, patient?.lastName].filter(Boolean).join(" ").trim() || "Unnamed patient";
@@ -109,6 +123,71 @@ function TestCard({ item, onView, onReport }) {
         </div>
       </div>
     </article>
+  );
+}
+
+function TestTable({ items, onView, onReport }) {
+  return (
+    <div className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.22)]">
+      <div className="overflow-x-auto overscroll-x-contain">
+        <table className="w-full min-w-[980px] table-auto border-separate border-spacing-0 text-left text-sm">
+          <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
+            <tr>
+              <th scope="col" className="px-4 py-4">Test</th>
+              <th scope="col" className="px-4 py-4">Status</th>
+              <th scope="col" className="px-4 py-4">Doctor</th>
+              <th scope="col" className="px-4 py-4">Lab Technician</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-4">Assigned / Result Date</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-4">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr className="superadmin-table-row group/row transition-colors" key={item.id}>
+                <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                  <p className="superadmin-heading font-extrabold">{item.testName || "Lab test"}</p>
+                  <p className="superadmin-text-muted mt-0.5 text-xs">{item.sampleType || "—"} · {item.department || "—"}</p>
+                </td>
+                <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                  <span className="superadmin-badge-warning inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold">{item.status || "—"}</span>
+                  <p className="superadmin-text-muted mt-1 text-[10px]">{item.priority || "Normal"} priority</p>
+                </td>
+                <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                  <p className="superadmin-heading text-xs font-semibold">{item.doctorName || "—"}</p>
+                  <p className="superadmin-text-muted mt-0.5 font-mono text-[10px]">{item.doctorId || "—"}</p>
+                </td>
+                <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                  <p className="superadmin-heading text-xs font-semibold">{item.labTechnicianName || "—"}</p>
+                  <p className="superadmin-text-muted mt-0.5 font-mono text-[10px]">{item.labTechnicianId || "—"}</p>
+                </td>
+                <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                  <p className="superadmin-text-body text-xs font-semibold">
+                    <span className="block text-[10px] uppercase text-slate-500">Assigned</span>
+                    {tableDateLabel(item.assignedAt)}
+                  </p>
+                  <p className="superadmin-text-body mt-1 text-xs font-semibold">
+                    <span className="block text-[10px] uppercase text-slate-500">Result</span>
+                    {tableDateLabel(item.resultDate)}
+                  </p>
+                </td>
+                <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                  <div className="superadmin-shop-view-shell inline-flex items-center gap-1 rounded-xl border p-1">
+                    {item.reportId && (
+                      <button className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition" onClick={() => onReport(item.id)} title="Open report" type="button">
+                        <FileText size={15} />
+                      </button>
+                    )}
+                    <button className="superadmin-table-action cursor-pointer rounded-lg border-0 p-2 transition" onClick={() => onView(item)} title="View test details" type="button">
+                      <Eye size={15} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -267,7 +346,7 @@ export default function AdminLabPatientDetails() {
                   {activeTabInfo && <span className="superadmin-profile-code-icon flex h-10 w-10 items-center justify-center rounded-xl"><activeTabInfo.icon size={18} /></span>}
                   <div><h2 className="superadmin-heading text-lg font-black">{activeTabInfo?.label}</h2><p className="superadmin-text-muted text-xs">{activeTab === "reports" ? "Only tests with uploaded reports." : `All ${activeTabInfo?.label || "lab"} assignments for this patient.`}</p></div>
                 </div>
-                {activeItems.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{activeItems.map((item) => <TestCard item={item} key={item.id} onReport={openReport} onView={setSelectedTest} />)}</div> : <p className="superadmin-dashboard-section rounded-2xl border py-12 text-center text-sm text-slate-500">{activeTab === "reports" ? "No uploaded reports found." : `No ${activeTabInfo?.label || "lab"} assignments found.`}</p>}
+                {activeItems.length ? <TestTable items={activeItems} onReport={openReport} onView={setSelectedTest} /> : <p className="superadmin-dashboard-section rounded-2xl border py-12 text-center text-sm text-slate-500">{activeTab === "reports" ? "No uploaded reports found." : `No ${activeTabInfo?.label || "lab"} assignments found.`}</p>}
               </div>
             )}
           </section>
