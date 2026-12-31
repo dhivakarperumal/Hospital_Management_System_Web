@@ -126,10 +126,11 @@ export default function PaymentHistoryTable({
               className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
             >
               <option value="all">All Methods</option>
-              <option value="UPI">UPI</option>
-              <option value="Net Banking">Net Banking</option>
-              <option value="Card">Credit / Debit Card</option>
-              <option value="Cash">Cash / Offline</option>
+              <option value="upi">UPI</option>
+              <option value="razorpay">Razorpay</option>
+              <option value="bank">Net Banking</option>
+              <option value="card">Credit / Debit Card</option>
+              <option value="cash">Cash / Offline</option>
             </CustomSelect>
           </div>
         </div>

@@ -124,6 +124,13 @@ function sanitizePositiveInt(value, fallback, max = 100) {
   return Math.min(num, max);
 }
 
+function percentageChange(current, previous) {
+  const currentValue = Number(current) || 0;
+  const previousValue = Number(previous) || 0;
+  if (previousValue === 0) return currentValue > 0 ? 100 : 0;
+  return Number((((currentValue - previousValue) / previousValue) * 100).toFixed(1));
+}
+
 function mapPaymentRow(row, todayStr) {
   const hasPaymentRecord = Boolean(row.payment_row_id);
   const startDate = normalizeDateOnly(row.subscription_start_date);
@@ -207,6 +214,21 @@ function createPaymentService(pool) {
         `SELECT
            COUNT(*) AS totalPayments,
            COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN amount ELSE 0 END), 0) AS totalAmountCollected,
+           COALESCE(SUM(CASE WHEN payment_status = 'paid'
+             AND DATE(COALESCE(verified_at, created_at)) = CURRENT_DATE THEN amount ELSE 0 END), 0) AS todayRevenue,
+           COALESCE(SUM(CASE WHEN payment_status = 'paid'
+             AND DATE(COALESCE(verified_at, created_at)) = DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY) THEN amount ELSE 0 END), 0) AS yesterdayRevenue,
+           COALESCE(SUM(CASE WHEN payment_status = 'paid'
+             AND YEAR(COALESCE(verified_at, created_at)) = YEAR(CURRENT_DATE)
+             AND MONTH(COALESCE(verified_at, created_at)) = MONTH(CURRENT_DATE) THEN amount ELSE 0 END), 0) AS thisMonthRevenue,
+           COALESCE(SUM(CASE WHEN payment_status = 'paid'
+             AND YEAR(COALESCE(verified_at, created_at)) = YEAR(DATE_SUB(CURRENT_DATE, INTERVAL 1 MONTH))
+             AND MONTH(COALESCE(verified_at, created_at)) = MONTH(DATE_SUB(CURRENT_DATE, INTERVAL 1 MONTH)) THEN amount ELSE 0 END), 0) AS lastMonthRevenue,
+           COALESCE(SUM(CASE WHEN payment_status = 'paid'
+             AND YEAR(COALESCE(verified_at, created_at)) = YEAR(CURRENT_DATE) THEN amount ELSE 0 END), 0) AS thisYearRevenue,
+           COALESCE(SUM(CASE WHEN payment_status = 'paid'
+             AND YEAR(COALESCE(verified_at, created_at)) = YEAR(DATE_SUB(CURRENT_DATE, INTERVAL 1 YEAR)) THEN amount ELSE 0 END), 0) AS lastYearRevenue,
+           COALESCE(SUM(payment_status = 'paid'), 0) AS paidTransactions,
            COALESCE(SUM(CASE WHEN payment_status IN ('pending') THEN 1 ELSE 0 END), 0) AS pendingPaymentsCount,
            COALESCE(SUM(CASE WHEN payment_status IN ('pending') THEN amount ELSE 0 END), 0) AS pendingPaymentsAmount,
            COALESCE(SUM(CASE WHEN payment_status = 'failed' THEN 1 ELSE 0 END), 0) AS failedPaymentsCount,
@@ -215,9 +237,52 @@ function createPaymentService(pool) {
            COALESCE(SUM(CASE WHEN payment_status = 'refunded' THEN amount ELSE 0 END), 0) AS refundedPaymentsAmount
          FROM hospital_subscription_payments`,
       );
+      const [[activeRow]] = await pool.execute(
+        "SELECT COUNT(*) AS activeSubscribers FROM hospital_branches WHERE subscription_status = 'active'",
+      );
+      const [planRows] = await pool.execute(
+        `SELECT
+           p.id AS planId,
+           p.plan_name AS planName,
+           p.monthly_price AS monthlyPrice,
+           COALESCE(subs.subscribersCount, 0) AS subscribersCount,
+           COALESCE(subs.activeSubscriptions, 0) AS activeSubscriptions,
+           COALESCE(subs.expiredSubscriptions, 0) AS expiredSubscriptions,
+           COALESCE(revenue.totalRevenue, 0) AS totalRevenue
+         FROM subscription_plans p
+         LEFT JOIN (
+           SELECT
+             plan_id,
+             COUNT(*) AS subscribersCount,
+             SUM(subscription_status = 'active') AS activeSubscriptions,
+             SUM(subscription_status = 'expired' OR subscription_end_date < CURRENT_DATE) AS expiredSubscriptions
+           FROM hospital_branches
+           GROUP BY plan_id
+         ) subs ON subs.plan_id = p.id
+         LEFT JOIN (
+           SELECT
+             COALESCE(hp.plan_id, h.plan_id) AS plan_id,
+             SUM(CASE WHEN hp.payment_status = 'paid' THEN hp.amount ELSE 0 END) AS totalRevenue
+           FROM hospital_subscription_payments hp
+           INNER JOIN hospital_branches h ON h.id = hp.branch_id
+           GROUP BY COALESCE(hp.plan_id, h.plan_id)
+         ) revenue ON revenue.plan_id = p.id
+         ORDER BY totalRevenue DESC, p.display_order DESC, p.id DESC`,
+      );
+      const totalRevenue = Number(row.totalAmountCollected || 0);
       return {
         totalPayments: Number(row.totalPayments || 0),
-        totalAmountCollected: Number(row.totalAmountCollected || 0),
+        totalAmountCollected: totalRevenue,
+        totalRevenue,
+        totalSubscriptionRevenue: totalRevenue,
+        paidTransactions: Number(row.paidTransactions || 0),
+        todayRevenue: Number(row.todayRevenue || 0),
+        todayGrowth: percentageChange(row.todayRevenue, row.yesterdayRevenue),
+        thisMonthRevenue: Number(row.thisMonthRevenue || 0),
+        monthGrowth: percentageChange(row.thisMonthRevenue, row.lastMonthRevenue),
+        thisYearRevenue: Number(row.thisYearRevenue || 0),
+        yearGrowth: percentageChange(row.thisYearRevenue, row.lastYearRevenue),
+        activeSubscribers: Number(activeRow.activeSubscribers || 0),
         pendingPaymentsCount: Number(row.pendingPaymentsCount || 0),
         pendingPaymentsAmount: Number(row.pendingPaymentsAmount || 0),
         failedPaymentsCount: Number(row.failedPaymentsCount || 0),
@@ -226,6 +291,18 @@ function createPaymentService(pool) {
         refundedPaymentsAmount: Number(row.refundedPaymentsAmount || 0),
         cancelledPaymentsCount: 0,
         cancelledPaymentsAmount: 0,
+        revenueByPlan: planRows.map((plan) => ({
+          planId: Number(plan.planId),
+          planName: plan.planName,
+          monthlyPrice: Number(plan.monthlyPrice || 0),
+          subscribersCount: Number(plan.subscribersCount || 0),
+          activeSubscriptions: Number(plan.activeSubscriptions || 0),
+          expiredSubscriptions: Number(plan.expiredSubscriptions || 0),
+          totalRevenue: Number(plan.totalRevenue || 0),
+          percentageShare: totalRevenue > 0
+            ? Number(((Number(plan.totalRevenue || 0) / totalRevenue) * 100).toFixed(1))
+            : 0,
+        })),
       };
     },
 
@@ -237,6 +314,8 @@ function createPaymentService(pool) {
       planId = "",
       paymentMethod = "",
       paymentDate = "",
+      startDate = "",
+      endDate = "",
       shopType = "all",
       sortBy = "id",
       sortOrder = "DESC",
@@ -346,6 +425,14 @@ function createPaymentService(pool) {
       if (paymentDate && /^\d{4}-\d{2}-\d{2}$/.test(paymentDate)) {
         clauses.push("DATE(COALESCE(hp.verified_at, hp.created_at)) = ?");
         values.push(paymentDate);
+      }
+      if (startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+        clauses.push("DATE(COALESCE(hp.verified_at, hp.created_at)) >= ?");
+        values.push(startDate);
+      }
+      if (endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+        clauses.push("DATE(COALESCE(hp.verified_at, hp.created_at)) <= ?");
+        values.push(endDate);
       }
 
       const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";

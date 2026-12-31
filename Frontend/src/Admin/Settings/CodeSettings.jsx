@@ -309,12 +309,12 @@ const CodeSettings = ({ backTo = "/admin/settings", scope = "admin" }) => {
 
               <div className="superadmin-table-wrapper overflow-x-auto rounded-2xl border">
                 <table className="w-full min-w-[660px] border-separate border-spacing-0 text-left text-sm">
-                  <thead>
-                    <tr className="superadmin-table-header text-[10px] font-extrabold uppercase tracking-[0.12em]">
-                      <th className="rounded-tl-xl border-b px-5 py-4">Record Type</th>
-                      <th className="border-b px-4 py-4">Type Code</th>
-                      <th className="border-b px-4 py-4">Number Length</th>
-                      <th className="rounded-tr-xl border-b px-5 py-4">Live Example</th>
+                  <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.12em]">
+                    <tr>
+                      <th className="rounded-tl-2xl border-b border-white/10 px-5 py-4">Record Type</th>
+                      <th className="border-b border-white/10 px-4 py-4">Type Code</th>
+                      <th className="border-b border-white/10 px-4 py-4">Number Length</th>
+                      <th className="rounded-tr-2xl border-b border-white/10 px-5 py-4">Live Example</th>
                     </tr>
                   </thead>
                   <tbody>

@@ -15,16 +15,16 @@ import { toast } from "react-hot-toast";
 import { formatCurrency } from "../../utils/currency";
 import { printElement } from "./exportUtils";
 
-export default function PaymentInvoiceModal({ paymentId, previewData = null, onClose }) {
+export default function PaymentInvoiceModal({ paymentId, onClose }) {
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(!previewData);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!paymentId || previewData) return undefined;
+    if (!paymentId) return undefined;
     let isMounted = true;
 
     api
-      .get(`/super-admin/revenue-reports/payments/${paymentId}/details`)
+      .get(`/super-admin/payments/${paymentId}`)
       .then((res) => {
         if (isMounted) setData(res.data.data);
       })
@@ -39,7 +39,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
     return () => {
       isMounted = false;
     };
-  }, [onClose, paymentId, previewData]);
+  }, [onClose, paymentId]);
 
   if (!paymentId) return null;
 
@@ -52,7 +52,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
     });
   };
 
-  const p = previewData || data || {};
+  const p = data || {};
   const shop = p.shop || {};
   const sub = p.subscription || {};
 

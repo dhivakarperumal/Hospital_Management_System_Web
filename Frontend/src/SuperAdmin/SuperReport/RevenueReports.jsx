@@ -9,11 +9,9 @@ import {
   FileText,
   Filter,
   RefreshCw,
-  CarFront,
   Layers,
   CreditCard,
   Search,
-  Sparkles,
   ChevronDown
 } from "lucide-react";
 import { toast } from "react-hot-toast";
@@ -21,319 +19,18 @@ import api from "../../api";
 import { formatCompactCurrency, formatCurrency } from "../../utils/currency";
 import RevenueSummaryCards from "./RevenueSummaryCards";
 import RevenueCharts from "./RevenueCharts";
-import ShopRevenueTable from "./ShopRevenueTable";
 import SubscriptionRevenueSection from "./SubscriptionRevenueSection";
 import PaymentHistoryTable from "./PaymentHistoryTable";
-import ShopRevenueModal from "./ShopRevenueModal";
 import PaymentInvoiceModal from "./PaymentInvoiceModal";
-import RevenueComingSoon from "./RevenueComingSoon";
 import { exportToCsv, exportToExcel, printElement } from "./exportUtils";
 
-const DEMO_REVENUE_PLANS = [
-  { id: 1, plan_name: "Starter Clinic" },
-  { id: 2, plan_name: "Pro Mobility" },
-  { id: 3, plan_name: "Enterprise Chauffeur" },
-  { id: 4, plan_name: "7-Day Hospital Trial" }
-];
-
-const DEMO_REVENUE_OVERVIEW = {
-  totalRevenue: 486500,
-  paidTransactions: 42,
-  todayRevenue: 14998,
-  todayGrowth: 18.4,
-  thisMonthRevenue: 118490,
-  monthGrowth: 24.2,
-  thisYearRevenue: 486500,
-  yearGrowth: 36.8,
-  totalSubscriptionRevenue: 486500,
-  activeSubscribers: 42,
-  pendingPaymentsAmount: 8997,
-  pendingPaymentsCount: 3,
-  filteredSummary: null
-};
-
-const DEMO_REVENUE_ANALYTICS = {
-  daily: [
-    { label: "08 Dec", revenue: 11998 },
-    { label: "09 Dec", revenue: 8499 },
-    { label: "10 Dec", revenue: 17997 },
-    { label: "11 Dec", revenue: 5999 },
-    { label: "12 Dec", revenue: 21498 },
-    { label: "13 Dec", revenue: 16499 },
-    { label: "14 Dec", revenue: 24998 },
-    { label: "15 Dec", revenue: 14998 }
-  ],
-  weekly: [
-    { label: "Wk 45", revenue: 64200 },
-    { label: "Wk 46", revenue: 72800 },
-    { label: "Wk 47", revenue: 81400 },
-    { label: "Wk 48", revenue: 93600 },
-    { label: "Wk 49", revenue: 108500 },
-    { label: "Wk 50", revenue: 118490 }
-  ],
-  monthly: [
-    { label: "Jul 2026", revenue: 54000 },
-    { label: "Aug 2026", revenue: 68500 },
-    { label: "Sep 2026", revenue: 74200 },
-    { label: "Oct 2026", revenue: 88900 },
-    { label: "Nov 2026", revenue: 102410 },
-    { label: "Dec 2026", revenue: 118490 }
-  ],
-  yearly: [
-    { label: "2024", revenue: 194000 },
-    { label: "2025", revenue: 355600 },
-    { label: "2026", revenue: 486500 }
-  ],
-  growth: [
-    { label: "Jul 2026", revenue: 54000, growthRate: 9.5 },
-    { label: "Aug 2026", revenue: 68500, growthRate: 26.8 },
-    { label: "Sep 2026", revenue: 74200, growthRate: 8.3 },
-    { label: "Oct 2026", revenue: 88900, growthRate: 19.8 },
-    { label: "Nov 2026", revenue: 102410, growthRate: 15.2 },
-    { label: "Dec 2026", revenue: 118490, growthRate: 15.7 }
-  ]
-};
-
-const DEMO_SUBSCRIPTION_REVENUE = {
-  totalAllRevenue: 486500,
-  items: [
-    {
-      planId: 2,
-      planName: "Pro Mobility",
-      monthlyPrice: 5999,
-      subscribersCount: 22,
-      activeSubscriptions: 20,
-      expiredSubscriptions: 2,
-      totalRevenue: 214500,
-      percentageShare: 44.1
-    },
-    {
-      planId: 3,
-      planName: "Enterprise Chauffeur",
-      monthlyPrice: 149999,
-      subscribersCount: 6,
-      activeSubscriptions: 6,
-      expiredSubscriptions: 0,
-      totalRevenue: 179999,
-      percentageShare: 37.0
-    },
-    {
-      planId: 1,
-      planName: "Starter Clinic",
-      monthlyPrice: 2999,
-      subscribersCount: 16,
-      activeSubscriptions: 14,
-      expiredSubscriptions: 2,
-      totalRevenue: 92001,
-      percentageShare: 18.9
-    },
-    {
-      planId: 4,
-      planName: "7-Day Hospital Trial",
-      monthlyPrice: 0,
-      subscribersCount: 8,
-      activeSubscriptions: 6,
-      expiredSubscriptions: 2,
-      totalRevenue: 0,
-      percentageShare: 0
-    }
-  ]
-};
-
-const DEMO_SHOP_REVENUE = [
-  {
-    sNo: 1,
-    shopId: 103,
-    shopCode: "AG-DRV-103",
-    shopName: "GreenWheel Rentals",
-    ownerName: "Suresh Babu",
-    mobile: "9790112244",
-    email: "hello@greenwheel.in",
-    gst: "33AAACG7890L1Z5",
-    address: "110 Avinashi Road, Peelamedu",
-    city: "Coimbatore",
-    state: "Tamil Nadu",
-    planId: 3,
-    planName: "Enterprise Chauffeur",
-    subscriptionDuration: "lifetime",
-    totalAmount: 149999,
-    paidAmount: 149999,
-    pendingAmount: 0,
-    paymentStatus: "paid",
-    lastPaymentDate: "2026-11-01T11:45:00.000Z"
-  },
-  {
-    sNo: 2,
-    shopId: 101,
-    shopCode: "AG-DRV-101",
-    shopName: "MetroRide Mobility Pvt Ltd",
-    ownerName: "Arjun Karthik",
-    mobile: "9840123456",
-    email: "ops@metroride.in",
-    gst: "33AABCU9603R1ZM",
-    address: "42 Anna Salai, Guindy Industrial Estate",
-    city: "Chennai",
-    state: "Tamil Nadu",
-    planId: 2,
-    planName: "Pro Mobility",
-    subscriptionDuration: "yearly",
-    totalAmount: 59999,
-    paidAmount: 59999,
-    pendingAmount: 0,
-    paymentStatus: "paid",
-    lastPaymentDate: "2026-12-02T10:15:00.000Z"
-  },
-  {
-    sNo: 3,
-    shopId: 105,
-    shopCode: "AG-DRV-105",
-    shopName: "Q Techx Hospital — Main Campus",
-    ownerName: "Praveen Kumar",
-    mobile: "9842211900",
-    email: "billing@qtechxhospital.in",
-    gst: "33AAACC4455K1Z1",
-    address: "19 Race Course Road",
-    city: "Bengaluru",
-    state: "Karnataka",
-    planId: 2,
-    planName: "Pro Mobility",
-    subscriptionDuration: "monthly",
-    totalAmount: 17997,
-    paidAmount: 11998,
-    pendingAmount: 5999,
-    paymentStatus: "partial",
-    lastPaymentDate: "2026-12-10T12:15:00.000Z"
-  },
-  {
-    sNo: 4,
-    shopId: 102,
-    shopCode: "AG-DRV-102",
-    shopName: "Q Techx Hospital — Express Care",
-    ownerName: "Divya Narayanan",
-    mobile: "9884511223",
-    email: "express@qtechxhospital.in",
-    gst: "29AABCA4567B1Z2",
-    address: "18 MG Road, Indiranagar",
-    city: "Bengaluru",
-    state: "Karnataka",
-    planId: 1,
-    planName: "Starter Clinic",
-    subscriptionDuration: "monthly",
-    totalAmount: 2999,
-    paidAmount: 0,
-    pendingAmount: 2999,
-    paymentStatus: "pending",
-    lastPaymentDate: null
-  }
-];
-
-const DEMO_PAYMENT_HISTORY = [
-  {
-    id: 301,
-    transactionId: "UTR84920194821",
-    invoiceNumber: "INV-0301",
-    shopCode: "AG-DRV-101",
-    shopName: "MetroRide Mobility Pvt Ltd",
-    owner: "Arjun Karthik",
-    mobile: "9840123456",
-    email: "ops@metroride.in",
-    gst: "33AABCU9603R1ZM",
-    address: "42 Anna Salai, Guindy",
-    city: "Chennai",
-    planId: 2,
-    planName: "Pro Mobility",
-    duration: "yearly",
-    startDate: "2026-12-02",
-    endDate: "2027-12-01",
-    paymentDate: "2026-12-02T10:15:00.000Z",
-    paymentMethod: "UPI",
-    amount: 59999,
-    refundAmount: 0,
-    paymentStatus: "paid"
-  },
-  {
-    id: 303,
-    transactionId: "CASH-COIM-2025",
-    invoiceNumber: "INV-0303",
-    shopCode: "AG-DRV-103",
-    shopName: "GreenWheel Rentals",
-    owner: "Suresh Babu",
-    mobile: "9790112244",
-    email: "hello@greenwheel.in",
-    gst: "33AAACG7890L1Z5",
-    address: "110 Avinashi Road",
-    city: "Coimbatore",
-    planId: 3,
-    planName: "Enterprise Chauffeur",
-    duration: "lifetime",
-    startDate: "2026-11-01",
-    endDate: null,
-    paymentDate: "2026-11-01T11:45:00.000Z",
-    paymentMethod: "Cash",
-    amount: 149999,
-    refundAmount: 0,
-    paymentStatus: "paid"
-  },
-  {
-    id: 304,
-    transactionId: "UTR99123044512",
-    invoiceNumber: "INV-0304",
-    shopCode: "AG-DRV-105",
-    shopName: "Q Techx Hospital — Main Campus",
-    owner: "Praveen Kumar",
-    mobile: "9842211900",
-    email: "billing@qtechxhospital.in",
-    gst: "33AAACC4455K1Z1",
-    address: "19 Race Course Road",
-    city: "Bengaluru",
-    planId: 2,
-    planName: "Pro Mobility",
-    duration: "monthly",
-    startDate: "2026-12-10",
-    endDate: "2027-01-09",
-    paymentDate: "2026-12-10T12:15:00.000Z",
-    paymentMethod: "UPI",
-    amount: 5999,
-    refundAmount: 0,
-    paymentStatus: "paid"
-  },
-  {
-    id: 302,
-    transactionId: "PENDING",
-    invoiceNumber: "INV-0302",
-    shopCode: "AG-DRV-102",
-    shopName: "Q Techx Hospital — Express Care",
-    owner: "Divya Narayanan",
-    mobile: "9884511223",
-    email: "express@qtechxhospital.in",
-    gst: "29AABCA4567B1Z2",
-    address: "18 MG Road, Indiranagar",
-    city: "Bengaluru",
-    planId: 1,
-    planName: "Starter Clinic",
-    duration: "monthly",
-    startDate: "2026-12-15",
-    endDate: "2027-01-14",
-    paymentDate: "2026-12-15T09:20:00.000Z",
-    paymentMethod: "UPI",
-    amount: 2999,
-    refundAmount: 0,
-    paymentStatus: "pending"
-  }
-];
-
 export default function RevenueReports() {
-  // Coming Soon toggle state
-  const [showComingSoon, setShowComingSoon] = useState(false);
-
   // Active View Tab
-  const [activeView, setActiveView] = useState("all"); // "all" | "analytics" | "shops" | "plans" | "payments"
+  const [activeView, setActiveView] = useState("all");
 
   // Primary Data States
   const [overview, setOverview] = useState({});
   const [analytics, setAnalytics] = useState({});
-  const [shops, setShops] = useState([]);
-  const [shopPagination, setShopPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [subscriptions, setSubscriptions] = useState({ items: [], totalAllRevenue: 0 });
   const [payments, setPayments] = useState([]);
   const [paymentPagination, setPaymentPagination] = useState({ page: 1, totalPages: 1, total: 0 });
@@ -348,17 +45,15 @@ export default function RevenueReports() {
 
   // Search & Pagination States
   const [searchQuery, setSearchQuery] = useState("");
-  const [shopPage, setShopPage] = useState(1);
   const [paymentMethod, setPaymentMethod] = useState("all");
   const [paymentPage, setPaymentPage] = useState(1);
 
-  // Loading & Preview States
+  // Loading state
   const [loading, setLoading] = useState(true);
   const [tableLoading, setTableLoading] = useState(false);
-  const [isPreviewMode, setIsPreviewMode] = useState(false);
+  const [loadErrors, setLoadErrors] = useState({ dashboard: "", payments: "" });
 
   // Modals
-  const [selectedShopId, setSelectedShopId] = useState(null);
   const [selectedPaymentId, setSelectedPaymentId] = useState(null);
   const [exportOpen, setExportOpen] = useState(false);
   const customStartDateId = useId();
@@ -418,71 +113,47 @@ export default function RevenueReports() {
   const loadDashboardData = useCallback(async () => {
     setLoading(true);
     try {
-      const { startDate, endDate } = resolveDates();
-      const params = {
-        startDate,
-        endDate,
-        planId: selectedPlan !== "all" ? selectedPlan : undefined,
-        status: selectedStatus !== "all" ? selectedStatus : undefined
-      };
-
-      const [overviewRes, analyticsRes, subsRes, plansListRes] = await Promise.all([
-        api.get("/super-admin/revenue-reports/overview", { params }),
-        api.get("/super-admin/revenue-reports/analytics", { params }),
-        api.get("/super-admin/revenue-reports/subscription-revenue"),
+      const [overviewRes, analyticsRes, plansListRes] = await Promise.all([
+        api.get("/super-admin/payments/overview"),
+        api.get("/super-admin/dashboard/analytics"),
         api.get("/super-admin/subscription-plans", { params: { pageSize: 50 } })
       ]);
 
-      setIsPreviewMode(false);
-      setOverview(overviewRes.data.data || {});
-      setAnalytics(analyticsRes.data.data || {});
-      setSubscriptions(subsRes.data.data || { items: [], totalAllRevenue: 0 });
-      setPlansList(plansListRes.data.plans || []);
+      const overviewData = overviewRes.data?.data || {};
+      const dashboardAnalytics = analyticsRes.data?.data || {};
+      const plans = Array.isArray(plansListRes.data?.plans) ? plansListRes.data.plans : [];
+      const monthly = Array.isArray(dashboardAnalytics.monthlyRevenue)
+        ? dashboardAnalytics.monthlyRevenue
+        : [];
+
+      setOverview(overviewData);
+      setAnalytics({
+        daily: [],
+        weekly: [],
+        monthly,
+        yearly: [],
+        growth: []
+      });
+      setSubscriptions({
+        items: Array.isArray(overviewData.revenueByPlan) ? overviewData.revenueByPlan : [],
+        totalAllRevenue: Number(overviewData.totalRevenue) || 0
+      });
+      setPlansList(plans);
+      setLoadErrors((current) => ({ ...current, dashboard: "" }));
     } catch (err) {
       console.error("Failed to load revenue overview:", err);
-      setIsPreviewMode(true);
-      setOverview(DEMO_REVENUE_OVERVIEW);
-      setAnalytics(DEMO_REVENUE_ANALYTICS);
-      setSubscriptions(DEMO_SUBSCRIPTION_REVENUE);
-      setPlansList((current) => (current.length ? current : DEMO_REVENUE_PLANS));
+      setOverview({});
+      setAnalytics({});
+      setSubscriptions({ items: [], totalAllRevenue: 0 });
+      setPlansList([]);
+      setLoadErrors((current) => ({
+        ...current,
+        dashboard: err.response?.data?.message || "Could not load subscription revenue data."
+      }));
     } finally {
       setLoading(false);
     }
-  }, [resolveDates, selectedPlan, selectedStatus]);
-
-  // Load Shop-wise Revenue
-  const loadShopData = useCallback(async () => {
-    setTableLoading(true);
-    try {
-      const { startDate, endDate } = resolveDates();
-      const params = {
-        page: shopPage,
-        limit: 10,
-        search: searchQuery,
-        status: selectedStatus !== "all" ? selectedStatus : undefined,
-        planId: selectedPlan !== "all" ? selectedPlan : undefined,
-        startDate,
-        endDate
-      };
-      const res = await api.get("/super-admin/revenue-reports/shop-revenue", { params });
-      setShops(res.data.data?.items || []);
-      setShopPagination(res.data.data?.pagination || { page: 1, totalPages: 1, total: 0 });
-    } catch (err) {
-      console.error("Failed to load shop revenue:", err);
-      const query = searchQuery.trim().toLowerCase();
-      const filtered = DEMO_SHOP_REVENUE.filter((item) => {
-        if (selectedPlan !== "all" && String(item.planId) !== String(selectedPlan)) return false;
-        if (selectedStatus !== "all" && item.paymentStatus !== selectedStatus) return false;
-        if (query && ![item.shopName, item.shopCode, item.ownerName, item.city]
-          .some((field) => String(field || "").toLowerCase().includes(query))) return false;
-        return true;
-      });
-      setShops(filtered);
-      setShopPagination({ page: 1, totalPages: Math.max(1, Math.ceil(filtered.length / 10)), total: filtered.length });
-    } finally {
-      setTableLoading(false);
-    }
-  }, [resolveDates, shopPage, searchQuery, selectedStatus, selectedPlan]);
+  }, []);
 
   // Load Payments History
   const loadPaymentData = useCallback(async () => {
@@ -494,27 +165,35 @@ export default function RevenueReports() {
         limit: 10,
         search: searchQuery,
         status: selectedStatus !== "all" ? selectedStatus : undefined,
-        paymentMethod: paymentMethod !== "all" ? paymentMethod : undefined,
+        paymentMethod: paymentMethod !== "all" ? paymentMethod.toLowerCase() : undefined,
         planId: selectedPlan !== "all" ? selectedPlan : undefined,
         startDate,
         endDate
       };
-      const res = await api.get("/super-admin/revenue-reports/payments", { params });
-      setPayments(res.data.data?.items || []);
-      setPaymentPagination(res.data.data?.pagination || { page: 1, totalPages: 1, total: 0 });
+      const res = await api.get("/super-admin/payments", { params });
+      const data = res.data?.data || {};
+      setPayments((Array.isArray(data.items) ? data.items : []).map((item) => ({
+        ...item,
+        transactionId: item.transactionId || "PENDING",
+        invoiceNumber: item.paymentId,
+        owner: item.ownerName,
+        duration: item.subscriptionDuration,
+        paymentDate: item.paymentDate || item.createdAt,
+        paymentMethod: item.paymentMethod
+          ? item.paymentMethod.toUpperCase()
+          : null,
+        paymentStatus: item.paymentStatus || "pending"
+      })));
+      setPaymentPagination(data.pagination || { page: 1, totalPages: 1, total: 0 });
+      setLoadErrors((current) => ({ ...current, payments: "" }));
     } catch (err) {
       console.error("Failed to load payments:", err);
-      const query = searchQuery.trim().toLowerCase();
-      const filtered = DEMO_PAYMENT_HISTORY.filter((item) => {
-        if (selectedPlan !== "all" && String(item.planId) !== String(selectedPlan)) return false;
-        if (selectedStatus !== "all" && item.paymentStatus !== selectedStatus) return false;
-        if (paymentMethod !== "all" && String(item.paymentMethod || "").toLowerCase() !== String(paymentMethod).toLowerCase()) return false;
-        if (query && ![item.shopName, item.shopCode, item.transactionId, item.invoiceNumber]
-          .some((field) => String(field || "").toLowerCase().includes(query))) return false;
-        return true;
-      });
-      setPayments(filtered);
-      setPaymentPagination({ page: 1, totalPages: Math.max(1, Math.ceil(filtered.length / 10)), total: filtered.length });
+      setPayments([]);
+      setPaymentPagination({ page: 1, totalPages: 1, total: 0 });
+      setLoadErrors((current) => ({
+        ...current,
+        payments: err.response?.data?.message || "Could not load subscription payment records."
+      }));
     } finally {
       setTableLoading(false);
     }
@@ -525,11 +204,6 @@ export default function RevenueReports() {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Trigger shop data when search/page/filters change
-  useEffect(() => {
-    loadShopData();
-  }, [loadShopData]);
-
   // Trigger payment data when search/page/filters change
   useEffect(() => {
     loadPaymentData();
@@ -538,77 +212,36 @@ export default function RevenueReports() {
   // Reset pagination on search
   const handleSearchChange = (val) => {
     setSearchQuery(val);
-    setShopPage(1);
     setPaymentPage(1);
   };
 
   // Export handlers
-  const handleExportCsv = async () => {
+  const handleExportCsv = () => {
     setExportOpen(false);
-    if (isPreviewMode) {
-      if (activeView === "shops") {
-        exportToCsv(
-          `agency_revenue_${new Date().toISOString().slice(0, 10)}`,
-          ["S.No", "Agency Name", "Agency ID", "Plan", "Total Amount", "Paid Amount", "Pending Amount", "Status"],
-          shops.map((s) => [s.sNo, s.shopName, s.shopCode, s.planName, s.totalAmount, s.paidAmount, s.pendingAmount, s.paymentStatus])
-        );
-      } else {
-        exportToCsv(
-          `payment_transactions_${new Date().toISOString().slice(0, 10)}`,
-          ["Txn ID", "Invoice No", "Agency Name", "Agency ID", "Plan", "Method", "Amount", "Status"],
-          payments.map((p) => [p.transactionId, p.invoiceNumber, p.shopName, p.shopCode, p.planName, p.paymentMethod, p.amount, p.paymentStatus])
-        );
-      }
-      toast.success("CSV export downloaded!");
-      return;
+    const date = new Date().toISOString().slice(0, 10);
+    if (activeView === "plans") {
+      exportToCsv(`subscription_revenue_${date}`,
+        ["Plan Name", "Monthly Price", "Subscribers", "Active", "Expired", "Total Revenue", "Share %"],
+        subscriptions.items.map((plan) => [
+          plan.planName, plan.monthlyPrice, plan.subscribersCount,
+          plan.activeSubscriptions, plan.expiredSubscriptions,
+          plan.totalRevenue, `${plan.percentageShare}%`
+        ]));
+    } else {
+      exportToCsv(`payment_transactions_${date}`,
+        ["Txn ID", "Invoice No", "Hospital Branch", "Branch ID", "Plan", "Method", "Amount", "Status"],
+        payments.map((payment) => [
+          payment.transactionId, payment.invoiceNumber, payment.shopName,
+          payment.shopCode, payment.planName, payment.paymentMethod,
+          payment.amount, payment.paymentStatus
+        ]));
     }
-    try {
-      toast.loading("Preparing CSV export...", { id: "export" });
-      const { startDate, endDate } = resolveDates();
-      const res = await api.get("/super-admin/revenue-reports/export", {
-        params: {
-          reportType: activeView === "shops" ? "shop_revenue" : activeView === "plans" ? "subscription_revenue" : "payments",
-          format: "csv",
-          startDate,
-          endDate,
-          planId: selectedPlan !== "all" ? selectedPlan : undefined,
-          status: selectedStatus !== "all" ? selectedStatus : undefined
-        },
-        responseType: "blob"
-      });
-
-      const url = window.URL.createObjectURL(new Blob([res.data], { type: "text/csv;charset=utf-8;" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", `revenue_report_${datePreset}_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-      toast.success("CSV export downloaded!", { id: "export" });
-    } catch {
-      toast.error("Export failed", { id: "export" });
-    }
+    toast.success("CSV export downloaded!");
   };
 
   const handleExportExcel = () => {
     setExportOpen(false);
-    if (activeView === "shops") {
-      const headers = ["S.No", "Agency Name", "Agency ID", "Plan", "Total Amount", "Paid Amount", "Pending Amount", "Status", "Last Payment Date"];
-      const rows = shops.map((s) => [
-        s.sNo,
-        s.shopName,
-        s.shopCode,
-        s.planName,
-        s.totalAmount,
-        s.paidAmount,
-        s.pendingAmount,
-        s.paymentStatus,
-        s.lastPaymentDate ? new Date(s.lastPaymentDate).toISOString().slice(0, 10) : "N/A"
-      ]);
-      exportToExcel(`agency_revenue_${new Date().toISOString().slice(0, 10)}`, "Agency Revenue", headers, rows);
-      toast.success("Excel report exported!");
-    } else if (activeView === "plans") {
+    if (activeView === "plans") {
       const headers = ["Plan Name", "Monthly Price", "Subscribers", "Active", "Expired", "Total Revenue", "Share %"];
       const rows = subscriptions.items.map((p) => [
         p.planName,
@@ -622,7 +255,7 @@ export default function RevenueReports() {
       exportToExcel(`subscription_revenue_${new Date().toISOString().slice(0, 10)}`, "Subscription Revenue", headers, rows);
       toast.success("Excel report exported!");
     } else {
-      const headers = ["Txn ID", "Invoice No", "Agency Name", "Agency ID", "Plan", "Payment Date", "Method", "Amount", "Status"];
+      const headers = ["Txn ID", "Invoice No", "Hospital Branch", "Branch ID", "Plan", "Payment Date", "Method", "Amount", "Status"];
       const rows = payments.map((p) => [
         p.transactionId,
         p.invoiceNumber,
@@ -641,9 +274,7 @@ export default function RevenueReports() {
 
   const handlePrint = () => {
     setExportOpen(false);
-    const targetId = activeView === "shops"
-      ? "shop-revenue-table-container"
-      : activeView === "plans"
+    const targetId = activeView === "plans"
       ? "subscription-revenue-container"
       : activeView === "payments"
       ? "payment-history-table-container"
@@ -651,11 +282,6 @@ export default function RevenueReports() {
 
     printElement(targetId, `Q Techx Hospital Revenue Report - ${new Date().toLocaleDateString("en-IN")}`);
   };
-
-  // If user explicitly views the Coming Soon preview screen:
-  if (showComingSoon) {
-    return <RevenueComingSoon onSwitchToLive={() => setShowComingSoon(false)} />;
-  }
 
   return (
     <div className="space-y-6 pb-12 font-sans" id="revenue-reports-main-content">
@@ -694,7 +320,6 @@ export default function RevenueReports() {
             type="button"
             onClick={() => {
               loadDashboardData();
-              loadShopData();
               loadPaymentData();
               toast.success("Revenue data refreshed");
             }}
@@ -748,16 +373,6 @@ export default function RevenueReports() {
             )}
           </div>
 
-          {/* Toggle Coming Soon Screen for Review */}
-          <button
-            type="button"
-            onClick={() => setShowComingSoon(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
-            title="Preview Coming Soon Screen"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Coming Soon Preview</span>
-          </button>
         </div>
         </div>
       </div>
@@ -775,7 +390,7 @@ export default function RevenueReports() {
               type="search"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Search agencies, transactions, invoices..."
+              placeholder="Search hospital branches, transactions, invoices..."
               aria-label="Search revenue reports"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm font-medium text-slate-800 transition focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-700/10"
             />
@@ -864,7 +479,6 @@ export default function RevenueReports() {
               type="button"
               onClick={() => {
                 loadDashboardData();
-                loadShopData();
                 loadPaymentData();
               }}
               className="rounded-lg bg-teal-800 px-3.5 py-2 font-bold text-white shadow-sm transition hover:bg-teal-900"
@@ -874,6 +488,12 @@ export default function RevenueReports() {
           </div>
         )}
       </div>
+
+      {Object.values(loadErrors).filter(Boolean).map((error) => (
+        <div key={error} role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+          {error}
+        </div>
+      ))}
 
       {/* Filter Notice Banner if custom or specific filter is active */}
       {overview.filteredSummary && (
@@ -903,7 +523,6 @@ export default function RevenueReports() {
         {[
           { id: "all", label: "Executive Overview", icon: BarChart3 },
           { id: "analytics", label: "Analytics Charts", icon: TrendingUp },
-          { id: "shops", label: "Agency-wise Revenue", icon: CarFront },
           { id: "plans", label: "Subscription Revenue", icon: Layers },
           { id: "payments", label: "Payment History", icon: CreditCard }
         ].map((tab) => {
@@ -937,20 +556,6 @@ export default function RevenueReports() {
         />
       )}
 
-      {/* ── SECTION 3: SHOP-WISE REVENUE TABLE ──────────────────────────── */}
-      {(activeView === "all" || activeView === "shops") && (
-        <ShopRevenueTable
-          shops={shops}
-          pagination={shopPagination}
-          loading={tableLoading}
-          status={selectedStatus}
-          onStatusChange={setSelectedStatus}
-          page={shopPage}
-          onPageChange={setShopPage}
-          onSelectShop={(shop) => setSelectedShopId(shop.shopId)}
-        />
-      )}
-
       {/* ── SECTION 4: SUBSCRIPTION REVENUE BREAKDOWN ───────────────────── */}
       {(activeView === "all" || activeView === "plans") && (
         <SubscriptionRevenueSection
@@ -975,90 +580,9 @@ export default function RevenueReports() {
         />
       )}
 
-      {/* ── SECTION 8: MODALS FOR REVENUE DETAILS ──────────────────────── */}
-      {selectedShopId && (
-        <ShopRevenueModal
-          shopId={selectedShopId}
-          previewData={isPreviewMode ? (() => {
-            const match = DEMO_SHOP_REVENUE.find((s) => s.shopId === selectedShopId);
-            if (!match) return null;
-            return {
-              shop: {
-                shop_name: match.shopName,
-                shop_code: match.shopCode,
-                owner_name: match.ownerName,
-                mobile: match.mobile,
-                email: match.email,
-                gst_number: match.gst,
-                address: match.address,
-                city: match.city,
-                state: match.state
-              },
-              financialSummary: {
-                totalInvoiced: match.totalAmount,
-                totalPaid: match.paidAmount,
-                pendingBalance: match.pendingAmount,
-                totalRefunded: 0
-              },
-              subscriptions: [
-                {
-                  id: match.shopId * 10,
-                  plan_name: match.planName,
-                  duration: match.subscriptionDuration,
-                  amount: match.totalAmount,
-                  start_date: "2026-11-01",
-                  end_date: match.subscriptionDuration === "lifetime" ? null : "2027-11-01",
-                  subscription_status: match.paymentStatus === "paid" ? "active" : "pending"
-                }
-              ],
-              payments: DEMO_PAYMENT_HISTORY.filter((p) => p.shopCode === match.shopCode).map((p) => ({
-                id: p.id,
-                transaction_id: p.transactionId,
-                invoice_number: p.invoiceNumber,
-                payment_method: p.paymentMethod,
-                amount: p.amount,
-                payment_date: p.paymentDate,
-                payment_status: p.paymentStatus
-              }))
-            };
-          })() : null}
-          onClose={() => setSelectedShopId(null)}
-        />
-      )}
-
       {selectedPaymentId && (
         <PaymentInvoiceModal
           paymentId={selectedPaymentId}
-          previewData={isPreviewMode ? (() => {
-            const match = DEMO_PAYMENT_HISTORY.find((p) => p.id === selectedPaymentId);
-            if (!match) return null;
-            return {
-              invoiceNumber: match.invoiceNumber,
-              paymentDate: match.paymentDate,
-              paymentStatus: match.paymentStatus,
-              transactionId: match.transactionId,
-              paymentMethod: match.paymentMethod,
-              amount: match.amount,
-              refundAmount: match.refundAmount,
-              netAmount: match.amount - (match.refundAmount || 0),
-              shop: {
-                name: match.shopName,
-                code: match.shopCode,
-                owner: match.owner,
-                mobile: match.mobile,
-                email: match.email,
-                gst: match.gst,
-                address: match.address,
-                city: match.city
-              },
-              subscription: {
-                planName: match.planName,
-                duration: match.duration,
-                startDate: match.startDate,
-                endDate: match.endDate
-              }
-            };
-          })() : null}
           onClose={() => setSelectedPaymentId(null)}
         />
       )}

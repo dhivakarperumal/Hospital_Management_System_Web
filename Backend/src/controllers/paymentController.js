@@ -21,6 +21,8 @@ function createPaymentController(paymentService) {
           planId: String(request.query.planId || ""),
           paymentMethod: String(request.query.paymentMethod || ""),
           paymentDate: String(request.query.paymentDate || "").trim(),
+          startDate: String(request.query.startDate || "").trim(),
+          endDate: String(request.query.endDate || "").trim(),
           shopType: String(request.query.shopType || "all"),
           sortBy: String(request.query.sortBy || "id"),
           sortOrder: String(request.query.sortOrder || "DESC"),
