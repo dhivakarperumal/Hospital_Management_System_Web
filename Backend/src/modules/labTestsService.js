@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { labCategoryCodeKey } = require("./adminCodeSettingsService");
 
 const TEST_TYPES = new Set(["Blood", "Urine", "Scan", "X-Ray", "ECG"]);
 const LAB_EMPLOYEE_CONDITION = `(
@@ -163,7 +164,7 @@ function createLabTestsService(pool, labCodeSettingsService = null, adminCodeSet
           ? await adminCodeSettingsService.generateNextCode(
             connection,
             context.hospitalId,
-            "lab_test_catalog",
+            `lab_catalog_${labCategoryCodeKey(value.testType)}`,
             { table: "lab_tests", column: "test_code" },
           )
           : await labCodeSettingsService.generateNextCatalogTestCode(

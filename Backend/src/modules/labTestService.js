@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { labCategoryCodeKey } = require("./adminCodeSettingsService");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { ASSIGNED_TO_DOCTOR, doctorAssignmentValues } = require("./patientAssignment");
@@ -1692,7 +1693,7 @@ function createLabTestService(pool, labCodeSettingsService = null, adminCodeSett
           containerId = await adminCodeSettingsService.generateNextCode(
             connection,
             employee.hospital_uuid,
-            "lab_test",
+            `lab_sample_${labCategoryCodeKey(item.sample_type)}`,
             { table: "lab_sample_records", column: "container_id" },
           );
         }

@@ -31,9 +31,23 @@ const RECORD_CODES = [
   { key: "medicine_type", label: "Medicine Type" },
   { key: "medicine", label: "Medicine" },
   { key: "prescription", label: "Prescription" },
-  { key: "lab_test_catalog", label: "Lab Test Catalog" },
-  { key: "lab_test", label: "Lab Test" },
   { key: "lab_report", label: "Lab Report" },
+];
+
+const LAB_SAMPLE_CODES = [
+  { key: "lab_sample_blood", label: "Blood Test Code", hint: "Blood sample / container IDs" },
+  { key: "lab_sample_urine", label: "Urine Test Code", hint: "Urine sample / container IDs" },
+  { key: "lab_sample_scan", label: "Scan Code", hint: "USG / CT / MRI study IDs" },
+  { key: "lab_sample_xray", label: "X-Ray Code", hint: "X-ray record IDs" },
+  { key: "lab_sample_ecg", label: "ECG Code", hint: "ECG / TMT / Holter IDs" },
+];
+
+const LAB_CATALOG_CODES = [
+  { key: "lab_catalog_blood", label: "Blood Test" },
+  { key: "lab_catalog_urine", label: "Urine Test" },
+  { key: "lab_catalog_scan", label: "Scan" },
+  { key: "lab_catalog_xray", label: "X-Ray" },
+  { key: "lab_catalog_ecg", label: "ECG" },
 ];
 
 function payloadFor(settings) {
@@ -41,7 +55,7 @@ function payloadFor(settings) {
     shopPrefix: String(settings?.shopPrefix || "").trim().toUpperCase(),
     separator: settings?.separator || "-",
     codes: Object.fromEntries(
-      [...EMPLOYEE_CODES, ...RECORD_CODES].map(({ key }) => [
+      [...EMPLOYEE_CODES, ...RECORD_CODES, ...LAB_SAMPLE_CODES, ...LAB_CATALOG_CODES].map(({ key }) => [
         key,
         {
           prefix: String(settings?.codes?.[key]?.prefix || "").trim().toUpperCase(),
@@ -53,7 +67,7 @@ function payloadFor(settings) {
 }
 
 function CodeRows({ types, settings, onChange }) {
-  return types.map(({ key, label }) => {
+  return types.map(({ key, label, hint }) => {
     const code = settings.codes?.[key] || { prefix: "", digits: 4, nextNumber: 1 };
     const nextNumber = Math.max(1, Number(code.nextNumber) || 1);
     const example = [
@@ -65,6 +79,7 @@ function CodeRows({ types, settings, onChange }) {
       <tr key={key} className="superadmin-table-row">
         <td className="px-5 py-3.5">
           <span className="superadmin-heading font-bold">{label}</span>
+          {hint && <p className="superadmin-text-muted mt-0.5 text-[10px]">{hint}</p>}
         </td>
         <td className="px-4 py-3.5">
           <input
@@ -259,6 +274,40 @@ export default function AdminCodeSettings() {
                   <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-wider">
                     <tr>
                       <th className="px-5 py-3.5">Record Type</th>
+                      <th className="px-4 py-3.5">Prefix</th>
+                      <th className="px-4 py-3.5">Digits</th>
+                      <th className="px-5 py-3.5">Next Example</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <CodeRows types={types} settings={settings} onChange={updateCode} />
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ))}
+          {[
+            {
+              title: "Lab Sample Code Rules",
+              subtitle: "Category-specific sample and container IDs, following Lab Technician Code Settings.",
+              types: LAB_SAMPLE_CODES,
+            },
+            {
+              title: "Catalog Test Code Prefixes",
+              subtitle: "Category-specific codes generated for tests added to the lab catalog.",
+              types: LAB_CATALOG_CODES,
+            },
+          ].map(({ title, subtitle, types }) => (
+            <section key={title} className="superadmin-dashboard-panel rounded-3xl border p-5 sm:p-6">
+              <div className="mb-5">
+                <h2 className="superadmin-heading text-base font-extrabold">{title}</h2>
+                <p className="superadmin-text-muted mt-1 text-xs">{subtitle}</p>
+              </div>
+              <div className="superadmin-table-wrapper overflow-x-auto rounded-2xl border">
+                <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-sm">
+                  <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-wider">
+                    <tr>
+                      <th className="px-5 py-3.5">Test Category</th>
                       <th className="px-4 py-3.5">Prefix</th>
                       <th className="px-4 py-3.5">Digits</th>
                       <th className="px-5 py-3.5">Next Example</th>

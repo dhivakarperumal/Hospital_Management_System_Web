@@ -26,6 +26,16 @@ const ADMIN_CODE_DEFINITIONS = [
   { key: "prescription", label: "Prescription", prefix: "RX" },
   { key: "lab_test_catalog", label: "Lab Test Catalog", prefix: "LTC" },
   { key: "lab_test", label: "Lab Test", prefix: "LBT" },
+  { key: "lab_sample_blood", label: "Blood Test Code", prefix: "BLD" },
+  { key: "lab_sample_urine", label: "Urine Test Code", prefix: "URN" },
+  { key: "lab_sample_scan", label: "Scan Code", prefix: "SCN" },
+  { key: "lab_sample_xray", label: "X-Ray Code", prefix: "XRY" },
+  { key: "lab_sample_ecg", label: "ECG Code", prefix: "ECG" },
+  { key: "lab_catalog_blood", label: "Blood Catalog Test Code", prefix: "TBLD" },
+  { key: "lab_catalog_urine", label: "Urine Catalog Test Code", prefix: "TURN" },
+  { key: "lab_catalog_scan", label: "Scan Catalog Test Code", prefix: "TSCN" },
+  { key: "lab_catalog_xray", label: "X-Ray Catalog Test Code", prefix: "TXRY" },
+  { key: "lab_catalog_ecg", label: "ECG Catalog Test Code", prefix: "TECG" },
   { key: "lab_report", label: "Lab Report", prefix: "LBR" },
 ];
 
@@ -94,6 +104,15 @@ function mergeCodes(stored, incoming, strict = false) {
 function buildDefaultShopPrefix(hospitalName) {
   const prefix = cleanPrefix(hospitalName, 10).slice(0, 2);
   return prefix.length >= 2 ? prefix : "HM";
+}
+
+function labCategoryCodeKey(testType) {
+  const category = String(testType || "").trim().toLowerCase().replace(/[^a-z]/g, "");
+  if (category.includes("urine")) return "urine";
+  if (category.includes("scan") || category.includes("usg") || category.includes("mri") || category === "ct" || category.startsWith("ctscan")) return "scan";
+  if (category.includes("xray")) return "xray";
+  if (category.includes("ecg")) return "ecg";
+  return "blood";
 }
 
 function createAdminCodeSettingsService(pool) {
@@ -311,4 +330,4 @@ function createAdminCodeSettingsService(pool) {
   };
 }
 
-module.exports = { ADMIN_CODE_DEFINITIONS, createAdminCodeSettingsService };
+module.exports = { ADMIN_CODE_DEFINITIONS, createAdminCodeSettingsService, labCategoryCodeKey };
