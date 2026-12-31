@@ -6,7 +6,7 @@ import api from "../../api";
 
 const patientName = (patient) => [patient?.firstName, patient?.middleName, patient?.lastName].filter(Boolean).join(" ").trim() || "Unnamed Patient";
 const initials = (value) => String(value || "PT").trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "PT";
-const distinct = (values) => [...new Set(values.filter(Boolean).map(String))].join(", ") || "—";
+const distinct = (values) => [...new Set((Array.isArray(values) ? values : []).filter(Boolean).map(String))].join(", ") || "—";
 const combinedText = (names, ids) => {
   const name = distinct(names);
   const id = distinct(ids);
