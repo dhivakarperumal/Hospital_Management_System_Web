@@ -892,6 +892,9 @@ export default function Prescriptions() {
                       <Field label="Generic name" placeholder="Filled when a medicine is selected" readOnly value={selectedMedicine?.genericName || ""} />
                       <Field label="Medicine type" placeholder="Filled when a medicine is selected" readOnly value={selectedMedicine?.medicineType || ""} />
                       <Field label="Category" placeholder="Filled when a medicine is selected" readOnly value={selectedMedicine?.category || ""} />
+                      <Field label={`Dose qty (${selectedMedicine?.unitLabel || "unit"})`} min="1" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} placeholder="Qty per dose" required step="1" type="number" value={row.tabletsPerDose} />
+                      <Field label={`Price per ${selectedMedicine?.unitLabel || "unit"} (₹)`} min="0.01" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} placeholder="Auto-filled from medicine selling price" required type="number" value={row.pricePerTablet} />
+                      <Field label="Route of administration" onChange={(event) => updateRow(row.key, { route: event.target.value })} placeholder="e.g. Oral" value={row.route} />
                       <Field
                         label={`Units per day (${selectedMedicine?.unitLabel || "unit"}/day)`}
                         onChange={(event) => updateRow(row.key, { dosage: event.target.value })}
@@ -919,9 +922,6 @@ export default function Prescriptions() {
                         type="number"
                         value={row.quantity}
                       />
-                      <Field label={`Dose qty (${selectedMedicine?.unitLabel || "unit"})`} min="1" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} placeholder="Qty per dose" required step="1" type="number" value={row.tabletsPerDose} />
-                      <Field label={`Price per ${selectedMedicine?.unitLabel || "unit"} (₹)`} min="0.01" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} placeholder="Auto-filled from medicine selling price" required type="number" value={row.pricePerTablet} />
-                      <Field label="Route of administration" onChange={(event) => updateRow(row.key, { route: event.target.value })} placeholder="e.g. Oral" value={row.route} />
                       <Field label="Timing" onChange={(event) => updateRow(row.key, { timing: event.target.value })} placeholder="e.g. After meals" value={row.timing} />
                     </div>
                     {selectedMedicine && (
