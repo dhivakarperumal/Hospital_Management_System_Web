@@ -44,7 +44,7 @@ function formatDate(value) {
     : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export default function Settings() {
+export default function Settings({ receptionistMode = false } = {}) {
   const { user } = useAuth();
   const [account, setAccount] = useState(null);
   const [branch, setBranch] = useState(null);
@@ -59,14 +59,18 @@ export default function Settings() {
     const config = signal ? { signal } : undefined;
     const [profileRes, dashboardRes, receiptRes] = await Promise.all([
       api.get("/users/me", config),
-      api.get("/admin/dashboard", config).catch((err) => {
-        if (signal?.aborted) throw err;
-        return null;
-      }),
-      api.get("/receipt-settings", config).catch((err) => {
-        if (signal?.aborted) throw err;
-        return null;
-      }),
+      ...(receptionistMode
+        ? [Promise.resolve(null), Promise.resolve(null)]
+        : [
+            api.get("/admin/dashboard", config).catch((err) => {
+              if (signal?.aborted) throw err;
+              return null;
+            }),
+            api.get("/receipt-settings", config).catch((err) => {
+              if (signal?.aborted) throw err;
+              return null;
+            }),
+          ]),
     ]);
 
     const userData = profileRes.data?.user || profileRes.data;
@@ -86,7 +90,7 @@ export default function Settings() {
       plan: dashboardRes?.data?.data?.plan || null,
       receiptSettings: receiptRes?.data || null,
     };
-  }, []);
+  }, [receptionistMode]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -100,14 +104,14 @@ export default function Settings() {
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        console.error("Failed to load admin settings:", error);
-        setLoadError(error.response?.data?.message || "Unable to load admin settings.");
+        console.error("Failed to load settings:", error);
+        setLoadError(error.response?.data?.message || `Unable to load ${receptionistMode ? "receptionist" : "admin"} settings.`);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [fetchSettingsData]);
+  }, [fetchSettingsData, receptionistMode]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -155,7 +159,7 @@ export default function Settings() {
   };
 
   const activeUser = account || user || {};
-  const displayName = activeUser.name || activeUser.username || "Branch Admin";
+  const displayName = activeUser.name || activeUser.username || (receptionistMode ? "Receptionist" : "Branch Admin");
   const roleLabel = formatRole(activeUser.role);
   const statusLabel = activeUser.status || "active";
   const preferences = account?.notification_preferences || EMPTY_PREFERENCES;
@@ -177,7 +181,20 @@ export default function Settings() {
     .filter(Boolean)
     .join(", ");
 
-  const settingsModules = [
+  const settingsModules = receptionistMode
+    ? [
+        {
+          title: "Profile & Security",
+          description: "Update your name, contact details, profile photo, and password.",
+          badge: "Account",
+          actionLabel: "Open profile",
+          to: "/receptionist/profile",
+          icon: UserRound,
+          tone: "superadmin-metric-forest",
+          hoverClass: "superadmin-metric-card-forest",
+        },
+      ]
+    : [
     {
       title: "Hospital Location",
       description: liveAddress || "Configure branch address, PIN code, and GPS coordinates for patient directions.",
@@ -314,10 +331,12 @@ export default function Settings() {
                 Q Techx Hospital · {roleLabel}
               </p>
               <h1 className="superadmin-dashboard-hero-title mt-1 truncate text-2xl font-black tracking-tight sm:text-3xl">
-                Admin <span>Settings</span>
+                {receptionistMode ? "Receptionist" : "Admin"} <span>Settings</span>
               </h1>
               <p className="superadmin-hero-subtitle mt-1 max-w-xl text-xs leading-5 sm:text-sm">
-                Manage location, service rates, billing methods, receipts, GST, ID prefixes, promotions, and account security from one workspace.
+                {receptionistMode
+                  ? "Manage your receptionist account, notification preferences, and profile security."
+                  : "Manage location, service rates, billing methods, receipts, GST, ID prefixes, promotions, and account security from one workspace."}
               </p>
             </div>
           </div>
@@ -371,8 +390,8 @@ export default function Settings() {
               <Building2 size={20} />
             </span>
             <div className="min-w-0">
-              <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-[0.12em]">Branch Code</p>
-              <p className="superadmin-heading mt-1 truncate font-mono text-lg font-black">{branch?.code || "Pending"}</p>
+              <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-[0.12em]">{receptionistMode ? "Role" : "Branch Code"}</p>
+              <p className="superadmin-heading mt-1 truncate font-mono text-lg font-black">{receptionistMode ? roleLabel : branch?.code || "Pending"}</p>
             </div>
           </div>
         </article>
@@ -393,8 +412,8 @@ export default function Settings() {
               <FileText size={20} />
             </span>
             <div className="min-w-0">
-              <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-[0.12em]">Active Plan</p>
-              <p className="superadmin-heading mt-1 truncate text-lg font-black">{plan?.name || "Unassigned"}</p>
+              <p className="superadmin-text-subtle text-[10px] font-extrabold uppercase tracking-[0.12em]">{receptionistMode ? "Member Since" : "Active Plan"}</p>
+              <p className="superadmin-heading mt-1 truncate text-lg font-black">{receptionistMode ? formatDate(activeUser.created_at) : plan?.name || "Unassigned"}</p>
             </div>
           </div>
         </article>
@@ -451,12 +470,16 @@ export default function Settings() {
               {
                 key: "email",
                 title: "Email Alerts",
-                description: "Receive subscription reminders, approvals, and account security emails.",
+                description: receptionistMode
+                  ? "Receive important account and security updates."
+                  : "Receive subscription reminders, approvals, and account security emails.",
               },
               {
                 key: "orders",
                 title: "Operational Alerts",
-                description: "Get notified about hospital branch status updates and billing changes.",
+                description: receptionistMode
+                  ? "Receive updates related to patient and appointment workflows."
+                  : "Get notified about hospital branch status updates and billing changes.",
               },
             ].map((pref) => {
               const enabled = Boolean(preferences[pref.key]);
@@ -501,7 +524,7 @@ export default function Settings() {
               <Building2 size={18} />
             </span>
             <div>
-              <h3 className="superadmin-heading text-base font-black tracking-tight">Hospital &amp; Account Details</h3>
+              <h3 className="superadmin-heading text-base font-black tracking-tight">{receptionistMode ? "Account Details" : "Hospital & Account Details"}</h3>
               <p className="superadmin-text-muted text-xs">{branch?.name || receiptSettings?.businessName || displayName}</p>
             </div>
           </div>
@@ -527,16 +550,16 @@ export default function Settings() {
             </div>
             <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5">
               <dt className="superadmin-text-subtle flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
-                <Building2 size={12} /> Branch Status
+                <Building2 size={12} /> {receptionistMode ? "Role" : "Branch Status"}
               </dt>
-              <dd className="superadmin-heading mt-1 font-bold capitalize">{branch?.status || "Not linked"}</dd>
+              <dd className="superadmin-heading mt-1 font-bold capitalize">{receptionistMode ? roleLabel : branch?.status || "Not linked"}</dd>
             </div>
             <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5 sm:col-span-2">
               <dt className="superadmin-text-subtle flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
-                <MapPin size={12} /> Branch Address
+                <MapPin size={12} /> {receptionistMode ? "Address" : "Branch Address"}
               </dt>
               <dd className="superadmin-heading mt-1 font-bold leading-5">
-                {liveAddress || activeUser.address || "—"}
+                {receptionistMode ? activeUser.address || "—" : liveAddress || activeUser.address || "—"}
               </dd>
             </div>
           </dl>

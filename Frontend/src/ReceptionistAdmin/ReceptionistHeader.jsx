@@ -16,6 +16,8 @@ import { resolveMediaUrl } from "../utils/media";
 
 function getPageTitle(pathname) {
   if (pathname === "/receptionist") return "Dashboard";
+  if (pathname === "/receptionist/profile") return "My Profile";
+  if (pathname === "/receptionist/settings") return "Settings";
   if (pathname.startsWith("/receptionist/patients")) return "Patient Management";
   if (pathname.startsWith("/receptionist/billing")) return "Billing & Payments";
   if (pathname.startsWith("/receptionist/attendance")) return "Attendance";
@@ -155,7 +157,7 @@ export default function ReceptionistHeader({ onMenuClick }) {
                   role="menuitem"
                   onClick={() => {
                     setProfileOpen(false);
-                    toast("Receptionist profile is not available yet.");
+                    navigate("/receptionist/profile");
                   }}
                   className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#082B59] transition hover:bg-[#effaf9]"
                 >
@@ -167,7 +169,7 @@ export default function ReceptionistHeader({ onMenuClick }) {
                   role="menuitem"
                   onClick={() => {
                     setProfileOpen(false);
-                    toast("Receptionist settings are not available yet.");
+                    navigate("/receptionist/settings");
                   }}
                   className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#082B59] transition hover:bg-[#effaf9]"
                 >

@@ -310,6 +310,57 @@ function MetricGroupPanel({ title, subtitle, icon: Icon, iconTone = "forest", ba
   );
 }
 
+const DOCTOR_CARD_THEMES = {
+  teal: {
+    card: "superadmin-stat-card-purple",
+    icon: "superadmin-metric-forest",
+    note: "superadmin-stat-note-purple",
+    dot: "superadmin-metric-dot-forest",
+    glow: "superadmin-metric-glow-forest",
+    bar: "superadmin-stat-bar-purple",
+  },
+  emerald: {
+    card: "superadmin-stat-card-emerald",
+    icon: "superadmin-metric-gold",
+    note: "superadmin-stat-note-emerald",
+    dot: "superadmin-metric-dot-gold",
+    glow: "superadmin-metric-glow-gold",
+    bar: "superadmin-stat-bar-emerald",
+  },
+  amber: {
+    card: "superadmin-stat-card-amber",
+    icon: "superadmin-metric-blue",
+    note: "superadmin-stat-note-amber",
+    dot: "superadmin-metric-dot-blue",
+    glow: "superadmin-metric-glow-blue",
+    bar: "superadmin-stat-bar-amber",
+  },
+  blue: {
+    card: "border-[color-mix(in_srgb,var(--color-metric-blue)_26%,transparent)] bg-gradient-to-br from-[var(--color-surface)] to-[var(--color-light-blue)]",
+    icon: "superadmin-metric-slate",
+    note: "border-[color-mix(in_srgb,var(--color-metric-blue)_30%,transparent)] bg-[color-mix(in_srgb,var(--color-metric-blue)_10%,transparent)] text-[var(--color-accent-dark)]",
+    dot: "superadmin-metric-dot-slate",
+    glow: "superadmin-metric-glow-slate",
+    bar: "bg-[var(--color-metric-blue)]",
+  },
+  indigo: {
+    card: "border-[color-mix(in_srgb,var(--color-metric-indigo)_24%,transparent)] bg-gradient-to-br from-[var(--color-surface)] to-[color-mix(in_srgb,var(--color-metric-indigo)_9%,#FFFFFF)]",
+    icon: "superadmin-metric-indigo",
+    note: "border-[color-mix(in_srgb,var(--color-metric-indigo)_28%,transparent)] bg-[color-mix(in_srgb,var(--color-metric-indigo)_10%,transparent)] text-[#3730A3]",
+    dot: "superadmin-metric-dot-indigo",
+    glow: "superadmin-metric-glow-indigo",
+    bar: "bg-[var(--color-metric-indigo)]",
+  },
+  violet: {
+    card: "border-[color-mix(in_srgb,var(--color-metric-violet)_24%,transparent)] bg-gradient-to-br from-[var(--color-surface)] to-[color-mix(in_srgb,var(--color-metric-violet)_9%,#FFFFFF)]",
+    icon: "superadmin-metric-burgundy",
+    note: "border-[color-mix(in_srgb,var(--color-metric-violet)_28%,transparent)] bg-[color-mix(in_srgb,var(--color-metric-violet)_10%,transparent)] text-[#6D28D9]",
+    dot: "superadmin-metric-dot-burgundy",
+    glow: "superadmin-metric-glow-burgundy",
+    bar: "bg-[var(--color-metric-violet)]",
+  },
+};
+
 function DoctorDashboardSummary({
   doctorName,
   branchName,
@@ -320,22 +371,15 @@ function DoctorDashboardSummary({
   refreshing,
   onRefresh,
 }) {
-  const cards = [
-    { label: "Total Assigned Patients", value: assignedPatientCount ?? assignedPatients.length, tag: "Patients", icon: Users, color: "blue" },
-    { label: "Today's Appointments", value: metrics?.today, tag: "Today", icon: CalendarCheck2, color: "green" },
-    { label: "Waiting Patients", value: metrics?.waitingPatients, tag: "Pending", icon: Clock3, color: "orange" },
-    { label: "Pending Lab Reports", value: metrics?.pendingLabReports, tag: "Reports", icon: FileText, color: "purple" },
-    { label: "Prescriptions Today", value: metrics?.prescriptionsToday, icon: Pill, color: "cyan" },
-    { label: "Completed Consultations", value: metrics?.completed, icon: CheckCircle2, color: "green" },
-  ];
   const patientCount = assignedPatientCount ?? assignedPatients.length;
-  const cardColors = {
-    blue: { icon: "text-blue-500", tag: "bg-blue-100 text-blue-700" },
-    green: { icon: "text-green-600", tag: "bg-green-100 text-green-700" },
-    orange: { icon: "text-orange-500", tag: "bg-orange-100 text-orange-700" },
-    purple: { icon: "text-violet-500", tag: "bg-violet-100 text-violet-700" },
-    cyan: { icon: "text-cyan-600", tag: "bg-cyan-100 text-cyan-700" },
-  };
+  const cards = [
+    { label: "Total Assigned Patients", value: patientCount, note: "Patients", icon: Users, theme: "blue" },
+    { label: "Today's Appointments", value: metrics?.today, note: "Today", icon: CalendarCheck2, theme: "emerald" },
+    { label: "Waiting Patients", value: metrics?.waitingPatients, note: "Pending", icon: Clock3, theme: "amber" },
+    { label: "Pending Lab Reports", value: metrics?.pendingLabReports, note: "Reports", icon: FileText, theme: "violet" },
+    { label: "Prescriptions Today", value: metrics?.prescriptionsToday, note: "Today's Rx", icon: Pill, theme: "teal" },
+    { label: "Completed Consultations", value: metrics?.completed, note: "Completed", icon: CheckCircle2, theme: "indigo" },
+  ];
 
   return (
     <div className="space-y-5 pb-8">
@@ -353,7 +397,7 @@ function DoctorDashboardSummary({
           type="button"
           onClick={onRefresh}
           disabled={refreshing}
-          className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60"
+          className="superadmin-hero-secondary-button inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60"
         >
           <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
           {refreshing ? "Refreshing" : "Refresh"}
@@ -369,18 +413,45 @@ function DoctorDashboardSummary({
       <TodayAttendanceCard summaryPath="/doctor/attendance/summary" />
 
       <section aria-label="Doctor dashboard statistics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map(({ label, value, tag, icon: Icon, color }) => (
-          <article key={label} className="superadmin-dashboard-panel min-h-[148px] rounded-2xl border p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <Icon size={24} className={cardColors[color].icon} aria-hidden="true" />
-              {tag && <span className={`rounded-full px-3 py-1 text-xs font-bold ${cardColors[color].tag}`}>{tag}</span>}
-            </div>
-            <p className="superadmin-heading mt-3 text-3xl font-black">
-              {value === undefined ? "—" : formatCount(value)}
-            </p>
-            <p className="superadmin-text-muted mt-1 text-sm">{label}</p>
-          </article>
-        ))}
+        {cards.map(({ label, value, note, icon: Icon, theme }) => {
+          const colors = DOCTOR_CARD_THEMES[theme] || DOCTOR_CARD_THEMES.teal;
+          return (
+            <article
+              key={label}
+              className={`group relative isolate flex min-h-34 flex-col justify-between overflow-hidden rounded-2xl border p-5 shadow-[0_10px_28px_color-mix(in_srgb,var(--color-primary-dark)_6%,transparent)] transition duration-200 hover:-translate-y-1 hover:shadow-xl ${colors.card}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl transition duration-300 group-hover:scale-125 ${colors.glow}`}
+              />
+              <div className="relative flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="superadmin-text-subtle truncate text-[11px] font-extrabold uppercase tracking-[0.12em]">
+                    {label}
+                  </p>
+                  <p className="superadmin-heading mt-2 text-3xl font-black leading-none tracking-tight tabular-nums">
+                    {value === undefined ? "—" : formatCount(value)}
+                  </p>
+                </div>
+                <span className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${colors.icon}`}>
+                  <Icon size={21} strokeWidth={2} aria-hidden="true" />
+                </span>
+              </div>
+              <div className="relative mt-4 flex items-center justify-between gap-2">
+                <p className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-[11px] font-bold ${colors.note}`}>
+                  <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
+                  <span className="truncate">{note}</span>
+                </p>
+                <span className="flex shrink-0 items-end gap-0.5 opacity-65" aria-hidden="true">
+                  <span className={`h-2 w-1 rounded-full ${colors.bar}`} />
+                  <span className={`h-3.5 w-1 rounded-full ${colors.bar}`} />
+                  <span className={`h-2.5 w-1 rounded-full ${colors.bar}`} />
+                  <span className={`h-4 w-1 rounded-full ${colors.bar}`} />
+                </span>
+              </div>
+            </article>
+          );
+        })}
       </section>
 
       <section

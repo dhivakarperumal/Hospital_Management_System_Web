@@ -81,8 +81,6 @@ const formatRole = (value) => {
 
 const TABS = [
   ["personal-information", UserRound, "Personal Information"],
-  ["shop-information", Building2, "Hospital Info"],
-  ["subscription", CreditCard, "Subscription"],
   ["change-password", LockKeyhole, "Security"],
   ["account-actions", LogOut, "Account Actions"],
 ];
@@ -90,8 +88,6 @@ const TABS = [
 const TAB_ALIASES = {
   personal: "personal-information",
   security: "change-password",
-  hospital: "shop-information",
-  subscription: "subscription",
   account: "account-actions",
 };
 
@@ -249,30 +245,6 @@ const Profile = () => {
       )
       .finally(() => setHospitalDetailsLoading(false));
   };
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchHospitalDetails(controller.signal)
-      .then(({ receipt, dashboardPayload }) => {
-        if (controller.signal.aborted) return;
-        setHospitalDetails(receipt);
-        if (dashboardPayload?.branch) setBranchFallback(dashboardPayload.branch);
-        if (dashboardPayload) {
-          setSubscriptionData((prev) => prev || dashboardPayload);
-          setSubscriptionLoaded(true);
-        }
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        setHospitalDetailsError(
-          error?.response?.data?.message || "Unable to load hospital details.",
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setHospitalDetailsLoading(false);
-      });
-    return () => controller.abort();
-  }, [fetchHospitalDetails]);
 
   useEffect(() => {
     if (!showDeactivationDialog) return undefined;
@@ -520,7 +492,7 @@ const Profile = () => {
               Profile &amp; <span className="superadmin-dashboard-accent">Security</span>
             </h1>
             <p className="superadmin-profile-hero-email mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm">
-              Manage your personal details, hospital information, subscription, password security, and account access.
+              Manage your personal details, profile photo, password security, and account access.
             </p>
           </div>
 
