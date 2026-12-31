@@ -653,6 +653,11 @@ export default function LabAssignedTests() {
           title={uploading.testName}
         >
           <form id="assigned-report-upload-form" onSubmit={uploadReport} className="space-y-4 p-5 sm:p-6">
+              <DiagnosticAcquisitionFields
+                details={diagnosticDetails}
+                onChange={setDiagnosticDetails}
+                sampleType={uploading.sampleType}
+              />
               <label className="block">
                 <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Result date &amp; time</span>
                 <input
@@ -670,11 +675,6 @@ export default function LabAssignedTests() {
                 <input required type="file" accept="application/pdf,.pdf" onChange={(event) => setReportFile(event.target.files?.[0] || null)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-teal-700 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white" />
                 <span className="mt-1 block text-[10px] text-slate-500">PDF only · maximum 10 MB</span>
               </label>
-              <DiagnosticAcquisitionFields
-                details={diagnosticDetails}
-                onChange={setDiagnosticDetails}
-                sampleType={uploading.sampleType}
-              />
               {getDiagnosticKind(uploading.sampleType) && (
                 <DiagnosticPaymentFields details={diagnosticPayment} onChange={setDiagnosticPayment} />
               )}

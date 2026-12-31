@@ -1271,6 +1271,11 @@ export default function LabTestWorkspace({
           title={uploadingRecord.parameter}
         >
           <form className="space-y-4 p-5 sm:p-6" id="lab-pdf-report-form" onSubmit={uploadPdfReport}>
+            <DiagnosticAcquisitionFields
+              details={diagnosticDetails}
+              onChange={setDiagnosticDetails}
+              sampleType={sampleType}
+            />
             <label className="block text-xs font-semibold text-[#082B59]">
               Result Date &amp; Time <span className="text-rose-500">*</span>
               <input
@@ -1292,11 +1297,6 @@ export default function LabTestWorkspace({
               />
               <span className="mt-1 block text-[10px] font-normal text-slate-400">PDF only · maximum 10 MB</span>
             </label>
-            <DiagnosticAcquisitionFields
-              details={diagnosticDetails}
-              onChange={setDiagnosticDetails}
-              sampleType={sampleType}
-            />
             {diagnosticKind && (
               <DiagnosticPaymentFields details={diagnosticPayment} onChange={setDiagnosticPayment} />
             )}
