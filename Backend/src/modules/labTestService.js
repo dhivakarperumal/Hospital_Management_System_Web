@@ -1738,7 +1738,14 @@ function createLabTestService(pool, labCodeSettingsService = null) {
            WHERE id = ? AND hospital_id = ? LIMIT 1 FOR UPDATE`,
           [itemId, employee.hospital_id],
         );
-        if (!samples[0]?.container_id) {
+        const sample = samples[0];
+        if (!sample) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Lab assignment not found.", status: 404 };
+        }
+        const isDiagnostic = isDiagnosticSampleType(sample.test_category);
+        if (!isDiagnostic && !sample.container_id) {
           await connection.rollback();
           transactionStarted = false;
           return { error: "No sample record found for this test.", status: 404 };
