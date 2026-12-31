@@ -87,6 +87,26 @@ function createLabTestController(service) {
       }
     },
 
+    async hospitalPatients(request, response, next) {
+      try {
+        const result = await service.hospitalPatients(request.auth.user_id);
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async hospitalDoctors(request, response, next) {
+      try {
+        const result = await service.hospitalDoctors(request.auth.user_id);
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
     async employeeDashboard(request, response, next) {
       try {
         const result = await service.employeeDashboard(request.auth.user_id);

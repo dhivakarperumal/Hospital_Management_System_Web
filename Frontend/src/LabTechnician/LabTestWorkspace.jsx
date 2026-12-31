@@ -124,6 +124,11 @@ export default function LabTestWorkspace({
   const [doctorRequests, setDoctorRequests] = useState([]);
   const [localRecords, setLocalRecords] = useState([]);
   const [backendTests, setBackendTests] = useState([]);
+  const [hospitalPatients, setHospitalPatients] = useState([]);
+  const [hospitalDoctors, setHospitalDoctors] = useState([]);
+  const [selectedPatientId, setSelectedPatientId] = useState("");
+  const [selectedDoctorId, setSelectedDoctorId] = useState("");
+  const [hospitalOptionsError, setHospitalOptionsError] = useState("");
   const [catalogTypeLoaded, setCatalogTypeLoaded] = useState("");
   const [catalogError, setCatalogError] = useState(null);
   const [loadingRequests, setLoadingRequests] = useState(Boolean(sampleType));
@@ -200,6 +205,29 @@ export default function LabTestWorkspace({
       });
     return () => controller.abort();
   }, [sampleType]);
+
+  useEffect(() => {
+    if (!isAddOpen) return undefined;
+    const controller = new AbortController();
+    Promise.all([
+      api.get("/lab-tests/hospital/patients", { signal: controller.signal }),
+      api.get("/lab-tests/hospital/doctors", { signal: controller.signal }),
+    ])
+      .then(([patientResponse, doctorResponse]) => {
+        if (!Array.isArray(patientResponse.data?.patients) || !Array.isArray(doctorResponse.data?.doctors)) {
+          throw new TypeError("Hospital patient/doctor response is invalid.");
+        }
+        setHospitalPatients(patientResponse.data.patients);
+        setHospitalDoctors(doctorResponse.data.doctors);
+        setHospitalOptionsError("");
+      })
+      .catch((requestError) => {
+        if (controller.signal.aborted) return;
+        console.error("Could not load hospital patient/doctor options:", requestError);
+        setHospitalOptionsError(requestError.response?.data?.message || "Could not load hospital patients and doctors.");
+      });
+    return () => controller.abort();
+  }, [isAddOpen]);
 
   useEffect(() => {
     if (!sampleType) return undefined;
@@ -376,6 +404,8 @@ export default function LabTestWorkspace({
   const lastRecord = Math.min(safePage * pageSize, filteredRecords.length);
 
   const openAddModal = () => {
+    setSelectedPatientId("");
+    setSelectedDoctorId("");
     setForm({
       patientId: "",
       patientName: "",
@@ -411,6 +441,35 @@ export default function LabTestWorkspace({
       status: "pending",
       requestedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
       source: "manual",
+    };
+
+    const chooseHospitalPatient = (patientId) => {
+      setSelectedPatientId(patientId);
+      const patient = hospitalPatients.find((option) => String(option.id) === patientId);
+      if (!patient) {
+        setForm((current) => ({ ...current, patientId: "", patientName: "" }));
+        return;
+      }
+      const patientName = [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ");
+      const doctor = hospitalDoctors.find((option) => String(option.id) === String(patient.doctorId || ""));
+      setSelectedDoctorId(doctor ? String(doctor.id) : "");
+      setForm((current) => ({
+        ...current,
+        patientId: patient.patientId || patient.patientUuid || "",
+        patientName,
+        doctorId: doctor?.id || patient.doctorId || "",
+        doctorName: doctor?.name || patient.doctorName || "",
+      }));
+    };
+
+    const chooseHospitalDoctor = (doctorId) => {
+      setSelectedDoctorId(doctorId);
+      const doctor = hospitalDoctors.find((option) => String(option.id) === doctorId);
+      setForm((current) => ({
+        ...current,
+        doctorId: doctor?.id || "",
+        doctorName: doctor?.name || "",
+      }));
     };
     setLocalRecords((current) => [nextRecord, ...current]);
     setIsAddOpen(false);
@@ -974,44 +1033,59 @@ export default function LabTestWorkspace({
         >
           <form className="space-y-4 p-5 sm:p-6" id="lab-record-create-form" onSubmit={handleCreateDraft}>
             <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-[#082B59] sm:col-span-2">
+                Hospital Patient<span className="ml-1 text-[#00877F]">*</span>
+                <select
+                  className="mt-1.5 h-10 w-full cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm text-slate-800 outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  onChange={(event) => chooseHospitalPatient(event.target.value)}
+                  required
+                  value={selectedPatientId}
+                >
+                  <option value="">Choose a hospital patient</option>
+                  {hospitalPatients.map((patient) => (
+                    <option key={patient.id} value={patient.id}>
+                      {[patient.patientId, [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" "), patient.department].filter(Boolean).join(" · ")}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="block text-xs font-semibold text-[#082B59]">
                 Patient ID
-                <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                  onChange={(event) => setForm((current) => ({ ...current, patientId: event.target.value }))}
-                  placeholder="Enter patient ID"
-                  value={form.patientId}
-                />
+                <input readOnly className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 text-sm text-slate-700" value={form.patientId} />
               </label>
               <label className="block text-xs font-semibold text-[#082B59]">
-                Patient Name<span className="ml-1 text-[#00877F]">*</span>
-                <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                  onChange={(event) => setForm((current) => ({ ...current, patientName: event.target.value }))}
-                  placeholder="Enter patient name"
-                  required
-                  value={form.patientName}
-                />
+                Patient Name
+                <input readOnly className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 text-sm text-slate-700" value={form.patientName} />
+              </label>
+              <label className="block text-xs font-semibold text-[#082B59] sm:col-span-2">
+                Referred by Doctor
+                <select
+                  className="mt-1.5 h-10 w-full cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm text-slate-800 outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  onChange={(event) => chooseHospitalDoctor(event.target.value)}
+                  value={selectedDoctorId}
+                >
+                  <option value="">Choose a hospital doctor</option>
+                  {hospitalDoctors.map((doctor) => (
+                    <option key={doctor.id} value={doctor.id}>
+                      {[doctor.name, doctor.department].filter(Boolean).join(" · ")}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="block text-xs font-semibold text-[#082B59]">
-                Referred by Doctor ID
-                <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                  onChange={(event) => setForm((current) => ({ ...current, doctorId: event.target.value }))}
-                  placeholder="Doctor ID"
-                  value={form.doctorId}
-                />
+                Doctor ID
+                <input readOnly className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 text-sm text-slate-700" value={form.doctorId} />
               </label>
               <label className="block text-xs font-semibold text-[#082B59]">
                 Doctor Name
-                <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                  onChange={(event) => setForm((current) => ({ ...current, doctorName: event.target.value }))}
-                  placeholder="Doctor name"
-                  value={form.doctorName}
-                />
+                <input readOnly className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 text-sm text-slate-700" value={form.doctorName} />
               </label>
             </div>
+            {hospitalOptionsError && (
+              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+                {hospitalOptionsError}
+              </p>
+            )}
             {loadingCatalog ? (
               <p className="rounded-xl bg-[#eaf1fa] p-3 text-xs font-medium text-[#082B59]" role="status">
                 Loading tests from your hospital catalog…

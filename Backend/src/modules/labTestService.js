@@ -365,6 +365,59 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       };
     },
 
+    async hospitalPatients(actorUserId) {
+      const employee = await getLabEmployee(pool, actorUserId);
+      if (employee.error) return employee;
+      const [rows] = await pool.execute(
+        `SELECT id, patient_uuid, patient_code, first_name, last_name, patient_data
+         FROM patients
+         WHERE hospital_id = ?
+         ORDER BY first_name, last_name, patient_code
+         LIMIT 500`,
+        [employee.hospital_id],
+      );
+      const patients = rows.map((row) => {
+        let patientData = {};
+        try {
+          patientData = typeof row.patient_data === "string" ? JSON.parse(row.patient_data) : row.patient_data || {};
+        } catch {
+          patientData = {};
+        }
+        return {
+          id: Number(row.id),
+          patientUuid: row.patient_uuid,
+          patientId: row.patient_code,
+          firstName: row.first_name || patientData.firstName || "",
+          middleName: patientData.middleName || "",
+          lastName: row.last_name || patientData.lastName || "",
+          department: patientData.department || "",
+          doctorId: patientData.doctorId || "",
+          doctorName: patientData.doctorName || "",
+        };
+      });
+      return { patients };
+    },
+
+    async hospitalDoctors(actorUserId) {
+      const employee = await getLabEmployee(pool, actorUserId);
+      if (employee.error) return employee;
+      const [rows] = await pool.execute(
+        `SELECT u.user_id AS id,
+                CONCAT(e.first_name, ' ', COALESCE(e.last_name, '')) AS name,
+                e.department
+         FROM hospital_employees e
+         INNER JOIN users u ON u.id = e.user_id
+         WHERE u.hospital_id = ? AND u.status = 'active'
+           AND e.account_status = 'active' AND LOWER(e.employment_status) = 'active'
+           AND e.deleted_at IS NULL
+           AND (LOWER(TRIM(e.role)) = 'doctor' OR LOWER(TRIM(e.login_role)) = 'doctor'
+             OR LOWER(TRIM(u.role)) = 'doctor')
+         ORDER BY e.first_name, e.last_name`,
+        [employee.hospital_id],
+      );
+      return { doctors: rows.map((row) => ({ id: row.id, name: String(row.name || "").trim(), department: row.department || "" })) };
+    },
+
     async tests(actorUserId, testTypeValue) {
       const doctor = await getDoctor(pool, actorUserId);
       if (doctor.error) return doctor;
