@@ -5328,6 +5328,32 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS doctor_followups (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      hospital_id BIGINT UNSIGNED NOT NULL,
+      patient_id CHAR(36) NOT NULL,
+      patient_name VARCHAR(191) NOT NULL,
+      doctor_id VARCHAR(255) NOT NULL,
+      follow_up_date DATE NOT NULL,
+      doctor_notes TEXT NULL,
+      follow_up_status VARCHAR(24) NOT NULL DEFAULT 'Pending',
+      pending_follow_up_date DATE GENERATED ALWAYS AS
+        (CASE WHEN follow_up_status = 'Pending' THEN follow_up_date ELSE NULL END) STORED,
+      created_by_user_id VARCHAR(255) NOT NULL,
+      updated_by_user_id VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY doctor_followup_patient_pending_date (hospital_id, patient_id, pending_follow_up_date),
+      KEY doctor_followup_doctor_date (hospital_id, doctor_id, follow_up_status, follow_up_date),
+      KEY doctor_followup_patient_date (hospital_id, patient_id, follow_up_date),
+      CONSTRAINT doctor_followup_hospital_fk
+        FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE,
+      CONSTRAINT doctor_followup_patient_fk
+        FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [doctorPrescriptionColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS

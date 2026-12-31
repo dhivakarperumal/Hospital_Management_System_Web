@@ -18,6 +18,7 @@ function getPageTitle(pathname) {
   if (pathname === "/receptionist") return "Dashboard";
   if (pathname === "/receptionist/profile") return "My Profile";
   if (pathname === "/receptionist/settings") return "Settings";
+  if (pathname === "/receptionist/bed-assignment") return "Bed Assignment";
   if (pathname.startsWith("/receptionist/patients")) return "Patient Management";
   if (pathname.startsWith("/receptionist/billing")) return "Billing & Payments";
   if (pathname.startsWith("/receptionist/attendance")) return "Attendance";

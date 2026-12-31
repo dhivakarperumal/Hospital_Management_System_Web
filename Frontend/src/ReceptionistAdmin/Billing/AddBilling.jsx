@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
+  BedDouble,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -121,7 +122,14 @@ export default function AddBilling() {
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [options, setOptions] = useState({ doctors: [], departments: [], categories: CATEGORIES.map(([id]) => id) });
   const [optionsError, setOptionsError] = useState("");
-  const [integrations, setIntegrations] = useState({ labItems: [], pharmacyOrders: [], appointments: [] });
+  const [integrations, setIntegrations] = useState({
+    labItems: [],
+    pharmacyOrders: [],
+    appointments: [],
+    bedAllocations: [],
+    assignedDoctor: null,
+  });
+  const [integrationPatientId, setIntegrationPatientId] = useState("");
   const [integrationError, setIntegrationError] = useState("");
   const [integrationLoading, setIntegrationLoading] = useState(false);
   const [billingType, setBillingType] = useState(searchParams.get("billingType") === "IP" ? "IP" : "OP");
@@ -225,23 +233,39 @@ export default function AddBilling() {
   }, [patientQuery, selectedPatient]);
 
   useEffect(() => {
-    if (!selectedPatient?.id || existingBill) {
-      setIntegrations({ labItems: [], pharmacyOrders: [], appointments: [] });
+    if (!selectedPatient?.id) {
+      setIntegrations({
+        labItems: [],
+        pharmacyOrders: [],
+        appointments: [],
+        bedAllocations: [],
+        assignedDoctor: null,
+      });
+      setIntegrationPatientId("");
       setIntegrationError("");
       setIntegrationLoading(false);
       return undefined;
     }
     const controller = new AbortController();
-    setIntegrations({ labItems: [], pharmacyOrders: [], appointments: [] });
+    setIntegrations({
+      labItems: [],
+      pharmacyOrders: [],
+      appointments: [],
+      bedAllocations: [],
+      assignedDoctor: null,
+    });
+    setIntegrationPatientId("");
     setIntegrationError("");
     setIntegrationLoading(true);
     api.get(`/billing/integrations/${encodeURIComponent(selectedPatient.id)}`, { signal: controller.signal })
       .then(({ data }) => {
         if (!Array.isArray(data?.data?.labItems) || !Array.isArray(data?.data?.pharmacyOrders)
-          || !Array.isArray(data?.data?.appointments)) {
+          || !Array.isArray(data?.data?.appointments) || !Array.isArray(data?.data?.bedAllocations)
+          || (data.data.assignedDoctor !== null && typeof data.data.assignedDoctor !== "object")) {
           throw new TypeError("Patient billing integrations response is invalid.");
         }
         setIntegrations(data.data);
+        setIntegrationPatientId(selectedPatient.id);
         setIntegrationError("");
       })
       .catch((requestError) => {
@@ -252,7 +276,83 @@ export default function AddBilling() {
         if (!controller.signal.aborted) setIntegrationLoading(false);
       });
     return () => controller.abort();
-  }, [existingBill, selectedPatient]);
+  }, [selectedPatient]);
+
+  useEffect(() => {
+    if (!selectedPatient?.id || integrationLoading || integrationError
+      || integrationPatientId !== selectedPatient.id) return;
+
+    const appointmentItems = integrations.appointments.map((item) => createItem({
+      category: "consultation",
+      serviceName: item.serviceName,
+      quantity: "1",
+      unitPrice: String(item.unitPrice),
+      sourceType: "appointment",
+      sourceId: item.id,
+    }));
+    const bedItems = integrations.bedAllocations
+      .filter((item) => Number(item.stayDays) > 0 && Number(item.dailyCharge) > 0)
+      .map((item) => createItem({
+        category: "room",
+        serviceName: `Bed stay - Admission ${item.admissionId}`,
+        quantity: String(item.stayDays),
+        maxQuantity: String(item.stayDays),
+        unitPrice: String(item.dailyCharge),
+        sourceType: "bed",
+        sourceId: item.id,
+        allowDuplicate: true,
+      }));
+    const appointmentDoctor = integrations.appointments[0];
+    const selectedDoctor = options.doctors?.find((doctor) => doctor.id === doctorId);
+    const assignedDoctor = doctorId && integrations.assignedDoctor?.id === doctorId
+      ? integrations.assignedDoctor
+      : null;
+    const autoDoctor = selectedDoctor || assignedDoctor;
+    const employeeFeeItem = !existingBill && integrations.appointments.length === 0
+      && Number(autoDoctor?.doctorFees ?? autoDoctor?.doctorFee) > 0
+      ? [createItem({
+          category: "consultation",
+          serviceName: `Consultation fee - ${autoDoctor.name}`,
+          quantity: "1",
+          unitPrice: String(autoDoctor.doctorFees ?? autoDoctor.doctorFee),
+          sourceType: "employee_fee",
+          sourceId: autoDoctor.id,
+          allowDuplicate: true,
+        })]
+      : [];
+    const automaticItems = [...bedItems, ...appointmentItems, ...employeeFeeItem];
+
+    const selectedDoctorId = appointmentDoctor?.doctorId || integrations.assignedDoctor?.id;
+    if (selectedDoctorId) {
+      setDoctorId((current) => current || selectedDoctorId);
+      setDepartment((current) => current || appointmentDoctor?.department || integrations.assignedDoctor?.department || "");
+    }
+    if (bedItems.length > 0) {
+      setBillingType("IP");
+      if (!existingBill) {
+        setAdmissionNumber((current) => current || integrations.bedAllocations[0]?.admissionId || "");
+      }
+    }
+    setItems((current) => {
+      const retained = current.filter((item) => (
+        !["bed", "appointment", "employee_fee"].includes(item.sourceType)
+      ));
+      const completedRetained = retained.filter((item) => (
+        item.sourceType !== "manual" || item.serviceName.trim() || item.unitPrice
+      ));
+      const next = [...completedRetained, ...automaticItems];
+      return next.length ? next : [createItem()];
+    });
+  }, [
+    doctorId,
+    existingBill,
+    integrationError,
+    integrationLoading,
+    integrationPatientId,
+    integrations,
+    options.doctors,
+    selectedPatient,
+  ]);
 
   const totals = useMemo(() => items.reduce((sum, item) => {
     const line = calculateItem(item);
@@ -266,7 +366,12 @@ export default function AddBilling() {
 
   const totalLinkedCount = integrations.labItems.length
     + integrations.pharmacyOrders.length
-    + integrations.appointments.length;
+    + integrations.appointments.length
+    + integrations.bedAllocations.length
+    + (integrations.appointments.length === 0 && Number(
+      options.doctors?.find((doctor) => doctor.id === doctorId)?.doctorFees
+        ?? (integrations.assignedDoctor?.id === doctorId ? integrations.assignedDoctor.doctorFee : 0),
+    ) > 0 ? 1 : 0);
 
   const addedSourceKeys = useMemo(
     () => new Set(items.filter((item) => item.sourceId).map((item) => `${item.sourceType}:${item.sourceId}`)),
@@ -285,7 +390,8 @@ export default function AddBilling() {
   const addLinkedItem = (item) => {
     const nextItem = createItem(item);
     const existing = items.find((current) => current.sourceType === nextItem.sourceType && current.sourceId === nextItem.sourceId);
-    if (existing && (!existing.allowDuplicate || nextItem.sourceType === "pharmacy")) {
+    if (existing && (!existing.allowDuplicate
+      || ["pharmacy", "bed", "employee_fee"].includes(nextItem.sourceType))) {
       toast.error("This service is already in the bill.");
       return;
     }
@@ -302,6 +408,14 @@ export default function AddBilling() {
     setPatientQuery(patient.name);
     setPatients([]);
     setPatientSearched(false);
+    setDoctorId("");
+    setDepartment("");
+    setItems((current) => {
+      const manualItems = current.filter((item) => (
+        item.sourceType === "manual" && (item.serviceName.trim() || item.unitPrice)
+      ));
+      return manualItems.length ? manualItems : [createItem()];
+    });
     setError("");
   };
 
@@ -311,6 +425,14 @@ export default function AddBilling() {
     setPatients([]);
     setPatientSearched(false);
     setPatientError("");
+    setDoctorId("");
+    setDepartment("");
+    setItems((current) => {
+      const manualItems = current.filter((item) => (
+        item.sourceType === "manual" && (item.serviceName.trim() || item.unitPrice)
+      ));
+      return manualItems.length ? manualItems : [createItem()];
+    });
   };
 
   const submitBill = async (event) => {
@@ -337,7 +459,7 @@ export default function AddBilling() {
         admissionNumber: billingType === "IP" ? admissionNumber.trim() : null,
         doctorId: doctorId || null,
         department: department || null,
-        items: validItems.map(({ key: _key, ...item }) => ({
+        items: validItems.map(({ key: _key, maxQuantity: _maxQuantity, ...item }) => ({
           ...item,
           quantity: Number(item.quantity),
           unitPrice: Number(item.unitPrice),
@@ -682,7 +804,7 @@ export default function AddBilling() {
                     Linked Services
                   </h2>
                   <p className="superadmin-text-muted truncate text-xs font-medium">
-                    One-click import for unbilled labs, unpaid pharmacy orders, or consultations.
+                    Bed days and consultation fees are added automatically; labs and pharmacy can be imported.
                   </p>
                 </div>
               </div>
@@ -714,6 +836,104 @@ export default function AddBilling() {
 
               {!integrationLoading && !integrationError && totalLinkedCount > 0 && (
                 <div className="grid gap-3 md:grid-cols-2">
+                  {integrations.bedAllocations.map((item) => {
+                    const added = addedSourceKeys.has(`bed:${item.id}`);
+                    return (
+                      <button
+                        key={`bed-${item.id}`}
+                        type="button"
+                        disabled={added}
+                        onClick={() => addLinkedItem({
+                          category: "room",
+                          serviceName: `Bed stay - Admission ${item.admissionId}`,
+                          quantity: String(item.stayDays),
+                          maxQuantity: String(item.stayDays),
+                          unitPrice: String(item.dailyCharge),
+                          sourceType: "bed",
+                          sourceId: item.id,
+                          allowDuplicate: true,
+                        })}
+                        className={`superadmin-shop-info-card flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
+                          added ? "border-emerald-300 bg-emerald-50/50" : "cursor-pointer hover:border-[var(--color-primary)]/45"
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-light-teal)] text-[var(--color-primary-dark)]">
+                            <BedDouble size={18} aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="superadmin-heading block truncate text-xs font-extrabold">Bed stay</span>
+                            <span className="superadmin-text-muted mt-0.5 block truncate text-[11px]">
+                              {item.stayDays} unbilled day(s) × {formatCurrency(item.dailyCharge)}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="shrink-0">
+                          {added ? (
+                            <span className="superadmin-badge-success inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold">
+                              <CheckCircle2 size={12} aria-hidden="true" /> Added automatically
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-xl border border-[var(--color-primary)]/30 bg-[var(--color-light-teal)] px-2.5 py-1.5 text-[11px] font-extrabold text-[var(--color-primary-dark)] tabular-nums">
+                              <Plus size={12} aria-hidden="true" /> {formatCurrency(item.stayDays * item.dailyCharge)}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  {integrations.appointments.length === 0 && Number(
+                    options.doctors?.find((doctor) => doctor.id === doctorId)?.doctorFees
+                      ?? (integrations.assignedDoctor?.id === doctorId ? integrations.assignedDoctor.doctorFee : 0),
+                  ) > 0 && (() => {
+                    const doctor = options.doctors?.find((option) => option.id === doctorId);
+                    const doctorFee = Number(doctor?.doctorFees
+                      ?? (integrations.assignedDoctor?.id === doctorId ? integrations.assignedDoctor.doctorFee : 0));
+                    const doctorName = doctor?.name
+                      || (integrations.assignedDoctor?.id === doctorId ? integrations.assignedDoctor.name : "");
+                    const added = addedSourceKeys.has(`employee_fee:${doctorId}`);
+                    return (
+                      <button
+                        type="button"
+                        disabled={added}
+                        onClick={() => addLinkedItem({
+                          category: "consultation",
+                          serviceName: `Consultation fee - ${doctorName}`,
+                          quantity: "1",
+                          unitPrice: String(doctorFee),
+                          sourceType: "employee_fee",
+                          sourceId: doctorId,
+                          allowDuplicate: true,
+                        })}
+                        className={`superadmin-shop-info-card flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
+                          added ? "border-emerald-300 bg-emerald-50/50" : "cursor-pointer hover:border-[var(--color-primary)]/45"
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-light-teal)] text-[var(--color-primary-dark)]">
+                            <Stethoscope size={18} aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="superadmin-heading block truncate text-xs font-extrabold">Doctor consultation fee</span>
+                            <span className="superadmin-text-muted mt-0.5 block truncate text-[11px]">{doctorName}</span>
+                          </span>
+                        </span>
+                        <span className="shrink-0">
+                          {added ? (
+                            <span className="superadmin-badge-success inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold">
+                              <CheckCircle2 size={12} aria-hidden="true" /> Added automatically
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-xl border border-[var(--color-primary)]/30 bg-[var(--color-light-teal)] px-2.5 py-1.5 text-[11px] font-extrabold text-[var(--color-primary-dark)] tabular-nums">
+                              <Plus size={12} aria-hidden="true" /> {formatCurrency(doctorFee)}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })()}
+
                   {integrations.labItems.map((item) => {
                     const added = addedSourceKeys.has(`lab:${item.id}`);
                     return (
@@ -907,15 +1127,17 @@ export default function AddBilling() {
                           {item.sourceType} linked
                         </span>
                       )}
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
-                        <input
-                          type="checkbox"
-                          checked={item.allowDuplicate}
-                          onChange={(event) => updateItem(index, "allowDuplicate", event.target.checked)}
-                          className="h-3.5 w-3.5 cursor-pointer accent-[var(--color-primary)]"
-                        />
-                        Allow duplicate billing
-                      </label>
+                      {!["bed", "employee_fee"].includes(item.sourceType) && (
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                          <input
+                            type="checkbox"
+                            checked={item.allowDuplicate}
+                            onChange={(event) => updateItem(index, "allowDuplicate", event.target.checked)}
+                            className="h-3.5 w-3.5 cursor-pointer accent-[var(--color-primary)]"
+                          />
+                          Allow duplicate billing
+                        </label>
+                      )}
                     </div>
                     <div className="flex items-center gap-2.5">
                       <span className="superadmin-heading text-sm font-black tabular-nums">
@@ -940,6 +1162,7 @@ export default function AddBilling() {
                       <SelectField
                         value={item.category}
                         onChange={(event) => updateItem(index, "category", event.target.value)}
+                        disabled={["bed", "employee_fee"].includes(item.sourceType)}
                       >
                         {CATEGORIES.map(([value, label]) => (
                           <option key={value} value={value}>{label}</option>
@@ -962,10 +1185,12 @@ export default function AddBilling() {
                       <input
                         required
                         type="number"
-                        min="0.001"
-                        step="0.001"
+                        min={["bed", "employee_fee"].includes(item.sourceType) ? "1" : "0.001"}
+                        max={item.sourceType === "bed" ? item.maxQuantity : undefined}
+                        step={["bed", "employee_fee"].includes(item.sourceType) ? "1" : "0.001"}
                         value={item.quantity}
                         onChange={(event) => updateItem(index, "quantity", event.target.value)}
+                        disabled={item.sourceType === "employee_fee"}
                         className={`${INPUT_CLASS} tabular-nums`}
                       />
                     </label>
@@ -979,6 +1204,7 @@ export default function AddBilling() {
                         placeholder="0.00"
                         value={item.unitPrice}
                         onChange={(event) => updateItem(index, "unitPrice", event.target.value)}
+                        disabled={["bed", "employee_fee"].includes(item.sourceType)}
                         className={`${INPUT_CLASS} tabular-nums`}
                       />
                     </label>

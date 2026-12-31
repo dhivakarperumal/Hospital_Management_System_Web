@@ -26,6 +26,7 @@ const DoctorDashboard = React.lazy(() => import("./DoctorAdmin/DoctorDashboard.j
 const DoctorProfile = React.lazy(() => import("./ReceptionistAdmin/Settings/Profile.jsx"));
 const DoctorSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const DoctorPatients = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorPatients.jsx"));
+const DoctorFollowupAll = React.lazy(() => import("./DoctorAdmin/FollowUp/FollowupAll.jsx"));
 const DoctorLabReports = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorLabReports.jsx"));
 const DoctorNewConsultation = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorNewConsultation.jsx"));
 const DoctorTreatmentManagement = React.lazy(() => import("./DoctorAdmin/DoctorPatients/DoctorTreatmentManagement.jsx"));
@@ -161,6 +162,7 @@ const router = createHashRouter([
       { path: "profile", element: <DoctorProfile /> },
       { path: "settings", element: <DoctorSettings doctorMode /> },
       { path: "patients", element: <DoctorPatients /> },
+      { path: "follow-ups", element: <DoctorFollowupAll /> },
       { path: "patients/add", element: <DoctorAddPatient doctorMode /> },
       { path: "patients/pending", element: <DoctorPatients patientListMode="pending" /> },
       { path: "patients/discharged", element: <DoctorPatients patientListMode="discharged" /> },
@@ -202,6 +204,7 @@ const router = createHashRouter([
       { path: "appointments", element: <AllAppointment basePath="/receptionist/appointments" /> },
       { path: "appointments/add", element: <AddAppointment basePath="/receptionist/appointments" /> },
       { path: "appointments/:id/edit", element: <AddAppointment basePath="/receptionist/appointments" /> },
+      { path: "bed-assignment", element: <RoomBedManagement assignmentOnly /> },
       { path: "attendance/summary", element: <EmployeeAttendanceSummary /> },
       { path: "doctors", element: <ReceptionistDoctorManagement /> },
       { path: "billing", element: <ReceptionistBilling /> },

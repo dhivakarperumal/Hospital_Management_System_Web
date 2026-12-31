@@ -29,6 +29,41 @@ function createPatientStatusController(service) {
       }
     },
 
+    async followups(request, response, next) {
+      try {
+        const result = await service.followups(request.auth.user_id, {
+          view: request.query.view,
+          search: request.query.search,
+          fromDate: request.query.fromDate,
+          toDate: request.query.toDate,
+          page: request.query.page,
+          pageSize: request.query.pageSize,
+        });
+        if (result.error) return response.status(result.status || 400).json({ message: result.error });
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async updateFollowupStatus(request, response, next) {
+      try {
+        const result = await service.updateFollowupStatus(
+          request.auth.user_id,
+          request.params.followupId,
+          request.body || {},
+        );
+        if (result?.error) return response.status(result.status || 400).json({ message: result.error });
+        if (!result) return response.status(404).json({ message: "Follow-up record not found." });
+        return response.json({
+          message: "Follow-up marked completed.",
+          followup: result.followup,
+        });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
     async update(request, response, next) {
       try {
         const result = await service.update(
@@ -38,7 +73,13 @@ function createPatientStatusController(service) {
         );
         if (result?.error) return response.status(result.status || 400).json({ message: result.error });
         if (!result) return response.status(404).json({ message: "Assigned patient not found." });
-        return response.json({ message: "Patient status updated successfully.", patient: result.patient });
+        return response.json({
+          message: result.followup
+            ? "Patient status updated and next follow-up scheduled successfully."
+            : "Patient status updated successfully.",
+          patient: result.patient,
+          followup: result.followup,
+        });
       } catch (error) {
         return next(error);
       }

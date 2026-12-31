@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   AlertCircle,
   ArrowRight,
+  BedDouble,
   CalendarCheck2,
   CalendarClock,
   CalendarDays,
@@ -100,6 +101,12 @@ const QUICK_ACTIONS = [
     title: "Register Patient",
     subtitle: "Create a new patient record",
     icon: UserPlus,
+  },
+  {
+    to: "/receptionist/bed-assignment",
+    title: "Bed Assignment",
+    subtitle: "Assign an available inpatient bed",
+    icon: BedDouble,
   },
   {
     to: "/receptionist/pendingpatients",
@@ -472,6 +479,13 @@ export default function ReceptionistDashboard() {
               >
                 <CalendarPlus size={15} aria-hidden="true" />
                 Book Appointment
+              </Link>
+              <Link
+                to="/receptionist/bed-assignment"
+                className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold backdrop-blur-md transition hover:-translate-y-0.5"
+              >
+                <BedDouble size={15} aria-hidden="true" />
+                Bed Assignment
               </Link>
               <Link
                 to="/receptionist/patients/add"

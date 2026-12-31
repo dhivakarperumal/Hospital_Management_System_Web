@@ -50,6 +50,13 @@ function isValidDate(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+function dateOnly(value) {
+  if (!value) return null;
+  return value instanceof Date
+    ? value.toISOString().slice(0, 10)
+    : String(value).slice(0, 10);
+}
+
 function createPatientStatusService(pool) {
   async function getDoctor(executor, actorUserId) {
     const [users] = await executor.execute(
@@ -69,7 +76,8 @@ function createPatientStatusService(pool) {
 
   async function findAssignedPatient(executor, doctor, patientId, lockRow = false) {
     const [rows] = await executor.execute(
-      `SELECT p.patient_uuid, p.hospital_id, p.clinical_status, p.status_history
+      `SELECT p.patient_uuid, p.hospital_id, p.first_name, p.last_name,
+              p.clinical_status, p.status_history
        FROM patients p
        WHERE p.patient_uuid = ? AND p.hospital_id = ? AND ${ASSIGNED_TO_DOCTOR}
        LIMIT 1${lockRow ? " FOR UPDATE" : ""}`,
@@ -164,8 +172,8 @@ function createPatientStatusService(pool) {
                 p.created_at AS registeredAt,
                 JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.department')) AS department,
                 p.clinical_status AS status,
-                ${latestHistoryField("doctor_notes")} AS doctorNotes,
-                LEFT(${latestHistoryField("follow_up_date")}, 10) AS followUpDate,
+                NULLIF(${latestHistoryField("doctor_notes")}, 'null') AS doctorNotes,
+                NULLIF(LEFT(${latestHistoryField("follow_up_date")}, 10), 'null') AS followUpDate,
                 DATE_FORMAT(${latestHistoryCreatedAt}, '%Y-%m-%d') AS statusUpdatedAt
          FROM patients p
          WHERE ${where}
@@ -205,6 +213,7 @@ function createPatientStatusService(pool) {
       }
       return {
         patients,
+        summary,
         pagination: {
           page,
           pageSize,
@@ -233,6 +242,193 @@ function createPatientStatusService(pool) {
           createdAt: entry.created_at,
         }));
       return { history };
+    },
+
+    async followups(actorUserId, filters = {}) {
+      const doctor = await getDoctor(pool, actorUserId);
+      if (doctor.error) return doctor;
+
+      const view = String(filters.view || "pending").trim().toLowerCase();
+      if (!["pending", "upcoming", "today", "completed", "overdue", "all"].includes(view)) {
+        return { error: "Select a valid follow-up view.", status: 400 };
+      }
+      const search = String(filters.search || "").trim();
+      if (search.length > 100) {
+        return { error: "Search text must be 100 characters or fewer.", status: 400 };
+      }
+      const fromDate = String(filters.fromDate || "").trim();
+      const toDate = String(filters.toDate || "").trim();
+      if ((fromDate && !isValidDate(fromDate)) || (toDate && !isValidDate(toDate))) {
+        return { error: "Enter valid filter dates in YYYY-MM-DD format.", status: 400 };
+      }
+      if (fromDate && toDate && fromDate > toDate) {
+        return { error: "The start date must be on or before the end date.", status: 400 };
+      }
+      const page = filters.page === undefined ? 1 : Number(filters.page);
+      const pageSize = filters.pageSize === undefined ? 25 : Number(filters.pageSize);
+      if (!Number.isSafeInteger(page) || page < 1 ||
+          !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+        return { error: "Page must be positive and page size must be between 1 and 100.", status: 400 };
+      }
+
+      const clauses = ["f.hospital_id = ?", "f.doctor_id = ?"];
+      const values = [doctor.hospital_id, doctor.user_id];
+      if (view === "pending") clauses.push("f.follow_up_status = 'Pending'");
+      if (view === "upcoming") {
+        clauses.push("f.follow_up_status = 'Pending' AND f.follow_up_date > CURRENT_DATE");
+      }
+      if (view === "today") {
+        clauses.push("f.follow_up_status = 'Pending' AND f.follow_up_date = CURRENT_DATE");
+      }
+      if (view === "completed") clauses.push("f.follow_up_status = 'Completed'");
+      if (view === "overdue") {
+        clauses.push("f.follow_up_status = 'Pending' AND f.follow_up_date < CURRENT_DATE");
+      }
+      if (fromDate) {
+        clauses.push("f.follow_up_date >= ?");
+        values.push(fromDate);
+      }
+      if (toDate) {
+        clauses.push("f.follow_up_date <= ?");
+        values.push(toDate);
+      }
+      if (search) {
+        const pattern = `%${search}%`;
+        clauses.push(`(
+          f.patient_name LIKE ? OR p.patient_code LIKE ? OR p.mobile_number LIKE ?
+          OR f.patient_id LIKE ?
+        )`);
+        values.push(pattern, pattern, pattern, pattern);
+      }
+      const where = clauses.join(" AND ");
+      const [[summaryRow]] = await pool.execute(
+        `SELECT
+           COUNT(*) AS total,
+           COALESCE(SUM(f.follow_up_status = 'Pending'), 0) AS pending,
+           COALESCE(SUM(f.follow_up_status = 'Pending' AND f.follow_up_date > CURRENT_DATE), 0) AS upcoming,
+           COALESCE(SUM(f.follow_up_status = 'Pending' AND f.follow_up_date = CURRENT_DATE), 0) AS today,
+           COALESCE(SUM(f.follow_up_status = 'Pending' AND f.follow_up_date < CURRENT_DATE), 0) AS overdue,
+           COALESCE(SUM(f.follow_up_status = 'Completed'), 0) AS completed
+         FROM doctor_followups f
+         INNER JOIN patients p ON BINARY p.patient_uuid = BINARY f.patient_id
+           AND p.hospital_id = f.hospital_id
+         WHERE f.hospital_id = ? AND f.doctor_id = ?`,
+        [doctor.hospital_id, doctor.user_id],
+      );
+      const summary = {
+        total: Number(summaryRow?.total || 0),
+        pending: Number(summaryRow?.pending || 0),
+        upcoming: Number(summaryRow?.upcoming || 0),
+        today: Number(summaryRow?.today || 0),
+        overdue: Number(summaryRow?.overdue || 0),
+        completed: Number(summaryRow?.completed || 0),
+      };
+      const [[countRow]] = await pool.execute(
+        `SELECT COUNT(*) AS total
+         FROM doctor_followups f
+         INNER JOIN patients p ON BINARY p.patient_uuid = BINARY f.patient_id
+           AND p.hospital_id = f.hospital_id
+         WHERE ${where}`,
+        values,
+      );
+      const total = Number(countRow?.total || 0);
+      const [rows] = await pool.execute(
+        `SELECT f.id, f.patient_id AS patientId, f.patient_name AS patientName,
+                f.doctor_id AS doctorId, f.follow_up_date AS followUpDate,
+                f.doctor_notes AS doctorNotes, f.follow_up_status AS followUpStatus,
+                f.created_at AS createdAt, p.patient_code AS patientCode,
+                p.mobile_number AS mobileNumber,
+                CASE
+                  WHEN f.follow_up_status = 'Completed' THEN 'completed'
+                  WHEN f.follow_up_date < CURRENT_DATE THEN 'overdue'
+                  WHEN f.follow_up_date = CURRENT_DATE THEN 'today'
+                  ELSE 'upcoming'
+                END AS bucket
+         FROM doctor_followups f
+         INNER JOIN patients p ON BINARY p.patient_uuid = BINARY f.patient_id
+           AND p.hospital_id = f.hospital_id
+         WHERE ${where}
+         ORDER BY CASE
+           WHEN f.follow_up_status = 'Pending' AND f.follow_up_date >= CURRENT_DATE THEN 0
+           WHEN f.follow_up_status = 'Pending' THEN 1
+           ELSE 2
+         END,
+         CASE WHEN f.follow_up_status = 'Completed' THEN f.follow_up_date END DESC,
+         f.follow_up_date ASC, f.created_at DESC
+         LIMIT ? OFFSET ?`,
+        [...values, pageSize, (page - 1) * pageSize],
+      );
+      return {
+        followups: rows.map((row) => ({
+          id: row.id,
+          patientId: row.patientId,
+          patientName: row.patientName,
+          patientCode: row.patientCode,
+          mobileNumber: row.mobileNumber,
+          doctorId: row.doctorId,
+          followUpDate: dateOnly(row.followUpDate),
+          doctorNotes: row.doctorNotes === "null" ? "" : row.doctorNotes || "",
+          followUpStatus: row.followUpStatus,
+          bucket: row.bucket,
+          createdAt: row.createdAt,
+        })),
+        summary,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        },
+      };
+    },
+
+    async updateFollowupStatus(actorUserId, followupId, body = {}) {
+      const id = Number(followupId);
+      if (!Number.isSafeInteger(id) || id < 1) {
+        return { error: "Invalid follow-up ID.", status: 400 };
+      }
+      const status = String(body.status || "").trim();
+      if (status !== "Completed") {
+        return { error: "Only pending follow-ups can be marked completed.", status: 400 };
+      }
+      const doctor = await getDoctor(pool, actorUserId);
+      if (doctor.error) return doctor;
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const [rows] = await connection.execute(
+          `SELECT id, follow_up_status FROM doctor_followups
+           WHERE id = ? AND hospital_id = ? AND doctor_id = ? LIMIT 1 FOR UPDATE`,
+          [id, doctor.hospital_id, doctor.user_id],
+        );
+        if (!rows[0]) {
+          await connection.rollback();
+          transactionStarted = false;
+          return null;
+        }
+        if (rows[0].follow_up_status !== "Pending") {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "This follow-up is already completed.", status: 409 };
+        }
+        await connection.execute(
+          `UPDATE doctor_followups
+           SET follow_up_status = 'Completed', updated_by_user_id = ?
+           WHERE id = ? AND hospital_id = ? AND doctor_id = ?`,
+          [doctor.user_id, id, doctor.hospital_id, doctor.user_id],
+        );
+        await connection.commit();
+        transactionStarted = false;
+        return { followup: { id, followUpStatus: "Completed" } };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
     },
 
     async updateForHospitalUser(actorUserId, patientId, body = {}, actorRole = "receptionist") {
@@ -317,6 +513,9 @@ function createPatientStatusService(pool) {
       if (rawFollowUpDate && !isValidDate(rawFollowUpDate)) {
         return { error: "Enter a valid follow-up date in YYYY-MM-DD format.", status: 400 };
       }
+      if (newStatus === "Follow-up Required" && !rawFollowUpDate) {
+        return { error: "Please select the next follow-up date.", status: 400 };
+      }
       const followUpDate = rawFollowUpDate || null;
 
       const connection = await pool.getConnection();
@@ -335,6 +534,36 @@ function createPatientStatusService(pool) {
           await connection.rollback();
           transactionStarted = false;
           return null;
+        }
+
+        if (followUpDate) {
+          const [[todayRow]] = await connection.execute(
+            "SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m-%d') AS today",
+          );
+          if (followUpDate < String(todayRow.today).slice(0, 10)) {
+            await connection.rollback();
+            transactionStarted = false;
+            return { error: "Follow-up date cannot be in the past.", status: 400 };
+          }
+        }
+        let existingFollowup = null;
+        if (newStatus === "Follow-up Required") {
+          const [existingFollowups] = await connection.execute(
+            `SELECT id, doctor_id FROM doctor_followups
+             WHERE hospital_id = ? AND patient_id = ? AND follow_up_date = ?
+               AND follow_up_status = 'Pending'
+             LIMIT 1 FOR UPDATE`,
+            [doctor.hospital_id, patient.patient_uuid, followUpDate],
+          );
+          existingFollowup = existingFollowups[0] || null;
+          if (existingFollowup && existingFollowup.doctor_id !== doctor.user_id) {
+            await connection.rollback();
+            transactionStarted = false;
+            return {
+              error: "A pending follow-up is already scheduled for this patient on that date.",
+              status: 409,
+            };
+          }
         }
 
         const oldStatus = patient.clinical_status || "Registered";
@@ -356,6 +585,47 @@ function createPatientStatusService(pool) {
            WHERE patient_uuid = ? AND hospital_id = ?`,
           [newStatus, JSON.stringify(statusHistory), actorUserId, patient.patient_uuid, doctor.hospital_id],
         );
+        let followup = null;
+        if (newStatus === "Follow-up Required") {
+          const patientName = `${patient.first_name || ""} ${patient.last_name || ""}`.trim();
+          let followupId;
+          if (existingFollowup) {
+            await connection.execute(
+              `UPDATE doctor_followups
+               SET patient_name = ?, doctor_notes = ?, updated_by_user_id = ?
+               WHERE id = ? AND hospital_id = ?`,
+              [patientName, doctorNotes || null, doctor.user_id, existingFollowup.id, doctor.hospital_id],
+            );
+            followupId = existingFollowup.id;
+          } else {
+            const [followupResult] = await connection.execute(
+              `INSERT INTO doctor_followups
+                (hospital_id, patient_id, patient_name, doctor_id, follow_up_date, doctor_notes,
+                 follow_up_status, created_by_user_id, updated_by_user_id)
+               VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?, ?)`,
+              [
+                doctor.hospital_id,
+                patient.patient_uuid,
+                patientName,
+                doctor.user_id,
+                followUpDate,
+                doctorNotes || null,
+                doctor.user_id,
+                doctor.user_id,
+              ],
+            );
+            followupId = followupResult.insertId;
+          }
+          followup = {
+            id: followupId,
+            patientId: patient.patient_uuid,
+            patientName,
+            doctorId: doctor.user_id,
+            followUpDate,
+            doctorNotes: doctorNotes || "",
+            followUpStatus: "Pending",
+          };
+        }
         await connection.commit();
         transactionStarted = false;
         return {
@@ -365,9 +635,16 @@ function createPatientStatusService(pool) {
             doctorNotes: doctorNotes || null,
             followUpDate,
           },
+          followup,
         };
       } catch (error) {
         if (transactionStarted) await connection.rollback();
+        if (error.code === "ER_DUP_ENTRY") {
+          return {
+            error: "A pending follow-up is already scheduled for this patient on that date.",
+            status: 409,
+          };
+        }
         throw error;
       } finally {
         connection.release();

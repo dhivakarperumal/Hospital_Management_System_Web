@@ -52,6 +52,7 @@ const NAV_GROUPS = [
         ],
       },
       { path: "/receptionist/attendance/summary", label: "Attendance", icon: Clock3, exact: true },
+      { path: "/receptionist/bed-assignment", label: "Bed Assignment", icon: BedDouble, exact: true },
       { path: "/receptionist/leaves/apply", label: "Apply Leave", icon: CalendarOff, exact: true },
       { path: "/receptionist/doctors", label: "Doctor Management", icon: Stethoscope, exact: true },
       { path: "/receptionist/billing", label: "Billing & Payments", icon: CreditCard },

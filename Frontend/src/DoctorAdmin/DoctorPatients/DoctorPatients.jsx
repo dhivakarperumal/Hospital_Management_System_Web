@@ -87,6 +87,21 @@ function formatDate(value) {
     : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+function getLocalDateKey() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function normalizeDateInput(value) {
+  const date = String(value ?? "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
+}
+
+function normalizeDoctorNotes(value) {
+  const notes = String(value ?? "");
+  return notes.trim().toLowerCase() === "null" ? "" : notes;
+}
+
 function formatDateTime(value) {
   if (!value) return "—";
   const date = new Date(value);
@@ -318,6 +333,7 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
   const [newStatus, setNewStatus] = useState("");
   const [doctorNotes, setDoctorNotes] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
+  const [minimumFollowUpDate] = useState(getLocalDateKey);
   const [savingStatus, setSavingStatus] = useState(false);
   const [statusError, setStatusError] = useState("");
   const [historyPatient, setHistoryPatient] = useState(null);
@@ -394,21 +410,35 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
     setPage(1);
   };
 
-  const openStatusEditor = (patient) => {
+  const openStatusEditor = (patient, initialStatus = patient.status || "Registered") => {
     setEditingPatient(patient);
-    setNewStatus(patient.status || "Registered");
-    setDoctorNotes(patient.doctorNotes || "");
-    setFollowUpDate(patient.followUpDate || "");
+    setNewStatus(initialStatus);
+    setDoctorNotes(normalizeDoctorNotes(patient.doctorNotes));
+    setFollowUpDate(
+      initialStatus === "Follow-up Required"
+        ? normalizeDateInput(patient.followUpDate)
+        : "",
+    );
     setStatusError("");
   };
 
   const saveStatus = async (event) => {
     event.preventDefault();
     if (!editingPatient) return;
+    if (newStatus === "Follow-up Required" && !followUpDate) {
+      setStatusError("Please select the next follow-up date.");
+      toast.error("Please select the next follow-up date.");
+      return;
+    }
+    if (followUpDate && followUpDate < getLocalDateKey()) {
+      setStatusError("Follow-up date cannot be in the past.");
+      toast.error("Follow-up date cannot be in the past.");
+      return;
+    }
     setSavingStatus(true);
     setStatusError("");
     try {
-      await api.put(`/doctor/patients/${editingPatient.id}/status`, {
+      const { data } = await api.put(`/doctor/patients/${editingPatient.id}/status`, {
         newStatus,
         doctorNotes,
         followUpDate,
@@ -416,7 +446,7 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
       setEditingPatient(null);
       setPage(1);
       setRefreshKey((current) => current + 1);
-      toast.success("Patient status updated.");
+      toast.success(data.message || "Patient status updated.");
     } catch (requestError) {
       const message = requestError.response?.data?.message || "Could not update patient status.";
       setStatusError(message);
@@ -428,11 +458,15 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
 
   const updatePatientStatus = async (patient, nextStatus) => {
     if (!nextStatus || nextStatus === patient.status) return;
+    if (nextStatus === "Follow-up Required") {
+      openStatusEditor(patient, nextStatus);
+      return;
+    }
     try {
       await api.put(`/doctor/patients/${encodeURIComponent(patient.id)}/status`, {
         newStatus: nextStatus,
-        doctorNotes: patient.doctorNotes || "",
-        followUpDate: patient.followUpDate || "",
+        doctorNotes: normalizeDoctorNotes(patient.doctorNotes),
+        followUpDate: "",
       });
       setRefreshKey((current) => current + 1);
       toast.success("Patient status updated.");
@@ -1199,7 +1233,12 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
                   <CustomSelect
                     required
                     value={newStatus}
-                    onChange={(event) => setNewStatus(event.target.value)}
+                    onChange={(event) => {
+                      const nextStatus = event.target.value;
+                      setNewStatus(nextStatus);
+                      if (nextStatus !== "Follow-up Required") setFollowUpDate("");
+                      setStatusError("");
+                    }}
                     className="superadmin-profile-input min-h-11 w-full cursor-pointer appearance-none rounded-xl border pl-3.5 pr-9 text-sm font-medium outline-none transition"
                   >
                     {PATIENT_STATUSES.map((status) => (
@@ -1217,7 +1256,7 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
                   onChange={(event) => setDoctorNotes(event.target.value)}
                   maxLength={5000}
                   rows={4}
-                  placeholder="Add clinical notes for this status update"
+                  placeholder="Enter doctor notes"
                   className="superadmin-profile-input mt-1.5 w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition"
                 />
                 <span className="superadmin-text-muted mt-1 block text-right text-[10px] font-normal">
@@ -1227,10 +1266,26 @@ export default function DoctorPatients({ treatmentManagement = false, patientLis
 
               <label className="superadmin-profile-label block text-xs font-bold">
                 Follow-up Date
+                {newStatus === "Follow-up Required" && (
+                  <span className="ml-1 text-[var(--color-primary-dark)]">*</span>
+                )}
                 <input
                   type="date"
+                  required={newStatus === "Follow-up Required"}
+                  min={newStatus === "Follow-up Required" ? minimumFollowUpDate : undefined}
                   value={followUpDate}
-                  onChange={(event) => setFollowUpDate(event.target.value)}
+                  onChange={(event) => {
+                    setFollowUpDate(event.target.value);
+                    setStatusError("");
+                  }}
+                  onInvalid={(event) => {
+                    event.preventDefault();
+                    const message = followUpDate && followUpDate < getLocalDateKey()
+                      ? "Follow-up date cannot be in the past."
+                      : "Please select the next follow-up date.";
+                    setStatusError(message);
+                    toast.error(message);
+                  }}
                   className="superadmin-profile-input mt-1.5 min-h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition"
                 />
               </label>

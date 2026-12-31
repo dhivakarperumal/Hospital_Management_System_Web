@@ -59,7 +59,7 @@ function normalizeItems(items) {
     const sourceId = item?.sourceId === null || item?.sourceId === undefined
       ? null
       : String(item.sourceId).trim().slice(0, 64) || null;
-    if (!["manual", "appointment", "lab", "pharmacy"].includes(sourceType)) {
+    if (!["manual", "appointment", "lab", "pharmacy", "bed", "employee_fee"].includes(sourceType)) {
       throw httpError(400, `Billing item ${index + 1} has an unsupported source.`);
     }
     if (sourceType !== "manual" && !sourceId) {
@@ -363,10 +363,72 @@ function createBillingService(pool) {
     if (!item.sourceId || item.sourceType === "manual") return;
     let query;
     let values;
-    if (item.sourceType === "lab") {
-      query = `SELECT i.id FROM lab_test_assignment_items i
-               INNER JOIN lab_test_assignments a ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
-               WHERE i.id = ? AND i.hospital_id = ? AND a.patient_id = ? LIMIT 1 FOR UPDATE`;
+    if (item.sourceType === "bed") {
+      if (item.category !== "room" || !Number.isInteger(item.quantity)) {
+        throw httpError(400, "Bed charges must use whole room-days.");
+      }
+      const [allocations] = await executor.execute(
+        `SELECT a.id, a.daily_charge,
+                GREATEST(DATEDIFF(DATE(COALESCE(a.discharged_at, CURRENT_TIMESTAMP)),
+                  DATE(a.admission_datetime)) + 1, 0) AS stay_days
+         FROM bed_allocations a
+         INNER JOIN hospital_branches hb ON hb.hospital_uuid = a.hospital_id AND hb.id = ?
+         WHERE BINARY a.id = BINARY ? AND a.patient_id = ? AND a.allocation_status IN ('active', 'discharged')
+         LIMIT 1 FOR UPDATE`,
+        [branchId, item.sourceId, patient.patient_uuid],
+      );
+      if (!allocations[0]) {
+        throw httpError(404, "The linked bed stay was not found for this patient and hospital.");
+      }
+      const [billedRows] = await executor.execute(
+        `SELECT bi.quantity
+         FROM billing_items bi
+         INNER JOIN billing_bills bb ON bb.id = bi.bill_id AND bb.hospital_id = bi.hospital_id
+         WHERE bi.hospital_id = ? AND bi.source_type = 'bed'
+           AND BINARY bi.source_id = BINARY ? AND bb.status <> 'cancelled'
+         FOR UPDATE`,
+        [branchId, item.sourceId],
+      );
+      const billedDays = billedRows.reduce((total, row) => total + Number(row.quantity), 0);
+      const remainingDays = Math.max(
+        0,
+        Number(allocations[0].stay_days) - billedDays,
+      );
+      if (item.quantity > remainingDays) {
+        throw httpError(409, `Only ${remainingDays} unbilled bed-day(s) remain for this admission.`);
+      }
+      if (moneyToCents(item.unitPrice, "Bed daily charge") !== moneyToCents(allocations[0].daily_charge, "Bed daily charge")) {
+        throw httpError(409, "The bed daily charge changed. Refresh the billing form and try again.");
+      }
+      query = `SELECT a.id FROM bed_allocations a
+               WHERE BINARY a.id = BINARY ? AND a.patient_id = ? LIMIT 1`;
+      values = [item.sourceId, patient.patient_uuid];
+    } else if (item.sourceType === "employee_fee") {
+      if (item.category !== "consultation" || item.quantity !== 1) {
+        throw httpError(400, "A doctor consultation fee must have quantity one.");
+      }
+      const [doctors] = await executor.execute(
+        `SELECT u.user_id AS id, e.doctor_fees
+         FROM users u
+         INNER JOIN hospital_employees e ON e.user_id = u.id AND e.deleted_at IS NULL
+         WHERE u.user_id = ? AND u.hospital_id = ? AND u.status = 'active'
+           AND e.account_status = 'active' AND e.employment_status = 'Active'
+           AND (LOWER(u.role) = 'doctor' OR LOWER(e.login_role) = 'doctor')
+         LIMIT 1 FOR UPDATE`,
+        [item.sourceId, branchId],
+      );
+      if (!doctors[0] || Number(doctors[0].doctor_fees) <= 0) {
+        throw httpError(404, "The selected doctor's employee fee is no longer available.");
+      }
+      if (moneyToCents(item.unitPrice, "Doctor fee") !== moneyToCents(doctors[0].doctor_fees, "Doctor fee")) {
+        throw httpError(409, "The doctor's fee changed. Refresh the billing form and try again.");
+      }
+      query = `SELECT u.user_id AS id FROM users u
+               WHERE u.user_id = ? AND u.hospital_id = ? LIMIT 1`;
+      values = [item.sourceId, branchId];
+    } else if (item.sourceType === "lab") {
+      query = `SELECT i.id FROM lab_sample_records i
+               WHERE i.id = ? AND i.hospital_id = ? AND i.patient_uuid = ? LIMIT 1 FOR UPDATE`;
       values = [item.sourceId, branchId, patient.patient_uuid];
     } else if (item.sourceType === "appointment") {
       query = `SELECT id FROM appointments
@@ -574,7 +636,7 @@ function createBillingService(pool) {
       const scope = scopeFor(actor, "u");
       const [doctors] = await pool.execute(
         `SELECT u.user_id AS id, COALESCE(NULLIF(CONCAT_WS(' ', e.first_name, e.last_name), ''), u.username) AS name,
-                e.department
+                e.department, e.doctor_fees AS doctorFees
          FROM users u
          LEFT JOIN hospital_employees e ON e.user_id = u.id AND e.deleted_at IS NULL
          WHERE u.status = 'active' AND (LOWER(u.role) = 'doctor' OR LOWER(e.login_role) = 'doctor')
@@ -605,18 +667,39 @@ function createBillingService(pool) {
       if (scope.sql === "1 = 1" && !branchId) throw httpError(400, "Select a hospital branch first.");
       const patient = await getPatient(pool, branchId, patientId);
       await assertDoctorPatientAccess(pool, actor, patient);
+      const [assignedDoctorRows] = await pool.execute(
+        `SELECT u.user_id AS id,
+                COALESCE(NULLIF(CONCAT_WS(' ', e.first_name, e.last_name), ''), u.username) AS name,
+                e.department, e.doctor_fees
+         FROM patients p
+         INNER JOIN users u ON BINARY u.user_id = BINARY JSON_UNQUOTE(JSON_EXTRACT(p.patient_data, '$.doctorId'))
+           AND u.hospital_id = p.hospital_id AND u.status = 'active'
+         INNER JOIN hospital_employees e ON e.user_id = u.id AND e.deleted_at IS NULL
+         WHERE p.patient_uuid = ? AND p.hospital_id = ?
+           AND e.account_status = 'active' AND e.employment_status = 'Active'
+           AND (LOWER(u.role) = 'doctor' OR LOWER(e.login_role) = 'doctor')
+         LIMIT 1`,
+        [patient.patient_uuid, branchId],
+      );
+      const assignedDoctor = assignedDoctorRows[0]
+        ? {
+            id: assignedDoctorRows[0].id,
+            name: assignedDoctorRows[0].name,
+            department: assignedDoctorRows[0].department,
+            doctorFee: Number(assignedDoctorRows[0].doctor_fees || 0),
+          }
+        : null;
       const [labItems] = await pool.execute(
-        `SELECT i.id, t.test_name, d.name AS department, i.sample_type, i.status, i.required_date
-         FROM lab_test_assignment_items i
-         INNER JOIN lab_test_assignments a ON a.id = i.assignment_id AND a.hospital_id = i.hospital_id
-         INNER JOIN lab_test_catalog t ON t.id = i.lab_test_id AND t.hospital_id = i.hospital_id
-         INNER JOIN lab_test_departments d ON d.id = i.lab_department_id AND d.hospital_id = i.hospital_id
-         WHERE i.hospital_id = ? AND a.patient_id = ?
+        `SELECT i.id, i.test_name, i.department_name AS department,
+                i.test_category AS sample_type, i.status, i.required_date
+         FROM lab_sample_records i
+         WHERE i.hospital_id = ? AND i.patient_uuid = ?
            AND NOT EXISTS (SELECT 1 FROM billing_items bi
              INNER JOIN billing_bills bb ON bb.id = bi.bill_id AND bb.hospital_id = bi.hospital_id
              WHERE bi.hospital_id = i.hospital_id AND bi.source_type = 'lab'
-               AND bi.source_id = CAST(i.id AS CHAR) AND bb.status <> 'cancelled')
-         ORDER BY i.created_at DESC LIMIT 100`,
+               AND BINARY bi.source_id = BINARY CAST(i.id AS CHAR)
+               AND bb.status <> 'cancelled')
+         ORDER BY COALESCE(i.assigned_at, i.created_at) DESC LIMIT 100`,
         [branchId, patient.patient_uuid],
       );
       const patientRefs = [patient.patient_uuid, patient.patient_code, patient.receipt_number].filter(Boolean);
@@ -650,16 +733,40 @@ function createBillingService(pool) {
         }));
       }
       const [appointments] = await pool.execute(
-        `SELECT a.id, a.appointment_code, a.department_id, a.consultation_fee, a.total_amount,
-                a.payment_status, a.appointment_date
+        `SELECT a.id, a.appointment_code, a.department_id, a.doctor_id,
+                a.consultation_fee, a.total_amount, a.payment_status, a.appointment_date,
+                COALESCE(NULLIF(a.total_amount, 0), NULLIF(a.consultation_fee, 0), e.doctor_fees, 0) AS charge_amount
          FROM appointments a
+         LEFT JOIN users u ON BINARY u.user_id = BINARY a.doctor_id AND u.hospital_id = a.hospital_id
+         LEFT JOIN hospital_employees e ON e.user_id = u.id AND e.deleted_at IS NULL
          WHERE a.hospital_id = ? AND a.branch_id = ? AND a.patient_id = ?
            AND a.payment_status = 'Pending'
+           AND (a.total_amount > 0 OR a.consultation_fee > 0 OR COALESCE(e.doctor_fees, 0) > 0)
            AND NOT EXISTS (SELECT 1 FROM billing_items bi
              INNER JOIN billing_bills bb ON bb.id = bi.bill_id AND bb.hospital_id = bi.hospital_id
              WHERE bi.hospital_id = a.hospital_id AND bi.source_type = 'appointment'
                AND bi.source_id = a.id AND bb.status <> 'cancelled')
          ORDER BY a.appointment_date DESC LIMIT 100`,
+        [branchId, branchId, patient.patient_uuid],
+      );
+      const [bedAllocations] = await pool.execute(
+        `SELECT a.id, a.admission_id, a.admission_datetime, a.discharged_at, a.daily_charge,
+                GREATEST(DATEDIFF(DATE(COALESCE(a.discharged_at, CURRENT_TIMESTAMP)),
+                  DATE(a.admission_datetime)) + 1, 0) AS stay_days,
+                COALESCE(billed.billed_days, 0) AS billed_days
+         FROM bed_allocations a
+         INNER JOIN hospital_branches hb ON hb.hospital_uuid = a.hospital_id AND hb.id = ?
+         LEFT JOIN (
+           SELECT bi.source_id, SUM(bi.quantity) AS billed_days
+           FROM billing_items bi
+           INNER JOIN billing_bills bb ON bb.id = bi.bill_id AND bb.hospital_id = bi.hospital_id
+           WHERE bi.hospital_id = ? AND bi.source_type = 'bed' AND bb.status <> 'cancelled'
+           GROUP BY bi.source_id
+         ) billed ON BINARY billed.source_id = BINARY a.id
+         WHERE a.patient_id = ? AND a.daily_charge > 0
+           AND a.allocation_status IN ('active', 'discharged')
+         HAVING stay_days > billed_days
+         ORDER BY a.admission_datetime DESC LIMIT 100`,
         [branchId, branchId, patient.patient_uuid],
       );
       return {
@@ -678,7 +785,17 @@ function createBillingService(pool) {
           serviceName: `Consultation ${item.appointment_code}`,
           department: item.department_id,
           date: item.appointment_date,
-          unitPrice: item.total_amount || item.consultation_fee || 0,
+          doctorId: item.doctor_id,
+          unitPrice: Number(item.charge_amount || 0),
+        })),
+        assignedDoctor,
+        bedAllocations: bedAllocations.map((item) => ({
+          id: item.id,
+          admissionId: item.admission_id,
+          admissionDate: item.admission_datetime,
+          dischargedAt: item.discharged_at,
+          stayDays: Math.max(0, Math.ceil(Number(item.stay_days) - Number(item.billed_days || 0))),
+          dailyCharge: Number(item.daily_charge || 0),
         })),
       };
     },

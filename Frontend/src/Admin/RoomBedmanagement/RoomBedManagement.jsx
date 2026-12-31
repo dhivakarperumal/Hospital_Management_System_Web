@@ -192,7 +192,158 @@ function StatCard({ label, value, suffix = "", note, icon: Icon, theme }) {
   );
 }
 
-export default function RoomBedManagement() {
+function BedAllocationHistory({
+  allocations,
+  allocationTotal,
+  allocationPage,
+  allocationPageCount,
+  loading,
+  onDischarge,
+  onPageChange,
+}) {
+  return (
+    <section className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.2)]">
+      <header className="superadmin-divider flex flex-col justify-between gap-3 border-b bg-gradient-to-r from-[var(--color-light-teal)]/55 via-white to-[var(--color-light-blue)]/45 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="superadmin-profile-tab-icon-active flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm">
+            <History size={18} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="superadmin-heading truncate text-base font-extrabold tracking-tight sm:text-lg">
+              Bed Allocation History
+            </h2>
+            <p className="superadmin-text-muted truncate text-xs font-medium">
+              Admission and discharge records for this hospital.
+            </p>
+          </div>
+        </div>
+        <span className="superadmin-dashboard-badge-accent self-start rounded-full border px-3 py-1 text-[11px] font-black tabular-nums sm:self-center">
+          {allocationTotal} total record{allocationTotal === 1 ? "" : "s"}
+        </span>
+      </header>
+
+      {allocations.length > 0 ? (
+        <div className="p-4 sm:p-5">
+          <div className="overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[0_8px_24px_-20px_rgba(8,43,89,0.22)]">
+            <div className="overflow-x-auto overscroll-x-contain">
+              <table className="w-full min-w-[820px] table-auto border-separate border-spacing-0 text-left text-sm">
+                <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
+                  <tr>
+                    <th className="rounded-tl-2xl border-b border-white/10 px-4 py-4">Patient</th>
+                    <th className="border-b border-white/10 px-4 py-4">Location</th>
+                    <th className="whitespace-nowrap border-b border-white/10 px-4 py-4">Admission ID</th>
+                    <th className="border-b border-white/10 px-4 py-4">Timeline</th>
+                    <th className="whitespace-nowrap border-b border-white/10 px-4 py-4">Status</th>
+                    <th className="whitespace-nowrap rounded-tr-2xl border-b border-white/10 px-4 py-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allocations.map((allocation) => {
+                    const isActive = allocation.status === "active";
+                    return (
+                      <tr key={allocation.allocationId} className="superadmin-table-row group/row transition-colors">
+                        <td className="border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0 group-last/row:first:rounded-bl-2xl">
+                          <p className="superadmin-heading truncate font-extrabold">{allocation.patientName}</p>
+                          <p className="superadmin-text-muted truncate font-mono text-[11px]">
+                            {allocation.patientCode || allocation.patientId}
+                          </p>
+                        </td>
+                        <td className="border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0">
+                          <p className="superadmin-heading whitespace-nowrap font-semibold">
+                            {allocation.floorName} · Room {allocation.roomNumber}
+                          </p>
+                          <p className="superadmin-text-muted text-xs">Bed {allocation.bedNumber}</p>
+                        </td>
+                        <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0">
+                          <span className="superadmin-table-cell-accent inline-flex rounded-md border px-2 py-1 font-mono text-[11px] font-black">
+                            {allocation.admissionId}
+                          </span>
+                        </td>
+                        <td className="border-b border-[var(--color-border)] px-4 py-3.5 text-xs group-last/row:border-b-0">
+                          <p className="superadmin-text-body whitespace-nowrap font-semibold">
+                            Admitted {formatDate(allocation.admissionDateTime || allocation.allocatedAt)}
+                          </p>
+                          {allocation.dischargedAt && (
+                            <p className="superadmin-text-muted whitespace-nowrap">
+                              Discharged {formatDate(allocation.dischargedAt)}
+                            </p>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${
+                              isActive ? "superadmin-badge-danger" : "superadmin-badge-success"
+                            }`}
+                          >
+                            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
+                            {isActive ? "Inpatient" : "Discharged"}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3.5 text-right group-last/row:border-b-0 group-last/row:last:rounded-br-2xl">
+                          {isActive ? (
+                            <button
+                              type="button"
+                              onClick={() => onDischarge(allocation)}
+                              className="superadmin-shop-btn-reject inline-flex cursor-pointer items-center rounded-xl border px-3 py-1.5 text-xs font-bold transition"
+                            >
+                              Discharge
+                            </button>
+                          ) : (
+                            <span className="superadmin-text-subtle text-xs font-medium">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : !loading ? (
+        <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
+          <span className="superadmin-empty-icon flex h-12 w-12 items-center justify-center rounded-2xl">
+            <History size={22} aria-hidden="true" />
+          </span>
+          <p className="superadmin-heading mt-3 text-sm font-extrabold">No allocations recorded yet</p>
+          <p className="superadmin-text-muted mt-1 text-xs">
+            Patient admissions and discharges will appear here automatically.
+          </p>
+        </div>
+      ) : null}
+
+      {allocationPageCount > 1 && (
+        <footer className="superadmin-table-toolbar flex items-center justify-between gap-3 border-t px-4 py-3 sm:px-5">
+          <span className="superadmin-text-muted text-xs font-semibold">
+            Page {allocationPage} of {allocationPageCount}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Previous allocation page"
+              disabled={allocationPage <= 1 || loading}
+              onClick={() => onPageChange(allocationPage - 1)}
+              className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={17} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next allocation page"
+              disabled={allocationPage >= allocationPageCount || loading}
+              onClick={() => onPageChange(allocationPage + 1)}
+              className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        </footer>
+      )}
+    </section>
+  );
+}
+
+export default function RoomBedManagement({ assignmentOnly = false }) {
   const [hospitals, setHospitals] = useState([]);
   const [hospitalId, setHospitalId] = useState("");
   const [hospitalError, setHospitalError] = useState("");
@@ -351,8 +502,17 @@ export default function RoomBedManagement() {
   const hasBedFilters = Boolean(search.trim() || statusFilter || selectedFloorId || selectedRoomId);
 
   const totalBedsCount = Number(summary.totalBeds || 0);
+  const availableBedsCount = Number(summary.availableBeds || 0);
   const occupiedBedsCount = Number(summary.occupiedBeds || 0);
+  const reservedBedsCount = Number(summary.reservedBeds || 0);
+  const maintenanceBedsCount = Number(summary.maintenanceBeds || 0);
   const occupancyRate = totalBedsCount > 0 ? Math.round((occupiedBedsCount / totalBedsCount) * 100) : 0;
+  const capacitySegments = [
+    { key: "available", label: "Available", count: availableBedsCount, bar: "bg-emerald-500", dot: "bg-emerald-500", badge: "superadmin-badge-success" },
+    { key: "occupied", label: "Occupied", count: occupiedBedsCount, bar: "bg-rose-500", dot: "bg-rose-500", badge: "superadmin-badge-danger" },
+    { key: "reserved", label: "Reserved", count: reservedBedsCount, bar: "bg-amber-400", dot: "bg-amber-400", badge: "superadmin-badge-warning" },
+    { key: "maintenance", label: "Maintenance", count: maintenanceBedsCount, bar: "bg-slate-400", dot: "bg-slate-400", badge: "superadmin-badge-muted" },
+  ];
 
   const refresh = () => loadData(hospitalId, allocationPage);
 
@@ -429,6 +589,257 @@ export default function RoomBedManagement() {
   const modalMeta = modal ? MODAL_META[modal.type] : null;
   const ModalIcon = modalMeta?.icon;
   const hasActiveFloor = floors.some((floor) => floor.status === "active");
+
+  const bedAssignmentModal = (
+    <AnimatePresence>
+      {bedAssignmentOpen && (
+        <BedAssignmentModal
+          floors={floors}
+          rooms={rooms}
+          beds={beds}
+          hospitalId={hospitalId}
+          onClose={() => setBedAssignmentOpen(false)}
+          onAssign={assignBed}
+        />
+      )}
+    </AnimatePresence>
+  );
+  const bedAllocationHistory = (
+    <BedAllocationHistory
+      allocations={allocations}
+      allocationTotal={allocationTotal}
+      allocationPage={allocationPage}
+      allocationPageCount={allocationPageCount}
+      loading={loading}
+      onDischarge={discharge}
+      onPageChange={(page) => loadData(hospitalId, page)}
+    />
+  );
+
+  const summaryCardsSection = (
+    <section aria-label="Bed management summary" className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total Floors"
+          value={summary.totalFloors}
+          note="Hospital levels"
+          icon={Building2}
+          theme="teal"
+        />
+        <StatCard
+          label="Total Rooms"
+          value={summary.totalRooms}
+          note="Across all floors"
+          icon={DoorOpen}
+          theme="blue"
+        />
+        <StatCard
+          label="Total Beds"
+          value={summary.totalBeds}
+          note="Registered bed capacity"
+          icon={BedDouble}
+          theme="indigo"
+        />
+        <StatCard
+          label="Available"
+          value={summary.availableBeds}
+          note="Ready for admission"
+          icon={CheckCircle2}
+          theme="emerald"
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Occupied"
+          value={summary.occupiedBeds}
+          note="Active inpatients"
+          icon={UserRound}
+          theme="rose"
+        />
+        <StatCard
+          label="Reserved"
+          value={summary.reservedBeds}
+          note="Held for admission"
+          icon={Clock3}
+          theme="amber"
+        />
+        <StatCard
+          label="Maintenance"
+          value={summary.maintenanceBeds}
+          note="Under servicing"
+          icon={Activity}
+          theme="violet"
+        />
+        <StatCard
+          label="Occupancy Rate"
+          value={hospitalId ? occupancyRate : null}
+          suffix="%"
+          note={
+            !hospitalId
+              ? "Connect a hospital to view occupancy"
+              : totalBedsCount > 0
+                ? `${occupiedBedsCount} of ${totalBedsCount} beds occupied`
+                : "No beds registered yet"
+          }
+          icon={Percent}
+          theme="orange"
+        />
+      </div>
+    </section>
+  );
+
+  if (assignmentOnly) {
+    return (
+      <div className="space-y-5 pb-6">
+        <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 sm:p-6">
+          <div
+            aria-hidden="true"
+            className="superadmin-profile-hero-ring absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]"
+          />
+          <div
+            aria-hidden="true"
+            className="superadmin-profile-hero-glow-gold absolute -right-2 -top-14 -z-10 h-44 w-44 rounded-full blur-2xl"
+          />
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-4">
+              <span className="superadmin-profile-code-icon mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner">
+                <BedDouble size={22} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">
+                  Receptionist · Inpatient Care
+                </p>
+                <h2 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">
+                  Bed Assignment
+                </h2>
+                <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">
+                  Assign a patient to an available bed and review live ward capacity across the hospital.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
+              <button
+                type="button"
+                onClick={refresh}
+                disabled={loading || !hospitalId}
+                className="superadmin-hero-secondary-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw size={15} className={loading ? "animate-spin" : ""} aria-hidden="true" />
+                Refresh
+              </button>
+              <button
+                type="button"
+                disabled={loading || !hospitalId}
+                onClick={() => setBedAssignmentOpen(true)}
+                className="superadmin-dashboard-accent-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+              >
+                <BedDouble size={16} aria-hidden="true" /> Assign Bed
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* KPI Summary Cards — 2 balanced rows of 4 */}
+        {summaryCardsSection}
+
+        {loading && (
+          <div role="status" className="superadmin-shop-info-card flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-semibold">
+            <RefreshCw size={16} className="animate-spin" aria-hidden="true" />
+            Loading ward and bed availability…
+          </div>
+        )}
+        {hospitalError && !loading && (
+          <div
+            role="alert"
+            className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-semibold text-rose-800 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span className="flex items-center gap-2.5">
+              <AlertTriangle size={18} className="shrink-0" aria-hidden="true" />
+              <span>{hospitalError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void loadHospitals()}
+              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start rounded-xl border border-rose-300 bg-white px-3.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 sm:self-center"
+            >
+              <RefreshCw size={13} aria-hidden="true" /> Retry
+            </button>
+          </div>
+        )}
+        {!hospitalError && !hospitalId && !loading && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-semibold text-amber-800">
+            No hospital is linked to your account. Ask an administrator to assign your hospital before assigning beds.
+          </div>
+        )}
+        {!loading && hospitalId && (
+          <section className="superadmin-dashboard-section overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.16)]">
+            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="superadmin-profile-tab-icon-active flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm">
+                  <Activity size={18} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="superadmin-heading truncate text-sm font-extrabold sm:text-base">
+                    Ward Capacity Breakdown
+                  </h3>
+                  <p className="superadmin-text-muted mt-0.5 truncate text-xs font-medium">
+                    {availableBedsCount.toLocaleString("en-IN")} available of {totalBedsCount.toLocaleString("en-IN")} beds across {floors.length} ward{floors.length === 1 ? "" : "s"} and {rooms.length} room{rooms.length === 1 ? "" : "s"}.
+                  </p>
+                </div>
+              </div>
+              <span className="superadmin-dashboard-badge-accent inline-flex shrink-0 self-start rounded-full border px-3 py-1 text-[11px] font-black tabular-nums sm:self-center">
+                {occupancyRate}% occupied
+              </span>
+            </div>
+
+            <div className="border-t border-[var(--color-border)]/70 bg-[var(--color-background)]/60 px-5 py-4">
+              <div
+                role="img"
+                aria-label={
+                  totalBedsCount > 0
+                    ? capacitySegments.map((segment) => `${segment.label}: ${segment.count}`).join(", ")
+                    : "No beds registered yet"
+                }
+                className="flex h-3 w-full overflow-hidden rounded-full bg-slate-200/80"
+              >
+                {totalBedsCount > 0 && capacitySegments.map((segment) => {
+                  const pct = (segment.count / totalBedsCount) * 100;
+                  if (pct <= 0) return null;
+                  return (
+                    <span
+                      key={segment.key}
+                      title={`${segment.label}: ${segment.count} (${Math.round(pct)}%)`}
+                      style={{ width: `${pct}%` }}
+                      className={`${segment.bar} h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full`}
+                    />
+                  );
+                })}
+              </div>
+
+              <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
+                {capacitySegments.map((segment) => {
+                  const pct = totalBedsCount > 0 ? Math.round((segment.count / totalBedsCount) * 100) : 0;
+                  return (
+                    <span
+                      key={segment.key}
+                      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold tabular-nums ${segment.badge}`}
+                    >
+                      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${segment.dot}`} />
+                      <span>{segment.label}</span>
+                      <span className="font-black">{segment.count.toLocaleString("en-IN")}</span>
+                      <span className="opacity-75">({pct}%)</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+        {bedAllocationHistory}
+        {bedAssignmentModal}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5 pb-6">
@@ -510,75 +921,7 @@ export default function RoomBedManagement() {
       </section>
 
       {/* KPI Summary Cards — 2 balanced rows of 4 */}
-      <section aria-label="Bed management summary" className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label="Total Floors"
-            value={summary.totalFloors}
-            note="Hospital levels"
-            icon={Building2}
-            theme="teal"
-          />
-          <StatCard
-            label="Total Rooms"
-            value={summary.totalRooms}
-            note="Across all floors"
-            icon={DoorOpen}
-            theme="blue"
-          />
-          <StatCard
-            label="Total Beds"
-            value={summary.totalBeds}
-            note="Registered bed capacity"
-            icon={BedDouble}
-            theme="indigo"
-          />
-          <StatCard
-            label="Available"
-            value={summary.availableBeds}
-            note="Ready for admission"
-            icon={CheckCircle2}
-            theme="emerald"
-          />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label="Occupied"
-            value={summary.occupiedBeds}
-            note="Active inpatients"
-            icon={UserRound}
-            theme="rose"
-          />
-          <StatCard
-            label="Reserved"
-            value={summary.reservedBeds}
-            note="Held for admission"
-            icon={Clock3}
-            theme="amber"
-          />
-          <StatCard
-            label="Maintenance"
-            value={summary.maintenanceBeds}
-            note="Under servicing"
-            icon={Activity}
-            theme="violet"
-          />
-          <StatCard
-            label="Occupancy Rate"
-            value={hospitalId ? occupancyRate : null}
-            suffix="%"
-            note={
-              !hospitalId
-                ? "Connect a hospital to view occupancy"
-                : totalBedsCount > 0
-                  ? `${occupiedBedsCount} of ${totalBedsCount} beds occupied`
-                  : "No beds registered yet"
-            }
-            icon={Percent}
-            theme="orange"
-          />
-        </div>
-      </section>
+      {summaryCardsSection}
 
       {hospitalError && !loading && (
         <div
@@ -1251,141 +1594,7 @@ export default function RoomBedManagement() {
         </footer>
       </section>
 
-      {/* Bed Allocation History */}
-      <section className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.2)]">
-        <header className="superadmin-divider flex flex-col justify-between gap-3 border-b bg-gradient-to-r from-[var(--color-light-teal)]/55 via-white to-[var(--color-light-blue)]/45 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="superadmin-profile-tab-icon-active flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm">
-              <History size={18} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="superadmin-heading truncate text-base font-extrabold tracking-tight sm:text-lg">
-                Bed Allocation History
-              </h2>
-              <p className="superadmin-text-muted truncate text-xs font-medium">
-                Admission and discharge records for this hospital.
-              </p>
-            </div>
-          </div>
-          <span className="superadmin-dashboard-badge-accent self-start rounded-full border px-3 py-1 text-[11px] font-black tabular-nums sm:self-center">
-            {allocationTotal} total record{allocationTotal === 1 ? "" : "s"}
-          </span>
-        </header>
-
-        {allocations.length > 0 ? (
-          <div className="overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[820px] table-auto border-separate border-spacing-0 text-left text-sm">
-              <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
-                <tr>
-                  <th className="px-4 py-4">Patient</th>
-                  <th className="px-4 py-4">Location</th>
-                  <th className="whitespace-nowrap px-4 py-4">Admission ID</th>
-                  <th className="px-4 py-4">Timeline</th>
-                  <th className="whitespace-nowrap px-4 py-4">Status</th>
-                  <th className="whitespace-nowrap px-4 py-4 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {allocations.map((allocation) => {
-                  const isActive = allocation.status === "active";
-                  return (
-                    <tr key={allocation.allocationId} className="superadmin-table-row group/row transition-colors">
-                      <td className="border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0">
-                        <p className="superadmin-heading truncate font-extrabold">{allocation.patientName}</p>
-                        <p className="superadmin-text-muted truncate font-mono text-[11px]">
-                          {allocation.patientCode || allocation.patientId}
-                        </p>
-                      </td>
-                      <td className="border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0">
-                        <p className="superadmin-heading whitespace-nowrap font-semibold">
-                          {allocation.floorName} · Room {allocation.roomNumber}
-                        </p>
-                        <p className="superadmin-text-muted text-xs">Bed {allocation.bedNumber}</p>
-                      </td>
-                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0">
-                        <span className="superadmin-table-cell-accent inline-flex rounded-md border px-2 py-1 font-mono text-[11px] font-black">
-                          {allocation.admissionId}
-                        </span>
-                      </td>
-                      <td className="border-b border-[var(--color-border)] px-4 py-3.5 text-xs group-last/row:border-b-0">
-                        <p className="superadmin-text-body whitespace-nowrap font-semibold">
-                          Admitted {formatDate(allocation.admissionDateTime || allocation.allocatedAt)}
-                        </p>
-                        {allocation.dischargedAt && (
-                          <p className="superadmin-text-muted whitespace-nowrap">
-                            Discharged {formatDate(allocation.dischargedAt)}
-                          </p>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3.5 group-last/row:border-b-0">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${
-                            isActive ? "superadmin-badge-danger" : "superadmin-badge-success"
-                          }`}
-                        >
-                          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
-                          {isActive ? "Inpatient" : "Discharged"}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap border-b border-[var(--color-border)] px-4 py-3.5 text-right group-last/row:border-b-0">
-                        {isActive ? (
-                          <button
-                            type="button"
-                            onClick={() => discharge(allocation)}
-                            className="superadmin-shop-btn-reject inline-flex cursor-pointer items-center rounded-xl border px-3 py-1.5 text-xs font-bold transition"
-                          >
-                            Discharge
-                          </button>
-                        ) : (
-                          <span className="superadmin-text-subtle text-xs font-medium">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : !loading ? (
-          <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
-            <span className="superadmin-empty-icon flex h-12 w-12 items-center justify-center rounded-2xl">
-              <History size={22} aria-hidden="true" />
-            </span>
-            <p className="superadmin-heading mt-3 text-sm font-extrabold">No allocations recorded yet</p>
-            <p className="superadmin-text-muted mt-1 text-xs">
-              Patient admissions and discharges will appear here automatically.
-            </p>
-          </div>
-        ) : null}
-
-        {allocationPageCount > 1 && (
-          <footer className="superadmin-table-toolbar flex items-center justify-between gap-3 border-t px-4 py-3 sm:px-5">
-            <span className="superadmin-text-muted text-xs font-semibold">
-              Page {allocationPage} of {allocationPageCount}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="Previous allocation page"
-                disabled={allocationPage <= 1 || loading}
-                onClick={() => loadData(hospitalId, allocationPage - 1)}
-                className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <ChevronLeft size={17} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next allocation page"
-                disabled={allocationPage >= allocationPageCount || loading}
-                onClick={() => loadData(hospitalId, allocationPage + 1)}
-                className="superadmin-table-action inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <ChevronRight size={17} aria-hidden="true" />
-              </button>
-            </div>
-          </footer>
-        )}
-      </section>
+      {bedAllocationHistory}
 
       {/* Blurred Modal for Floor / Room / Bed */}
       {modal && (
@@ -1476,18 +1685,7 @@ export default function RoomBedManagement() {
           </section>
         </div>
       )}
-      <AnimatePresence>
-        {bedAssignmentOpen && (
-          <BedAssignmentModal
-            floors={floors}
-            rooms={rooms}
-            beds={beds}
-            hospitalId={hospitalId}
-            onClose={() => setBedAssignmentOpen(false)}
-            onAssign={assignBed}
-          />
-        )}
-      </AnimatePresence>
+      {bedAssignmentModal}
     </div>
   );
 }

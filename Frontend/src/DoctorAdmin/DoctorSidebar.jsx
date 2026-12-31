@@ -83,13 +83,9 @@ const NAV_GROUPS = [
       {
         label: "Follow-up Management",
         icon: CalendarDays,
-        children: soonItems(
-          [
-            "Today's Follow-ups", "Upcoming Follow-ups", "Pending Follow-ups", "Missed Follow-ups",
-            "Follow-up History", "Follow-up Reminders",
-          ],
-          CalendarDays,
-        ),
+        children: [
+          { path: "/doctor/follow-ups", label: "Follow-up Patients", icon: CalendarDays, exact: true },
+        ],
       },
       
     ],
