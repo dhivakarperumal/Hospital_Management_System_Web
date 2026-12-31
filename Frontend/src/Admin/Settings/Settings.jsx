@@ -126,8 +126,8 @@ export default function Settings({ receptionistMode = false, doctorMode = false 
       setReceiptSettings(result.receiptSettings);
       toast.success("Settings synced.");
     } catch (error) {
-      console.error("Failed to refresh admin settings:", error);
-      const message = error.response?.data?.message || "Unable to refresh admin settings.";
+      console.error(`Failed to refresh ${portalLabel.toLowerCase()} settings:`, error);
+      const message = error.response?.data?.message || `Unable to refresh ${portalLabel.toLowerCase()} settings.`;
       setLoadError(message);
       toast.error(message);
     } finally {

@@ -16,6 +16,7 @@ import { resolveMediaUrl } from "../utils/media";
 
 const pageTitles = {
   "/doctor": "Dashboard",
+  "/doctor/profile": "My Profile",
   "/doctor/settings": "Settings",
   "/doctor/patients": "My Assigned Patients",
   "/doctor/equipment-requests": "Equipment Requests",
@@ -76,11 +77,6 @@ export default function DoctorHeader({ onMenuClick }) {
     logout();
     toast.success("Signed out safely.");
     navigate("/login", { replace: true });
-  };
-
-  const showUnavailableMessage = (item) => {
-    setProfileOpen(false);
-    toast(`${item} is not available in the Doctor Portal yet.`);
   };
 
   const initials = displayName.trim().charAt(0).toUpperCase() || "D";
@@ -192,7 +188,10 @@ export default function DoctorHeader({ onMenuClick }) {
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => showUnavailableMessage("Profile")}
+                  onClick={() => {
+                    setProfileOpen(false);
+                    navigate("/doctor/profile");
+                  }}
                   className="superadmin-header-theme-hover superadmin-header-theme-link flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-bold transition"
                 >
                   <UserRound className="superadmin-header-accent-text h-4 w-4" aria-hidden="true" />
