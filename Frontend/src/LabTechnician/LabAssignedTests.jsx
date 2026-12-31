@@ -11,7 +11,7 @@ import {
 } from "./diagnosticWorkflowUtils";
 import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
 import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
-import { CollectSampleModal, HandoverReportModal } from "./LabWorkflowModals";
+import { CollectSampleModal, HandoverReportModal, LabPaymentModal } from "./LabWorkflowModals";
 import { CustomFilterSelect, GlassMetric, PageSizePicker } from "../Pharmacist/Medicine/CatalogueUI";
 
 const SAMPLE_TYPE_TABS = [
@@ -82,6 +82,7 @@ export default function LabAssignedTests() {
   const [rejectReason, setRejectReason] = useState("");
   const [collectingSample, setCollectingSample] = useState(null);
   const [handover, setHandover] = useState(null);
+  const [payment, setPayment] = useState(null);
   const [uploading, setUploading] = useState(null);
   const [reportFile, setReportFile] = useState(null);
   const [resultSummary, setResultSummary] = useState("");
@@ -169,6 +170,10 @@ export default function LabAssignedTests() {
   };
 
   const openUpload = (item) => {
+    if (item.paymentStatus && item.paymentStatus !== "Paid") {
+      setPayment({ item, pendingAction: "upload" });
+      return;
+    }
     setUploading(item);
     setReportFile(null);
     setResultSummary("");
@@ -186,6 +191,33 @@ export default function LabAssignedTests() {
     const now = new Date();
     const pad = (value) => String(value).padStart(2, "0");
     setResultDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`);
+  };
+
+  const openPayment = (item, pendingAction = null) => {
+    setPayment({ item, pendingAction });
+  };
+
+  const paymentSaved = (sampleRecord) => {
+    if (!payment) return;
+    const updatedItem = {
+      ...payment.item,
+      ...sampleRecord,
+      id: payment.item.id,
+      paymentStatus: sampleRecord?.paymentStatus || payment.item.paymentStatus,
+    };
+    setViewing((current) => current ? {
+      ...current,
+      items: current.items.map((item) =>
+        item.id === updatedItem.id
+          ? { ...item, paymentStatus: updatedItem.paymentStatus, reportAmount: updatedItem.reportAmount, amountPaid: updatedItem.amountPaid }
+          : item,
+      ),
+    } : current);
+    setPayment(null);
+    refresh();
+    if (updatedItem.paymentStatus !== "Paid") return;
+    if (payment.pendingAction === "upload") openUpload(updatedItem);
+    if (payment.pendingAction === "handover") setHandover(updatedItem);
   };
 
   const uploadReport = async (event) => {
@@ -304,10 +336,17 @@ export default function LabAssignedTests() {
       );
     }
     if (item.status === "Report Uploaded") {
+      const handoverAction = () => {
+        if (item.paymentStatus && item.paymentStatus !== "Paid") {
+          openPayment(item, "handover");
+          return;
+        }
+        setHandover(item);
+      };
       return (
         <button
           type="button"
-          onClick={() => setHandover(item)}
+          onClick={handoverAction}
           className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-700 px-2.5 py-2 text-[10px] font-bold text-white hover:bg-teal-800"
         >
           <CheckCircle2 size={12} /> Hand Over Report
@@ -694,7 +733,7 @@ export default function LabAssignedTests() {
         <CollectSampleModal
           item={collectingSample}
           onClose={() => setCollectingSample(null)}
-          onSaved={() => {
+          onSaved={(sampleRecord) => {
             setViewing((current) => current ? {
               ...current,
               items: current.items.map((item) =>
@@ -702,6 +741,13 @@ export default function LabAssignedTests() {
               ),
             } : current);
             refresh();
+            if (sampleRecord?.paymentStatus && sampleRecord.paymentStatus !== "Paid") {
+              openPayment({
+                ...collectingSample,
+                ...sampleRecord,
+                id: collectingSample.id,
+              });
+            }
           }}
         />
       )}
@@ -719,6 +765,13 @@ export default function LabAssignedTests() {
             setHandover(null);
             refresh();
           }}
+        />
+      )}
+      {payment && (
+        <LabPaymentModal
+          item={payment.item}
+          onClose={() => setPayment(null)}
+          onSaved={paymentSaved}
         />
       )}
     </div>
