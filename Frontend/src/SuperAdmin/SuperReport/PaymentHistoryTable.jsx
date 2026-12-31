@@ -143,7 +143,7 @@ export default function PaymentHistoryTable({
             <tr className="bg-gradient-to-r from-[#051B3A] via-[#082B59] to-[#00A99D] text-[10px] font-extrabold uppercase tracking-[0.08em] text-white">
               <th className="rounded-tl-xl py-3 px-4">Transaction ID</th>
               <th className="py-3 px-4">Invoice Number</th>
-              <th className="py-3 px-4">Agency Name</th>
+              <th className="py-3 px-4">Hospital Branch</th>
               <th className="py-3 px-4">Plan Name</th>
               <th className="py-3 px-4">Payment Date</th>
               <th className="py-3 px-4 text-center">Payment Method</th>

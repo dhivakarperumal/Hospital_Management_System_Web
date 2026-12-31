@@ -4,6 +4,10 @@ function createPaymentController(paymentService) {
       try {
         const data = await paymentService.overview({
           shopType: String(request.query.shopType || "all"),
+          startDate: String(request.query.startDate || "").trim(),
+          endDate: String(request.query.endDate || "").trim(),
+          planId: String(request.query.planId || ""),
+          status: String(request.query.status || ""),
         });
         response.json({ data });
       } catch (error) {

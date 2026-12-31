@@ -113,8 +113,15 @@ export default function RevenueReports() {
   const loadDashboardData = useCallback(async () => {
     setLoading(true);
     try {
+      const { startDate, endDate } = resolveDates();
+      const params = {
+        startDate,
+        endDate,
+        planId: selectedPlan !== "all" ? selectedPlan : undefined,
+        status: selectedStatus !== "all" ? selectedStatus : undefined
+      };
       const [overviewRes, analyticsRes, plansListRes] = await Promise.all([
-        api.get("/super-admin/payments/overview"),
+        api.get("/super-admin/payments/overview", { params }),
         api.get("/super-admin/dashboard/analytics"),
         api.get("/super-admin/subscription-plans", { params: { pageSize: 50 } })
       ]);
@@ -153,7 +160,7 @@ export default function RevenueReports() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [resolveDates, selectedPlan, selectedStatus]);
 
   // Load Payments History
   const loadPaymentData = useCallback(async () => {

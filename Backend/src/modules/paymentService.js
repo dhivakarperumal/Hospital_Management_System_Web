@@ -209,7 +209,7 @@ function mapDetailResponse(item) {
 
 function createPaymentService(pool) {
   return {
-    async overview() {
+    async overview({ startDate = "", endDate = "", planId = "", status = "" } = {}) {
       const [[row]] = await pool.execute(
         `SELECT
            COUNT(*) AS totalPayments,
@@ -269,6 +269,46 @@ function createPaymentService(pool) {
          ) revenue ON revenue.plan_id = p.id
          ORDER BY totalRevenue DESC, p.display_order DESC, p.id DESC`,
       );
+      const filterClauses = [];
+      const filterValues = [];
+      if (ALLOWED_STATUSES.includes(status)) {
+        filterClauses.push("hp.payment_status = ?");
+        filterValues.push(status);
+      }
+      const safePlanId = Number(planId);
+      if (Number.isSafeInteger(safePlanId) && safePlanId > 0) {
+        filterClauses.push("COALESCE(hp.plan_id, h.plan_id) = ?");
+        filterValues.push(safePlanId);
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+        filterClauses.push("DATE(COALESCE(hp.verified_at, hp.created_at)) >= ?");
+        filterValues.push(startDate);
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+        filterClauses.push("DATE(COALESCE(hp.verified_at, hp.created_at)) <= ?");
+        filterValues.push(endDate);
+      }
+      let filteredSummary = null;
+      if (filterClauses.length) {
+        const where = `WHERE ${filterClauses.join(" AND ")}`;
+        const [[filteredRow]] = await pool.execute(
+          `SELECT
+             COUNT(*) AS filteredTransactions,
+             COALESCE(SUM(hp.payment_status = 'paid'), 0) AS filteredPaidCount,
+             COALESCE(SUM(CASE WHEN hp.payment_status = 'paid' THEN hp.amount ELSE 0 END), 0) AS filteredRevenue,
+             COALESCE(SUM(CASE WHEN hp.payment_status = 'pending' THEN hp.amount ELSE 0 END), 0) AS filteredPending
+           FROM hospital_subscription_payments hp
+           INNER JOIN hospital_branches h ON h.id = hp.branch_id
+           ${where}`,
+          filterValues,
+        );
+        filteredSummary = {
+          filteredTransactions: Number(filteredRow.filteredTransactions || 0),
+          filteredPaidCount: Number(filteredRow.filteredPaidCount || 0),
+          filteredRevenue: Number(filteredRow.filteredRevenue || 0),
+          filteredPending: Number(filteredRow.filteredPending || 0),
+        };
+      }
       const totalRevenue = Number(row.totalAmountCollected || 0);
       return {
         totalPayments: Number(row.totalPayments || 0),
@@ -291,6 +331,7 @@ function createPaymentService(pool) {
         refundedPaymentsAmount: Number(row.refundedPaymentsAmount || 0),
         cancelledPaymentsCount: 0,
         cancelledPaymentsAmount: 0,
+        filteredSummary,
         revenueByPlan: planRows.map((plan) => ({
           planId: Number(plan.planId),
           planName: plan.planName,

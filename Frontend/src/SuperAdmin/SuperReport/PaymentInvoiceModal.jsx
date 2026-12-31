@@ -1,15 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  X,
-  FileText,
-  Printer,
-  CheckCircle2,
-  Clock,
-  RotateCcw,
-  Store,
-  CreditCard,
-  ShieldCheck
-} from "lucide-react";
+import { X, Printer } from "lucide-react";
 import api from "../../api";
 import { toast } from "react-hot-toast";
 import { formatCurrency } from "../../utils/currency";
@@ -102,9 +92,6 @@ export default function PaymentInvoiceModal({ paymentId, onClose }) {
                     TAX INVOICE / RECEIPT
                   </h1>
                   <p className="text-xs text-slate-500 mt-1">Q Techx Hospital Management Subscription</p>
-                  <p className="text-xs text-slate-500 font-mono mt-0.5">
-                    GSTIN: 33AAECQ1234F1Z5 • Support: support@qtechxhospital.in
-                  </p>
                 </div>
                 <div className="text-right">
                   <div className="font-mono font-bold text-slate-900 text-sm">
