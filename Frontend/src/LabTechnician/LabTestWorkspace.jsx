@@ -118,6 +118,7 @@ export default function LabTestWorkspace({
   codeLabel = "Test ID",
   specimenLabel = "Test Name",
   sampleType = "",
+  showHero = false,
 }) {
   const [doctorRequests, setDoctorRequests] = useState([]);
   const [localRecords, setLocalRecords] = useState([]);
@@ -580,6 +581,21 @@ export default function LabTestWorkspace({
 
   return (
     <div className="animate-in fade-in space-y-5">
+      {showHero && (
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#08243e] via-[#0b4961] to-[#00877f] px-6 py-7 text-white shadow-xl shadow-teal-950/10">
+          <div className="absolute -right-12 -top-16 h-44 w-44 rounded-full border border-white/10 bg-white/5" />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/70">{sectionLabel} workspace</p>
+              <h1 className="mt-2 text-2xl font-black sm:text-3xl">{title}</h1>
+              <p className="mt-2 max-w-2xl text-sm text-white/75">{subtitle}</p>
+            </div>
+            <span className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-bold">
+              <Icon className="h-4 w-4" /> {sectionLabel}
+            </span>
+          </div>
+        </section>
+      )}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <GlassMetric
           icon={ClipboardList}

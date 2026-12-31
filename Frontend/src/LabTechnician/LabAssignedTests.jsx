@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock3, FileUp, FlaskConical, RefreshCw, Search, X } from "lucide-react";
+import { CheckCircle2, Clock3, Eye, FileUp, FlaskConical, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api";
 import {
@@ -87,22 +87,14 @@ export default function LabAssignedTests() {
   const [diagnosticDetails, setDiagnosticDetails] = useState(createDiagnosticDetails(null));
   const [diagnosticPayment, setDiagnosticPayment] = useState(createDiagnosticPaymentDetails(null));
   const [savingReport, setSavingReport] = useState(false);
+  const [viewing, setViewing] = useState(null);
 
   const groupedAssignments = useMemo(() => {
     const groups = new Map();
     assignments.forEach((item) => {
-      const sampleType = String(item.sampleType || "").toLowerCase();
       const patientKey = String(item.patientUuid || item.patientId || "").trim().toLowerCase();
-      const groupKey = sampleType.includes("blood") && patientKey
-        ? `blood:${JSON.stringify([
-          patientKey,
-          item.status || "Assigned",
-          String(item.dueDate || "").slice(0, 10),
-          item.reportId ? "uploaded" : "not-uploaded",
-          item.doctorUserId || item.doctorName || "",
-          item.priority || "Normal",
-          String(item.assignedAt || "").slice(0, 10),
-        ])}`
+      const groupKey = patientKey
+        ? `patient:${JSON.stringify([patientKey, item.status || "Assigned"])}`
         : `item:${item.id}`;
       if (!groups.has(groupKey)) groups.set(groupKey, []);
       groups.get(groupKey).push(item);
@@ -383,7 +375,7 @@ export default function LabAssignedTests() {
               <tbody className="divide-y divide-slate-100">
                 {groupedAssignments.map(({ id, items }) => {
                   const first = items[0];
-                  const groupedBlood = items.length > 1 && String(first.sampleType || "").toLowerCase().includes("blood");
+                  const groupedPatient = items.length > 1;
                   const testFees = items.map((test) => ({
                     itemId: test.id,
                     amount: test.testFee === null || test.testFee === undefined ? null : Number(test.testFee),
@@ -394,10 +386,10 @@ export default function LabAssignedTests() {
                   const totalTestFee = hasCompleteTestFees
                     ? testFees.reduce((total, testFee) => total + Math.round(testFee.amount * 100), 0) / 100
                     : null;
-                  const actionItem = groupedBlood
+                  const actionItem = groupedPatient
                     ? {
                       ...first,
-                      testName: `${items.length} blood tests`,
+                      testName: `${items.length} assigned tests`,
                       itemIds: items.map((item) => item.id),
                       testFees,
                       testFee: totalTestFee,
@@ -406,19 +398,15 @@ export default function LabAssignedTests() {
                   return (
                   <tr key={id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3">
-                      <p className="font-bold text-slate-900">{groupedBlood ? `${items.length} blood tests` : "Lab test"}</p>
-                      <p className="mt-1 text-slate-600">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
+                      <p className="font-bold text-slate-900">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
                       <p className="mt-1 text-[10px] text-slate-400">{first.patientId || "—"}</p>
+                      <p className="mt-1 text-[10px] font-semibold text-teal-700">{items.length} assigned test{items.length === 1 ? "" : "s"}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <div className={groupedBlood ? "space-y-1.5" : "space-y-3"}>
-                        {items.map((item) => (
-                          <div key={item.id}>
-                            <p className="font-semibold text-slate-800">{item.testName}</p>
-                            <p className="mt-1 text-[10px] text-slate-500">{item.department} · {item.sampleType}</p>
-                          </div>
-                        ))}
-                      </div>
+                      <p className="font-semibold text-slate-800">{items.length === 1 ? first.testName : `${items.length} tests assigned`}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        {[...new Set(items.map((item) => item.sampleType).filter(Boolean))].join(" · ") || "Lab test"}
+                      </p>
                     </td>
                     <td className="px-4 py-3 text-slate-600">{first.doctorName}</td>
                     <td className="px-4 py-3">
@@ -430,7 +418,16 @@ export default function LabAssignedTests() {
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={first.status} /></td>
                     <td className="px-4 py-3">
-                      {renderAction(actionItem)}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setViewing({ first, items })}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-2 text-[10px] font-bold text-teal-800 hover:bg-teal-100"
+                        >
+                          <Eye size={12} /> View {items.length > 1 ? "tests" : "test"}
+                        </button>
+                        {renderAction(actionItem)}
+                      </div>
                     </td>
                   </tr>
                   );
@@ -465,7 +462,7 @@ export default function LabAssignedTests() {
               <button type="button" onClick={() => setRejecting(null)} aria-label="Close reject dialog" className="rounded-lg border border-slate-200 p-2 text-slate-500"><X size={15} /></button>
             </div>
             <p className="mb-3 text-xs text-slate-500">
-              {[rejecting.patientFirstName, rejecting.patientLastName].filter(Boolean).join(" ")} · {rejecting.itemIds?.length > 1 ? `${rejecting.itemIds.length} grouped blood tests` : "Lab test"}
+              {[rejecting.patientFirstName, rejecting.patientLastName].filter(Boolean).join(" ")} · {rejecting.itemIds?.length > 1 ? `${rejecting.itemIds.length} grouped tests` : "Lab test"}
             </p>
             <label className="block">
               <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Reason (required)</span>
@@ -517,6 +514,45 @@ export default function LabAssignedTests() {
               />
               {getDiagnosticKind(uploading.sampleType) && (
                 <DiagnosticPaymentFields details={diagnosticPayment} onChange={setDiagnosticPayment} />
+              )}
+              {viewing && (
+                <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
+                  <section role="dialog" aria-modal="true" aria-labelledby="assigned-test-details-title" className="my-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                    <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-[#08243e] to-[#00877f] p-5 text-white">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/70">Patient test details</p>
+                        <h2 id="assigned-test-details-title" className="mt-1 text-lg font-black">
+                          {[viewing.first.patientFirstName, viewing.first.patientLastName].filter(Boolean).join(" ") || "Patient"}
+                        </h2>
+                        <p className="mt-1 text-xs text-white/75">{viewing.first.patientId || "—"} · {viewing.items.length} test{viewing.items.length === 1 ? "" : "s"}</p>
+                      </div>
+                      <button type="button" onClick={() => setViewing(null)} aria-label="Close test details" className="rounded-lg border border-white/25 bg-white/10 p-2 text-white"><X size={15} /></button>
+                    </div>
+                    <div className="max-h-[70vh] space-y-3 overflow-y-auto p-5">
+                      {viewing.items.map((item) => (
+                        <article key={item.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-black text-slate-900">{item.testName}</p>
+                              <p className="mt-1 text-[11px] text-slate-500">{item.department || "Laboratory"} · {item.sampleType || "Test"}</p>
+                            </div>
+                            <StatusBadge status={item.status} />
+                          </div>
+                          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Assigned doctor</p><p className="mt-1 text-xs font-semibold text-slate-700">{item.doctorName || "—"}</p></div>
+                            <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Priority</p><p className="mt-1 text-xs font-semibold text-slate-700">{item.priority || "Normal"}</p></div>
+                            <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Due date</p><p className="mt-1 text-xs font-semibold text-slate-700">{formatDate(item.dueDate)}</p></div>
+                            <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Assigned date</p><p className="mt-1 text-xs font-semibold text-slate-700">{formatDate(item.assignedAt)}</p></div>
+                            <div className="rounded-xl border border-slate-200 bg-white p-3 sm:col-span-2"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Instructions / notes</p><p className="mt-1 whitespace-pre-wrap text-xs font-semibold text-slate-700">{item.additionalNotes || item.instructions || "—"}</p></div>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                    <div className="flex justify-end border-t border-slate-200 p-4">
+                      <button type="button" onClick={() => setViewing(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700">Close</button>
+                    </div>
+                  </section>
+                </div>
               )}
               <label className="block">
                 <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
