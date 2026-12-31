@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Download, ExternalLink, Eye, FileText, RefreshCw, Search, X } from "lucide-react";
+import { ChevronDown, Download, ExternalLink, Eye, FileText, FlaskConical, LayoutGrid, List, RefreshCw, Search, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 
@@ -45,6 +45,99 @@ function StatusBadge({ status }) {
   );
 }
 
+function SummaryCard({ label, value, note, icon: Icon, theme }) {
+  const themes = {
+    teal: ["superadmin-stat-card-purple", "superadmin-metric-forest", "superadmin-stat-note-purple", "superadmin-metric-dot-forest", "superadmin-metric-glow-forest", "superadmin-stat-bar-purple"],
+    amber: ["superadmin-stat-card-amber", "superadmin-metric-blue", "superadmin-stat-note-amber", "superadmin-metric-dot-blue", "superadmin-metric-glow-blue", "superadmin-stat-bar-amber"],
+    emerald: ["superadmin-stat-card-emerald", "superadmin-metric-gold", "superadmin-stat-note-emerald", "superadmin-metric-dot-gold", "superadmin-metric-glow-gold", "superadmin-stat-bar-emerald"],
+    rose: ["superadmin-stat-card-rose", "superadmin-metric-rust", "superadmin-stat-note-rose", "superadmin-metric-dot-rust", "superadmin-metric-glow-rust", "superadmin-stat-bar-rose"],
+  };
+  const [card, icon, noteClass, dot, glow, bar] = themes[theme];
+  return (
+    <article className={`${card} relative overflow-hidden rounded-2xl border p-4 shadow-[0_14px_34px_-25px_rgba(8,43,89,0.35)]`}>
+      <span aria-hidden="true" className={`${glow} absolute -right-8 -top-8 h-24 w-24 rounded-full blur-xl`} />
+      <div className="relative flex items-start justify-between gap-3">
+        <div>
+          <p className="superadmin-text-subtle text-[10px] font-black uppercase tracking-[0.12em]">{label}</p>
+          <p className="superadmin-heading mt-2 text-2xl font-black tabular-nums">{value}</p>
+          <p className={`${noteClass} mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold`}>
+            <span className={`${dot} h-1.5 w-1.5 rounded-full`} />{note}
+          </p>
+        </div>
+        <span className={`${icon} flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl`}><Icon size={20} /></span>
+      </div>
+      <div className={`${bar} mt-4 h-1 w-full rounded-full`} />
+    </article>
+  );
+}
+
+function AssignmentActions({ item, onView, onReview, onDownload }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <button type="button" disabled={!item.reportId} onClick={() => onView(item)} aria-label={`View PDF for ${item.testName}`} className="superadmin-table-action inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40">
+        <ExternalLink size={12} aria-hidden="true" /> View PDF
+      </button>
+      <button type="button" disabled={!item.reportId} onClick={() => onReview(item)} aria-label={`Review ${item.testName}`} className="superadmin-table-action inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40">
+        <Eye size={12} aria-hidden="true" /> Review
+      </button>
+      <button type="button" disabled={!item.reportId} onClick={() => onDownload(item)} aria-label={`Download ${item.testName}`} className="superadmin-table-action inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40">
+        <Download size={12} aria-hidden="true" /> Download
+      </button>
+    </div>
+  );
+}
+
+function AssignmentCard({ items, first, actionItem, onView, onReview, onDownload }) {
+  const patientName = [first.patientFirstName, first.patientLastName].filter(Boolean).join(" ") || "Unnamed Patient";
+  return (
+    <article className="superadmin-shop-grid-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 transition duration-200 hover:-translate-y-0.5">
+      <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className="superadmin-table-cell-accent inline-flex rounded-md border px-2 py-0.5 font-mono text-[10px] font-black">{first.patientId || "—"}</span>
+            <h3 className="superadmin-heading mt-1 truncate font-bold uppercase">{patientName}</h3>
+            <p className="superadmin-text-muted truncate text-xs">{first.doctorName || "Assigned doctor"}</p>
+          </div>
+          <StatusBadge status={first.status} />
+        </div>
+        <div className="superadmin-divider mt-4 space-y-3 border-t pt-3">
+          {items.map((item) => (
+            <div key={item.id}>
+              <p className="superadmin-heading text-sm font-semibold">{item.testName}</p>
+              <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
+              {item.containerId && <p className="superadmin-text-muted mt-1 font-mono text-[10px] font-bold">{item.containerId}{item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}</p>}
+              {Boolean(item.isCriticalValue) && <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">⚠ CRITICAL VALUE</span>}
+            </div>
+          ))}
+        </div>
+        <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+          <div className="superadmin-shop-info-card rounded-xl border p-3">
+            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase">Priority</dt>
+            <dd className="mt-1"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[first.priority] || PRIORITY_CLASSES.Normal}`}>{first.priority || "Normal"}</span></dd>
+          </div>
+          <div className="superadmin-shop-info-card rounded-xl border p-3">
+            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase">Due</dt>
+            <dd className="superadmin-heading mt-1 font-semibold">{formatDate(first.dueDate)}</dd>
+          </div>
+          <div className="superadmin-shop-info-card rounded-xl border p-3">
+            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase">Assigned</dt>
+            <dd className="superadmin-heading mt-1 font-semibold">{formatDate(first.assignedAt)}</dd>
+          </div>
+          <div className="superadmin-shop-info-card rounded-xl border p-3">
+            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase">Review</dt>
+            <dd className="superadmin-heading mt-1 truncate font-semibold">{first.doctorReviewStatus || "Pending"}</dd>
+          </div>
+        </dl>
+        {first.collectedAt && <p className="mt-3 text-[10px] font-semibold text-teal-700">Collected {formatDate(first.collectedAt)}</p>}
+        {first.resultDate && <p className="mt-1 text-[10px] font-semibold text-sky-700">Result {formatDate(first.resultDate)}</p>}
+      </div>
+      <div className="superadmin-divider mt-4 border-t pt-3">
+        <AssignmentActions item={actionItem} onView={onView} onReview={onReview} onDownload={onDownload} />
+      </div>
+    </article>
+  );
+}
+
 export default function DoctorLabReports() {
   const [searchParams] = useSearchParams();
   const patientId = searchParams.get("patientId") || "";
@@ -62,6 +155,7 @@ export default function DoctorLabReports() {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [savingReview, setSavingReview] = useState(false);
   const [reviewError, setReviewError] = useState("");
+  const [viewMode, setViewMode] = useState("table");
 
   const groupedAssignments = useMemo(() => {
     const groups = new Map();
@@ -124,6 +218,11 @@ export default function DoctorLabReports() {
     setLoading(true);
     setRefreshKey((current) => current + 1);
   };
+
+  const hasFilters = Boolean(query || status);
+  const availableReports = assignments.filter((item) => item.reportId).length;
+  const pendingReviews = assignments.filter((item) => item.reportId && item.doctorReviewStatus !== "Reviewed").length;
+  const priorityAssignments = assignments.filter((item) => item.priority === "Urgent" || item.priority === "Emergency").length;
 
   const openReport = async (item) => {
     setReviewing(item);
@@ -215,35 +314,37 @@ export default function DoctorLabReports() {
 
   return (
     <div className="space-y-5 pb-8">
-      <section className="superadmin-dashboard-hero flex flex-wrap items-center justify-between gap-5 rounded-3xl border px-6 py-7">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/75">Doctor portal</p>
-          <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">Lab Reports</h1>
-          <p className="mt-2 text-sm text-white/75">View, review, and download reports for your assigned patients.</p>
+      <section className="superadmin-profile-hero relative isolate overflow-hidden rounded-3xl border p-5 sm:p-6">
+        <div aria-hidden="true" className="superadmin-profile-hero-ring absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[28px]" />
+        <div aria-hidden="true" className="superadmin-profile-hero-glow-gold absolute -right-2 -top-14 -z-10 h-44 w-44 rounded-full blur-2xl" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="superadmin-profile-code-icon mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-inner"><FlaskConical size={23} /></span>
+            <div>
+              <p className="superadmin-dashboard-accent text-[10px] font-black uppercase tracking-[0.2em]">Doctor · Hospital laboratory</p>
+              <h1 className="superadmin-profile-hero-name mt-1 text-xl font-black tracking-tight sm:text-2xl">Lab Reports</h1>
+              <p className="superadmin-profile-hero-email mt-1 max-w-2xl text-xs leading-5 sm:text-sm">Review and download laboratory reports for your assigned patients.</p>
+            </div>
+          </div>
+          <span className="superadmin-hero-chip inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-bold backdrop-blur">
+            <span className="superadmin-dashboard-accent-bg h-2 w-2 animate-pulse rounded-full" />{patientId ? "Patient laboratory history" : "Assigned laboratory tests"}
+          </span>
         </div>
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={loading}
-          className="superadmin-hero-secondary-button inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold disabled:opacity-60"
-        >
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
-        </button>
       </section>
 
-      {error && <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">{error}</p>}
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
-      <section className="superadmin-dashboard-panel overflow-hidden rounded-3xl border">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-border)] p-5">
-          <div>
-            <h2 className="superadmin-heading text-base font-black">{patientId ? "Patient lab tests" : "Assigned lab tests"}</h2>
-            <p className="superadmin-text-muted mt-1 text-xs">{pagination.total} test{pagination.total === 1 ? "" : "s"}</p>
-          </div>
-          <span className="superadmin-text-muted text-[11px]">Showing page {pagination.page} of {pagination.totalPages}</span>
-        </div>
-        <div className="grid gap-3 border-b border-[var(--color-border)] p-5 sm:grid-cols-2">
-          <label className="relative block">
-            <Search size={14} aria-hidden="true" className="superadmin-icon-muted pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+      <section aria-label="Lab summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard label="Matching Tests" value={pagination.total} note="For current filters" icon={FlaskConical} theme="teal" />
+        <SummaryCard label="Reports Available" value={availableReports} note="On this page" icon={FileText} theme="amber" />
+        <SummaryCard label="Pending Reviews" value={pendingReviews} note="On this page" icon={Eye} theme="emerald" />
+        <SummaryCard label="Urgent Tests" value={priorityAssignments} note="On this page" icon={UserRound} theme="rose" />
+      </section>
+
+      <section aria-label="Lab assignment search and filters" className="superadmin-dashboard-section rounded-2xl border p-3 sm:p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <label className="relative w-full min-w-0 lg:max-w-sm">
+            <Search size={14} aria-hidden="true" className="superadmin-icon-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={query}
@@ -252,128 +353,116 @@ export default function DoctorLabReports() {
                 setQuery(event.target.value);
                 setPage(1);
               }}
-              placeholder="Search patient, test, or department"
+              placeholder="Search patient, test, or department..."
               aria-label="Search lab assignments"
-              className="superadmin-profile-input w-full rounded-xl border py-2.5 pl-9 pr-3 text-xs"
+              className="superadmin-profile-input min-h-11 w-full rounded-xl border pl-10 pr-3.5 text-sm outline-none"
             />
           </label>
-          <label>
-            <span className="sr-only">Filter lab test status</span>
+          <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:justify-end">
+            <span className="superadmin-text-subtle inline-flex items-center gap-1.5 pr-1 text-[11px] font-bold uppercase"><SlidersHorizontal size={14} /> Filters</span>
+            <div className="relative">
+            <label className="sr-only" htmlFor="doctor-lab-status-filter">Filter lab test status</label>
             <select
+              id="doctor-lab-status-filter"
               value={status}
               onChange={(event) => {
                 setLoading(true);
                 setStatus(event.target.value);
                 setPage(1);
               }}
-              className="superadmin-profile-input w-full rounded-xl border px-3 py-2.5 text-xs"
+              className="superadmin-profile-input min-h-10 min-w-[165px] cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none"
             >
               {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
-          </label>
+            <ChevronDown size={14} aria-hidden="true" className="superadmin-icon-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+            </div>
+            {hasFilters && <button type="button" onClick={() => { setQuery(""); setStatus(""); setPage(1); }} className="superadmin-shop-btn-reject inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-bold"><RefreshCw size={14} /> Reset</button>}
+            <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh lab assignments" className="superadmin-table-action inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border disabled:opacity-60"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /></button>
+            <div className="superadmin-shop-view-shell ml-auto inline-flex rounded-xl border p-1 lg:ml-0">
+              <button type="button" title="Table view" aria-label="Table view" onClick={() => setViewMode("table")} className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${viewMode === "table" ? "superadmin-shop-view-active" : "superadmin-text-subtle"}`}><List size={16} /></button>
+              <button type="button" title="Grid view" aria-label="Grid view" onClick={() => setViewMode("grid")} className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${viewMode === "grid" ? "superadmin-shop-view-active" : "superadmin-text-subtle"}`}><LayoutGrid size={16} /></button>
+            </div>
+          </div>
         </div>
+      </section>
+
+      <section className="superadmin-table-wrapper overflow-hidden rounded-2xl border shadow-[0_12px_32px_-22px_rgba(8,43,89,0.22)]">
         {loading ? (
           <div role="status" aria-label="Loading lab tests" className="space-y-3 p-5">
-            <div className="superadmin-skeleton h-12 animate-pulse rounded-xl" />
-            <div className="superadmin-skeleton h-12 animate-pulse rounded-xl" />
+            {[1, 2, 3, 4].map((row) => <div key={row} className="superadmin-skeleton h-14 animate-pulse rounded-xl" />)}
           </div>
-        ) : assignments.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1200px] text-left text-xs">
-              <thead className="superadmin-text-subtle bg-[var(--color-background)] text-[10px] font-bold uppercase tracking-wider">
+        ) : groupedAssignments.length ? (
+          viewMode === "grid" ? (
+            <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
+              {groupedAssignments.map(({ id, items, itemIds, first, groupedBlood }) => {
+                const actionItem = groupedBlood ? { ...first, testName: `${items.length} blood tests`, itemIds } : first;
+                return <AssignmentCard key={id} items={items} first={first} actionItem={actionItem} onView={(item) => void viewReportPdf(item)} onReview={(item) => void openReport(item)} onDownload={(item) => void downloadReport(item)} />;
+              })}
+            </div>
+          ) : (
+          <div className="overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[1260px] table-auto border-separate border-spacing-0 text-left text-sm">
+              <thead className="superadmin-table-header-dark text-[10px] font-extrabold uppercase tracking-[0.08em]">
                 <tr>
-                  <th scope="col" className="px-5 py-3">Patient</th>
-                  <th scope="col" className="px-4 py-3">Test / department</th>
-                  <th scope="col" className="px-4 py-3">Priority</th>
-                  <th scope="col" className="px-4 py-3">Assigned / due</th>
-                  <th scope="col" className="px-4 py-3">Status</th>
-                  <th scope="col" className="px-4 py-3">Actions</th>
+                  <th scope="col" className="px-5 py-4">Patient</th>
+                  <th scope="col" className="px-4 py-4">Test / department</th>
+                  <th scope="col" className="px-4 py-4">Priority</th>
+                  <th scope="col" className="px-4 py-4">Assigned / due</th>
+                  <th scope="col" className="px-4 py-4">Status</th>
+                  <th scope="col" className="px-4 py-4">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
+              <tbody>
                 {groupedAssignments.map(({ id, items, itemIds, first, groupedBlood }) => {
                   const actionItem = groupedBlood
                     ? { ...first, testName: `${items.length} blood tests`, itemIds }
                     : first;
                   return (
-                  <tr key={id} className="superadmin-table-row">
-                    <td className="px-5 py-3">
-                      <p className="superadmin-heading font-bold">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
-                      <p className="superadmin-text-muted mt-1 text-[10px]">{first.patientId || "—"} · {first.doctorName || "Assigned doctor"}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className={groupedBlood ? "space-y-1.5" : "space-y-3"}>
-                        {items.map((item) => (
-                          <div key={item.id}>
-                            <p className="superadmin-heading font-semibold">{item.testName}</p>
-                            <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
-                            {item.containerId && (
-                              <p className="mt-1 font-mono text-[10px] font-bold text-teal-700">
-                                {item.containerId}
-                                {item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}
-                              </p>
-                            )}
-                            {Boolean(item.isCriticalValue) && (
-                              <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">
-                                ⚠ CRITICAL VALUE
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[first.priority] || PRIORITY_CLASSES.Normal}`}>{first.priority}</span>
-                    </td>
-                    <td className="superadmin-text-muted px-4 py-3">
-                      <p>Assigned {formatDate(first.assignedAt)}</p>
-                      {first.collectedAt && <p className="mt-1 text-teal-700 font-semibold">Collected {formatDate(first.collectedAt)}</p>}
-                      {first.resultDate && <p className="mt-1 text-sky-700 font-semibold">Result {formatDate(first.resultDate)}</p>}
-                      <p className="mt-1">Due {formatDate(first.dueDate)}</p>
-                    </td>
-                    <td className="px-4 py-3"><StatusBadge status={first.status} /></td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={!first.reportId}
-                          onClick={() => void viewReportPdf(actionItem)}
-                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <ExternalLink size={12} aria-hidden="true" /> View PDF
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!first.reportId}
-                          onClick={() => void openReport(actionItem)}
-                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <Eye size={12} aria-hidden="true" /> Review
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!first.reportId}
-                          onClick={() => void downloadReport(actionItem)}
-                          className="superadmin-action-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <Download size={12} aria-hidden="true" /> Download
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                    <tr key={id} className="superadmin-table-row group/row transition-colors">
+                      <td className="border-b border-[var(--color-border)] px-5 py-4 group-last/row:border-b-0">
+                        <p className="superadmin-heading font-extrabold">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ") || "Unnamed Patient"}</p>
+                        <p className="superadmin-text-muted mt-1 text-[10px]">{first.patientId || "—"} · {first.doctorName || "Assigned doctor"}</p>
+                      </td>
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <div className={groupedBlood ? "space-y-1.5" : "space-y-3"}>
+                          {items.map((item) => (
+                            <div key={item.id}>
+                              <p className="superadmin-heading font-semibold">{item.testName}</p>
+                              <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
+                              {item.containerId && <p className="superadmin-text-muted mt-1 font-mono text-[10px] font-bold">{item.containerId}{item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}</p>}
+                              {Boolean(item.isCriticalValue) && <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">⚠ CRITICAL VALUE</span>}
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[first.priority] || PRIORITY_CLASSES.Normal}`}>{first.priority || "Normal"}</span>
+                      </td>
+                      <td className="superadmin-text-muted border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <p>Assigned {formatDate(first.assignedAt)}</p>
+                        {first.collectedAt && <p className="mt-1 text-teal-700 font-semibold">Collected {formatDate(first.collectedAt)}</p>}
+                        {first.resultDate && <p className="mt-1 text-sky-700 font-semibold">Result {formatDate(first.resultDate)}</p>}
+                        <p className="mt-1">Due {formatDate(first.dueDate)}</p>
+                      </td>
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0"><StatusBadge status={first.status} /></td>
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <AssignmentActions item={actionItem} onView={(item) => void viewReportPdf(item)} onReview={(item) => void openReport(item)} onDownload={(item) => void downloadReport(item)} />
+                      </td>
+                    </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          )
         ) : (
           <p className="superadmin-text-muted px-5 py-10 text-center text-sm">No lab assignments match these filters.</p>
         )}
         {!loading && pagination.totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-[var(--color-border)] px-5 py-3">
-            <button type="button" disabled={page <= 1} onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }} className="superadmin-action-pill rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50">Previous</button>
+            <button type="button" disabled={page <= 1} onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }} className="superadmin-table-action cursor-pointer rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
             <span className="superadmin-text-muted text-xs">Page {page} of {pagination.totalPages}</span>
-            <button type="button" disabled={page >= pagination.totalPages} onClick={() => { setLoading(true); setPage((current) => Math.min(pagination.totalPages, current + 1)); }} className="superadmin-action-pill rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50">Next</button>
+            <button type="button" disabled={page >= pagination.totalPages} onClick={() => { setLoading(true); setPage((current) => Math.min(pagination.totalPages, current + 1)); }} className="superadmin-table-action cursor-pointer rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50">Next</button>
           </div>
         )}
       </section>
