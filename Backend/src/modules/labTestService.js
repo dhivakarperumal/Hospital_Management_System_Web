@@ -157,7 +157,7 @@ function serializeSampleRecord(row) {
   };
 }
 
-function createLabTestService(pool, labCodeSettingsService = null, adminCodeSettingsService = null) {
+function createLabTestService(pool, adminCodeSettingsService = null) {
   const postLedgerEntry = (executor, payload) => recordExternalLedgerEntry(executor, payload, adminCodeSettingsService);
   async function getDoctor(executor, actorUserId) {
     const [rows] = await executor.execute(

@@ -83,7 +83,7 @@ function extractUnitsPerDay(item) {
   return freqCount > 0 ? String(freqCount) : (dosageStr || "1");
 }
 
-function createPrescriptionService(pool, codeSettingsService = null, adminCodeSettingsService = null) {
+function createPrescriptionService(pool, adminCodeSettingsService = null) {
   async function getHospitalScope(executor, auth) {
     if (!auth || String(auth.role || "").toLowerCase() === "superadmin") return null;
     if (!auth.id) return null;
@@ -362,13 +362,6 @@ function createPrescriptionService(pool, codeSettingsService = null, adminCodeSe
             "prescription",
             { table: "prescriptions", column: "prescription_code" },
           )
-          : codeSettingsService
-          ? await codeSettingsService.generateNextCode(
-            connection,
-            { id: actorId, user_id: actorUserId },
-            "prescription",
-            { table: "prescriptions", column: "prescription_code" },
-          )
           : `RX-${id.toUpperCase()}`;
         await connection.execute(
           `INSERT INTO prescriptions (
@@ -489,13 +482,6 @@ function createPrescriptionService(pool, codeSettingsService = null, adminCodeSe
           ? await adminCodeSettingsService.generateNextCode(
             connection,
             hospitalRows[0].hospital_uuid,
-            "prescription",
-            { table: "prescriptions", column: "prescription_code" },
-          )
-          : codeSettingsService
-          ? await codeSettingsService.generateNextCode(
-            connection,
-            { id: actorId, user_id: actorUserId },
             "prescription",
             { table: "prescriptions", column: "prescription_code" },
           )

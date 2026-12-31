@@ -20,6 +20,7 @@ const RECORD_CODES = [
   { key: "appointment", label: "Appointment" },
   { key: "fund", label: "Fund" },
   { key: "expense", label: "Expense" },
+  { key: "pharmacy_order", label: "Pharmacy Order / Invoice" },
   { key: "salary", label: "Employee Salary" },
   { key: "equipment_category", label: "Equipment Category" },
   { key: "equipment", label: "Equipment" },
@@ -289,7 +290,7 @@ export default function AdminCodeSettings() {
           {[
             {
               title: "Lab Sample Code Rules",
-              subtitle: "Category-specific sample and container IDs, following Lab Technician Code Settings.",
+              subtitle: "Category-specific prefixes and sequences for lab sample and container IDs.",
               types: LAB_SAMPLE_CODES,
             },
             {

@@ -1,6 +1,6 @@
 const { randomUUID } = require("node:crypto");
 
-function createMedicineTypeService(pool, codeSettingsService = null, adminCodeSettingsService = null) {
+function createMedicineTypeService(pool, adminCodeSettingsService = null) {
   function createServiceError(message, status) {
     const error = new Error(message);
     error.status = status;
@@ -39,13 +39,6 @@ function createMedicineTypeService(pool, codeSettingsService = null, adminCodeSe
             connection,
             hospitalRows[0].hospital_uuid,
             "medicine_type",
-            { table: "medicine_type", column: "type_code" },
-          )
-          : codeSettingsService
-          ? await codeSettingsService.generateNextCode(
-            connection,
-            { id: superadminId, user_id: actorUserId },
-            "medicineType",
             { table: "medicine_type", column: "type_code" },
           )
           : `MT-${id.toUpperCase()}`;

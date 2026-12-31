@@ -1,6 +1,6 @@
 const { randomUUID } = require("node:crypto");
 
-function createMedicineService(pool, codeSettingsService = null, adminCodeSettingsService = null) {
+function createMedicineService(pool, adminCodeSettingsService = null) {
   return {
     async list() {
       const [rows] = await pool.execute(
@@ -129,13 +129,6 @@ function createMedicineService(pool, codeSettingsService = null, adminCodeSettin
           ? await adminCodeSettingsService.generateNextCode(
             connection,
             hospitalRows[0].hospital_uuid,
-            "medicine",
-            { table: "medicines", column: "code" },
-          )
-          : codeSettingsService
-          ? await codeSettingsService.generateNextCode(
-            connection,
-            { id: superadminId, user_id: actorUserId },
             "medicine",
             { table: "medicines", column: "code" },
           )

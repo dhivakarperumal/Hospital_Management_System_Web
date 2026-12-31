@@ -85,7 +85,105 @@ function normalizeSettings(defaults, incoming = {}) {
   };
 }
 
-function createPharmacistReceiptSettingsService(pool, codeSettingsService) {
+async function resolvePharmacistContext(executor, auth) {
+  const numericId = auth?.id ?? auth?.actorId ?? null;
+  const userId = String(auth?.user_id || auth?.actorUserId || "").trim();
+  let user = null;
+  if (numericId) {
+    const [rows] = await executor.execute(
+      "SELECT id, user_id, username, email, role, hospital_id FROM users WHERE id = ? LIMIT 1",
+      [numericId],
+    );
+    user = rows[0] || null;
+  }
+  if (!user && userId) {
+    const [rows] = await executor.execute(
+      "SELECT id, user_id, username, email, role, hospital_id FROM users WHERE BINARY user_id = BINARY ? LIMIT 1",
+      [userId],
+    );
+    user = rows[0] || null;
+  }
+  if (!user) throw createHttpError(401, "Signed-in account not found.");
+
+  const context = {
+    hospitalUuid: null,
+    hospitalName: null,
+    adminUuid: null,
+    adminName: null,
+    pharmacistId: String(user.user_id || userId).trim(),
+    pharmacistUserId: Number(user.id),
+    pharmacistName: user.username || null,
+  };
+  const role = String(user.role || "").toLowerCase();
+  let hospitalId = user.hospital_id ? Number(user.hospital_id) : null;
+
+  if (role === "admin" || role === "superadmin") {
+    context.adminUuid = context.pharmacistId;
+    context.adminName = user.username || null;
+  } else {
+    let [employees] = await executor.execute(
+      "SELECT first_name, last_name, created_by FROM hospital_employees WHERE user_id = ? LIMIT 1",
+      [user.id],
+    );
+    if (!employees[0] && user.email) {
+      [employees] = await executor.execute(
+        `SELECT first_name, last_name, created_by FROM hospital_employees
+         WHERE LOWER(official_email) = LOWER(?) OR LOWER(personal_email) = LOWER(?) LIMIT 1`,
+        [user.email, user.email],
+      );
+    }
+    if (employees[0]) {
+      const name = `${employees[0].first_name || ""} ${employees[0].last_name || ""}`.trim();
+      if (name) context.pharmacistName = name;
+      context.adminUuid = employees[0].created_by ? String(employees[0].created_by).trim() : null;
+    }
+  }
+
+  if (hospitalId) {
+    const [branches] = await executor.execute(
+      `SELECT b.hospital_uuid, b.shop_name, owner.user_id AS owner_uuid, owner.username AS owner_name
+       FROM hospital_branches b
+       LEFT JOIN users owner ON owner.id = b.owner_user_id
+       WHERE b.id = ? LIMIT 1`,
+      [hospitalId],
+    );
+    if (branches[0]) {
+      context.hospitalUuid = branches[0].hospital_uuid || null;
+      context.hospitalName = branches[0].shop_name || null;
+      if (!context.adminUuid && branches[0].owner_uuid) {
+        context.adminUuid = branches[0].owner_uuid;
+        context.adminName = branches[0].owner_name || null;
+      }
+    }
+  }
+
+  if (context.adminUuid && (!context.hospitalUuid || !context.hospitalName)) {
+    const [branches] = await executor.execute(
+      `SELECT b.id, b.hospital_uuid, b.shop_name
+       FROM hospital_branches b
+       INNER JOIN users owner ON owner.id = b.owner_user_id
+       WHERE BINARY owner.user_id = BINARY ?
+       ORDER BY b.id ASC LIMIT 1`,
+      [context.adminUuid],
+    );
+    if (branches[0]) {
+      context.hospitalUuid = branches[0].hospital_uuid || context.hospitalUuid;
+      context.hospitalName = branches[0].shop_name || context.hospitalName;
+    }
+  }
+
+  if (context.adminUuid && !context.adminName) {
+    const [admins] = await executor.execute(
+      "SELECT username FROM users WHERE BINARY user_id = BINARY ? LIMIT 1",
+      [context.adminUuid],
+    );
+    context.adminName = admins[0]?.username || null;
+  }
+
+  return context;
+}
+
+function createPharmacistReceiptSettingsService(pool) {
   async function loadBranchAndAdminReceipt(executor, context) {
     let branch = null;
     if (context.hospitalUuid) {
@@ -184,7 +282,7 @@ function createPharmacistReceiptSettingsService(pool, codeSettingsService) {
 
   return {
     async getSettings(auth) {
-      const context = await codeSettingsService.resolvePharmacistContext(pool, auth);
+      const context = await resolvePharmacistContext(pool, auth);
       const { branch, adminReceipt } = await loadBranchAndAdminReceipt(pool, context);
       const defaults = buildDefaultSettings(context, branch, adminReceipt);
       const row = await ensureRow(pool, context, defaults);
@@ -192,7 +290,7 @@ function createPharmacistReceiptSettingsService(pool, codeSettingsService) {
     },
 
     async saveSettings(auth, body = {}) {
-      const context = await codeSettingsService.resolvePharmacistContext(pool, auth);
+      const context = await resolvePharmacistContext(pool, auth);
       const { branch, adminReceipt } = await loadBranchAndAdminReceipt(pool, context);
       const defaults = buildDefaultSettings(context, branch, adminReceipt);
 

@@ -1,16 +1,7 @@
-import { ArrowRight, Hash, Printer } from "lucide-react";
+import { ArrowRight, Printer } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const SETTINGS_CARDS = [
-  {
-    to: "/pharmacist/settings/codes",
-    title: "Code Settings",
-    badge: "Auto Numbering",
-    description: "Prefix, separator & code sequence rules.",
-    actionLabel: "Manage Codes",
-    icon: Hash,
-    tone: "blue",
-  },
   {
     to: "/pharmacist/settings/receipts",
     title: "Receipt Settings",
@@ -59,7 +50,7 @@ export default function PharmacistSettings() {
           </p>
           <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">Settings</h1>
           <p className="mt-2 max-w-2xl text-sm text-white/80">
-            Select a configuration section below to manage pharmacy codes and printable receipts.
+            Configure pharmacy receipt details and print layout.
           </p>
         </div>
       </header>

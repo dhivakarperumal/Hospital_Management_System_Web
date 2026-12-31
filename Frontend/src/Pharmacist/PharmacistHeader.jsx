@@ -30,7 +30,6 @@ const pageNames = {
   "/pharmacist/attendance/summary": "Attendance Summary",
   "/pharmacist/reports": "Reports & Analytics",
   "/pharmacist/settings": "Settings",
-  "/pharmacist/settings/codes": "Code Settings",
   "/pharmacist/settings/receipts": "Receipt Settings",
 };
 
