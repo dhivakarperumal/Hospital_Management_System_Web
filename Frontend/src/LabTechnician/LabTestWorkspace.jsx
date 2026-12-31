@@ -417,6 +417,46 @@ export default function LabTestWorkspace({
     setIsAddOpen(true);
   };
 
+  const chooseHospitalPatient = (patientId) => {
+    setSelectedPatientId(patientId);
+    const patient = hospitalPatients.find((option) => String(option.id) === patientId);
+    if (!patient) {
+      setSelectedDoctorId("");
+      setForm((current) => ({
+        ...current,
+        patientId: "",
+        patientName: "",
+        doctorId: "",
+        doctorName: "",
+      }));
+      return;
+    }
+    const patientName = [patient.firstName, patient.middleName, patient.lastName]
+      .filter(Boolean)
+      .join(" ");
+    const doctor = hospitalDoctors.find(
+      (option) => String(option.id) === String(patient.doctorId || ""),
+    );
+    setSelectedDoctorId(doctor ? String(doctor.id) : "");
+    setForm((current) => ({
+      ...current,
+      patientId: patient.patientId || patient.patientUuid || "",
+      patientName,
+      doctorId: doctor?.id || patient.doctorId || "",
+      doctorName: doctor?.name || patient.doctorName || "",
+    }));
+  };
+
+  const chooseHospitalDoctor = (doctorId) => {
+    setSelectedDoctorId(doctorId);
+    const doctor = hospitalDoctors.find((option) => String(option.id) === doctorId);
+    setForm((current) => ({
+      ...current,
+      doctorId: doctor?.id || "",
+      doctorName: doctor?.name || "",
+    }));
+  };
+
   const handleCreateDraft = (event) => {
     event.preventDefault();
     if (!selectedCatalogTest) {
@@ -443,34 +483,6 @@ export default function LabTestWorkspace({
       source: "manual",
     };
 
-    const chooseHospitalPatient = (patientId) => {
-      setSelectedPatientId(patientId);
-      const patient = hospitalPatients.find((option) => String(option.id) === patientId);
-      if (!patient) {
-        setForm((current) => ({ ...current, patientId: "", patientName: "" }));
-        return;
-      }
-      const patientName = [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ");
-      const doctor = hospitalDoctors.find((option) => String(option.id) === String(patient.doctorId || ""));
-      setSelectedDoctorId(doctor ? String(doctor.id) : "");
-      setForm((current) => ({
-        ...current,
-        patientId: patient.patientId || patient.patientUuid || "",
-        patientName,
-        doctorId: doctor?.id || patient.doctorId || "",
-        doctorName: doctor?.name || patient.doctorName || "",
-      }));
-    };
-
-    const chooseHospitalDoctor = (doctorId) => {
-      setSelectedDoctorId(doctorId);
-      const doctor = hospitalDoctors.find((option) => String(option.id) === doctorId);
-      setForm((current) => ({
-        ...current,
-        doctorId: doctor?.id || "",
-        doctorName: doctor?.name || "",
-      }));
-    };
     setLocalRecords((current) => [nextRecord, ...current]);
     setIsAddOpen(false);
     setCurrentPage(1);
