@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, CheckCircle2, ClipboardList, Clock3, Eye, FileUp, FlaskConical, RefreshCw, Search, X } from "lucide-react";
+import { Activity, CheckCircle2, ClipboardList, Clock3, Eye, FileUp, FlaskConical, LayoutGrid, List, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api";
 import {
@@ -12,9 +12,8 @@ import {
 import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
 import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
 import { CollectSampleModal } from "./LabWorkflowModals";
-import { CustomFilterSelect, GlassMetric } from "../Pharmacist/Medicine/CatalogueUI";
+import { CustomFilterSelect, GlassMetric, PageSizePicker } from "../Pharmacist/Medicine/CatalogueUI";
 
-const PAGE_SIZE = 25;
 const SAMPLE_TYPE_TABS = [
   ["", "All"],
   ["Blood", "Blood"],
@@ -73,6 +72,7 @@ export default function LabAssignedTests() {
   const [status, setStatus] = useState("");
   const [sampleType, setSampleType] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -89,6 +89,7 @@ export default function LabAssignedTests() {
   const [diagnosticPayment, setDiagnosticPayment] = useState(createDiagnosticPaymentDetails(null));
   const [savingReport, setSavingReport] = useState(false);
   const [viewing, setViewing] = useState(null);
+  const [viewMode, setViewMode] = useState("table");
 
   const groupedAssignments = useMemo(() => {
     const groups = new Map();
@@ -105,7 +106,7 @@ export default function LabAssignedTests() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const params = { page, pageSize: PAGE_SIZE };
+    const params = { page, pageSize };
     if (query.trim()) params.q = query.trim();
     if (status) params.status = status;
     if (sampleType) params.sampleType = sampleType;
@@ -127,7 +128,7 @@ export default function LabAssignedTests() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [page, query, refreshKey, sampleType, status]);
+  }, [page, pageSize, query, refreshKey, sampleType, status]);
 
   const refresh = () => {
     setLoading(true);
@@ -318,7 +319,6 @@ export default function LabAssignedTests() {
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/70">Lab technician workspace</p>
             <h1 className="mt-2 text-2xl font-black sm:text-3xl">Assigned Test</h1>
-            <p className="mt-2 text-sm text-white/75">Manage assigned samples, processing, and secure report uploads.</p>
           </div>
           <button type="button" onClick={refresh} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-bold hover:bg-white/15 disabled:opacity-50">
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
@@ -336,29 +336,7 @@ export default function LabAssignedTests() {
           </div>
           <span className="text-[11px] text-slate-500">Page {pagination.page} of {pagination.totalPages}</span>
         </div>
-        <div role="group" aria-label="Filter assigned tests by category" className="flex gap-2 overflow-x-auto border-b border-slate-200 px-5 pt-4">
-          {SAMPLE_TYPE_TABS.map(([value, label]) => (
-            <button
-              key={value || "all"}
-              type="button"
-              aria-pressed={sampleType === value}
-              onClick={() => {
-                if (sampleType === value) return;
-                setLoading(true);
-                setSampleType(value);
-                setPage(1);
-              }}
-              className={`whitespace-nowrap rounded-t-xl border border-b-0 px-4 py-2.5 text-xs font-bold transition ${
-                sampleType === value
-                  ? "border-teal-200 bg-teal-50 text-teal-800"
-                  : "border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="grid gap-3 border-b border-slate-200 p-5 sm:grid-cols-2">
+        <div className="grid gap-3 border-b border-slate-200 p-5 sm:grid-cols-2 lg:grid-cols-3">
           <label className="relative block">
             <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input type="search" value={query}             onChange={(event) => { setLoading(true); setQuery(event.target.value); setPage(1); }} placeholder="Search patient, test, or doctor" aria-label="Search assigned tests" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-xs outline-none focus:border-teal-500" />
@@ -374,13 +352,47 @@ export default function LabAssignedTests() {
             options={STATUS_OPTIONS.map(([value, label]) => ({ value, label }))}
             value={status}
           />
+          <CustomFilterSelect
+            icon={FlaskConical}
+            label="Category"
+            onChange={(nextValue) => {
+              setLoading(true);
+              setSampleType(nextValue);
+              setPage(1);
+            }}
+            options={SAMPLE_TYPE_TABS.map(([value, label]) => ({ value, label }))}
+            value={sampleType}
+          />
+        </div>
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+          <p className="text-xs font-medium text-slate-500">{pagination.total} assignments</p>
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+            <button
+              type="button"
+              aria-label="Table view"
+              aria-pressed={viewMode === "table"}
+              onClick={() => setViewMode("table")}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold ${viewMode === "table" ? "bg-[#00877F] text-white shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+            >
+              <List size={14} /> Table
+            </button>
+            <button
+              type="button"
+              aria-label="Card view"
+              aria-pressed={viewMode === "card"}
+              onClick={() => setViewMode("card")}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold ${viewMode === "card" ? "bg-[#00877F] text-white shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+            >
+              <LayoutGrid size={14} /> Cards
+            </button>
+          </div>
         </div>
         {loading ? (
           <div role="status" aria-label="Loading assigned tests" className="space-y-3 p-5">
             <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
             <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
           </div>
-        ) : assignments.length ? (
+        ) : assignments.length && viewMode === "table" ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1320px] text-left text-xs">
               <thead className="bg-[#082B59] text-[10px] font-bold uppercase tracking-[0.07em] text-white">
@@ -436,6 +448,31 @@ export default function LabAssignedTests() {
               </tbody>
             </table>
           </div>
+        ) : assignments.length && viewMode === "card" ? (
+          <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">
+            {groupedAssignments.map(({ id, items }) => {
+              const first = items[0];
+              return (
+                <article key={id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-black text-slate-900">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
+                      <p className="mt-1 text-[10px] text-slate-400">{first.patientId || "—"}</p>
+                    </div>
+                    <StatusBadge status={first.status} />
+                  </div>
+                  <p className="mt-3 text-xs font-semibold text-[#00877F]">{items.length} assigned test{items.length === 1 ? "" : "s"}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">{[...new Set(items.map((item) => item.sampleType).filter(Boolean))].join(" · ") || "Lab test"}</p>
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+                    <span className="text-[10px] text-slate-500">Due {formatDate(first.dueDate)}</span>
+                    <button type="button" onClick={() => setViewing({ first, items })} className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-[10px] font-bold text-teal-800">
+                      <Eye size={12} /> View all
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         ) : (
           <div className="px-5 py-12 text-center">
             <FlaskConical className="mx-auto h-8 w-8 text-slate-300" aria-hidden="true" />
@@ -443,11 +480,31 @@ export default function LabAssignedTests() {
             <p className="mt-1 text-xs text-slate-500">New assignments from your hospital will appear here.</p>
           </div>
         )}
-        {!loading && pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3">
-            <button type="button" disabled={page <= 1} onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-50">Previous</button>
-            <span className="text-xs text-slate-500">Page {page} of {pagination.totalPages}</span>
-            <button type="button" disabled={page >= pagination.totalPages} onClick={() => { setLoading(true); setPage((current) => Math.min(pagination.totalPages, current + 1)); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-50">Next</button>
+        {!loading && (
+          <div className="flex flex-col gap-3 border-t border-slate-200 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-xs font-medium text-slate-500">
+              Showing {pagination.total ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, pagination.total)} of {pagination.total}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" disabled={page <= 1} onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-50">Previous</button>
+              {Array.from({ length: pagination.totalPages }, (_, index) => index + 1)
+                .filter((number) => number === 1 || number === pagination.totalPages || Math.abs(number - page) <= 1)
+                .map((number, index, numbers) => (
+                  <span key={number} className="contents">
+                    {index > 0 && number - numbers[index - 1] > 1 && <span className="px-1 text-xs text-slate-400">…</span>}
+                    <button type="button" onClick={() => { setLoading(true); setPage(number); }} className={`h-8 min-w-8 rounded-lg px-2 text-xs font-bold ${number === page ? "bg-[#00877F] text-white" : "border border-slate-200 text-slate-600"}`}>{number}</button>
+                  </span>
+                ))}
+              <button type="button" disabled={page >= pagination.totalPages} onClick={() => { setLoading(true); setPage((current) => Math.min(pagination.totalPages, current + 1)); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-50">Next</button>
+              <PageSizePicker
+                onChange={(nextSize) => {
+                  setLoading(true);
+                  setPageSize(nextSize);
+                  setPage(1);
+                }}
+                value={pageSize}
+              />
+            </div>
           </div>
         )}
       </section>
@@ -534,7 +591,7 @@ export default function LabAssignedTests() {
       )}
       {viewing && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
-          <section role="dialog" aria-modal="true" aria-labelledby="assigned-test-details-title" className="my-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-labelledby="assigned-test-details-title" className="my-auto w-full max-w-6xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-[#08243e] to-[#00877f] p-5 text-white">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/70">Patient test details</p>
@@ -545,48 +602,62 @@ export default function LabAssignedTests() {
               </div>
               <button type="button" onClick={() => setViewing(null)} aria-label="Close test details" className="rounded-lg border border-white/25 bg-white/10 p-2 text-white"><X size={15} /></button>
             </div>
-            <div className="max-h-[70vh] space-y-3 overflow-y-auto p-5">
-              {viewing.items.map((item) => (
-                <article key={item.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-black text-slate-900">{item.testName}</p>
-                      <p className="mt-1 text-[11px] text-slate-500">{item.department || "Laboratory"} · {item.sampleType || "Test"}</p>
-                    </div>
-                    <StatusBadge status={item.status} />
-                  </div>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Assigned doctor</p><p className="mt-1 text-xs font-semibold text-slate-700">{item.doctorName || "—"}</p></div>
-                    <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Priority</p><p className="mt-1 text-xs font-semibold text-slate-700">{item.priority || "Normal"}</p></div>
-                    <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Due date</p><p className="mt-1 text-xs font-semibold text-slate-700">{formatDate(item.dueDate)}</p></div>
-                    <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Assigned date</p><p className="mt-1 text-xs font-semibold text-slate-700">{formatDate(item.assignedAt)}</p></div>
-                    <div className="rounded-xl border border-slate-200 bg-white p-3 sm:col-span-2"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Instructions / notes</p><p className="mt-1 whitespace-pre-wrap text-xs font-semibold text-slate-700">{item.additionalNotes || item.instructions || "—"}</p></div>
-                  </div>
-                  {item.status === "Assigned" && (
-                    <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-3">
-                      <button
-                        type="button"
-                        disabled={updatingId === item.id}
-                        onClick={() => void updateStatus(item, "Accepted")}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-teal-800 disabled:opacity-50"
-                      >
-                        <CheckCircle2 size={12} /> {updatingId === item.id ? "Updating..." : "Accept"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={updatingId === item.id}
-                        onClick={() => {
-                          setRejecting(item);
-                          setRejectReason("");
-                        }}
-                        className="rounded-lg border border-rose-200 px-3 py-2 text-[10px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
-                </article>
-              ))}
+            <div className="max-h-[70vh] overflow-auto p-5">
+              <table className="w-full min-w-[1180px] text-left text-xs">
+                <thead className="bg-[#082B59] text-[9px] font-bold uppercase tracking-wider text-white">
+                  <tr>
+                    <th className="border-b-[3px] border-[#00A99D] px-3 py-3">Test / department</th>
+                    <th className="border-b-[3px] border-[#00A99D] px-3 py-3">Assigned doctor</th>
+                    <th className="border-b-[3px] border-[#00A99D] px-3 py-3">Priority</th>
+                    <th className="border-b-[3px] border-[#00A99D] px-3 py-3">Due date</th>
+                    <th className="border-b-[3px] border-[#00A99D] px-3 py-3">Assigned date</th>
+                    <th className="border-b-[3px] border-[#00A99D] px-3 py-3">Status</th>
+                    <th className="border-b-[3px] border-[#00A99D] px-3 py-3">Instructions / notes</th>
+                    <th className="border-b-[3px] border-[#00A99D] px-3 py-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {viewing.items.map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50">
+                      <td className="px-3 py-3">
+                        <p className="font-black text-slate-900">{item.testName}</p>
+                        <p className="mt-1 text-[10px] text-slate-500">{item.department || "Laboratory"} · {item.sampleType || "Test"}</p>
+                      </td>
+                      <td className="px-3 py-3 font-semibold text-slate-700">{item.doctorName || "—"}</td>
+                      <td className="px-3 py-3 font-semibold text-slate-700">{item.priority || "Normal"}</td>
+                      <td className="px-3 py-3 font-semibold text-slate-700">{formatDate(item.dueDate)}</td>
+                      <td className="px-3 py-3 font-semibold text-slate-700">{formatDate(item.assignedAt)}</td>
+                      <td className="px-3 py-3"><StatusBadge status={item.status} /></td>
+                      <td className="max-w-[260px] whitespace-pre-wrap px-3 py-3 font-semibold text-slate-700">{item.additionalNotes || item.instructions || "—"}</td>
+                      <td className="px-3 py-3">
+                        {item.status === "Assigned" ? (
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={updatingId === item.id}
+                              onClick={() => void updateStatus(item, "Accepted")}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                            >
+                              <CheckCircle2 size={12} /> {updatingId === item.id ? "Updating..." : "Accept"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={updatingId === item.id}
+                              onClick={() => {
+                                setRejecting(item);
+                                setRejectReason("");
+                              }}
+                              className="rounded-lg border border-rose-200 px-3 py-2 text-[10px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        ) : <span className="text-[10px] text-slate-400">No action</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
             <div className="flex justify-end border-t border-slate-200 p-4">
               <button type="button" onClick={() => setViewing(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700">Close</button>
