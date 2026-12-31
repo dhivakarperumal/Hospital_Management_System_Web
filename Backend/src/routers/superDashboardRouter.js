@@ -72,10 +72,10 @@ function createSuperDashboardRouter(pool) {
         `SELECT
            COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN amount ELSE 0 END), 0) AS totalRevenue,
            COALESCE(SUM(CASE WHEN payment_status = 'paid'
-             AND created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) THEN amount ELSE 0 END), 0) AS revenueCurrentPeriod,
+             AND COALESCE(verified_at, created_at) >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) THEN amount ELSE 0 END), 0) AS revenueCurrentPeriod,
            COALESCE(SUM(CASE WHEN payment_status = 'paid'
-             AND created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 60 DAY)
-             AND created_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) THEN amount ELSE 0 END), 0) AS revenuePreviousPeriod
+             AND COALESCE(verified_at, created_at) >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 60 DAY)
+             AND COALESCE(verified_at, created_at) < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) THEN amount ELSE 0 END), 0) AS revenuePreviousPeriod
          FROM hospital_subscription_payments`
       );
 
@@ -107,10 +107,10 @@ function createSuperDashboardRouter(pool) {
       const months = getLastTwelveMonths();
       const firstMonth = `${months[0].key}-01`;
       const [revenueRows] = await pool.execute(
-        `SELECT DATE_FORMAT(created_at, '%Y-%m') AS monthKey, SUM(amount) AS revenue
+        `SELECT DATE_FORMAT(COALESCE(verified_at, created_at), '%Y-%m') AS monthKey, SUM(amount) AS revenue
          FROM hospital_subscription_payments
-         WHERE payment_status = 'paid' AND created_at >= ?
-         GROUP BY DATE_FORMAT(created_at, '%Y-%m')`,
+         WHERE payment_status = 'paid' AND COALESCE(verified_at, created_at) >= ?
+         GROUP BY DATE_FORMAT(COALESCE(verified_at, created_at), '%Y-%m')`,
         [firstMonth]
       );
       const [registrationRows] = await pool.execute(
@@ -121,10 +121,10 @@ function createSuperDashboardRouter(pool) {
         [firstMonth]
       );
       const [subscriptionRows] = await pool.execute(
-        `SELECT DATE_FORMAT(created_at, '%Y-%m') AS monthKey, COUNT(*) AS subscriptions
+        `SELECT DATE_FORMAT(COALESCE(verified_at, created_at), '%Y-%m') AS monthKey, COUNT(*) AS subscriptions
          FROM hospital_subscription_payments
-        WHERE payment_status = 'paid' AND created_at >= ?
-         GROUP BY DATE_FORMAT(created_at, '%Y-%m')`,
+        WHERE payment_status = 'paid' AND COALESCE(verified_at, created_at) >= ?
+         GROUP BY DATE_FORMAT(COALESCE(verified_at, created_at), '%Y-%m')`,
         [firstMonth]
       );
       const [[shopStatus]] = await pool.execute(

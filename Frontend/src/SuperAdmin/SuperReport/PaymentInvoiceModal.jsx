@@ -1,30 +1,20 @@
 import { useEffect, useState } from "react";
-import {
-  X,
-  FileText,
-  Printer,
-  CheckCircle2,
-  Clock,
-  RotateCcw,
-  Store,
-  CreditCard,
-  ShieldCheck
-} from "lucide-react";
+import { X, Printer } from "lucide-react";
 import api from "../../api";
 import { toast } from "react-hot-toast";
 import { formatCurrency } from "../../utils/currency";
 import { printElement } from "./exportUtils";
 
-export default function PaymentInvoiceModal({ paymentId, previewData = null, onClose }) {
+export default function PaymentInvoiceModal({ paymentId, onClose }) {
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(!previewData);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!paymentId || previewData) return undefined;
+    if (!paymentId) return undefined;
     let isMounted = true;
 
     api
-      .get(`/super-admin/revenue-reports/payments/${paymentId}/details`)
+      .get(`/super-admin/payments/${paymentId}`)
       .then((res) => {
         if (isMounted) setData(res.data.data);
       })
@@ -39,7 +29,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
     return () => {
       isMounted = false;
     };
-  }, [onClose, paymentId, previewData]);
+  }, [onClose, paymentId]);
 
   if (!paymentId) return null;
 
@@ -52,7 +42,7 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
     });
   };
 
-  const p = previewData || data || {};
+  const p = data || {};
   const shop = p.shop || {};
   const sub = p.subscription || {};
 
@@ -102,9 +92,6 @@ export default function PaymentInvoiceModal({ paymentId, previewData = null, onC
                     TAX INVOICE / RECEIPT
                   </h1>
                   <p className="text-xs text-slate-500 mt-1">Q Techx Hospital Management Subscription</p>
-                  <p className="text-xs text-slate-500 font-mono mt-0.5">
-                    GSTIN: 33AAECQ1234F1Z5 • Support: support@qtechxhospital.in
-                  </p>
                 </div>
                 <div className="text-right">
                   <div className="font-mono font-bold text-slate-900 text-sm">

@@ -138,6 +138,7 @@ const EMPTY_FORM = {
   employmentStatus: "Active",
   employmentType: "Full-time",
   role: "",
+  doctorFees: "",
   workLocation: "",
   salaryType: "Monthly",
   basicSalary: "",
@@ -447,6 +448,12 @@ function validateSingleField(name, value, isEditing) {
   if (name === "designation" && !trimmed) return "Designation is required.";
   if (name === "joiningDate" && !trimmed) return "Joining date is required.";
   if (name === "role" && !trimmed) return "Please select a role.";
+  if (name === "doctorFees") {
+    if (!trimmed) return "Doctor consultation fees are required.";
+    if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(trimmed) || Number(trimmed) <= 0) {
+      return "Enter valid doctor consultation fees greater than 0 (up to 2 decimal places).";
+    }
+  }
   if (name === "username") {
     if (!trimmed) return "Username is required.";
     if (trimmed.length < 3) return "Username must be at least 3 characters.";
@@ -463,12 +470,19 @@ function validateSingleField(name, value, isEditing) {
   return "";
 }
 
-function getFieldsForTab(tabId) {
+function getFieldsForTab(tabId, role) {
   if (tabId === "personal") {
     return ["firstName", "lastName", "gender", "mobileNumber", "alternateMobile", "personalEmail", "aadhaarNumber", "panNumber"];
   }
   if (tabId === "emergency") return ["emergencyContactNumber", "emergencyAlternateNumber"];
-  if (tabId === "employment") return ["designation", "joiningDate", "role"];
+  if (tabId === "employment") {
+    return [
+      "designation",
+      "joiningDate",
+      "role",
+      ...(String(role || "").trim().toLowerCase() === "doctor" ? ["doctorFees"] : []),
+    ];
+  }
   if (tabId === "login") return ["username", "officialEmail", "loginMobile", "loginRole", "temporaryPassword"];
   return [];
 }
@@ -577,14 +591,18 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
         if (!current.loginRole || current.loginRole === previousLoginRole) {
           next.loginRole = getLoginRoleForEmployeeRole(value);
         }
+        if (String(value || "").trim().toLowerCase() !== "doctor") {
+          next.doctorFees = "";
+        }
       }
       return next;
     });
 
-    if (fieldErrors[name]) {
+    if (fieldErrors[name] || (name === "role" && fieldErrors.doctorFees)) {
       setFieldErrors((current) => {
         const next = { ...current };
         delete next[name];
+        if (name === "role") delete next.doctorFees;
         return next;
       });
     }
@@ -671,7 +689,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
     const errors = {};
     let firstInvalidTab = "";
     for (const tabId of tabIds) {
-      for (const fieldName of getFieldsForTab(tabId)) {
+      for (const fieldName of getFieldsForTab(tabId, form.role)) {
         const error = validateSingleField(fieldName, form[fieldName], isEditing);
         if (error) {
           errors[fieldName] = error;
@@ -761,7 +779,7 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
   };
 
   const tabHasErrors = (tabId) =>
-    getFieldsForTab(tabId).some((fieldName) => Boolean(fieldErrors[fieldName]));
+    getFieldsForTab(tabId, form.role).some((fieldName) => Boolean(fieldErrors[fieldName]));
 
   const formContent = (
     <div ref={cardTopRef} className="space-y-5 pb-6">
@@ -1235,6 +1253,20 @@ export default function AddEmployees({ employee = null, onCancel, onSuccess }) {
                 <SelectField label="Employment Status" name="employmentStatus" value={form.employmentStatus} onChange={handleChange} options={["Active", "Probation", "Confirmed", "Inactive", "Resigned", "Terminated"]} />
                 <SelectField label="Employment Type" name="employmentType" value={form.employmentType} onChange={handleChange} options={["Full-time", "Part-time", "Contract", "Intern", "Visiting"]} />
                 <SelectField label="Role" name="role" value={form.role} onChange={handleChange} options={ROLE_OPTIONS} formatOption={formatRoleOption} />
+                {String(form.role || "").trim().toLowerCase() === "doctor" && (
+                  <Field
+                    label="Doctor Fees (₹)"
+                    name="doctorFees"
+                    value={form.doctorFees}
+                    onChange={handleChange}
+                    error={fieldErrors.doctorFees}
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="Enter doctor consultation fees"
+                    required
+                  />
+                )}
                 <Field label="Work Location" name="workLocation" value={form.workLocation} onChange={handleChange} />
               </div>
             )}

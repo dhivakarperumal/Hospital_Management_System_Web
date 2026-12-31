@@ -288,7 +288,6 @@ const router = createHashRouter([
       { path: "revenue-reports", element: <RevenueReports /> },
       { path: "profile", element: <SuperProfile /> },
       { path: "settings", element: <SuperSettings /> },
-      { path: "leave-management", element: <AdminLeaveManagement /> },
       { path: "code-settings", element: <CodeSettings backTo="/superadmin/settings" scope="superadmin" /> },
       { path: "materials", element: <AllHospital /> },
     ],
