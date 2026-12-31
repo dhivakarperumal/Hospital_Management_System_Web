@@ -12,6 +12,7 @@ import {
 import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
 import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
 import { CollectSampleModal, HandoverReportModal, LabPaymentModal } from "./LabWorkflowModals";
+import FormModal from "../Pharmacist/FormModal";
 import { CustomFilterSelect, GlassMetric, PageSizePicker } from "../Pharmacist/Medicine/CatalogueUI";
 
 const SAMPLE_TYPE_TABS = [
@@ -623,17 +624,35 @@ export default function LabAssignedTests() {
       )}
 
       {uploading && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
-          <section role="dialog" aria-modal="true" aria-labelledby="upload-lab-report-title" className="my-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700">Secure report upload</p>
-                <h2 id="upload-lab-report-title" className="mt-1 text-lg font-black text-slate-900">{uploading.testName}</h2>
-                <p className="mt-1 text-xs text-slate-500">{[uploading.patientFirstName, uploading.patientLastName].filter(Boolean).join(" ")} · {uploading.patientId}</p>
-              </div>
-              <button type="button" onClick={() => setUploading(null)} aria-label="Close report upload" className="rounded-lg border border-slate-200 p-2 text-slate-500"><X size={15} /></button>
+        <FormModal
+          className="max-w-2xl"
+          footer={(
+            <div className="flex justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={savingReport}
+                onClick={() => setUploading(null)}
+                className="h-10 rounded-full border border-slate-200 bg-white px-5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="assigned-report-upload-form"
+                disabled={savingReport || !reportFile}
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-gradient-to-r from-violet-700 to-violet-500 px-6 text-xs font-bold text-white shadow-sm disabled:opacity-50"
+              >
+                <FileUp size={14} /> {savingReport ? "Uploading..." : "Upload PDF"}
+              </button>
             </div>
-            <form onSubmit={uploadReport} className="space-y-4 p-5">
+          )}
+          icon={FileUp}
+          kicker="Secure report upload"
+          onClose={() => setUploading(null)}
+          subtitle={`${[uploading.patientFirstName, uploading.patientLastName].filter(Boolean).join(" ")} · ${uploading.patientId || "—"}`}
+          title={uploading.testName}
+        >
+          <form id="assigned-report-upload-form" onSubmit={uploadReport} className="space-y-4 p-5 sm:p-6">
               <label className="block">
                 <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Result date &amp; time</span>
                 <input
@@ -665,15 +684,8 @@ export default function LabAssignedTests() {
                 </span>
                 <textarea rows={4} maxLength={getDiagnosticKind(uploading.sampleType) ? 4000 : 5000} value={resultSummary} onChange={(event) => setResultSummary(event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500" placeholder="Optional result summary for the doctor" />
               </label>
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-                <button type="button" disabled={savingReport} onClick={() => setUploading(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold">Cancel</button>
-                <button type="submit" disabled={savingReport || !reportFile} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">
-                  <FileUp size={14} /> {savingReport ? "Uploading..." : "Upload report"}
-                </button>
-              </div>
             </form>
-          </section>
-        </div>
+        </FormModal>
       )}
       {viewing && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
