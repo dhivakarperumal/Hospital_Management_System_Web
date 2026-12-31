@@ -5,6 +5,7 @@ import { toast } from "react-hot-toast";
 import api from "../../api";
 
 const PAGE_SIZE = 25;
+const FETCH_PAGE_SIZE = 100;
 const STATUS_OPTIONS = [
   ["", "All lab tests"],
   ["pending", "Pending tests"],
@@ -87,7 +88,9 @@ function AssignmentActions({ item, onView, onReview, onDownload }) {
   );
 }
 
-function AssignmentCard({ items, first, actionItem, onView, onReview, onDownload }) {
+function AssignmentCard({ patient, onView, onReview, onDownload }) {
+  const { first, entries } = patient;
+  const testCount = entries.reduce((total, entry) => total + entry.items.length, 0);
   const patientName = [first.patientFirstName, first.patientLastName].filter(Boolean).join(" ") || "Unnamed Patient";
   return (
     <article className="superadmin-shop-grid-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 transition duration-200 hover:-translate-y-0.5">
@@ -98,41 +101,37 @@ function AssignmentCard({ items, first, actionItem, onView, onReview, onDownload
             <h3 className="superadmin-heading mt-1 truncate font-bold uppercase">{patientName}</h3>
             <p className="superadmin-text-muted truncate text-xs">{first.doctorName || "Assigned doctor"}</p>
           </div>
-          <StatusBadge status={first.status} />
+          <span className="superadmin-badge-warning inline-flex shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold">{testCount} test{testCount === 1 ? "" : "s"}</span>
         </div>
         <div className="superadmin-divider mt-4 space-y-3 border-t pt-3">
-          {items.map((item) => (
-            <div key={item.id}>
-              <p className="superadmin-heading text-sm font-semibold">{item.testName}</p>
-              <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
-              {item.containerId && <p className="superadmin-text-muted mt-1 font-mono text-[10px] font-bold">{item.containerId}{item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}</p>}
-              {Boolean(item.isCriticalValue) && <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">⚠ CRITICAL VALUE</span>}
-            </div>
+          {entries.map((entry) => {
+            const actionItem = entry.groupedBlood ? { ...entry.first, testName: `${entry.items.length} blood tests`, itemIds: entry.itemIds } : entry.first;
+            return (
+              <div key={entry.id} className="superadmin-shop-info-card rounded-xl border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[entry.first.priority] || PRIORITY_CLASSES.Normal}`}>{entry.first.priority || "Normal"}</span>
+                    <StatusBadge status={entry.first.status} />
+                  </div>
+                  <span className="superadmin-text-muted text-[10px]">Due {formatDate(entry.first.dueDate)}</span>
+                </div>
+                <div className="mt-3 space-y-2">
+                  {entry.items.map((item) => (
+                    <div key={item.id}>
+                      <p className="superadmin-heading text-sm font-semibold">{item.testName}</p>
+                      <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
+                      {item.containerId && <p className="superadmin-text-muted mt-1 font-mono text-[10px] font-bold">{item.containerId}{item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}</p>}
+                      {Boolean(item.isCriticalValue) && <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">⚠ CRITICAL VALUE</span>}
+                    </div>
+                  })}
+                </div>
+                <div className="mt-3">
+                  <AssignmentActions item={actionItem} onView={onView} onReview={onReview} onDownload={onDownload} />
+                </div>
+              </div>
+            );
           ))}
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-          <div className="superadmin-shop-info-card rounded-xl border p-3">
-            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase">Priority</dt>
-            <dd className="mt-1"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[first.priority] || PRIORITY_CLASSES.Normal}`}>{first.priority || "Normal"}</span></dd>
-          </div>
-          <div className="superadmin-shop-info-card rounded-xl border p-3">
-            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase">Due</dt>
-            <dd className="superadmin-heading mt-1 font-semibold">{formatDate(first.dueDate)}</dd>
-          </div>
-          <div className="superadmin-shop-info-card rounded-xl border p-3">
-            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase">Assigned</dt>
-            <dd className="superadmin-heading mt-1 font-semibold">{formatDate(first.assignedAt)}</dd>
-          </div>
-          <div className="superadmin-shop-info-card rounded-xl border p-3">
-            <dt className="superadmin-text-subtle text-[10px] font-bold uppercase">Review</dt>
-            <dd className="superadmin-heading mt-1 truncate font-semibold">{first.doctorReviewStatus || "Pending"}</dd>
-          </div>
-        </dl>
-        {first.collectedAt && <p className="mt-3 text-[10px] font-semibold text-teal-700">Collected {formatDate(first.collectedAt)}</p>}
-        {first.resultDate && <p className="mt-1 text-[10px] font-semibold text-sky-700">Result {formatDate(first.resultDate)}</p>}
-      </div>
-      <div className="superadmin-divider mt-4 border-t pt-3">
-        <AssignmentActions item={actionItem} onView={onView} onReview={onReview} onDownload={onDownload} />
       </div>
     </article>
   );
@@ -145,7 +144,6 @@ export default function DoctorLabReports() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState("");
@@ -160,59 +158,79 @@ export default function DoctorLabReports() {
   const groupedAssignments = useMemo(() => {
     const groups = new Map();
     assignments.forEach((item) => {
-      const sampleType = String(item.sampleType || "").toLowerCase();
-      const patientKey = String(item.patientUuid || item.patientId || "").trim().toLowerCase();
-      const groupKey = sampleType.includes("blood") && patientKey
-        ? `blood:${JSON.stringify([
-          patientKey,
-          item.status || "Assigned",
-          String(item.dueDate || "").slice(0, 10),
-          item.reportGroupKey || (item.reportId ? `report:${item.reportId}` : "no-report"),
-          item.doctorName || "",
-          item.priority || "Normal",
-          String(item.assignedAt || "").slice(0, 10),
-          item.doctorReviewStatus || "Pending",
-          String(item.collectedAt || "").slice(0, 10),
-          String(item.resultDate || "").slice(0, 10),
-        ])}`
-        : `item:${item.id}`;
-      if (!groups.has(groupKey)) groups.set(groupKey, []);
-      groups.get(groupKey).push(item);
+      const patientKey = String(item.patientUuid || item.patientId || item.id).trim().toLowerCase();
+      if (!groups.has(patientKey)) groups.set(patientKey, []);
+      groups.get(patientKey).push(item);
     });
-    return Array.from(groups, ([id, items]) => ({
-      id,
-      items,
-      itemIds: items.map((item) => item.id),
-      first: items[0],
-      groupedBlood: items.length > 1 && String(items[0].sampleType || "").toLowerCase().includes("blood"),
-    }));
+    return Array.from(groups, ([id, items]) => {
+      const testGroups = new Map();
+      items.forEach((item) => {
+        const sampleType = String(item.sampleType || "").toLowerCase();
+        const groupKey = sampleType.includes("blood")
+          ? `blood:${JSON.stringify([
+            item.status || "Assigned",
+            String(item.dueDate || "").slice(0, 10),
+            item.reportGroupKey || (item.reportId ? `report:${item.reportId}` : "no-report"),
+            item.doctorName || "",
+            item.priority || "Normal",
+            String(item.assignedAt || "").slice(0, 10),
+            item.doctorReviewStatus || "Pending",
+            String(item.collectedAt || "").slice(0, 10),
+            String(item.resultDate || "").slice(0, 10),
+          ])}`
+          : `item:${item.id}`;
+        if (!testGroups.has(groupKey)) testGroups.set(groupKey, []);
+        testGroups.get(groupKey).push(item);
+      });
+      const entries = Array.from(testGroups, ([groupId, groupedItems]) => ({
+        id: groupId,
+        items: groupedItems,
+        itemIds: groupedItems.map((item) => item.id),
+        first: groupedItems[0],
+        groupedBlood: groupedItems.length > 1 && String(groupedItems[0].sampleType || "").toLowerCase().includes("blood"),
+      }));
+      return { id, first: items[0], entries };
+    });
   }, [assignments]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const params = { page, pageSize: PAGE_SIZE };
-    if (query.trim()) params.q = query.trim();
-    if (status) params.status = status;
-    if (patientId) params.patientId = patientId;
-    api.get("/lab-tests/doctor/assigned", { params, signal: controller.signal })
-      .then(({ data }) => {
+    const loadAssignments = async () => {
+      try {
+        const params = { page: 1, pageSize: FETCH_PAGE_SIZE };
+        if (query.trim()) params.q = query.trim();
+        if (status) params.status = status;
+        if (patientId) params.patientId = patientId;
+        const { data } = await api.get("/lab-tests/doctor/assigned", { params, signal: controller.signal });
         if (!Array.isArray(data?.assignments) || !data?.pagination) {
           throw new TypeError("Doctor lab assignment response is invalid.");
         }
-        setAssignments(data.assignments);
-        setPagination(data.pagination);
+        const totalPages = Number(data.pagination.totalPages || 1);
+        if (!Number.isSafeInteger(totalPages) || totalPages < 1) {
+          throw new TypeError("Doctor lab assignment pagination is invalid.");
+        }
+        const responses = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+          api.get("/lab-tests/doctor/assigned", {
+            params: { ...params, page: index + 2 },
+            signal: controller.signal,
+          }),
+        ));
+        if (responses.some(({ data: pageData }) => !Array.isArray(pageData?.assignments) || !pageData?.pagination)) {
+          throw new TypeError("Doctor lab assignment response is invalid.");
+        }
+        setAssignments([...data.assignments, ...responses.flatMap(({ data: pageData }) => pageData.assignments)]);
         setError("");
-      })
-      .catch((requestError) => {
+      } catch (requestError) {
         if (controller.signal.aborted) return;
         console.error("Could not load doctor lab assignments:", requestError);
         setError(requestError.response?.data?.message || "Could not load assigned lab tests.");
-      })
-      .finally(() => {
+      } finally {
         if (!controller.signal.aborted) setLoading(false);
-      });
+      }
+    };
+    loadAssignments();
     return () => controller.abort();
-  }, [page, patientId, query, refreshKey, status]);
+  }, [patientId, query, refreshKey, status]);
 
   const refresh = () => {
     setLoading(true);
@@ -223,6 +241,9 @@ export default function DoctorLabReports() {
   const availableReports = assignments.filter((item) => item.reportId).length;
   const pendingReviews = assignments.filter((item) => item.reportId && item.doctorReviewStatus !== "Reviewed").length;
   const priorityAssignments = assignments.filter((item) => item.priority === "Urgent" || item.priority === "Emergency").length;
+  const totalPages = Math.max(1, Math.ceil(groupedAssignments.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const visibleAssignments = groupedAssignments.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const openReport = async (item) => {
     setReviewing(item);
@@ -335,7 +356,7 @@ export default function DoctorLabReports() {
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
       <section aria-label="Lab summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Matching Tests" value={pagination.total} note="For current filters" icon={FlaskConical} theme="teal" />
+        <SummaryCard label="Matching Tests" value={assignments.length} note="For current filters" icon={FlaskConical} theme="teal" />
         <SummaryCard label="Reports Available" value={availableReports} note="On this page" icon={FileText} theme="amber" />
         <SummaryCard label="Pending Reviews" value={pendingReviews} note="On this page" icon={Eye} theme="emerald" />
         <SummaryCard label="Urgent Tests" value={priorityAssignments} note="On this page" icon={UserRound} theme="rose" />
@@ -391,13 +412,10 @@ export default function DoctorLabReports() {
           <div role="status" aria-label="Loading lab tests" className="space-y-3 p-5">
             {[1, 2, 3, 4].map((row) => <div key={row} className="superadmin-skeleton h-14 animate-pulse rounded-xl" />)}
           </div>
-        ) : groupedAssignments.length ? (
+        ) : visibleAssignments.length ? (
           viewMode === "grid" ? (
             <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
-              {groupedAssignments.map(({ id, items, itemIds, first, groupedBlood }) => {
-                const actionItem = groupedBlood ? { ...first, testName: `${items.length} blood tests`, itemIds } : first;
-                return <AssignmentCard key={id} items={items} first={first} actionItem={actionItem} onView={(item) => void viewReportPdf(item)} onReview={(item) => void openReport(item)} onDownload={(item) => void downloadReport(item)} />;
-              })}
+              {visibleAssignments.map((patient) => <AssignmentCard key={patient.id} patient={patient} onView={(item) => void viewReportPdf(item)} onReview={(item) => void openReport(item)} onDownload={(item) => void downloadReport(item)} />)}
             </div>
           ) : (
           <div className="overflow-x-auto overscroll-x-contain">
@@ -413,10 +431,7 @@ export default function DoctorLabReports() {
                 </tr>
               </thead>
               <tbody>
-                {groupedAssignments.map(({ id, items, itemIds, first, groupedBlood }) => {
-                  const actionItem = groupedBlood
-                    ? { ...first, testName: `${items.length} blood tests`, itemIds }
-                    : first;
+                {visibleAssignments.map(({ id, first, entries }) => {
                   return (
                     <tr key={id} className="superadmin-table-row group/row transition-colors">
                       <td className="border-b border-[var(--color-border)] px-5 py-4 group-last/row:border-b-0">
@@ -424,29 +439,50 @@ export default function DoctorLabReports() {
                         <p className="superadmin-text-muted mt-1 text-[10px]">{first.patientId || "—"} · {first.doctorName || "Assigned doctor"}</p>
                       </td>
                       <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        <div className={groupedBlood ? "space-y-1.5" : "space-y-3"}>
-                          {items.map((item) => (
-                            <div key={item.id}>
-                              <p className="superadmin-heading font-semibold">{item.testName}</p>
-                              <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
-                              {item.containerId && <p className="superadmin-text-muted mt-1 font-mono text-[10px] font-bold">{item.containerId}{item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}</p>}
-                              {Boolean(item.isCriticalValue) && <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">⚠ CRITICAL VALUE</span>}
+                        <div className="space-y-3">
+                          {entries.map((entry) => (
+                            <div key={entry.id}>
+                              {entry.items.map((item) => (
+                                <div key={item.id} className="mb-2 last:mb-0">
+                                  <p className="superadmin-heading font-semibold">{item.testName}</p>
+                                  <p className="superadmin-text-muted mt-1 text-[10px]">{item.department} · {item.sampleType}</p>
+                                  {item.containerId && <p className="superadmin-text-muted mt-1 font-mono text-[10px] font-bold">{item.containerId}{item.sampleVolumeMl ? ` · ${item.sampleVolumeMl} mL` : ""}</p>}
+                                  {Boolean(item.isCriticalValue) && <span className="mt-1 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-extrabold text-rose-700">⚠ CRITICAL VALUE</span>}
+                                </div>
+                              ))}
                             </div>
                           ))}
                         </div>
                       </td>
                       <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[first.priority] || PRIORITY_CLASSES.Normal}`}>{first.priority || "Normal"}</span>
+                        <div className="space-y-3">
+                          {entries.map((entry) => <div key={entry.id}><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${PRIORITY_CLASSES[entry.first.priority] || PRIORITY_CLASSES.Normal}`}>{entry.first.priority || "Normal"}</span></div>)}
+                        </div>
                       </td>
                       <td className="superadmin-text-muted border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        <p>Assigned {formatDate(first.assignedAt)}</p>
-                        {first.collectedAt && <p className="mt-1 text-teal-700 font-semibold">Collected {formatDate(first.collectedAt)}</p>}
-                        {first.resultDate && <p className="mt-1 text-sky-700 font-semibold">Result {formatDate(first.resultDate)}</p>}
-                        <p className="mt-1">Due {formatDate(first.dueDate)}</p>
+                        <div className="space-y-3">
+                          {entries.map((entry) => (
+                            <div key={entry.id}>
+                              <p>Assigned {formatDate(entry.first.assignedAt)}</p>
+                              {entry.first.collectedAt && <p className="mt-1 text-teal-700 font-semibold">Collected {formatDate(entry.first.collectedAt)}</p>}
+                              {entry.first.resultDate && <p className="mt-1 text-sky-700 font-semibold">Result {formatDate(entry.first.resultDate)}</p>}
+                              <p className="mt-1">Due {formatDate(entry.first.dueDate)}</p>
+                            </div>
+                          ))}
+                        </div>
                       </td>
-                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0"><StatusBadge status={first.status} /></td>
                       <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
-                        <AssignmentActions item={actionItem} onView={(item) => void viewReportPdf(item)} onReview={(item) => void openReport(item)} onDownload={(item) => void downloadReport(item)} />
+                        <div className="space-y-3">
+                          {entries.map((entry) => <div key={entry.id}><StatusBadge status={entry.first.status} /><p className="superadmin-text-muted mt-1 text-[10px]">{entry.first.doctorReviewStatus || "Pending review"}</p></div>)}
+                        </div>
+                      </td>
+                      <td className="border-b border-[var(--color-border)] px-4 py-4 group-last/row:border-b-0">
+                        <div className="space-y-3">
+                          {entries.map((entry) => {
+                            const actionItem = entry.groupedBlood ? { ...entry.first, testName: `${entry.items.length} blood tests`, itemIds: entry.itemIds } : entry.first;
+                            return <AssignmentActions key={entry.id} item={actionItem} onView={(item) => void viewReportPdf(item)} onReview={(item) => void openReport(item)} onDownload={(item) => void downloadReport(item)} />;
+                          })}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -458,11 +494,11 @@ export default function DoctorLabReports() {
         ) : (
           <p className="superadmin-text-muted px-5 py-10 text-center text-sm">No lab assignments match these filters.</p>
         )}
-        {!loading && pagination.totalPages > 1 && (
+        {!loading && totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-[var(--color-border)] px-5 py-3">
-            <button type="button" disabled={page <= 1} onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }} className="superadmin-table-action cursor-pointer rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
-            <span className="superadmin-text-muted text-xs">Page {page} of {pagination.totalPages}</span>
-            <button type="button" disabled={page >= pagination.totalPages} onClick={() => { setLoading(true); setPage((current) => Math.min(pagination.totalPages, current + 1)); }} className="superadmin-table-action cursor-pointer rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50">Next</button>
+            <button type="button" disabled={currentPage <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="superadmin-table-action cursor-pointer rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
+            <span className="superadmin-text-muted text-xs">Page {currentPage} of {totalPages}</span>
+            <button type="button" disabled={currentPage >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} className="superadmin-table-action cursor-pointer rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50">Next</button>
           </div>
         )}
       </section>
