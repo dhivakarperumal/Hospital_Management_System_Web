@@ -295,6 +295,26 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       return reports[0] ? { report: reports[0], role: "doctor" } : null;
     }
 
+    const [actorRows] = await executor.execute(
+      "SELECT id, hospital_id, LOWER(TRIM(role)) AS role FROM users WHERE user_id = ? LIMIT 1",
+      [actorUserId],
+    );
+    const actor = actorRows[0];
+    if (actor?.role === "admin" && actor.hospital_id) {
+      const [reports] = await executor.execute(
+        `SELECT COALESCE(sr.report_id, sr.id) AS id, sr.report_file,
+                sr.report_result_summary AS result_summary, sr.result_date,
+                sr.report_uploaded_at AS uploaded_at, sr.doctor_review_status, sr.doctor_comments,
+                p.patient_uuid, p.patient_code, p.first_name, p.last_name
+         FROM lab_sample_records sr
+         INNER JOIN patients p ON p.patient_uuid = sr.patient_uuid AND p.hospital_id = sr.hospital_id
+         WHERE sr.id = ? AND sr.hospital_id = ? AND sr.report_file IS NOT NULL
+         LIMIT 1`,
+        [itemId, actor.hospital_id],
+      );
+      return reports[0] ? { report: reports[0], role: "admin" } : null;
+    }
+
     const employee = await getLabEmployee(executor, actorUserId);
     if (employee.error) return employee;
     const [reports] = await executor.execute(

@@ -22,12 +22,12 @@ const patientName = (patient) => [patient?.firstName, patient?.middleName, patie
 
 const TABS = [
   { key: "patient", label: "Patient Details", icon: UserRound },
+  { key: "reports", label: "Reports", icon: FileText },
   { key: "blood", label: "Blood Test", icon: Droplets },
   { key: "urine", label: "Urine Test", icon: TestTube2 },
   { key: "scan", label: "Scan", icon: Scan },
   { key: "ecg", label: "ECG", icon: HeartPulse },
   { key: "xray", label: "X-Ray", icon: ScanLine },
-  { key: "reports", label: "Reports", icon: FileText },
 ];
 
 function parseJson(value, fallback) {
@@ -104,7 +104,7 @@ function TestCard({ item, onView, onReport }) {
       <div className="superadmin-divider mt-4 flex items-center justify-between gap-2 border-t pt-3">
         <span className="superadmin-text-muted text-[10px] font-semibold">{item.containerId ? `Container ${item.containerId}` : "Sample not collected"}</span>
         <div className="flex items-center gap-2">
-          {item.reportId && <button className="superadmin-action-pill inline-flex cursor-pointer items-center gap-1 rounded-xl border px-3 py-1.5 text-[10px] font-bold" onClick={() => onReport(item.reportId)} type="button"><FileText size={13} /> Report</button>}
+          {item.reportId && <button className="superadmin-action-pill inline-flex cursor-pointer items-center gap-1 rounded-xl border px-3 py-1.5 text-[10px] font-bold" onClick={() => onReport(item.id)} type="button"><FileText size={13} /> Report</button>}
           <button className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[10px] font-bold" onClick={() => onView(item)} type="button"><Eye size={13} /> View</button>
         </div>
       </div>
@@ -156,7 +156,7 @@ function TestDetails({ item, onReport }) {
       <Detail label="Receiver mobile" value={item.receivedByMobile} />
       {item.reportId && (
         <div className="sm:col-span-2 lg:col-span-3">
-          <button className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold" onClick={() => onReport(item.reportId)} type="button"><FileText size={15} /> Open uploaded report</button>
+          <button className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold" onClick={() => onReport(item.id)} type="button"><FileText size={15} /> Open uploaded report</button>
         </div>
       )}
     </div>
@@ -197,13 +197,29 @@ export default function AdminLabPatientDetails() {
     return () => controller.abort();
   }, [patientId]);
 
-  const openReport = async (reportId) => {
+  const openReport = async (itemId) => {
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) {
+      setError("Allow pop-ups to open the lab report.");
+      return;
+    }
+    reportWindow.document.title = "Loading lab report";
+    reportWindow.document.body.textContent = "Loading lab report…";
     try {
-      const { data } = await api.get(`/lab-tests/${reportId}/report`, { responseType: "blob" });
+      const { data } = await api.get(`/lab-tests/${itemId}/report`, {
+        params: { view: 1 },
+        responseType: "blob",
+      });
       const url = URL.createObjectURL(data);
-      window.open(url, "_blank", "noopener,noreferrer");
-      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      reportWindow.location.href = url;
+      const cleanup = window.setInterval(() => {
+        if (reportWindow.closed) {
+          URL.revokeObjectURL(url);
+          window.clearInterval(cleanup);
+        }
+      }, 2000);
     } catch {
+      reportWindow.close();
       setError("Could not open the lab report.");
     }
   };
