@@ -366,9 +366,31 @@ export default function LabAssignedTests() {
             value={sampleType}
           />
         </div>
-          <button type="button" onClick={refresh} disabled={loading} className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[#082B59]/25 bg-white px-4 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb] disabled:opacity-50">
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={refresh} disabled={loading} className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[#082B59]/25 bg-white px-4 text-xs font-semibold text-[#082B59] transition hover:bg-[#eef4fb] disabled:opacity-50">
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
+            </button>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+              <button
+                type="button"
+                aria-label="Table view"
+                aria-pressed={viewMode === "table"}
+                onClick={() => setViewMode("table")}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold ${viewMode === "table" ? "bg-[#00877F] text-white shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+              >
+                <List size={14} /> Table
+              </button>
+              <button
+                type="button"
+                aria-label="Card view"
+                aria-pressed={viewMode === "card"}
+                onClick={() => setViewMode("card")}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold ${viewMode === "card" ? "bg-[#00877F] text-white shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+              >
+                <LayoutGrid size={14} /> Cards
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -377,26 +399,6 @@ export default function LabAssignedTests() {
           <div>
             <p className="text-xs font-medium text-slate-500">{pagination.total} assignments</p>
             <p className="mt-1 text-[10px] text-slate-400">Page {pagination.page} of {pagination.totalPages}</p>
-          </div>
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
-            <button
-              type="button"
-              aria-label="Table view"
-              aria-pressed={viewMode === "table"}
-              onClick={() => setViewMode("table")}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold ${viewMode === "table" ? "bg-[#00877F] text-white shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
-            >
-              <List size={14} /> Table
-            </button>
-            <button
-              type="button"
-              aria-label="Card view"
-              aria-pressed={viewMode === "card"}
-              onClick={() => setViewMode("card")}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold ${viewMode === "card" ? "bg-[#00877F] text-white shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
-            >
-              <LayoutGrid size={14} /> Cards
-            </button>
           </div>
         </div>
         {loading ? (
