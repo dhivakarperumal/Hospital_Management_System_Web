@@ -32,6 +32,40 @@ function safeJson(value) {
   }
 }
 
+function parseJsonArray(value, label) {
+  let records = value;
+  if (Buffer.isBuffer(records)) records = records.toString("utf8");
+  if (typeof records === "string") {
+    try {
+      records = JSON.parse(records);
+    } catch {
+      throw new Error(`Stored billing ${label} data is not valid JSON.`);
+    }
+  }
+  if (records === null || records === undefined) return [];
+  if (!Array.isArray(records)) throw new Error(`Stored billing ${label} data must be an array.`);
+  return records;
+}
+
+function dateKey(value) {
+  if (!value) return null;
+  if (typeof value === "string") {
+    const match = value.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (match) return match[1];
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+}
+
+function moneyToCents(value, label) {
+  const amount = Number(value);
+  const cents = Math.round(amount * 100);
+  if (!Number.isFinite(amount) || !Number.isSafeInteger(cents)) {
+    throw new Error(`Stored ${label} amount is invalid.`);
+  }
+  return cents;
+}
+
 function buildLastSixMonths() {
   const months = [];
   const now = new Date();
@@ -191,6 +225,7 @@ function createAdminDashboardRouter(pool) {
       const [branchRows] = await pool.execute(
         `SELECT
            h.id,
+           h.hospital_uuid,
            h.shop_code,
            h.shop_name,
            h.owner_name,
@@ -276,6 +311,149 @@ function createAdminDashboardRouter(pool) {
         [branchRow.id],
       );
 
+      const [[patientMetrics], [staffMetrics], [appointmentMetrics], [admissionMetrics], [bedMetrics], [billingMetrics], [billingPaymentRows], [pharmacyMetrics], [pharmacyPaymentRows], [labMetrics], [todayRows]] = await Promise.all([
+        pool.execute(
+          "SELECT COUNT(*) AS totalPatients FROM patients WHERE hospital_id = ?",
+          [branchRow.id],
+        ),
+        pool.execute(
+          `SELECT
+             COUNT(*) AS totalStaff,
+             COALESCE(SUM(LOWER(TRIM(role)) = 'doctor'), 0) AS totalDoctors,
+             COALESCE(SUM(LOWER(TRIM(role)) = 'nurse'), 0) AS totalNurses
+           FROM hospital_employees
+           WHERE created_by = ? AND deleted_at IS NULL`,
+          [request.auth.user_id],
+        ),
+        pool.execute(
+          `SELECT
+             COUNT(*) AS totalAppointments,
+             COALESCE(SUM(appointment_date = CURRENT_DATE AND LOWER(status) <> 'cancelled'), 0) AS todaysAppointments,
+             COALESCE(SUM(LOWER(status) NOT IN ('cancelled', 'completed', 'no-show', 'checked-in', 'waiting', 'in consultation')), 0) AS pendingAppointments,
+             COALESCE(SUM(LOWER(status) = 'completed'), 0) AS completedAppointments,
+             COUNT(DISTINCT CASE
+               WHEN appointment_date = CURRENT_DATE
+                 AND LOWER(consultation_type) = 'emergency'
+                 AND LOWER(status) NOT IN ('cancelled', 'no-show')
+               THEN patient_id END) AS emergencyPatients
+           FROM appointments
+           WHERE hospital_id = ? AND branch_id = ?`,
+          [branchRow.id, branchRow.id],
+        ),
+        pool.execute(
+          `SELECT
+             COUNT(*) AS totalAdmissions,
+             COALESCE(SUM(DATE(allocated_at) = CURRENT_DATE), 0) AS todaysAdmissions,
+             COALESCE(SUM(allocation_status = 'discharged'), 0) AS totalDischarges
+           FROM bed_allocations
+           WHERE hospital_id = ?`,
+          [branchRow.hospital_uuid],
+        ),
+        pool.execute(
+          `SELECT
+             COUNT(*) AS totalBeds,
+             COALESCE(SUM(bed_status = 'available'), 0) AS availableBeds,
+             COALESCE(SUM(bed_status = 'occupied'), 0) AS occupiedBeds
+           FROM hospital_beds
+           WHERE hospital_id = ?`,
+          [branchRow.hospital_uuid],
+        ),
+        pool.execute(
+          `SELECT
+             COALESCE(SUM(amount_paid), 0) AS totalRevenue,
+             COALESCE(SUM(CASE WHEN status IN ('unpaid', 'partial') THEN balance_due ELSE 0 END), 0) AS pendingPayments,
+             COUNT(*) AS totalBills,
+             COALESCE(SUM(status IN ('unpaid', 'partial')), 0) AS pendingBills
+           FROM billing_bills
+           WHERE hospital_id = ? AND branch_id = ? AND status <> 'cancelled'`,
+          [branchRow.id, branchRow.id],
+        ),
+        pool.execute(
+          `SELECT payments, refunds
+           FROM billing_bills
+           WHERE hospital_id = ? AND branch_id = ? AND status <> 'cancelled'`,
+          [branchRow.id, branchRow.id],
+        ),
+        pool.execute(
+          `SELECT
+             COALESCE(SUM(o.total_amount), 0) AS totalPharmacySales,
+             COALESCE(SUM(CASE WHEN o.billing_bill_id IS NULL THEN o.amount_paid ELSE 0 END), 0) AS standaloneRevenue,
+             COALESCE(SUM(CASE WHEN o.billing_bill_id IS NULL THEN o.balance_due ELSE 0 END), 0) AS standalonePending
+           FROM pharmacy_orders o
+           INNER JOIN users pharmacist ON pharmacist.id = o.pharmacist_id
+           WHERE pharmacist.hospital_id = ? AND o.order_status IN ('confirmed', 'dispensed')`,
+          [branchRow.id],
+        ),
+        pool.execute(
+          `SELECT payment.amount, payment.paid_at
+           FROM pharmacy_order_payments payment
+           INNER JOIN pharmacy_orders o ON o.id = payment.pharmacy_order_id
+           INNER JOIN users pharmacist ON pharmacist.id = o.pharmacist_id
+           WHERE pharmacist.hospital_id = ?
+             AND o.billing_bill_id IS NULL
+             AND o.order_status IN ('confirmed', 'dispensed')
+             AND payment.payment_status = 'paid'`,
+          [branchRow.id],
+        ),
+        pool.execute(
+          `SELECT
+             COALESCE(SUM(status NOT IN ('Cancelled', 'Rejected')), 0) AS totalLabTests,
+             COALESCE(SUM(report_file IS NOT NULL AND doctor_review_status = 'Pending'), 0) AS pendingLabReports
+           FROM lab_sample_records
+           WHERE hospital_id = ?`,
+          [branchRow.id],
+        ),
+        pool.execute("SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m-%d') AS today"),
+      ]);
+
+      let todayCollectionCents = 0;
+      let todayRefundCents = 0;
+      for (const bill of billingPaymentRows) {
+        for (const payment of parseJsonArray(bill.payments, "payment")) {
+          if (
+            ["completed", "partially_refunded", "refunded"].includes(payment.status)
+            && dateKey(payment.created_at) === todayRows[0].today
+          ) {
+            todayCollectionCents += moneyToCents(payment.amount, "billing payment");
+          }
+        }
+        for (const refund of parseJsonArray(bill.refunds, "refund")) {
+          if (refund.status === "processed" && dateKey(refund.processed_at) === todayRows[0].today) {
+            todayRefundCents += moneyToCents(refund.amount, "billing refund");
+          }
+        }
+      }
+      for (const payment of pharmacyPaymentRows) {
+        if (dateKey(payment.paid_at) === todayRows[0].today) {
+          todayCollectionCents += moneyToCents(payment.amount, "pharmacy payment");
+        }
+      }
+      const hospitalMetrics = {
+        totalPatients: Number(patientMetrics.totalPatients) || 0,
+        totalDoctors: Number(staffMetrics.totalDoctors) || 0,
+        totalStaff: Number(staffMetrics.totalStaff) || 0,
+        totalNurses: Number(staffMetrics.totalNurses) || 0,
+        totalAppointments: Number(appointmentMetrics.totalAppointments) || 0,
+        todaysAppointments: Number(appointmentMetrics.todaysAppointments) || 0,
+        pendingAppointments: Number(appointmentMetrics.pendingAppointments) || 0,
+        completedAppointments: Number(appointmentMetrics.completedAppointments) || 0,
+        totalAdmissions: Number(admissionMetrics.totalAdmissions) || 0,
+        todaysAdmissions: Number(admissionMetrics.todaysAdmissions) || 0,
+        totalDischarges: Number(admissionMetrics.totalDischarges) || 0,
+        totalBeds: Number(bedMetrics.totalBeds) || 0,
+        availableBeds: Number(bedMetrics.availableBeds) || 0,
+        occupiedBeds: Number(bedMetrics.occupiedBeds) || 0,
+        emergencyPatients: Number(appointmentMetrics.emergencyPatients) || 0,
+        totalRevenue: Number(billingMetrics.totalRevenue || 0) + Number(pharmacyMetrics.standaloneRevenue || 0),
+        todaysRevenue: Math.max(0, todayCollectionCents - todayRefundCents) / 100,
+        pendingPayments: Number(billingMetrics.pendingPayments || 0) + Number(pharmacyMetrics.standalonePending || 0),
+        totalBills: Number(billingMetrics.totalBills) || 0,
+        pendingBills: Number(billingMetrics.pendingBills) || 0,
+        totalPharmacySales: Number(pharmacyMetrics.totalPharmacySales || 0),
+        totalLabTests: Number(labMetrics.totalLabTests) || 0,
+        pendingLabReports: Number(labMetrics.pendingLabReports) || 0,
+      };
+
       const monthMap = new Map(months.map((item) => [item.key, item]));
       const summary = {
         totalPayments: payments.length,
@@ -354,7 +532,7 @@ function createAdminDashboardRouter(pool) {
             isLifetime,
           },
           summary,
-          hospitalMetrics: emptyHospitalMetrics(),
+          hospitalMetrics,
           monthlyPayments: months.map(({ label, amount }) => ({ label, amount })),
           recentPayments: payments.slice(0, 8).map((payment) => ({
             id: payment.id,

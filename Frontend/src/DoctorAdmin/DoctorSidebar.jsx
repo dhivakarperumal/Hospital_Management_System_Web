@@ -76,13 +76,7 @@ const NAV_GROUPS = [
         icon: FlaskConical,
         children: [
           { path: "/doctor/lab-reports", label: "Lab Reports", icon: FileText },
-          ...soonItems(
-            [
-              "Lab Dashboard", "Lab Test Master", "Lab Categories", "Book Lab Tests", "Sample Collection",
-              "Lab Test Processing", "Lab Report Entry", "Pending Lab Reports", "Completed Lab Reports",
-            ],
-            FlaskConical,
-          ),
+         
         ],
       },
 

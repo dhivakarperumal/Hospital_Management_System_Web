@@ -119,6 +119,30 @@ function createHospitalService(pool) {
       return employees;
     },
 
+    async usageCounts(branchId) {
+      const hospitalId = Number(branchId);
+      if (!Number.isSafeInteger(hospitalId) || hospitalId < 1) return null;
+      const [rows] = await pool.execute(
+        `SELECT
+           (SELECT COUNT(*) FROM patients WHERE hospital_id = ?) AS patientCount,
+           (SELECT COUNT(*) FROM lab_sample_records WHERE hospital_id = ?) AS labTestCount,
+           (SELECT COUNT(*)
+            FROM pharmacy_orders orders
+            INNER JOIN users pharmacist ON pharmacist.id = orders.pharmacist_id
+            WHERE pharmacist.hospital_id = ?) AS pharmacyOrderCount
+         FROM hospital_branches branch
+         WHERE branch.id = ?
+         LIMIT 1`,
+        [hospitalId, hospitalId, hospitalId, hospitalId],
+      );
+      if (!rows[0]) return null;
+      return {
+        patientCount: Number(rows[0].patientCount),
+        labTestCount: Number(rows[0].labTestCount),
+        pharmacyOrderCount: Number(rows[0].pharmacyOrderCount),
+      };
+    },
+
     async summary() {
       const [[row]] = await pool.execute(
         `SELECT COUNT(*) AS total_shops,

@@ -37,6 +37,15 @@ function createHospitalController(hospitalService) {
         next(error);
       }
     },
+    async usageCounts(request, response, next) {
+      try {
+        const counts = await hospitalService.usageCounts(request.params.id);
+        if (!counts) return response.status(404).json({ message: "Hospital branch was not found." });
+        response.json({ counts });
+      } catch (error) {
+        next(error);
+      }
+    },
     async create(request, response, next) {
       try {
         const result = await hospitalService.create(

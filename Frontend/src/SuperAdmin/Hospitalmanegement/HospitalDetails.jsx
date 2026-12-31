@@ -4,6 +4,7 @@ import {
   Building2,
   Clock3,
   Download,
+  FlaskConical,
   FileText,
   History,
   LoaderCircle,
@@ -19,6 +20,7 @@ import api from "../../api.js";
 const TABS = [
   { id: "overview", label: "Branch overview", icon: Store },
   { id: "employees", label: "Employees", icon: UsersRound },
+  { id: "usage-counts", label: "Usage counts", icon: FlaskConical },
   { id: "documents", label: "Documents", icon: FileText },
   { id: "activity", label: "Activity history", icon: History }
 ];
@@ -58,7 +60,7 @@ function InfoCard({ label, value, wide = false }) {
   return (
     <div className={`superadmin-shop-info-card group rounded-2xl border p-4 transition hover:shadow-sm ${wide ? "sm:col-span-2" : ""}`}>
       <dt className="superadmin-text-subtle text-[11px] font-bold uppercase tracking-[0.12em]">{label}</dt>
-      <dd className="superadmin-heading mt-2 break-words whitespace-pre-wrap text-sm font-semibold leading-6">{value || "—"}</dd>
+      <dd className="superadmin-heading mt-2 break-words whitespace-pre-wrap text-sm font-semibold leading-6">{value ?? "—"}</dd>
     </div>
   );
 }
@@ -94,6 +96,8 @@ export default function HospitalDetails({ backTo = "/superadmin/branches" }) {
   const [retryCount, setRetryCount] = useState(0);
   const [employeeList, setEmployeeList] = useState({ branchId: null, employees: [], loading: false, error: "" });
   const [employeeRetryCount, setEmployeeRetryCount] = useState(0);
+  const [usageData, setUsageData] = useState({ branchId: null, counts: null, loading: false, error: "" });
+  const [usageRetryCount, setUsageRetryCount] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -136,6 +140,38 @@ export default function HospitalDetails({ backTo = "/superadmin/branches" }) {
     return () => controller.abort();
   }, [activeTab, employeeRetryCount, id]);
 
+  useEffect(() => {
+    if (activeTab !== "usage-counts") return undefined;
+    const controller = new AbortController();
+    api.get(`/super-admin/hospital-branches/${id}/usage-counts`, { signal: controller.signal })
+      .then(({ data }) => {
+        const counts = data?.counts;
+        if (
+          !counts
+          || !Number.isSafeInteger(counts.patientCount)
+          || counts.patientCount < 0
+          || !Number.isSafeInteger(counts.labTestCount)
+          || counts.labTestCount < 0
+          || !Number.isSafeInteger(counts.pharmacyOrderCount)
+          || counts.pharmacyOrderCount < 0
+        ) {
+          throw new TypeError("Hospital usage counts response is invalid");
+        }
+        setUsageData({ branchId: id, counts, loading: false, error: "" });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Failed to load hospital usage counts:", error);
+        setUsageData({
+          branchId: id,
+          counts: null,
+          loading: false,
+          error: error.response?.data?.message || "Could not load hospital usage counts.",
+        });
+      });
+    return () => controller.abort();
+  }, [activeTab, id, usageRetryCount]);
+
   const loading = details.shopId !== id || details.loading;
   const loadError = details.shopId === id ? details.error : "";
   const shop = details.shopId === id ? details.shop : null;
@@ -143,6 +179,10 @@ export default function HospitalDetails({ backTo = "/superadmin/branches" }) {
   const employeesLoading = !employeeListIsCurrent || employeeList.loading;
   const employees = employeeListIsCurrent ? employeeList.employees : [];
   const employeesError = employeeListIsCurrent ? employeeList.error : "";
+  const usageDataIsCurrent = usageData.branchId === id;
+  const usageCountsLoading = !usageDataIsCurrent || usageData.loading;
+  const usageCounts = usageDataIsCurrent ? usageData.counts : null;
+  const usageCountsError = usageDataIsCurrent ? usageData.error : "";
 
   const downloadDocument = async (document) => {
     try {
@@ -165,6 +205,10 @@ export default function HospitalDetails({ backTo = "/superadmin/branches" }) {
   const retryEmployees = () => {
     setEmployeeList({ branchId: null, employees: [], loading: true, error: "" });
     setEmployeeRetryCount((count) => count + 1);
+  };
+  const retryUsageCounts = () => {
+    setUsageData({ branchId: null, counts: null, loading: true, error: "" });
+    setUsageRetryCount((count) => count + 1);
   };
 
   return (
@@ -340,6 +384,30 @@ export default function HospitalDetails({ backTo = "/superadmin/branches" }) {
                   ) : (
                     <EmptyState>No employees are registered for this hospital branch.</EmptyState>
                   )}
+                </div>
+              )}
+
+              {activeTab === "usage-counts" && (
+                <div className="space-y-6">
+                  <SectionHeading icon={FlaskConical} title="Usage counts" description="Live totals of patient, lab test, and pharmacy order records for this branch." tone="superadmin-metric-indigo" />
+                  {usageCountsLoading ? (
+                    <div role="status" className="superadmin-text-muted flex min-h-40 items-center justify-center text-sm font-semibold">
+                      <LoaderCircle className="mr-2 h-5 w-5 animate-spin" /> Loading usage counts…
+                    </div>
+                  ) : usageCountsError ? (
+                    <div role="alert" className="superadmin-profile-error-card rounded-2xl border p-6 text-center">
+                      <p className="superadmin-profile-error-text font-semibold">{usageCountsError}</p>
+                      <button type="button" onClick={retryUsageCounts} className="superadmin-profile-primary-btn mt-4 rounded-xl px-4 py-2 text-sm font-bold">
+                        Retry
+                      </button>
+                    </div>
+                  ) : usageCounts ? (
+                    <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      <InfoCard label="Registered patients" value={Number(usageCounts.patientCount).toLocaleString("en-IN")} />
+                      <InfoCard label="Lab test records" value={Number(usageCounts.labTestCount).toLocaleString("en-IN")} />
+                      <InfoCard label="Pharmacy orders" value={Number(usageCounts.pharmacyOrderCount).toLocaleString("en-IN")} />
+                    </dl>
+                  ) : null}
                 </div>
               )}
 

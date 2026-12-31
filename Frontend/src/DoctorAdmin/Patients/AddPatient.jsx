@@ -89,6 +89,14 @@ const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
 const MAX_DOC_SIZE = 10 * 1024 * 1024;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_FIELDS = new Set([
+  "mobileNumber",
+  "alternateMobileNumber",
+  "whatsappNumber",
+  "emergencyMobileNumber",
+  "emergencyAlternateNumber",
+  "guardianMobileNumber",
+]);
 
 const REQUIRED_FIELDS = {
   basic: ["patientType", "firstName", "lastName", "gender"],
@@ -483,7 +491,8 @@ function ExistingFileLink({ label, url }) {
 
 const getSectionForError = (field) => {
   if (field.startsWith("guardian")) return "guardian";
-  if (field === "email" || field === "mobileNumber" || field === "fullAddress") return "contact";
+  if (["email", "mobileNumber", "alternateMobileNumber", "whatsappNumber", "fullAddress"].includes(field)) return "contact";
+  if (field === "emergencyMobileNumber" || field === "emergencyAlternateNumber") return "emergency";
   if (field === "aadhaarNumber") return "basic";
   for (const [sectionId, fields] of Object.entries(REQUIRED_FIELDS)) {
     if (fields.includes(field)) return sectionId;
@@ -656,8 +665,8 @@ export default function AddPatient({ doctorMode = false }) {
   const handleChange = (event) => {
     const { name, type, checked } = event.target;
     let nextValue = type === "checkbox" ? checked : event.target.value;
-    if (typeof nextValue === "string" && name === "aadhaarNumber") {
-      nextValue = nextValue.replace(/\D/g, "").slice(0, 12);
+    if (typeof nextValue === "string" && (name === "aadhaarNumber" || PHONE_FIELDS.has(name))) {
+      nextValue = nextValue.replace(/\D/g, "").slice(0, name === "aadhaarNumber" ? 12 : 10);
     }
     if (name === "floorId") {
       setBedRooms([]);
@@ -744,7 +753,7 @@ export default function AddPatient({ doctorMode = false }) {
 
   const computeErrors = (sectionIds) => {
     const nextErrors = {};
-    const digits = (value) => String(value || "").replace(/\D/g, "");
+    const isTenDigitMobile = (value) => /^\d{10}$/.test(String(value || "").trim());
     const checkSet = new Set(sectionIds);
 
     for (const [sectionId, fields] of Object.entries(REQUIRED_FIELDS)) {
@@ -760,12 +769,17 @@ export default function AddPatient({ doctorMode = false }) {
         }
       }
     }
-    if (checkSet.has("basic") && form.aadhaarNumber && digits(form.aadhaarNumber).length !== 12) {
+    if (checkSet.has("basic") && form.aadhaarNumber && !/^\d{12}$/.test(form.aadhaarNumber)) {
       nextErrors.aadhaarNumber = "Aadhaar number must be exactly 12 digits.";
     }
     if (checkSet.has("contact")) {
-      if (form.mobileNumber && digits(form.mobileNumber).length < 10) {
-        nextErrors.mobileNumber = "Enter a valid mobile number.";
+      if (form.mobileNumber && !isTenDigitMobile(form.mobileNumber)) {
+        nextErrors.mobileNumber = "Mobile number must be exactly 10 digits.";
+      }
+      for (const field of ["alternateMobileNumber", "whatsappNumber"]) {
+        if (form[field] && !isTenDigitMobile(form[field])) {
+          nextErrors[field] = "Number must be exactly 10 digits.";
+        }
       }
       if (!isEditing && !form.email.trim()) {
         nextErrors.email = "This field is required.";
@@ -774,8 +788,13 @@ export default function AddPatient({ doctorMode = false }) {
         nextErrors.email = "Enter a valid email address.";
       }
     }
-    if (checkSet.has("emergency") && form.emergencyMobileNumber && digits(form.emergencyMobileNumber).length < 10) {
-      nextErrors.emergencyMobileNumber = "Enter a valid emergency mobile number.";
+    if (checkSet.has("emergency")) {
+      if (form.emergencyMobileNumber && !isTenDigitMobile(form.emergencyMobileNumber)) {
+        nextErrors.emergencyMobileNumber = "Emergency mobile number must be exactly 10 digits.";
+      }
+      if (form.emergencyAlternateNumber && !isTenDigitMobile(form.emergencyAlternateNumber)) {
+        nextErrors.emergencyAlternateNumber = "Number must be exactly 10 digits.";
+      }
     }
     if (checkSet.has("guardian")) {
       if (form.guardianEmail && !EMAIL_REGEX.test(form.guardianEmail.trim())) {
@@ -787,9 +806,11 @@ export default function AddPatient({ doctorMode = false }) {
             nextErrors[field] = "This field is required for a guardian.";
           }
         }
-        if (form.guardianMobileNumber && digits(form.guardianMobileNumber).length < 10) {
-          nextErrors.guardianMobileNumber = "Enter a valid guardian mobile number.";
+        if (form.guardianMobileNumber && !isTenDigitMobile(form.guardianMobileNumber)) {
+          nextErrors.guardianMobileNumber = "Guardian mobile number must be exactly 10 digits.";
         }
+      } else if (form.guardianMobileNumber && !isTenDigitMobile(form.guardianMobileNumber)) {
+        nextErrors.guardianMobileNumber = "Guardian mobile number must be exactly 10 digits.";
       }
     }
 
@@ -1354,14 +1375,14 @@ export default function AddPatient({ doctorMode = false }) {
 
             {activeSection === "contact" && (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {field("Mobile Number", "mobileNumber", { type: "tel", inputMode: "tel", required: true })}
-                {field("Alternative Mobile", "alternateMobileNumber", { type: "tel", inputMode: "tel" })}
+                {field("Mobile Number", "mobileNumber", { type: "tel", inputMode: "numeric", maxLength: 10, required: true })}
+                {field("Alternative Mobile", "alternateMobileNumber", { type: "tel", inputMode: "numeric", maxLength: 10 })}
                 {field("Email Address", "email", {
                   type: "email",
                   placeholder: "patient@example.com",
                   required: !isEditing,
                 })}
-                {field("WhatsApp Number", "whatsappNumber", { type: "tel", inputMode: "tel" })}
+                {field("WhatsApp Number", "whatsappNumber", { type: "tel", inputMode: "numeric", maxLength: 10 })}
                 {field("Door Number", "doorNumber")}
                 {field("Street Name", "streetName")}
                 {field("Area / Locality", "areaLocality")}
@@ -1388,8 +1409,8 @@ export default function AddPatient({ doctorMode = false }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 {field("Contact Person Name", "emergencyContactPerson", { required: true })}
                 {select("Relationship", "emergencyRelationship", RELATIONSHIPS, true)}
-                {field("Emergency Mobile Number", "emergencyMobileNumber", { type: "tel", inputMode: "tel", required: true })}
-                {field("Alternative Contact Number", "emergencyAlternateNumber", { type: "tel", inputMode: "tel" })}
+                {field("Emergency Mobile Number", "emergencyMobileNumber", { type: "tel", inputMode: "numeric", maxLength: 10, required: true })}
+                {field("Alternative Contact Number", "emergencyAlternateNumber", { type: "tel", inputMode: "numeric", maxLength: 10 })}
                 <TextArea
                   label="Emergency Contact Address"
                   name="emergencyContactAddress"
@@ -1585,7 +1606,7 @@ export default function AddPatient({ doctorMode = false }) {
                     <>
                       {field("Guardian Name", "guardianName", { required: true })}
                       {select("Relationship", "guardianRelationship", RELATIONSHIPS, true)}
-                      {field("Guardian Mobile Number", "guardianMobileNumber", { type: "tel", inputMode: "tel", required: true })}
+                      {field("Guardian Mobile Number", "guardianMobileNumber", { type: "tel", inputMode: "numeric", maxLength: 10, required: true })}
                       {field("Guardian Email", "guardianEmail", { type: "email" })}
                       <TextArea
                         label="Guardian Address"

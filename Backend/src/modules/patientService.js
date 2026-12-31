@@ -45,6 +45,25 @@ function validatePatient(body) {
     }
   }
 
+  for (const [field, label] of [
+    ["mobileNumber", "Mobile number"],
+    ["alternateMobileNumber", "Alternative mobile number"],
+    ["whatsappNumber", "WhatsApp number"],
+    ["emergencyMobileNumber", "Emergency mobile number"],
+    ["emergencyAlternateNumber", "Emergency alternative number"],
+    ["guardianMobileNumber", "Guardian mobile number"],
+  ]) {
+    const value = String(body[field] || "").trim();
+    if (value && !/^\d{10}$/.test(value)) {
+      return { error: `${label} must be exactly 10 digits.`, status: 400 };
+    }
+  }
+
+  const aadhaarNumber = String(body.aadhaarNumber || "").trim();
+  if (aadhaarNumber && !/^\d{12}$/.test(aadhaarNumber)) {
+    return { error: "Aadhaar number must be exactly 12 digits.", status: 400 };
+  }
+
   const email = String(body.email || "").trim();
   const createLoginAccount = body.createLoginAccount === true;
   if (createLoginAccount && !email) {

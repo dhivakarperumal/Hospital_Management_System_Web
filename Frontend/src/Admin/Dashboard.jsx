@@ -132,87 +132,52 @@ const METRIC_THEMES = {
     glow: "superadmin-metric-glow-forest",
     dot: "superadmin-metric-dot-forest",
     hoverBorder: "superadmin-metric-card-forest",
-    strokeColor: "#00A99D",
   },
   gold: {
     iconBg: "superadmin-metric-gold",
     glow: "superadmin-metric-glow-gold",
     dot: "superadmin-metric-dot-gold",
     hoverBorder: "superadmin-metric-card-gold",
-    strokeColor: "#16A36A",
   },
   blue: {
     iconBg: "superadmin-metric-blue",
     glow: "superadmin-metric-glow-blue",
     dot: "superadmin-metric-dot-blue",
     hoverBorder: "superadmin-metric-card-blue",
-    strokeColor: "#E9A23B",
   },
   rust: {
     iconBg: "superadmin-metric-rust",
     glow: "superadmin-metric-glow-rust",
     dot: "superadmin-metric-dot-rust",
     hoverBorder: "superadmin-metric-card-rust",
-    strokeColor: "#E11D48",
   },
   slate: {
     iconBg: "superadmin-metric-slate",
     glow: "superadmin-metric-glow-slate",
     dot: "superadmin-metric-dot-slate",
     hoverBorder: "superadmin-metric-card-slate",
-    strokeColor: "#087EBD",
   },
   indigo: {
     iconBg: "superadmin-metric-indigo",
     glow: "superadmin-metric-glow-indigo",
     dot: "superadmin-metric-dot-indigo",
     hoverBorder: "superadmin-metric-card-indigo",
-    strokeColor: "#4F46E5",
   },
   teal: {
     iconBg: "superadmin-metric-teal",
     glow: "superadmin-metric-glow-teal",
     dot: "superadmin-metric-dot-teal",
     hoverBorder: "superadmin-metric-card-teal",
-    strokeColor: "#EA580C",
   },
   burgundy: {
     iconBg: "superadmin-metric-burgundy",
     glow: "superadmin-metric-glow-burgundy",
     dot: "superadmin-metric-dot-burgundy",
     hoverBorder: "superadmin-metric-card-burgundy",
-    strokeColor: "#7C3AED",
   },
 };
 
-function MiniSparkline({ id, color, trendUp = true }) {
-  const gradId = `admin-spark-${id}`;
-  const linePath = trendUp
-    ? "M2 24 C 11 22, 16 15, 24 16 C 32 17, 37 9, 46 10 C 53 11, 58 4, 66 3"
-    : "M2 6 C 12 8, 18 13, 26 12 C 35 11, 41 18, 49 17 C 55 16, 60 22, 66 23";
-  const areaPath = `${linePath} L 66 28 L 2 28 Z`;
-
-  return (
-    <svg viewBox="0 0 68 28" fill="none" className="h-8 w-[70px] shrink-0" aria-hidden="true">
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={areaPath} fill={`url(#${gradId})`} />
-      <path
-        d={linePath}
-        stroke={color}
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function MetricCard({ id, label, value, note, icon: Icon, tone = "forest", trendUp = true, spanClass = "" }) {
+function MetricCard({ label, value, note, icon: Icon, tone = "forest", spanClass = "" }) {
   const colors = METRIC_THEMES[tone] || METRIC_THEMES.forest;
 
   return (
@@ -252,7 +217,6 @@ function MetricCard({ id, label, value, note, icon: Icon, tone = "forest", trend
           </div>
         </div>
 
-        <MiniSparkline id={id} color={colors.strokeColor} trendUp={trendUp} />
       </div>
 
       <div className="superadmin-divider superadmin-text-subtle relative mt-2.5 flex items-center justify-between border-t pt-2 text-[9px] font-semibold uppercase tracking-wider">
@@ -292,13 +256,11 @@ function MetricGroupPanel({ title, subtitle, icon: Icon, iconTone = "forest", ba
         {items.map((item) => (
           <MetricCard
             key={item.id}
-            id={item.id}
             label={item.label}
             value={item.value}
             note={item.note}
             icon={item.icon}
             tone={item.tone}
-            trendUp={item.trendUp}
             spanClass={item.spanClass}
           />
         ))}
@@ -550,10 +512,10 @@ export default function Dashboard() {
           badge="4 Metrics"
           gridClassName="sm:grid-cols-2"
           items={[
-            { id: "patients", label: "Total Patients", value: formatCount(metrics.totalPatients), note: "Registered", icon: Users, tone: "forest", trendUp: true },
-            { id: "doctors", label: "Total Doctors", value: formatCount(metrics.totalDoctors), note: "Active team", icon: Stethoscope, tone: "slate", trendUp: true },
-            { id: "staff", label: "Total Staff", value: formatCount(metrics.totalStaff), note: "Support staff", icon: UserCog, tone: "indigo", trendUp: true },
-            { id: "nurses", label: "Total Nurses", value: formatCount(metrics.totalNurses), note: "On duty", icon: HeartPulse, tone: "burgundy", trendUp: true },
+            { id: "patients", label: "Total Patients", value: formatCount(metrics.totalPatients), note: "Registered", icon: Users, tone: "forest" },
+            { id: "doctors", label: "Total Doctors", value: formatCount(metrics.totalDoctors), note: "On roster", icon: Stethoscope, tone: "slate" },
+            { id: "staff", label: "Total Staff", value: formatCount(metrics.totalStaff), note: "Staff records", icon: UserCog, tone: "indigo" },
+            { id: "nurses", label: "Total Nurses", value: formatCount(metrics.totalNurses), note: "On roster", icon: HeartPulse, tone: "burgundy" },
           ]}
         />
 
@@ -566,10 +528,10 @@ export default function Dashboard() {
           badge="4 Metrics"
           gridClassName="sm:grid-cols-2"
           items={[
-            { id: "appts-total", label: "Total Appointments", value: formatCount(metrics.totalAppointments), note: "All scheduled", icon: CalendarDays, tone: "slate", trendUp: true },
-            { id: "appts-today", label: "Today's Appointments", value: formatCount(metrics.todaysAppointments), note: "Today", icon: CalendarCheck2, tone: "forest", trendUp: true },
-            { id: "appts-pending", label: "Pending Appointments", value: formatCount(metrics.pendingAppointments), note: "Awaiting setup", icon: CalendarClock, tone: "blue", trendUp: true },
-            { id: "appts-done", label: "Completed Appointments", value: formatCount(metrics.completedAppointments), note: "Completed", icon: CheckCircle2, tone: "gold", trendUp: true },
+            { id: "appts-total", label: "Total Appointments", value: formatCount(metrics.totalAppointments), note: "All scheduled", icon: CalendarDays, tone: "slate" },
+            { id: "appts-today", label: "Today's Appointments", value: formatCount(metrics.todaysAppointments), note: "Today", icon: CalendarCheck2, tone: "forest" },
+            { id: "appts-pending", label: "Pending Appointments", value: formatCount(metrics.pendingAppointments), note: "Awaiting setup", icon: CalendarClock, tone: "blue" },
+            { id: "appts-done", label: "Completed Appointments", value: formatCount(metrics.completedAppointments), note: "Completed", icon: CheckCircle2, tone: "gold" },
           ]}
         />
       </div>
@@ -583,13 +545,13 @@ export default function Dashboard() {
         badge="7 Metrics"
         gridClassName="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         items={[
-          { id: "admissions-total", label: "Total Admissions", value: formatCount(metrics.totalAdmissions), note: "Inpatient log", icon: UserPlus, tone: "indigo", trendUp: true },
-          { id: "admissions-today", label: "Today's Admissions", value: formatCount(metrics.todaysAdmissions), note: "Admitted today", icon: ClipboardPlus, tone: "slate", trendUp: true },
-          { id: "discharges", label: "Total Discharges", value: formatCount(metrics.totalDischarges), note: "Completed", icon: LogOut, tone: "forest", trendUp: true },
-          { id: "beds-total", label: "Total Beds", value: formatCount(metrics.totalBeds), note: "Total capacity", icon: BedDouble, tone: "burgundy", trendUp: true },
-          { id: "beds-available", label: "Available Beds", value: formatCount(metrics.availableBeds), note: "Open & ready", icon: Bed, tone: "gold", trendUp: true },
-          { id: "beds-occupied", label: "Occupied Beds", value: formatCount(metrics.occupiedBeds), note: "In use now", icon: Hospital, tone: "teal", trendUp: false },
-          { id: "emergency", label: "Emergency Patients", value: formatCount(metrics.emergencyPatients), note: "Priority care", icon: Ambulance, tone: "rust", trendUp: false, spanClass: "sm:col-span-2 lg:col-span-3 xl:col-span-2" },
+          { id: "admissions-total", label: "Total Admissions", value: formatCount(metrics.totalAdmissions), note: "Inpatient log", icon: UserPlus, tone: "indigo" },
+          { id: "admissions-today", label: "Today's Admissions", value: formatCount(metrics.todaysAdmissions), note: "Admitted today", icon: ClipboardPlus, tone: "slate" },
+          { id: "discharges", label: "Total Discharges", value: formatCount(metrics.totalDischarges), note: "Completed", icon: LogOut, tone: "forest" },
+          { id: "beds-total", label: "Total Beds", value: formatCount(metrics.totalBeds), note: "Total capacity", icon: BedDouble, tone: "burgundy" },
+          { id: "beds-available", label: "Available Beds", value: formatCount(metrics.availableBeds), note: "Open & ready", icon: Bed, tone: "gold" },
+          { id: "beds-occupied", label: "Occupied Beds", value: formatCount(metrics.occupiedBeds), note: "In use now", icon: Hospital, tone: "teal" },
+          { id: "emergency", label: "Emergency Patients", value: formatCount(metrics.emergencyPatients), note: "Today's emergency cases", icon: Ambulance, tone: "rust", spanClass: "sm:col-span-2 lg:col-span-3 xl:col-span-2" },
         ]}
       />
 
@@ -604,11 +566,11 @@ export default function Dashboard() {
           badge="5 Metrics"
           gridClassName="sm:grid-cols-2 lg:grid-cols-3"
           items={[
-            { id: "revenue-total", label: "Total Revenue", value: formatCurrency(metrics.totalRevenue), note: "Cumulative", icon: IndianRupee, tone: "gold", trendUp: true, spanClass: "sm:col-span-2 lg:col-span-2" },
-            { id: "revenue-today", label: "Today's Revenue", value: formatCurrency(metrics.todaysRevenue), note: "Collected today", icon: TrendingUp, tone: "forest", trendUp: true },
-            { id: "payments-pending", label: "Pending Payments", value: formatCurrency(metrics.pendingPayments), note: "Awaiting due", icon: CreditCard, tone: "blue", trendUp: false },
-            { id: "bills-total", label: "Total Bills", value: formatCount(metrics.totalBills), note: "Generated", icon: Receipt, tone: "slate", trendUp: true },
-            { id: "bills-pending", label: "Pending Bills", value: formatCount(metrics.pendingBills), note: "Unpaid bills", icon: FileClock, tone: "rust", trendUp: false },
+            { id: "revenue-total", label: "Total Revenue", value: formatCurrency(metrics.totalRevenue), note: "Collected to date", icon: IndianRupee, tone: "gold", spanClass: "sm:col-span-2 lg:col-span-2" },
+            { id: "revenue-today", label: "Today's Revenue", value: formatCurrency(metrics.todaysRevenue), note: "Collected today", icon: TrendingUp, tone: "forest" },
+            { id: "payments-pending", label: "Pending Payments", value: formatCurrency(metrics.pendingPayments), note: "Awaiting due", icon: CreditCard, tone: "blue" },
+            { id: "bills-total", label: "Total Bills", value: formatCount(metrics.totalBills), note: "Generated", icon: Receipt, tone: "slate" },
+            { id: "bills-pending", label: "Pending Bills", value: formatCount(metrics.pendingBills), note: "Unpaid bills", icon: FileClock, tone: "rust" },
           ]}
         />
 
@@ -621,9 +583,9 @@ export default function Dashboard() {
           badge="3 Metrics"
           gridClassName="grid-cols-1"
           items={[
-            { id: "pharmacy-sales", label: "Total Pharmacy Sales", value: formatCurrency(metrics.totalPharmacySales), note: "Medicine sales", icon: Pill, tone: "teal", trendUp: true },
-            { id: "lab-tests", label: "Total Lab Tests", value: formatCount(metrics.totalLabTests), note: "Conducted", icon: FlaskConical, tone: "indigo", trendUp: true },
-            { id: "lab-pending", label: "Pending Lab Reports", value: formatCount(metrics.pendingLabReports), note: "Awaiting report", icon: FileWarning, tone: "burgundy", trendUp: false },
+            { id: "pharmacy-sales", label: "Total Pharmacy Sales", value: formatCurrency(metrics.totalPharmacySales), note: "Medicine sales", icon: Pill, tone: "teal" },
+            { id: "lab-tests", label: "Total Lab Tests", value: formatCount(metrics.totalLabTests), note: "Conducted", icon: FlaskConical, tone: "indigo" },
+            { id: "lab-pending", label: "Pending Lab Reports", value: formatCount(metrics.pendingLabReports), note: "Awaiting review", icon: FileWarning, tone: "burgundy" },
           ]}
         />
       </div>
