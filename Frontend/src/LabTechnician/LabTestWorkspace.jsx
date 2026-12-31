@@ -122,7 +122,6 @@ export default function LabTestWorkspace({
   showHero = false,
 }) {
   const [doctorRequests, setDoctorRequests] = useState([]);
-  const [localRecords, setLocalRecords] = useState([]);
   const [backendTests, setBackendTests] = useState([]);
   const [hospitalPatients, setHospitalPatients] = useState([]);
   const [hospitalDoctors, setHospitalDoctors] = useState([]);
@@ -137,6 +136,7 @@ export default function LabTestWorkspace({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [savingManualRecord, setSavingManualRecord] = useState(false);
   const [viewingRecord, setViewingRecord] = useState(null);
   const [collectingRecord, setCollectingRecord] = useState(null);
   const [handoverRecord, setHandoverRecord] = useState(null);
@@ -363,8 +363,8 @@ export default function LabTestWorkspace({
   }, [doctorRequests, sampleType]);
 
   const records = useMemo(
-    () => [...groupedDoctorRequests, ...localRecords],
-    [groupedDoctorRequests, localRecords],
+    () => groupedDoctorRequests,
+    [groupedDoctorRequests],
   );
 
   const filteredRecords = useMemo(() => {
@@ -457,35 +457,32 @@ export default function LabTestWorkspace({
     }));
   };
 
-  const handleCreateDraft = (event) => {
+  const handleCreateDraft = async (event) => {
     event.preventDefault();
-    if (!selectedCatalogTest) {
-      toast.error("Select a test from the backend catalog.");
+    const selectedPatient = hospitalPatients.find((patient) => String(patient.id) === selectedPatientId);
+    if (!selectedPatient || !selectedDoctorId || !selectedCatalogTest) {
+      toast.error("Select a patient, doctor, and test before saving.");
       return;
     }
-    const nextNumber = String(localRecords.length + 1).padStart(4, "0");
-    const prefix = title.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "LAB";
-    const nextRecord = {
-      id: `local-${Date.now()}`,
-      code: `${prefix}-${nextNumber}`,
-      patientName: form.patientName.trim(),
-      patientId: form.patientId.trim() || "—",
-      doctorId: form.doctorId.trim() || "—",
-      doctorName: form.doctorName.trim() || "—",
-      sampleType,
-      parameter: selectedCatalogTest.testName,
-      testCode: selectedCatalogTest.testCode,
-      shortForm: selectedCatalogTest.shortForm,
-      serialNumber: selectedCatalogTest.serialNumber,
-      notes: form.notes.trim(),
-      status: "pending",
-      requestedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
-      source: "manual",
-    };
-
-    setLocalRecords((current) => [nextRecord, ...current]);
-    setIsAddOpen(false);
-    setCurrentPage(1);
+    setSavingManualRecord(true);
+    try {
+      await api.post("/lab-tests/employee/manual-assignment", {
+        patientUuid: selectedPatient.patientUuid,
+        doctorUuid: selectedDoctorId,
+        testId: selectedCatalogTest.id,
+        sampleType,
+        notes: form.notes.trim(),
+      });
+      toast.success("Lab test added to the assigned work queue.");
+      setIsAddOpen(false);
+      setLoadingRequests(true);
+      setRefreshTick((tick) => tick + 1);
+      setCurrentPage(1);
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not add the lab test.");
+    } finally {
+      setSavingManualRecord(false);
+    }
   };
 
   const openReportUpload = (record, paymentApproved = false) => {
@@ -1029,11 +1026,11 @@ export default function LabTestWorkspace({
               </button>
               <button
                 className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={loadingCatalog || resolvedOptions.length === 0}
+                disabled={savingManualRecord || loadingCatalog || resolvedOptions.length === 0}
                 form="lab-record-create-form"
                 type="submit"
               >
-                Save Record
+                {savingManualRecord ? "Saving..." : "Save Record"}
               </button>
             </div>
           )}
@@ -1074,6 +1071,7 @@ export default function LabTestWorkspace({
                 <select
                   className="mt-1.5 h-10 w-full cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm text-slate-800 outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
                   onChange={(event) => chooseHospitalDoctor(event.target.value)}
+                  required
                   value={selectedDoctorId}
                 >
                   <option value="">Choose a hospital doctor</option>

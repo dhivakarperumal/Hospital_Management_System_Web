@@ -107,6 +107,16 @@ function createLabTestController(service) {
       }
     },
 
+    async createEmployeeAssignment(request, response, next) {
+      try {
+        const result = await service.createEmployeeAssignment(request.auth.user_id, request.body || {});
+        if (sendServiceResult(response, result)) return;
+        return response.status(201).json({ message: "Lab test assigned successfully.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
     async employeeDashboard(request, response, next) {
       try {
         const result = await service.employeeDashboard(request.auth.user_id);
