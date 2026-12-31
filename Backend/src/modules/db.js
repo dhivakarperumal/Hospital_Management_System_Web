@@ -5228,6 +5228,10 @@ async function initializeDatabase(pool) {
       floor_id CHAR(36) NOT NULL,
       room_id CHAR(36) NOT NULL,
       bed_id CHAR(36) NOT NULL,
+      admission_datetime DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      daily_charge DECIMAL(12,2) NOT NULL DEFAULT 0,
+      reason_for_admission VARCHAR(500) NULL,
+      additional_notes TEXT NULL,
       allocation_status ENUM('active','discharged') NOT NULL DEFAULT 'active',
       allocated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       discharged_at TIMESTAMP NULL,
@@ -5256,6 +5260,36 @@ async function initializeDatabase(pool) {
         REFERENCES hospital_beds(id, room_id, floor_id, hospital_id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [allocationColumns] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bed_allocations'`,
+  );
+  const existingAllocationColumns = new Set(allocationColumns.map((column) => column.COLUMN_NAME));
+  if (!existingAllocationColumns.has("admission_datetime")) {
+    await pool.query("ALTER TABLE bed_allocations ADD COLUMN admission_datetime DATETIME NULL");
+    await pool.query("UPDATE bed_allocations SET admission_datetime = allocated_at WHERE admission_datetime IS NULL");
+    await pool.query(
+      "ALTER TABLE bed_allocations MODIFY COLUMN admission_datetime DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP",
+    );
+  }
+  if (!existingAllocationColumns.has("daily_charge")) {
+    await pool.query("ALTER TABLE bed_allocations ADD COLUMN daily_charge DECIMAL(12,2) NULL");
+    await pool.query(
+      `UPDATE bed_allocations allocation
+       JOIN hospital_beds bed ON bed.id = allocation.bed_id
+       SET allocation.daily_charge = bed.daily_charge
+       WHERE allocation.daily_charge IS NULL`,
+    );
+    await pool.query("ALTER TABLE bed_allocations MODIFY COLUMN daily_charge DECIMAL(12,2) NOT NULL DEFAULT 0");
+  }
+  if (!existingAllocationColumns.has("reason_for_admission")) {
+    await pool.query("ALTER TABLE bed_allocations ADD COLUMN reason_for_admission VARCHAR(500) NULL");
+  }
+  if (!existingAllocationColumns.has("additional_notes")) {
+    await pool.query("ALTER TABLE bed_allocations ADD COLUMN additional_notes TEXT NULL");
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS treatments (

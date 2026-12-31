@@ -38,6 +38,42 @@ function positiveInteger(value, label) {
   return number;
 }
 
+function normalizeAdmissionDateTime(value) {
+  const dateTime = String(value || "").trim();
+  if (!dateTime) return null;
+  const zonedMatch = dateTime.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})$/i);
+  if (zonedMatch) {
+    const parsedZonedDate = new Date(dateTime);
+    if (Number.isNaN(parsedZonedDate.getTime())) {
+      throw serviceError("Admission date and time are invalid.");
+    }
+    return parsedZonedDate.toISOString().slice(0, 19).replace("T", " ");
+  }
+
+  const match = dateTime.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?$/);
+  if (!match) throw serviceError("Admission date and time are invalid.");
+  const [, year, month, day, hour, minute, second = "00"] = match;
+  const parsed = new Date(Date.UTC(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+    Number(second),
+  ));
+  if (
+    parsed.getUTCFullYear() !== Number(year)
+    || parsed.getUTCMonth() !== Number(month) - 1
+    || parsed.getUTCDate() !== Number(day)
+    || Number(hour) > 23
+    || Number(minute) > 59
+    || Number(second) > 59
+  ) {
+    throw serviceError("Admission date and time are invalid.");
+  }
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}`;
+}
+
 function normalizeStatus(value, allowed, label, fallback) {
   const status = String(value || fallback).trim().toLowerCase();
   if (!allowed.has(status)) throw serviceError(`Choose a valid ${label}.`);
@@ -105,12 +141,25 @@ async function ensureHospital(pool, hospitalId) {
   return hospitalId;
 }
 
-async function allocateBedOnConnection(connection, { hospitalId, patientId, floorId, roomId, bedId, actorUserId }) {
+async function allocateBedOnConnection(connection, {
+  hospitalId,
+  patientId,
+  floorId,
+  roomId,
+  bedId,
+  actorUserId,
+  admissionDateTime,
+  reasonForAdmission,
+  additionalNotes,
+}) {
   const normalizedHospitalId = uuidValue(hospitalId, "Hospital");
   const normalizedPatientId = uuidValue(patientId, "Patient");
   const normalizedFloorId = uuidValue(floorId, "Floor");
   const normalizedRoomId = uuidValue(roomId, "Room");
   const normalizedBedId = uuidValue(bedId, "Bed");
+  const normalizedAdmissionDateTime = normalizeAdmissionDateTime(admissionDateTime);
+  const normalizedReason = optionalText(reasonForAdmission, 500, "Reason for admission");
+  const normalizedNotes = optionalText(additionalNotes, 2000, "Additional notes");
   const [patients] = await connection.execute(
     "SELECT patient_uuid FROM patients WHERE patient_uuid = ? AND hospital_id = (SELECT id FROM hospital_branches WHERE hospital_uuid = ?) LIMIT 1",
     [normalizedPatientId, normalizedHospitalId],
@@ -118,7 +167,7 @@ async function allocateBedOnConnection(connection, { hospitalId, patientId, floo
   if (!patients[0]) throw serviceError("Patient was not found in this hospital.", 404);
 
   const [beds] = await connection.execute(
-    `SELECT b.id, b.bed_status, f.status AS floor_status, r.status AS room_status
+    `SELECT b.id, b.bed_status, b.daily_charge, f.status AS floor_status, r.status AS room_status
      FROM hospital_beds b
      JOIN hospital_floors f ON f.id = b.floor_id AND f.hospital_id = b.hospital_id
      JOIN hospital_rooms r ON r.id = b.room_id AND r.floor_id = b.floor_id AND r.hospital_id = b.hospital_id
@@ -146,8 +195,9 @@ async function allocateBedOnConnection(connection, { hospitalId, patientId, floo
     await connection.execute(
       `INSERT INTO bed_allocations (
         id, hospital_id, patient_id, admission_id, floor_id, room_id, bed_id,
+        admission_datetime, daily_charge, reason_for_admission, additional_notes,
         allocation_status, created_by, updated_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), ?, ?, ?, 'active', ?, ?)`,
       [
         allocationId,
         normalizedHospitalId,
@@ -156,6 +206,10 @@ async function allocateBedOnConnection(connection, { hospitalId, patientId, floo
         normalizedFloorId,
         normalizedRoomId,
         normalizedBedId,
+        normalizedAdmissionDateTime,
+        Number(beds[0].daily_charge) || 0,
+        normalizedReason,
+        normalizedNotes,
         actorUserId,
         actorUserId,
       ],
@@ -172,7 +226,18 @@ async function allocateBedOnConnection(connection, { hospitalId, patientId, floo
     [actorUserId, normalizedBedId, normalizedHospitalId],
   );
   if (result.affectedRows !== 1) throw serviceError("This bed is no longer available.", 409);
-  return { allocationId, admissionId, patientId: normalizedPatientId, bedId: normalizedBedId };
+  return {
+    allocationId,
+    admissionId,
+    patientId: normalizedPatientId,
+    floorId: normalizedFloorId,
+    roomId: normalizedRoomId,
+    bedId: normalizedBedId,
+    admissionDateTime: normalizedAdmissionDateTime,
+    dailyCharge: Number(beds[0].daily_charge) || 0,
+    reasonForAdmission: normalizedReason,
+    additionalNotes: normalizedNotes,
+  };
 }
 
 function createRoomBedService(pool) {
@@ -527,6 +592,11 @@ function createRoomBedService(pool) {
     async allocate(access, body) {
       const hospitalId = await hospitalFor(access, body.hospitalId);
       const patientId = uuidValue(body.patientId, "Patient");
+      if (!String(body.admissionDateTime || "").trim()) {
+        throw serviceError("Admission date and time are required.");
+      }
+      const reasonForAdmission = requiredText(body.reasonForAdmission, "Reason for admission", 500);
+      const additionalNotes = optionalText(body.additionalNotes, 2000, "Additional notes");
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
@@ -537,6 +607,9 @@ function createRoomBedService(pool) {
           roomId: body.roomId,
           bedId: body.bedId,
           actorUserId: access.userId,
+          admissionDateTime: body.admissionDateTime,
+          reasonForAdmission,
+          additionalNotes,
         });
         const [patients] = await connection.execute(
           "SELECT patient_data FROM patients WHERE patient_uuid = ? LIMIT 1",
@@ -555,6 +628,10 @@ function createRoomBedService(pool) {
             floorId: body.floorId,
             roomId: body.roomId,
             bedId: body.bedId,
+            admissionDateTime: allocation.admissionDateTime,
+            dailyCharge: allocation.dailyCharge,
+            reasonForAdmission: allocation.reasonForAdmission,
+            additionalNotes: allocation.additionalNotes,
             updatedBy: access.userId,
           }), access.userId, patientId],
         );
@@ -612,7 +689,10 @@ function createRoomBedService(pool) {
       const [rows] = await pool.execute(
         `SELECT a.id AS allocationId, a.admission_id AS admissionId, a.patient_id AS patientId,
                 a.floor_id AS floorId, a.room_id AS roomId, a.bed_id AS bedId,
-                a.allocation_status AS status, a.allocated_at AS allocatedAt, a.discharged_at AS dischargedAt,
+                a.allocation_status AS status, a.allocated_at AS allocatedAt,
+                a.admission_datetime AS admissionDateTime, a.daily_charge AS dailyCharge,
+                a.reason_for_admission AS reasonForAdmission, a.additional_notes AS additionalNotes,
+                a.discharged_at AS dischargedAt,
                 a.created_by AS createdBy, a.discharged_by AS dischargedBy,
                 CONCAT_WS(' ', NULLIF(TRIM(p.first_name), ''), NULLIF(TRIM(p.last_name), '')) AS patientName, p.patient_code AS patientCode,
                 f.floor_name AS floorName, f.floor_number AS floorNumber,

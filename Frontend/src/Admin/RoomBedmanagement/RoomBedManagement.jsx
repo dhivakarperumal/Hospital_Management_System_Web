@@ -24,9 +24,11 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
 import { toast } from "react-hot-toast";
 import CustomSelect from "../../Components/CustomSelect.jsx";
 import api from "../../api";
+import BedAssignmentModal from "./BedAssignmentModal.jsx";
 import AddBed from "./AddBed";
 import AddFloor from "./AddFloor";
 import AddRooms from "./AddRooms";
@@ -210,6 +212,7 @@ export default function RoomBedManagement() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modal, setModal] = useState(null);
+  const [bedAssignmentOpen, setBedAssignmentOpen] = useState(false);
   const loadRequestRef = useRef(0);
   const hospitalRequestRef = useRef(0);
 
@@ -412,6 +415,12 @@ export default function RoomBedManagement() {
     }
   };
 
+  const assignBed = async (assignment) => {
+    await api.post("/room-beds/allocations", assignment);
+    toast.success("Bed assigned successfully.");
+    await loadData(hospitalId, allocationPage);
+  };
+
   const openBedEditor = (bed) => setModal({
     type: "bed",
     record: { ...bed, status: bed.bedStatus, dailyCharge: String(bed.dailyCharge ?? 0) },
@@ -479,6 +488,14 @@ export default function RoomBedManagement() {
             >
               <RefreshCw size={15} className={loading ? "animate-spin" : ""} aria-hidden="true" />
               Refresh
+            </button>
+            <button
+              type="button"
+              disabled={loading || !hospitalId}
+              onClick={() => setBedAssignmentOpen(true)}
+              className="superadmin-hero-secondary-button inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <BedDouble size={16} aria-hidden="true" /> Bed Assignment
             </button>
             <button
               type="button"
@@ -1292,7 +1309,7 @@ export default function RoomBedManagement() {
                       </td>
                       <td className="border-b border-[var(--color-border)] px-4 py-3.5 text-xs group-last/row:border-b-0">
                         <p className="superadmin-text-body whitespace-nowrap font-semibold">
-                          Admitted {formatDate(allocation.allocatedAt)}
+                          Admitted {formatDate(allocation.admissionDateTime || allocation.allocatedAt)}
                         </p>
                         {allocation.dischargedAt && (
                           <p className="superadmin-text-muted whitespace-nowrap">
@@ -1459,6 +1476,18 @@ export default function RoomBedManagement() {
           </section>
         </div>
       )}
+      <AnimatePresence>
+        {bedAssignmentOpen && (
+          <BedAssignmentModal
+            floors={floors}
+            rooms={rooms}
+            beds={beds}
+            hospitalId={hospitalId}
+            onClose={() => setBedAssignmentOpen(false)}
+            onAssign={assignBed}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
