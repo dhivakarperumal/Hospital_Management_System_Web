@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../../api";
+import FormModal from "../FormModal";
 import {
   CustomFilterSelect,
   GlassMetric,
@@ -79,6 +80,10 @@ export default function ExpiryManagement() {
   const [pageSize, setPageSize] = useState(10);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [batchModal, setBatchModal] = useState(null);
+  const [batchInput, setBatchInput] = useState("");
+  const [batchModalError, setBatchModalError] = useState("");
+  const [batchSaving, setBatchSaving] = useState(false);
   const today = localDateString();
 
   useEffect(() => {
@@ -151,7 +156,22 @@ export default function ExpiryManagement() {
   const within90Days = expiringMedicines.filter((medicine) => medicine.days !== null && medicine.days >= 0 && medicine.days <= 90).length;
   const missingExpiryCount = expiringMedicines.filter((medicine) => medicine.days === null).length;
 
-  const handleBatchAction = async (medicine, action) => {
+  const reloadBatches = async () => {
+    const { data } = await api.get("/medicine-batches");
+    setMedicines((data.batches || []).map((batch) => ({
+      ...batch,
+      id: batch.medicine_id,
+      batchId: batch.id,
+      name: batch.medicine_name,
+      code: batch.medicine_code,
+      stockQuantity: batch.remaining_quantity,
+      expiryDate: batch.expiry_date,
+      images: [],
+      batchNumber: batch.batch_number,
+    })));
+  };
+
+  const executeBatchAction = async (medicine, action, value) => {
     try {
       if (action === "quarantine") {
         await api.patch(`/medicine-batches/${medicine.batchId}`, { status: "quarantined" });
@@ -161,28 +181,62 @@ export default function ExpiryManagement() {
           remainingQuantity: 0,
         });
       } else if (action === "expiry") {
-        const value = window.prompt("Enter corrected expiry date (YYYY-MM-DD):", medicine.expiryDate || "");
-        if (!value) return;
         await api.patch(`/medicine-batches/${medicine.batchId}`, { expiryDate: value });
       } else if (action === "quantity") {
-        const value = window.prompt("Enter corrected remaining quantity:", String(medicine.stockQuantity || 0));
-        if (value === null || value === "") return;
-        await api.patch(`/medicine-batches/${medicine.batchId}`, { remainingQuantity: Number(value) });
+        await api.patch(`/medicine-batches/${medicine.batchId}`, { remainingQuantity: value });
       }
-      const { data } = await api.get("/medicine-batches");
-      setMedicines((data.batches || []).map((batch) => ({
-        ...batch,
-        id: batch.medicine_id,
-        batchId: batch.id,
-        name: batch.medicine_name,
-        code: batch.medicine_code,
-        stockQuantity: batch.remaining_quantity,
-        expiryDate: batch.expiry_date,
-        images: [],
-        batchNumber: batch.batch_number,
-      })));
+      await reloadBatches();
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Could not update the batch.");
+      throw requestError;
+    }
+  };
+
+  const openBatchModal = (medicine, action) => {
+    setBatchModal({ medicine, action });
+    setBatchInput(action === "expiry"
+      ? medicine.expiryDate || ""
+      : action === "quantity"
+        ? String(medicine.stockQuantity || 0)
+        : "");
+    setBatchModalError("");
+  };
+
+  const closeBatchModal = () => {
+    if (batchSaving) return;
+    setBatchModal(null);
+    setBatchInput("");
+    setBatchModalError("");
+  };
+
+  const submitBatchModal = async (event) => {
+    event?.preventDefault?.();
+    if (!batchModal) return;
+    const { medicine, action } = batchModal;
+    let value = batchInput;
+    if (action === "expiry") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        setBatchModalError("Enter a valid expiry date in YYYY-MM-DD format.");
+        return;
+      }
+    }
+    if (action === "quantity") {
+      value = Number(batchInput);
+      if (!Number.isInteger(value) || value < 0) {
+        setBatchModalError("Enter a non-negative whole number.");
+        return;
+      }
+    }
+    setBatchSaving(true);
+    setBatchModalError("");
+    try {
+      await executeBatchAction(medicine, action, value);
+      setBatchModal(null);
+      setBatchInput("");
+    } catch (requestError) {
+      setBatchModalError(requestError.response?.data?.message || "Could not update the batch.");
+    } finally {
+      setBatchSaving(false);
     }
   };
 
@@ -423,28 +477,28 @@ export default function ExpiryManagement() {
                               </Link>
                               <button
                                 className="h-8 cursor-pointer rounded-lg border border-amber-200 bg-amber-50 px-2 text-[10px] font-bold text-amber-700"
-                                onClick={() => handleBatchAction(medicine, "quarantine")}
+                                onClick={() => openBatchModal(medicine, "quarantine")}
                                 type="button"
                               >
                                 Quarantine
                               </button>
                               <button
                                 className="h-8 cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-2 text-[10px] font-bold text-rose-700"
-                                onClick={() => handleBatchAction(medicine, "writeoff")}
+                                onClick={() => openBatchModal(medicine, "writeoff")}
                                 type="button"
                               >
                                 Write Off
                               </button>
                               <button
                                 className="h-8 cursor-pointer rounded-lg border border-[#00877F]/30 bg-white px-2 text-[10px] font-bold text-[#007a73]"
-                                onClick={() => handleBatchAction(medicine, "expiry")}
+                                onClick={() => openBatchModal(medicine, "expiry")}
                                 type="button"
                               >
                                 Fix Expiry
                               </button>
                               <button
                                 className="h-8 cursor-pointer rounded-lg border border-[#082B59]/30 bg-white px-2 text-[10px] font-bold text-[#082B59]"
-                                onClick={() => handleBatchAction(medicine, "quantity")}
+                                onClick={() => openBatchModal(medicine, "quantity")}
                                 type="button"
                               >
                                 Fix Qty
@@ -508,6 +562,98 @@ export default function ExpiryManagement() {
           </div>
         </div>
       </section>
+      {batchModal && (
+        <FormModal
+          className="max-w-lg"
+          footer={
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                className="h-10 cursor-pointer rounded-full border border-slate-200 bg-white px-5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                disabled={batchSaving}
+                onClick={closeBatchModal}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                className={`inline-flex h-10 cursor-pointer items-center justify-center rounded-full px-6 text-xs font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-55 ${
+                  batchModal.action === "writeoff"
+                    ? "bg-rose-600 hover:bg-rose-700"
+                    : "bg-gradient-to-r from-[#082B59] to-[#00877F] hover:opacity-95"
+                }`}
+                disabled={batchSaving}
+                form={["expiry", "quantity"].includes(batchModal.action) ? "batch-action-form" : undefined}
+                onClick={!["expiry", "quantity"].includes(batchModal.action) ? submitBatchModal : undefined}
+                type={["expiry", "quantity"].includes(batchModal.action) ? "submit" : "button"}
+              >
+                {batchSaving
+                  ? "Updating..."
+                  : batchModal.action === "quarantine"
+                    ? "Quarantine"
+                    : batchModal.action === "writeoff"
+                      ? "Write Off"
+                      : batchModal.action === "expiry"
+                        ? "Save Expiry"
+                        : "Save Quantity"}
+              </button>
+            </div>
+          }
+          icon={batchModal.action === "expiry"
+            ? CalendarClock
+            : batchModal.action === "quantity"
+              ? PackageX
+              : TriangleAlert}
+          kicker="Batch / Lot Action"
+          onClose={closeBatchModal}
+          subtitle={batchModal.medicine.batchNumber || batchModal.medicine.code}
+          title={batchModal.action === "quarantine"
+            ? "Quarantine Batch?"
+            : batchModal.action === "writeoff"
+              ? "Write Off Batch?"
+              : batchModal.action === "expiry"
+                ? "Correct Expiry Date"
+                : "Correct Remaining Quantity"}
+        >
+          {["expiry", "quantity"].includes(batchModal.action) ? (
+            <form className="space-y-4 p-5 sm:p-6" id="batch-action-form" onSubmit={submitBatchModal}>
+              <p className="text-sm text-slate-600">
+                {batchModal.action === "expiry"
+                  ? `Enter the corrected expiry date for ${batchModal.medicine.name} — batch ${batchModal.medicine.batchNumber}.`
+                  : `Enter the corrected remaining quantity for ${batchModal.medicine.name} — batch ${batchModal.medicine.batchNumber}.`}
+              </p>
+              <label className="block text-xs font-semibold text-slate-600">
+                {batchModal.action === "expiry" ? "Expiry Date" : "Remaining Quantity"}
+                <input
+                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm text-[#082B59] outline-none focus:border-[#00877F]"
+                  min={batchModal.action === "quantity" ? "0" : undefined}
+                  onChange={(event) => setBatchInput(event.target.value)}
+                  step={batchModal.action === "quantity" ? "1" : undefined}
+                  type={batchModal.action === "expiry" ? "date" : "number"}
+                  value={batchInput}
+                />
+              </label>
+              {batchModalError && (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">
+                  {batchModalError}
+                </p>
+              )}
+            </form>
+          ) : (
+            <div className="space-y-4 p-5 sm:p-6">
+              <p className="text-sm leading-6 text-slate-600">
+                {batchModal.action === "quarantine"
+                  ? `Quarantine batch ${batchModal.medicine.batchNumber} for ${batchModal.medicine.name}? This batch will not be used for future sales.`
+                  : `Write off batch ${batchModal.medicine.batchNumber} for ${batchModal.medicine.name}? Remaining quantity will be set to zero.`}
+              </p>
+              {batchModalError && (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">
+                  {batchModalError}
+                </p>
+              )}
+            </div>
+          )}
+        </FormModal>
+      )}
     </div>
   );
 }
