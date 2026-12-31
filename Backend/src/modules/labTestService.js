@@ -774,11 +774,13 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 IF(i.container_id IS NOT NULL, i.received_by_mobile, NULL) AS receivedByMobile,
                 i.hospital_uuid AS hospitalUuid, i.hospital_name AS hospitalName,
                 i.admin_uuid AS adminUuid, i.admin_name AS adminName,
-                i.lab_technician_uuid AS labTechnicianUuid, i.lab_technician_name AS labTechnicianName
+                       i.lab_technician_uuid AS labTechnicianUuid, i.lab_technician_name AS labTechnicianName,
+                       te.employee_code AS labTechnicianId
          FROM lab_sample_records i
          INNER JOIN patients p ON p.patient_uuid = i.patient_uuid AND p.hospital_id = i.hospital_id
          INNER JOIN users du ON BINARY du.user_id = BINARY i.doctor_uuid
          LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
+         LEFT JOIN hospital_employees te ON te.id = i.lab_employee_id AND te.deleted_at IS NULL
          LEFT JOIN hospital_branches price_hospital ON price_hospital.id = i.hospital_id
          LEFT JOIN lab_tests dynamic_test
            ON dynamic_test.id = i.lab_test_uuid

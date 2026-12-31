@@ -173,6 +173,7 @@ function createPrescriptionService(pool, codeSettingsService = null) {
       pharmacist_id: null,
       pharmacist_name: row.doctor_name ? `Dr. ${row.doctor_name}` : "Doctor",
       doctor_name: row.doctor_name || "Doctor",
+      doctor_id: row.doctor_id || null,
       notes: row.notes || null,
       source: "doctor",
       is_doctor_prescription: true,
@@ -193,9 +194,11 @@ function createPrescriptionService(pool, codeSettingsService = null) {
   return {
     async list(auth = null) {
       const [rows] = await pool.execute(
-        `SELECT p.*, o.id AS billing_order_id, o.invoice_number AS billing_invoice_number,
+        `SELECT p.*, dp.doctor_id AS doctor_id,
+                o.id AS billing_order_id, o.invoice_number AS billing_invoice_number,
                 o.order_status AS billing_order_status, o.payment_status AS billing_payment_status
          FROM prescriptions p
+         LEFT JOIN doctor_prescriptions dp ON BINARY dp.id = BINARY p.doctor_prescription_id
          LEFT JOIN pharmacy_orders o ON o.prescription_id = p.id
          ORDER BY p.prescription_date DESC, p.created_at DESC, p.id DESC`,
       );

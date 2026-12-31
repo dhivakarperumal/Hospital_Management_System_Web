@@ -104,6 +104,7 @@ function parseRow(row) {
     pharmacistId: row.pharmacist_id,
     pharmacistName: row.pharmacist_name,
     doctorName: row.doctor_name || null,
+    doctorId: row.doctor_id || null,
     doctorPrescriptionId: row.doctor_prescription_id || null,
     source: row.source || (row.doctor_prescription_id ? "doctor" : "pharmacist"),
     isDoctorPrescription: Boolean(row.is_doctor_prescription),
