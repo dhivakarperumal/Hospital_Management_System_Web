@@ -395,11 +395,23 @@ export default function LabAssignedTests() {
       </section>
 
       <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <div>
-            <p className="text-xs font-medium text-slate-500">{pagination.total} assignments</p>
-            <p className="mt-1 text-[10px] text-slate-400">Page {pagination.page} of {pagination.totalPages}</p>
+        <div className="flex flex-col justify-between gap-3 rounded-t-[20px] px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/90 bg-gradient-to-br from-[#dcf6f2] to-[#bcece5] text-[#007a73] shadow-[0_6px_12px_-6px_rgba(0,135,127,0.35)]">
+              <FlaskConical className="h-5 w-5" strokeWidth={2} />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-baseline gap-2">
+                <h3 className="text-[15px] font-bold tracking-tight text-[#082B59]">Assigned Test Records</h3>
+                <span className="text-xs font-medium text-slate-500">({pagination.total} assignments)</span>
+              </div>
+              <p className="text-[11px] text-slate-500">Manage assigned samples, processing, and secure report uploads.</p>
+            </div>
           </div>
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#087EBD]/25 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#082B59]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#087EBD]" />
+            Laboratory
+          </span>
         </div>
         {loading ? (
           <div role="status" aria-label="Loading assigned tests" className="space-y-3 p-5">
@@ -407,8 +419,10 @@ export default function LabAssignedTests() {
             <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
           </div>
         ) : assignments.length && viewMode === "table" ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1320px] text-left text-xs">
+          <div className="p-4 sm:p-5">
+            <div className="overflow-hidden rounded-2xl border border-[#082B59]/12 bg-white shadow-[0_6px_18px_-14px_rgba(8,43,89,0.22)]">
+              <div className="overflow-x-auto">
+            <table className="w-full min-w-[1320px] border-separate border-spacing-0 text-left text-xs">
               <thead className="bg-[#082B59] text-[10px] font-bold uppercase tracking-[0.07em] text-white">
                 <tr>
                   <th scope="col" className="border-b-[3px] border-[#00A99D] px-5 py-3.5">Patient</th>
@@ -424,7 +438,7 @@ export default function LabAssignedTests() {
                 {groupedAssignments.map(({ id, items }) => {
                   const first = items[0];
                   return (
-                  <tr key={id} className="hover:bg-slate-50/70">
+                  <tr key={id} className="group transition hover:bg-[#f2f6fb]">
                     <td className="px-5 py-3">
                       <p className="font-bold text-slate-900">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
                       <p className="mt-1 text-[10px] text-slate-400">{first.patientId || "—"}</p>
@@ -461,6 +475,8 @@ export default function LabAssignedTests() {
                 })}
               </tbody>
             </table>
+              </div>
+            </div>
           </div>
         ) : assignments.length && viewMode === "card" ? (
           <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -495,7 +511,7 @@ export default function LabAssignedTests() {
           </div>
         )}
         {!loading && (
-          <div className="flex flex-col gap-3 border-t border-slate-200 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-b-[20px] border-t border-slate-100 px-4 py-3.5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <span className="text-xs font-medium text-slate-500">
               Showing {pagination.total ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, pagination.total)} of {pagination.total}
             </span>
