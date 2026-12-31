@@ -16,6 +16,7 @@ import { resolveMediaUrl } from "../utils/media";
 
 const pageTitles = {
   "/doctor": "Dashboard",
+  "/doctor/settings": "Settings",
   "/doctor/patients": "My Assigned Patients",
   "/doctor/equipment-requests": "Equipment Requests",
   "/doctor/equipment-requests/new": "Request Equipment",
@@ -200,7 +201,10 @@ export default function DoctorHeader({ onMenuClick }) {
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => showUnavailableMessage("Settings")}
+                  onClick={() => {
+                    setProfileOpen(false);
+                    navigate("/doctor/settings");
+                  }}
                   className="superadmin-header-theme-hover superadmin-header-theme-link flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-bold transition"
                 >
                   <Settings className="superadmin-header-accent-text h-4 w-4" aria-hidden="true" />

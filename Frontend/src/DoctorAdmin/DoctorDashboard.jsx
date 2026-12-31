@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Bar } from "react-chartjs-2";
 import {
   BarElement,
@@ -367,11 +368,15 @@ function DoctorDashboardSummary({
   metrics,
   assignedPatients = [],
   assignedPatientCount,
+  syncMeta,
   error,
   refreshing,
   onRefresh,
 }) {
   const patientCount = assignedPatientCount ?? assignedPatients.length;
+  const greetingName = /^dr\.?\s/i.test(String(doctorName || "").trim())
+    ? String(doctorName).trim()
+    : `Dr. ${String(doctorName || "Doctor").trim()}`;
   const cards = [
     { label: "Total Assigned Patients", value: patientCount, note: "Patients", icon: Users, theme: "blue" },
     { label: "Today's Appointments", value: metrics?.today, note: "Today", icon: CalendarCheck2, theme: "emerald" },
@@ -383,25 +388,86 @@ function DoctorDashboardSummary({
 
   return (
     <div className="space-y-5 pb-8">
-      <section className="superadmin-dashboard-hero flex flex-wrap items-center justify-between gap-5 rounded-3xl border px-6 py-7">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/75">Doctor dashboard</p>
-          <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
-            Welcome back, {doctorName}
-          </h1>
-          <p className="mt-2 text-sm text-white/75">
-            {branchName || "Your hospital"} · Assigned patients and appointment overview
-          </p>
+      {/* Welcome Hero Banner */}
+      <section
+        aria-labelledby="doctor-dashboard-welcome-title"
+        className="superadmin-dashboard-hero relative flex min-h-[220px] items-center overflow-hidden rounded-3xl border px-5 py-7 sm:min-h-[245px] sm:px-8"
+      >
+        <img
+          src="/images/Welcome%20Banner.png"
+          alt="Q Techx Hospital doctor portal banner"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right"
+        />
+        <div aria-hidden="true" className="superadmin-hero-overlay-x pointer-events-none absolute inset-0" />
+        <div aria-hidden="true" className="superadmin-hero-overlay-y pointer-events-none absolute inset-0" />
+
+        <div className="relative z-10 flex w-full flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+          <div className="max-w-2xl space-y-3.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="superadmin-dashboard-accent-soft inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
+                <span className="superadmin-dashboard-accent-bg h-1.5 w-1.5 animate-pulse rounded-full" />
+                {branchName || "Doctor Portal"}
+              </span>
+              {syncMeta?.dateLabel && (
+                <span className="superadmin-hero-chip inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-semibold backdrop-blur-md">
+                  <CalendarDays size={11} aria-hidden="true" />
+                  {syncMeta.dateLabel}
+                </span>
+              )}
+              {syncMeta?.timeLabel && (
+                <span className="superadmin-hero-chip rounded-full border px-3 py-1 text-[10px] font-semibold backdrop-blur-md">
+                  Synced {syncMeta.timeLabel}
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label="Refresh doctor dashboard"
+                onClick={onRefresh}
+                disabled={refreshing}
+                className="superadmin-hero-secondary-button inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md transition disabled:cursor-wait disabled:opacity-60"
+              >
+                <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
+                {refreshing ? "Syncing" : "Refresh"}
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <h2
+                id="doctor-dashboard-welcome-title"
+                className="superadmin-dashboard-hero-title text-2xl font-black leading-tight tracking-tight drop-shadow-sm sm:text-4xl"
+              >
+                Welcome back, <span className="superadmin-dashboard-accent">{greetingName}</span>
+              </h2>
+              <p className="superadmin-hero-subtitle max-w-xl text-xs leading-relaxed sm:text-sm">
+                Review today&apos;s appointments, waiting patients, pending lab reports, and prescriptions from your clinical workspace.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <Link
+                to="/doctor/consultations/new"
+                className="superadmin-dashboard-accent-button inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:-translate-y-0.5"
+              >
+                <ClipboardPlus size={15} aria-hidden="true" />
+                New Consultation
+              </Link>
+              <Link
+                to="/doctor/patients"
+                className="superadmin-hero-secondary-button inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold backdrop-blur-md transition hover:-translate-y-0.5"
+              >
+                <Users size={15} aria-hidden="true" />
+                My Patients
+              </Link>
+              <Link
+                to="/doctor/lab-reports"
+                className="superadmin-hero-secondary-button inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold backdrop-blur-md transition hover:-translate-y-0.5"
+              >
+                <FlaskConical size={15} aria-hidden="true" />
+                Lab Reports
+              </Link>
+            </div>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={refreshing}
-          className="superadmin-hero-secondary-button inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60"
-        >
-          <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
-          {refreshing ? "Refreshing" : "Refresh"}
-        </button>
       </section>
 
       {error && (
@@ -659,6 +725,7 @@ export default function Dashboard() {
         metrics={data?.metrics}
         assignedPatients={Array.isArray(data?.assignedPatients) ? data.assignedPatients : []}
         assignedPatientCount={data?.assignedPatientCount}
+        syncMeta={syncMeta}
         error={error}
         refreshing={refreshing}
         onRefresh={() => void loadDashboard(true)}
