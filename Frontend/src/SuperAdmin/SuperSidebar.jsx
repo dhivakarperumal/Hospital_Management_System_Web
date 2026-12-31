@@ -1,19 +1,23 @@
 import { useState } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "react-hot-toast";
 import {
   BarChart3,
   Building2,
   ChevronDown,
   ChevronLeft,
   CreditCard,
+  Home,
   Layers3,
   LayoutDashboard,
+  LogOut,
   Settings,
   Users,
   UserRound,
   X,
 } from "lucide-react";
 import { useAuth } from "../PrivateRouter/AuthContext";
+import { resolveMediaUrl } from "../utils/media";
 
 const navItems = [
   { path: "/superadmin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -46,7 +50,9 @@ const SuperSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const roleLabel = normalizedRole === "superadmin"
     ? "Super Admin"
     : String(user?.role || "Admin").replace(/^\w/, (letter) => letter.toUpperCase());
+  const roleBadgeLabel = roleLabel.toUpperCase();
   const avatarInitial = displayName.trim().charAt(0).toUpperCase() || "S";
+  const avatarUrl = resolveMediaUrl(user?.profile_image);
   const [openMenus, setOpenMenus] = useState({});
 
   const toggleMenu = (label, defaultOpen) => {
@@ -84,9 +90,12 @@ const SuperSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
   const handleLogout = async () => {
     try {
       await logout();
+      if (isOpen) onClose?.();
+      toast.success("Signed out safely.");
       navigate("/login", { replace: true });
     } catch (error) {
       console.error("Super Admin logout failed:", error);
+      toast.error("Unable to sign out right now.");
     }
   };
 
@@ -257,21 +266,120 @@ const SuperSidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
           })}
         </nav>
 
-        <div className={`shrink-0 border-t border-white/10 ${collapsed ? "px-3 py-4 lg:px-2" : "px-4 py-4"}`}>
+        {/* ========== FOOTER PROFILE CARD ========== */}
+        <div className="relative z-10 shrink-0 px-3 pb-3 pt-2.5">
+          {/* Subtle glowing top divider */}
           <div
-            title={collapsed ? `${displayName} - ${roleLabel}` : undefined}
-            className={`flex h-20 items-center rounded-2xl border border-white/[0.09] bg-gradient-to-br from-white/[0.07] to-white/[0.025] px-3 shadow-inner shadow-white/[0.02] ${collapsed ? "lg:justify-center lg:px-0 gap-3 lg:gap-0" : "gap-3"}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-[#5FE3D4]/45 to-transparent"
+          />
+
+          {/* Collapsed desktop card */}
+          <div
+            className={`${
+              collapsed ? "hidden lg:flex" : "hidden"
+            } flex-col items-center gap-2 rounded-2xl border border-[#5FE3D4]/25 bg-white/[0.06] p-2 shadow-[0_12px_28px_-14px_rgba(2,12,28,0.7),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md`}
           >
-            <span className="superadmin-avatar relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-base font-black ring-1 ring-white/30">
-              <span>{avatarInitial}</span>
-              <span className="superadmin-avatar-status absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2" />
-            </span>
-            <span className={`min-w-0 flex-1 ${collapsed ? "lg:hidden" : ""}`}>
-                <span className="block truncate text-sm font-bold text-white">{displayName}</span>
-                <span className="superadmin-role-badge mt-1 inline-flex max-w-full items-center truncate rounded-full border px-2 py-0.5 text-[10px] font-semibold">{roleLabel}</span>
-            </span>
+            <div
+              title={`${displayName} — ${roleBadgeLabel}`}
+              className="relative shrink-0"
+            >
+              <div className="superadmin-avatar flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl text-sm font-extrabold ring-1 ring-white/20">
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  avatarInitial
+                )}
+              </div>
+              <span
+                aria-hidden="true"
+                className="superadmin-avatar-status absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
+              />
+            </div>
+
+            <div className="h-px w-6 bg-white/12" aria-hidden="true" />
+
+            <Link
+              to="/superadmin"
+              onClick={() => isOpen && onClose?.()}
+              title="Go to Dashboard"
+              aria-label="Go to Dashboard"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#5FE3D4] transition-colors duration-150 hover:bg-[#5FE3D4]/15 hover:text-[#8FF3E7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4]"
+            >
+              <Home className="h-[18px] w-[18px]" aria-hidden="true" />
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign out"
+              aria-label="Sign out"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[#9DC0DB] transition-colors duration-150 hover:bg-rose-500/15 hover:text-rose-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4]"
+            >
+              <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
+            </button>
           </div>
-         
+
+          {/* Expanded card (also shown in mobile drawer when desktop is collapsed) */}
+          <div
+            className={`${
+              collapsed ? "flex lg:hidden" : "flex"
+            } items-center gap-3 rounded-2xl border border-[#5FE3D4]/25 bg-white/[0.06] px-3 py-2.5 shadow-[0_12px_28px_-14px_rgba(2,12,28,0.7),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md`}
+          >
+            <div className="relative shrink-0">
+              <div className="superadmin-avatar flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl text-base font-extrabold ring-1 ring-white/20">
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  avatarInitial
+                )}
+              </div>
+              <span
+                aria-hidden="true"
+                className="superadmin-avatar-status absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2"
+              />
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[14px] font-bold leading-tight tracking-tight text-white">
+                {displayName}
+              </p>
+              <span className="superadmin-role-badge mt-1 inline-flex max-w-full items-center truncate rounded-full border px-2.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.16em]">
+                {roleBadgeLabel}
+              </span>
+            </div>
+
+            <span className="h-7 w-px shrink-0 bg-white/12" aria-hidden="true" />
+
+            <div className="flex shrink-0 items-center gap-1">
+              <Link
+                to="/superadmin"
+                onClick={() => isOpen && onClose?.()}
+                title="Go to Dashboard"
+                aria-label="Go to Dashboard"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#5FE3D4] transition-colors duration-150 hover:bg-[#5FE3D4]/15 hover:text-[#8FF3E7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4]"
+              >
+                <Home className="h-[18px] w-[18px]" aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sign out"
+                aria-label="Sign out"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[#9DC0DB] transition-colors duration-150 hover:bg-rose-500/15 hover:text-rose-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5FE3D4]"
+              >
+                <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* ========== COLLAPSE BUTTON ========== */}
