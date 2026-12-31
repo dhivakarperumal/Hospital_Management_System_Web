@@ -51,7 +51,7 @@ const NAV_GROUPS = [
           { path: "/admin/employees/leave", label: "Leave Management", exact: true },
         ],
       },
-      { label: "Lab Reports", icon: FlaskConical, soon: true },
+      { label: "Lab Reports", path: "/admin/lab-reports", icon: FlaskConical, exact: true },
     ],
   },
   {
@@ -66,7 +66,7 @@ const NAV_GROUPS = [
           { path: "/admin/finance/salary", label: "Employee Salary", exact: true },
         ],
       },
-      { label: "Pharmacy", icon: Pill, soon: true },
+      { label: "Pharmacy", path: "/admin/pharmacy", icon: Pill, exact: true },
       {
         label: "Equipment Management",
         icon: Wrench,

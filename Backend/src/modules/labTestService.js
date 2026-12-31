@@ -671,8 +671,23 @@ function createLabTestService(pool, labCodeSettingsService = null) {
     },
 
     async employeeAssignments(actorUserId, filters = {}) {
-      const employee = await getLabEmployee(pool, actorUserId);
-      if (employee.error) return employee;
+      const [actorRows] = await pool.execute(
+        `SELECT u.id, u.hospital_id, LOWER(TRIM(u.role)) AS role
+         FROM users u WHERE u.user_id = ? LIMIT 1`,
+        [actorUserId],
+      );
+      const actor = actorRows[0];
+      const isAdmin = actor?.role === "admin";
+      let hospitalId = actor?.hospital_id;
+      let employeeId = null;
+      if (isAdmin) {
+        if (!hospitalId) return { error: "Your account is not associated with a hospital.", status: 403 };
+      } else {
+        const employee = await getLabEmployee(pool, actorUserId);
+        if (employee.error) return employee;
+        hospitalId = employee.hospital_id;
+        employeeId = employee.employee_id;
+      }
       const query = String(filters.q || "").trim();
       const status = String(filters.status || "").trim();
       const sampleType = String(filters.sampleType || "").trim();
@@ -684,8 +699,12 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
         return { error: "Page must be positive and page size must be between 1 and 100.", status: 400 };
       }
-      const clauses = ["i.hospital_id = ?", "i.lab_employee_id = ?"];
-      const values = [employee.hospital_id, employee.employee_id];
+      const clauses = ["i.hospital_id = ?"];
+      const values = [hospitalId];
+      if (employeeId) {
+        clauses.push("i.lab_employee_id = ?");
+        values.push(employeeId);
+      }
       if (status) {
         clauses.push("i.status = ?");
         values.push(status);
