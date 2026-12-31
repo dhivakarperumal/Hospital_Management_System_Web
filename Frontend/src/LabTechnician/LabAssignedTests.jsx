@@ -171,7 +171,16 @@ export default function LabAssignedTests() {
     setUploading(item);
     setReportFile(null);
     setResultSummary("");
-    setDiagnosticDetails(createDiagnosticDetails(item));
+    const details = createDiagnosticDetails(item);
+    const diagnosticKind = getDiagnosticKind(item.sampleType);
+    setDiagnosticDetails({
+      ...details,
+      diagnosticTiming: diagnosticKind ? (details.diagnosticTiming || (() => {
+        const now = new Date();
+        const pad = (value) => String(value).padStart(2, "0");
+        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      })()) : details.diagnosticTiming,
+    });
     setDiagnosticPayment(createDiagnosticPaymentDetails(item));
     const now = new Date();
     const pad = (value) => String(value).padStart(2, "0");

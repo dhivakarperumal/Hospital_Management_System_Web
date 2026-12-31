@@ -416,7 +416,13 @@ export default function LabTestWorkspace({
     setUploadingRecord(record);
     setReportFile(null);
     setReportSummary("");
-    setDiagnosticDetails(createDiagnosticDetails(record));
+    const details = createDiagnosticDetails(record);
+    setDiagnosticDetails({
+      ...details,
+      diagnosticTiming: diagnosticKind
+        ? (details.diagnosticTiming || nowLocalInput())
+        : details.diagnosticTiming,
+    });
     setDiagnosticPayment(createDiagnosticPaymentDetails(record));
     setResultDate(nowLocalInput());
   };
