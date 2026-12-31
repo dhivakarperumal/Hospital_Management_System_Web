@@ -149,7 +149,7 @@ function normalizePayload(body = {}) {
   };
 }
 
-function createEquipmentRequestService(pool) {
+function createEquipmentRequestService(pool, adminCodeSettingsService = null) {
   const isAdmin = (access) => ["admin", "superadmin"].includes(access?.role);
   const requestJsonColumns = new Set(["request_items", "request_history", "issue_records", "request_notifications"]);
 
@@ -425,6 +425,7 @@ function createEquipmentRequestService(pool) {
       }));
     return {
       id: row.id,
+      requestCode: row.request_code || null,
       hospitalId: row.hospital_id,
       hospitalName: row.hospital_name,
       employeeId: Number(row.employee_id),
@@ -637,7 +638,7 @@ function createEquipmentRequestService(pool) {
         : 10;
       const offset = (page - 1) * pageSize;
       const [rows] = await pool.execute(
-        `SELECT r.id, r.hospital_id, h.shop_name AS hospital_name, r.department, r.priority,
+        `SELECT r.id, r.request_code, r.hospital_id, h.shop_name AS hospital_name, r.department, r.priority,
                 r.reason, r.required_date, r.status, r.created_at, r.request_items,
                 e.employee_code, CONCAT_WS(' ', e.first_name, e.last_name) AS employee_name
          FROM equipment_requests r
@@ -671,6 +672,7 @@ function createEquipmentRequestService(pool) {
           const requestItems = requestJsonArray(row.request_items, "request_items");
           return {
             id: row.id,
+            requestCode: row.request_code || null,
             hospitalId: row.hospital_id,
             hospitalName: row.hospital_name,
             employeeCode: row.employee_code,
@@ -713,15 +715,24 @@ function createEquipmentRequestService(pool) {
       let requestId;
       try {
         await connection.beginTransaction();
-      const items = await resolveItems(connection, access.hospitalId, payload.items);
-      await validateItemStock(connection, access.hospitalId, items);
+        const items = await resolveItems(connection, access.hospitalId, payload.items);
+        await validateItemStock(connection, access.hospitalId, items);
+        const requestCode = adminCodeSettingsService && !access.isSuperAdmin
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            access.hospitalId,
+            "equipment_request",
+            { table: "equipment_requests", column: "request_code" },
+          )
+          : null;
         const [requestResult] = await connection.execute(
           `INSERT INTO equipment_requests
-            (hospital_id, employee_id, requested_by_user_id, department, priority, reason,
+            (hospital_id, request_code, employee_id, requested_by_user_id, department, priority, reason,
              description, required_date, status, supporting_documents)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
           [
             access.hospitalId,
+            requestCode,
             employee.id,
             access.userDbId,
             payload.department,

@@ -268,7 +268,7 @@ export default function Settings() {
       tone: "superadmin-metric-forest",
       hoverClass: "superadmin-metric-card-forest",
     },
-  ];
+  ].filter((item) => item.title !== "Code Generation" || user?.role === "admin");
 
   if (loading) {
     return (

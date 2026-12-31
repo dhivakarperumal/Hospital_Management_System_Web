@@ -65,7 +65,7 @@ function readTest(body = {}) {
   return { value: { testType, testName, shortForm, price, offerPrice } };
 }
 
-function createLabTestsService(pool, labCodeSettingsService = null) {
+function createLabTestsService(pool, labCodeSettingsService = null, adminCodeSettingsService = null) {
   async function getContext(executor, auth) {
     const [rows] = await executor.execute(
       `SELECT u.id AS user_db_id, u.user_id, u.username, u.email, u.hospital_id,
@@ -156,15 +156,19 @@ function createLabTestsService(pool, labCodeSettingsService = null) {
           throw createServiceError("Test name already exists for your hospital.", 409);
         }
 
-        if (!labCodeSettingsService?.generateNextCatalogTestCode) {
+        if (!adminCodeSettingsService?.generateNextCode && !labCodeSettingsService?.generateNextCatalogTestCode) {
           throw createServiceError("Lab test code generation is not configured.", 500);
         }
-        const testCode = await labCodeSettingsService.generateNextCatalogTestCode(
-          connection,
-          auth,
-          value.testType,
-          context.hospitalId,
-        );
+        const testCode = adminCodeSettingsService?.generateNextCode
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            context.hospitalId,
+            "lab_test_catalog",
+            { table: "lab_tests", column: "test_code" },
+          )
+          : await labCodeSettingsService.generateNextCatalogTestCode(
+            connection, auth, value.testType, context.hospitalId,
+          );
         const [serialRows] = await connection.execute(
           `SELECT COALESCE(MAX(
              CASE WHEN serial_number REGEXP '^[0-9]+$'

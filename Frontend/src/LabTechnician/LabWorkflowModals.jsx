@@ -70,6 +70,7 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
     paymentMethod: item?.paymentMethod || "Cash",
     paymentReference: item?.paymentReference || "",
   });
+  const [autoContainerId, setAutoContainerId] = useState(!item?.containerId);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -80,7 +81,7 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
     try {
       const payload = {
         ...form,
-        containerId: form.containerId.trim(),
+        containerId: autoContainerId ? "AUTO" : form.containerId.trim(),
         sampleVolumeMl: Number(form.sampleVolumeMl),
       };
       const itemIds = Array.isArray(item.itemIds) && item.itemIds.length
@@ -186,15 +187,27 @@ export function CollectSampleModal({ item, onClose, onSaved }) {
             />
           </label>
 
-          <label className={labelClass}>
-            Stored Container / Tube ID <span className="text-rose-500">*</span>
+          <label className={`${labelClass} sm:col-span-2`}>
+            <span className="flex items-center justify-between gap-3">
+              <span>Stored Container / Tube ID {!autoContainerId && <span className="text-rose-500">*</span>}</span>
+              <span className="inline-flex items-center gap-2 text-[11px] font-semibold normal-case text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={autoContainerId}
+                  onChange={(event) => setAutoContainerId(event.target.checked)}
+                  className="accent-[#00877F]"
+                />
+                Generate from Admin Code Settings
+              </span>
+            </span>
             <input
               type="text"
-              required
+              required={!autoContainerId}
+              disabled={autoContainerId}
               value={form.containerId}
               onChange={(e) => setForm((f) => ({ ...f, containerId: e.target.value.toUpperCase() }))}
-              placeholder="Enter container or tube ID"
-              className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 font-mono text-sm uppercase text-[#082B59] outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+              placeholder={autoContainerId ? "Generated when sample collection is saved" : "Enter container or tube ID"}
+              className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 font-mono text-sm uppercase text-[#082B59] outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15 disabled:bg-slate-100"
             />
           </label>
 

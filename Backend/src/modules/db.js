@@ -1797,6 +1797,7 @@ async function ensureEquipmentCategoriesTable(pool) {
     CREATE TABLE IF NOT EXISTS equipment_categories (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       hospital_id CHAR(36) NOT NULL,
+      category_code VARCHAR(64) NULL,
       name VARCHAR(120) NOT NULL,
       description TEXT NULL,
       subcategories JSON NOT NULL,
@@ -1807,11 +1808,27 @@ async function ensureEquipmentCategoriesTable(pool) {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY equipment_category_hospital_id (id, hospital_id),
+      UNIQUE KEY equipment_category_code_unique (category_code),
       KEY equipment_category_hospital_status (hospital_id, status, is_deleted),
       KEY equipment_category_name_idx (hospital_id, name),
       CONSTRAINT equipment_category_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  const [categoryCodeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'`,
+  );
+  if (!categoryCodeColumns.some((column) => column.COLUMN_NAME === "category_code")) {
+    await pool.query("ALTER TABLE equipment_categories ADD COLUMN category_code VARCHAR(64) NULL AFTER hospital_id");
+  }
+  const [categoryCodeIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'
+       AND INDEX_NAME = 'equipment_category_code_unique'`,
+  );
+  if (!categoryCodeIndexes.length) {
+    await pool.query("ALTER TABLE equipment_categories ADD UNIQUE KEY equipment_category_code_unique (category_code)");
+  }
   const [rows] = await pool.execute(
     `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_categories'`,
@@ -2810,7 +2827,7 @@ async function migrateEquipmentIntoSingleTable(pool) {
       await pool.query(`ALTER TABLE equipment DROP COLUMN \`${column}\``);
     }
   }
-  await pool.query("ALTER TABLE equipment MODIFY COLUMN equipment_code VARCHAR(24) NOT NULL");
+  await pool.query("ALTER TABLE equipment MODIFY COLUMN equipment_code VARCHAR(64) NOT NULL");
   await convertEquipmentCategoryIds(pool);
   await deduplicateEquipmentCategories(pool);
 }
@@ -3369,6 +3386,26 @@ async function initializeDatabase(pool) {
   }
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_code_settings (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      setting_uuid CHAR(36) NOT NULL UNIQUE,
+      hospital_uuid CHAR(36) NOT NULL UNIQUE,
+      hospital_name VARCHAR(191) NOT NULL,
+      admin_uuid VARCHAR(255) NOT NULL,
+      admin_name VARCHAR(191) NULL,
+      shop_prefix VARCHAR(10) NOT NULL DEFAULT 'HM',
+      separator_value VARCHAR(2) NOT NULL DEFAULT '-',
+      codes JSON NOT NULL,
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT admin_code_settings_hospital_fk
+        FOREIGN KEY (hospital_uuid) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_branch_documents (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       branch_id BIGINT UNSIGNED NOT NULL,
@@ -3571,6 +3608,7 @@ async function initializeDatabase(pool) {
       employee_uuid CHAR(36) NULL,
       employee_name VARCHAR(241) NULL,
       leave_type VARCHAR(100) NOT NULL,
+      leave_type_code VARCHAR(64) NULL,
       max_days DECIMAL(6,2) NOT NULL DEFAULT 0,
       is_active TINYINT(1) NOT NULL DEFAULT 1,
       created_by VARCHAR(255) NULL,
@@ -3586,6 +3624,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS employee_leaves (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      leave_code VARCHAR(64) NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       hospital_uuid CHAR(36) NULL,
       hospital_name VARCHAR(191) NULL,
@@ -3608,10 +3647,27 @@ async function initializeDatabase(pool) {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       KEY employee_leave_hospital_status (hospital_id, status, created_at),
+      UNIQUE KEY employee_leave_hospital_code (hospital_id, leave_code),
       KEY employee_leave_employee_status (employee_id, status, created_at),
       KEY employee_leave_date_range (hospital_id, from_date, to_date)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [employeeLeaveCodeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employee_leaves'`,
+  );
+  if (!employeeLeaveCodeColumns.some((column) => column.COLUMN_NAME === "leave_code")) {
+    await pool.query("ALTER TABLE employee_leaves ADD COLUMN leave_code VARCHAR(64) NULL AFTER id");
+  }
+  const [employeeLeaveCodeIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employee_leaves'
+       AND INDEX_NAME = 'employee_leave_hospital_code'`,
+  );
+  if (!employeeLeaveCodeIndexes.length) {
+    await pool.query("ALTER TABLE employee_leaves ADD UNIQUE KEY employee_leave_hospital_code (hospital_id, leave_code)");
+  }
 
   for (const tableName of ["employee_leave_settings", "employee_leaves"]) {
     const [leaveColumns] = await pool.execute(
@@ -3622,6 +3678,7 @@ async function initializeDatabase(pool) {
     const leaveColumnNames = new Set(leaveColumns.map((column) => column.COLUMN_NAME));
     const columnsToAdd = [
       ["hospital_uuid", "CHAR(36) NULL"],
+      ...(tableName === "employee_leave_settings" ? [["leave_type_code", "VARCHAR(64) NULL"]] : []),
       ["hospital_name", "VARCHAR(191) NULL"],
       ["admin_uuid", "VARCHAR(255) NULL"],
       ["admin_name", "VARCHAR(191) NULL"],
@@ -3672,6 +3729,7 @@ async function initializeDatabase(pool) {
     CREATE TABLE IF NOT EXISTS equipment_requests (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       hospital_id CHAR(36) NOT NULL,
+      request_code VARCHAR(64) NULL,
       employee_id BIGINT UNSIGNED NOT NULL,
       requested_by_user_id BIGINT UNSIGNED NOT NULL,
       department VARCHAR(120) NOT NULL,
@@ -3689,6 +3747,7 @@ async function initializeDatabase(pool) {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       KEY equipment_request_hospital_status (hospital_id, status, created_at),
+      UNIQUE KEY equipment_request_hospital_code (hospital_id, request_code),
       KEY equipment_request_employee_status (employee_id, status, created_at),
       KEY equipment_request_date (hospital_id, required_date),
       CONSTRAINT equipment_request_hospital_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(hospital_uuid) ON DELETE CASCADE,
@@ -3696,6 +3755,22 @@ async function initializeDatabase(pool) {
       CONSTRAINT equipment_request_user_fk FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  const [equipmentRequestCodeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_requests'`,
+  );
+  if (!equipmentRequestCodeColumns.some((column) => column.COLUMN_NAME === "request_code")) {
+    await pool.query("ALTER TABLE equipment_requests ADD COLUMN request_code VARCHAR(64) NULL AFTER hospital_id");
+  }
+  const [equipmentRequestCodeIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipment_requests'
+       AND INDEX_NAME = 'equipment_request_hospital_code'`,
+  );
+  if (!equipmentRequestCodeIndexes.length) {
+    await pool.query("ALTER TABLE equipment_requests ADD UNIQUE KEY equipment_request_hospital_code (hospital_id, request_code)");
+  }
 
   await migrateEquipmentRequestIdsToNumeric(pool);
 
@@ -3734,8 +3809,8 @@ async function initializeDatabase(pool) {
     CREATE TABLE IF NOT EXISTS patients (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       patient_uuid CHAR(36) NOT NULL UNIQUE,
-      patient_code VARCHAR(24) NULL UNIQUE,
-      barcode_value VARCHAR(24) NULL,
+      patient_code VARCHAR(64) NULL UNIQUE,
+      barcode_value VARCHAR(64) NULL,
       receipt_number VARCHAR(24) NULL UNIQUE,
       hospital_id BIGINT UNSIGNED NOT NULL,
       registered_by VARCHAR(255) NOT NULL,
@@ -3782,6 +3857,8 @@ async function initializeDatabase(pool) {
   if (!patientBarcodeColumns.length) {
     await pool.query("ALTER TABLE patients ADD COLUMN barcode_value VARCHAR(24) NULL AFTER patient_code");
   }
+  await pool.query("ALTER TABLE patients MODIFY COLUMN patient_code VARCHAR(64) NULL");
+  await pool.query("ALTER TABLE patients MODIFY COLUMN barcode_value VARCHAR(64) NULL");
   await pool.query(
     "UPDATE patients SET barcode_value = patient_code WHERE barcode_value IS NULL AND patient_code IS NOT NULL",
   );
@@ -3962,6 +4039,7 @@ async function initializeDatabase(pool) {
       result_summary TEXT NULL,
       is_critical_value BOOLEAN NOT NULL DEFAULT FALSE,
       report_id BIGINT UNSIGNED NULL,
+      report_code VARCHAR(64) NULL,
       report_file VARCHAR(512) NULL,
       report_result_summary TEXT NULL,
       report_uploaded_by VARCHAR(255) NULL,
@@ -4034,6 +4112,7 @@ async function initializeDatabase(pool) {
     ["status_remarks", "TEXT NULL"],
     ["status_updated_at", "DATETIME NULL"],
     ["report_id", "BIGINT UNSIGNED NULL"],
+    ["report_code", "VARCHAR(64) NULL"],
     ["report_file", "VARCHAR(512) NULL"],
     ["report_result_summary", "TEXT NULL"],
     ["report_uploaded_by", "VARCHAR(255) NULL"],
@@ -4071,7 +4150,7 @@ async function initializeDatabase(pool) {
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_sample_records'
        AND INDEX_NAME IN (
          'lab_sample_assignment_idx', 'lab_sample_assignment_group_idx', 'lab_sample_employee_status_idx',
-         'lab_sample_report_idx', 'lab_sample_report_id'
+         'lab_sample_report_idx', 'lab_sample_report_id', 'lab_sample_report_code_unique'
        )`,
   );
   const sampleIndexNames = new Set(sampleIndexes.map((index) => index.INDEX_NAME));
@@ -4091,6 +4170,11 @@ async function initializeDatabase(pool) {
   if (!sampleIndexNames.has("lab_sample_report_idx")) {
     await pool.query(
       "ALTER TABLE lab_sample_records ADD KEY lab_sample_report_idx (hospital_id, patient_uuid, report_uploaded_at)",
+    );
+  }
+  if (!sampleIndexNames.has("lab_sample_report_code_unique")) {
+    await pool.query(
+      "ALTER TABLE lab_sample_records ADD UNIQUE KEY lab_sample_report_code_unique (hospital_id, report_code)",
     );
   }
 
@@ -4594,7 +4678,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS appointments (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      appointment_code VARCHAR(16) NOT NULL,
+      appointment_code VARCHAR(64) NOT NULL,
       hospital_id BIGINT UNSIGNED NOT NULL,
       branch_id BIGINT UNSIGNED NOT NULL,
       patient_id CHAR(36) NOT NULL,
@@ -4634,6 +4718,7 @@ async function initializeDatabase(pool) {
       CONSTRAINT appointment_patient_fk FOREIGN KEY (patient_id) REFERENCES patients(patient_uuid) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  await pool.query("ALTER TABLE appointments MODIFY COLUMN appointment_code VARCHAR(64) NOT NULL");
 
   const [appointmentPatientColumn] = await pool.execute(
     `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
@@ -4835,7 +4920,7 @@ async function initializeDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_funds (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      fund_code VARCHAR(32) NOT NULL UNIQUE,
+      fund_code VARCHAR(64) NOT NULL UNIQUE,
       hospital_id BIGINT UNSIGNED NOT NULL,
       hospital_name VARCHAR(191) NOT NULL,
       title VARCHAR(191) NOT NULL,
@@ -4855,11 +4940,12 @@ async function initializeDatabase(pool) {
       CONSTRAINT hospital_funds_branch_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  await pool.query("ALTER TABLE hospital_funds MODIFY COLUMN fund_code VARCHAR(64) NOT NULL");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_expenses (
       id CHAR(36) NOT NULL PRIMARY KEY,
-      transaction_code VARCHAR(32) NOT NULL UNIQUE,
+      transaction_code VARCHAR(64) NOT NULL UNIQUE,
       hospital_id BIGINT UNSIGNED NOT NULL,
       hospital_name VARCHAR(191) NOT NULL,
       source_module ENUM('manual', 'doctor', 'pharmacist', 'lab_technician', 'fund') NOT NULL DEFAULT 'manual',
@@ -4885,11 +4971,13 @@ async function initializeDatabase(pool) {
       CONSTRAINT hospital_expenses_branch_fk FOREIGN KEY (hospital_id) REFERENCES hospital_branches(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  await pool.query("ALTER TABLE hospital_expenses MODIFY COLUMN transaction_code VARCHAR(64) NOT NULL");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_attendance (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       attendance_uuid CHAR(36) NOT NULL UNIQUE,
+      attendance_code VARCHAR(64) NULL UNIQUE,
       admin_id VARCHAR(255) NOT NULL,
       hospital_id BIGINT UNSIGNED NULL,
       employee_user_id BIGINT UNSIGNED NULL,
@@ -4923,11 +5011,27 @@ async function initializeDatabase(pool) {
       CONSTRAINT hospital_attendance_user_fk FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  const [attendanceCodeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_attendance'`,
+  );
+  if (!attendanceCodeColumns.some((column) => column.COLUMN_NAME === "attendance_code")) {
+    await pool.query("ALTER TABLE hospital_attendance ADD COLUMN attendance_code VARCHAR(64) NULL AFTER attendance_uuid");
+  }
+  const [attendanceCodeIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_attendance'
+       AND INDEX_NAME = 'attendance_code'`,
+  );
+  if (!attendanceCodeIndexes.length) {
+    await pool.query("ALTER TABLE hospital_attendance ADD UNIQUE KEY attendance_code (attendance_code)");
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_employee_salaries (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       salary_uuid CHAR(36) NOT NULL UNIQUE,
+      salary_code VARCHAR(64) NULL,
       admin_id VARCHAR(255) NOT NULL,
       hospital_id CHAR(36) NULL,
       hospital_name VARCHAR(191) NULL,
@@ -4964,11 +5068,27 @@ async function initializeDatabase(pool) {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY hospital_salary_unique (admin_id, employee_id, salary_month, salary_year),
+      UNIQUE KEY hospital_salary_code_unique (salary_code),
       KEY hospital_salary_admin_period (admin_id, salary_year, salary_month),
       KEY hospital_salary_hospital (hospital_id, payment_date),
       CONSTRAINT hospital_salary_user_fk FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  const [salaryCodeColumns] = await pool.execute(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_employee_salaries'`,
+  );
+  if (!salaryCodeColumns.some((column) => column.COLUMN_NAME === "salary_code")) {
+    await pool.query("ALTER TABLE hospital_employee_salaries ADD COLUMN salary_code VARCHAR(64) NULL AFTER salary_uuid");
+  }
+  const [salaryCodeIndexes] = await pool.execute(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hospital_employee_salaries'
+       AND INDEX_NAME = 'hospital_salary_code_unique'`,
+  );
+  if (!salaryCodeIndexes.length) {
+    await pool.query("ALTER TABLE hospital_employee_salaries ADD UNIQUE KEY hospital_salary_code_unique (salary_code)");
+  }
 
   // Migrate existing hospital_employee_salaries.hospital_id from BIGINT branch id -> CHAR(36) hospital_uuid
   // and backfill employee_id -> users.user_id UUID where available
@@ -5239,7 +5359,7 @@ async function initializeDatabase(pool) {
     CREATE TABLE IF NOT EXISTS hospital_rooms (
       id CHAR(36) NOT NULL PRIMARY KEY,
       room_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
-      room_code VARCHAR(24) NULL UNIQUE,
+      room_code VARCHAR(64) NULL UNIQUE,
       hospital_id CHAR(36) NOT NULL,
       floor_id CHAR(36) NOT NULL,
       room_number VARCHAR(32) NOT NULL,
@@ -5259,12 +5379,13 @@ async function initializeDatabase(pool) {
         REFERENCES hospital_floors(id, hospital_id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  await pool.query("ALTER TABLE hospital_rooms MODIFY COLUMN room_code VARCHAR(64) NULL");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS hospital_beds (
       id CHAR(36) NOT NULL PRIMARY KEY,
       bed_sequence BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
-      bed_code VARCHAR(24) NULL UNIQUE,
+      bed_code VARCHAR(64) NULL UNIQUE,
       hospital_id CHAR(36) NOT NULL,
       floor_id CHAR(36) NOT NULL,
       room_id CHAR(36) NOT NULL,
@@ -5286,6 +5407,7 @@ async function initializeDatabase(pool) {
         REFERENCES hospital_branches(hospital_uuid) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+  await pool.query("ALTER TABLE hospital_beds MODIFY COLUMN bed_code VARCHAR(64) NULL");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS bed_allocations (

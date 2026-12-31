@@ -92,11 +92,11 @@ function mapExpenseRow(row) {
 async function resolveHospitalById(executor, hospitalId) {
   if (!hospitalId) return null;
   const [rows] = await executor.execute(
-    "SELECT id, shop_name FROM hospital_branches WHERE id = ? LIMIT 1",
+    "SELECT id, hospital_uuid, shop_name FROM hospital_branches WHERE id = ? LIMIT 1",
     [hospitalId],
   );
   if (!rows[0]) return null;
-  return { id: Number(rows[0].id), name: rows[0].shop_name };
+  return { id: Number(rows[0].id), uuid: rows[0].hospital_uuid, name: rows[0].shop_name };
 }
 
 async function resolveHospitalForAuth(executor, auth) {
@@ -111,11 +111,11 @@ async function resolveHospitalForAuth(executor, auth) {
       if (branch) return branch;
     }
     const [owned] = await executor.execute(
-      "SELECT id, shop_name FROM hospital_branches WHERE owner_user_id = ? ORDER BY id ASC LIMIT 1",
+      "SELECT id, hospital_uuid, shop_name FROM hospital_branches WHERE owner_user_id = ? ORDER BY id ASC LIMIT 1",
       [userId],
     );
     if (owned[0]) {
-      return { id: Number(owned[0].id), name: owned[0].shop_name };
+      return { id: Number(owned[0].id), uuid: owned[0].hospital_uuid, name: owned[0].shop_name };
     }
   }
   const error = new Error("No hospital branch is linked to this account.");
@@ -128,7 +128,7 @@ async function resolveHospitalForAuth(executor, auth) {
  * Safe to call inside an existing MySQL transaction/connection.
  * Idempotent per (source_module, source_id).
  */
-async function recordExternalLedgerEntry(executor, payload) {
+async function recordExternalLedgerEntry(executor, payload, adminCodeSettingsService = null) {
   const sourceModule = String(payload?.sourceModule || "").toLowerCase();
   if (!VALID_EXPENSE_SOURCES.has(sourceModule)) {
     throw new Error(`Invalid ledger source module: ${sourceModule}`);
@@ -154,10 +154,22 @@ async function recordExternalLedgerEntry(executor, payload) {
   const paymentStatus = VALID_PAYMENT_STATUSES.has(String(payload?.paymentStatus || "").toLowerCase())
     ? String(payload.paymentStatus).toLowerCase()
     : "paid";
-  const actorId = String(payload?.actorId || "system").trim() || "system";
+  const actorId = String(payload?.actorId || payload?.actorUserId || "system").trim() || "system";
   const entryDate = normalizeDate(payload?.entryDate);
   const id = randomUUID();
-  const transactionCode = payload?.transactionCode || buildCode(entryType === "credit" ? "CR" : "DB");
+  const codeHospital = adminCodeSettingsService
+    ? await resolveHospitalById(executor, hospital.id)
+    : null;
+  const transactionCode = payload?.transactionCode || (
+    adminCodeSettingsService && codeHospital?.uuid
+      ? await adminCodeSettingsService.generateNextCode(
+        executor,
+        codeHospital.uuid,
+        "expense",
+        { table: "hospital_expenses", column: "transaction_code" },
+      )
+      : buildCode(entryType === "credit" ? "CR" : "DB")
+  );
 
   await executor.execute(
     `INSERT INTO hospital_expenses (
@@ -204,9 +216,9 @@ async function recordExternalLedgerEntry(executor, payload) {
   return { hospitalId: hospital.id, hospitalName: hospital.name, transactionCode };
 }
 
-function createFinanceService(pool) {
+function createFinanceService(pool, adminCodeSettingsService = null) {
   return {
-    recordExternalLedgerEntry: (executor, payload) => recordExternalLedgerEntry(executor || pool, payload),
+    recordExternalLedgerEntry: (executor, payload) => recordExternalLedgerEntry(executor || pool, payload, adminCodeSettingsService),
 
     async getSummary(auth, query = {}) {
       const hospital = await resolveHospitalForAuth(pool, auth);
@@ -341,11 +353,18 @@ function createFinanceService(pool) {
       const transactionReference = body.transactionReference ? String(body.transactionReference).trim().slice(0, 191) : null;
       const description = body.description ? String(body.description).trim() : null;
       const fundId = randomUUID();
-      const fundCode = buildCode("FND");
 
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
+        const fundCode = adminCodeSettingsService && hospital.uuid
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            hospital.uuid,
+            "fund",
+            { table: "hospital_funds", column: "fund_code" },
+          )
+          : buildCode("FND");
         await connection.execute(
           `INSERT INTO hospital_funds (
              id, fund_code, hospital_id, hospital_name, title, category,
@@ -376,7 +395,6 @@ function createFinanceService(pool) {
           sourceModule: "fund",
           sourceId: fundId,
           sourceReference: fundCode,
-          transactionCode: fundCode,
           entryType,
           category,
           title,
@@ -388,7 +406,7 @@ function createFinanceService(pool) {
           entryDate,
           notes: description,
           actorId,
-        });
+        }, adminCodeSettingsService);
 
         await connection.commit();
         const [rows] = await pool.execute("SELECT * FROM hospital_funds WHERE id = ? LIMIT 1", [fundId]);
@@ -610,41 +628,56 @@ function createFinanceService(pool) {
         : "paid";
       const entryDate = normalizeDate(body.entryDate);
       const id = randomUUID();
-      const transactionCode = buildCode(sourceModule === "lab_technician" ? "LAB" : "EXP");
-
-      await pool.execute(
-        `INSERT INTO hospital_expenses (
-           id, transaction_code, hospital_id, hospital_name,
-           source_module, source_id, source_reference,
-           entry_type, category, title, party_name,
-           amount, payment_method, payment_status,
-           transaction_reference, entry_date, notes,
-           created_by, updated_by
-         ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          id,
-          transactionCode,
-          hospital.id,
-          hospital.name,
-          sourceModule,
-          body.sourceReference ? String(body.sourceReference).trim().slice(0, 100) : null,
-          entryType,
-          String(body.category || (sourceModule === "lab_technician" ? "Lab Report Fee" : "Operating Expense")).trim().slice(0, 100),
-          title.slice(0, 191),
-          body.partyName ? String(body.partyName).trim().slice(0, 191) : null,
-          amount,
-          body.paymentMethod ? String(body.paymentMethod).trim().slice(0, 40) : null,
-          paymentStatus,
-          body.transactionReference ? String(body.transactionReference).trim().slice(0, 191) : null,
-          entryDate,
-          body.notes ? String(body.notes).trim() : null,
-          actorId,
-          actorId,
-        ],
-      );
-
-      const [rows] = await pool.execute("SELECT * FROM hospital_expenses WHERE id = ? LIMIT 1", [id]);
-      return mapExpenseRow(rows[0]);
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const transactionCode = adminCodeSettingsService && hospital.uuid
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            hospital.uuid,
+            "expense",
+            { table: "hospital_expenses", column: "transaction_code" },
+          )
+          : buildCode(sourceModule === "lab_technician" ? "LAB" : "EXP");
+        await connection.execute(
+          `INSERT INTO hospital_expenses (
+             id, transaction_code, hospital_id, hospital_name,
+             source_module, source_id, source_reference,
+             entry_type, category, title, party_name,
+             amount, payment_method, payment_status,
+             transaction_reference, entry_date, notes,
+             created_by, updated_by
+           ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            transactionCode,
+            hospital.id,
+            hospital.name,
+            sourceModule,
+            body.sourceReference ? String(body.sourceReference).trim().slice(0, 100) : null,
+            entryType,
+            String(body.category || (sourceModule === "lab_technician" ? "Lab Report Fee" : "Operating Expense")).trim().slice(0, 100),
+            title.slice(0, 191),
+            body.partyName ? String(body.partyName).trim().slice(0, 191) : null,
+            amount,
+            body.paymentMethod ? String(body.paymentMethod).trim().slice(0, 40) : null,
+            paymentStatus,
+            body.transactionReference ? String(body.transactionReference).trim().slice(0, 191) : null,
+            entryDate,
+            body.notes ? String(body.notes).trim() : null,
+            actorId,
+            actorId,
+          ],
+        );
+        await connection.commit();
+        const [rows] = await pool.execute("SELECT * FROM hospital_expenses WHERE id = ? LIMIT 1", [id]);
+        return mapExpenseRow(rows[0]);
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
     },
 
     async updateExpense(auth, expenseId, body = {}) {

@@ -83,7 +83,7 @@ function extractUnitsPerDay(item) {
   return freqCount > 0 ? String(freqCount) : (dosageStr || "1");
 }
 
-function createPrescriptionService(pool, codeSettingsService = null) {
+function createPrescriptionService(pool, codeSettingsService = null, adminCodeSettingsService = null) {
   async function getHospitalScope(executor, auth) {
     if (!auth || String(auth.role || "").toLowerCase() === "superadmin") return null;
     if (!auth.id) return null;
@@ -321,7 +321,9 @@ function createPrescriptionService(pool, codeSettingsService = null) {
       try {
         await connection.beginTransaction();
         const [users] = await connection.execute(
-          "SELECT username FROM users WHERE id = ? LIMIT 1",
+          `SELECT u.username, h.hospital_uuid
+           FROM users u LEFT JOIN hospital_branches h ON h.id = u.hospital_id
+           WHERE u.id = ? LIMIT 1`,
           [actorId],
         );
         if (!users[0]) {
@@ -353,7 +355,14 @@ function createPrescriptionService(pool, codeSettingsService = null) {
         }
 
         const id = randomUUID();
-        const prescriptionCode = codeSettingsService
+        const prescriptionCode = adminCodeSettingsService && users[0].hospital_uuid
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            users[0].hospital_uuid,
+            "prescription",
+            { table: "prescriptions", column: "prescription_code" },
+          )
+          : codeSettingsService
           ? await codeSettingsService.generateNextCode(
             connection,
             { id: actorId, user_id: actorUserId },
@@ -470,7 +479,20 @@ function createPrescriptionService(pool, codeSettingsService = null) {
         }
 
         const id = randomUUID();
-        const prescriptionCode = codeSettingsService
+        const [hospitalRows] = await connection.execute(
+          `SELECT h.hospital_uuid FROM users u
+           LEFT JOIN hospital_branches h ON h.id = u.hospital_id
+           WHERE u.id = ? LIMIT 1`,
+          [actorId],
+        );
+        const prescriptionCode = adminCodeSettingsService && hospitalRows[0]?.hospital_uuid
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            hospitalRows[0].hospital_uuid,
+            "prescription",
+            { table: "prescriptions", column: "prescription_code" },
+          )
+          : codeSettingsService
           ? await codeSettingsService.generateNextCode(
             connection,
             { id: actorId, user_id: actorUserId },

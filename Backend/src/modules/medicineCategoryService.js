@@ -1,6 +1,6 @@
 const { randomUUID } = require("node:crypto");
 
-function createMedicineCategoryService(pool, codeSettingsService = null) {
+function createMedicineCategoryService(pool, codeSettingsService = null, adminCodeSettingsService = null) {
   function createServiceError(message, status) {
     const error = new Error(message);
     error.status = status;
@@ -28,7 +28,20 @@ function createMedicineCategoryService(pool, codeSettingsService = null) {
           throw createServiceError("A category with this name already exists.", 409);
         }
         const id = randomUUID();
-        const categoryCode = codeSettingsService
+        const [hospitalRows] = await connection.execute(
+          `SELECT h.hospital_uuid FROM users u
+           LEFT JOIN hospital_branches h ON h.id = u.hospital_id
+           WHERE u.user_id = ? LIMIT 1`,
+          [actorUserId],
+        );
+        const categoryCode = adminCodeSettingsService && hospitalRows[0]?.hospital_uuid
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            hospitalRows[0].hospital_uuid,
+            "medicine_category",
+            { table: "medicine_category", column: "category_code" },
+          )
+          : codeSettingsService
           ? await codeSettingsService.generateNextCode(
             connection,
             { id: superadminId, user_id: actorUserId },

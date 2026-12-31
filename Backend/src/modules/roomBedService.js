@@ -175,7 +175,7 @@ async function allocateBedOnConnection(connection, { hospitalId, patientId, floo
   return { allocationId, admissionId, patientId: normalizedPatientId, bedId: normalizedBedId };
 }
 
-function createRoomBedService(pool) {
+function createRoomBedService(pool, adminCodeSettingsService = null) {
   async function hospitalFor(access, requested) {
     return ensureHospital(pool, currentHospital(access, requested));
   }
@@ -326,8 +326,10 @@ function createRoomBedService(pool) {
         throw serviceError("Select a floor belonging to this hospital.", 400);
       }
       const id = randomUUID();
+      const connection = await pool.getConnection();
       try {
-        const [result] = await pool.execute(
+        await connection.beginTransaction();
+        const [result] = await connection.execute(
           `INSERT INTO hospital_rooms (
             id, hospital_id, floor_id, room_number, room_name, ward_name, room_type,
             description, status, created_by, updated_by
@@ -335,11 +337,22 @@ function createRoomBedService(pool) {
           [id, hospitalId, room.floorId, room.roomNumber, room.roomName, room.wardName, room.roomType,
             room.description, room.status, access.userId, access.userId],
         );
-        const roomCode = `ROM${String(result.insertId).padStart(3, "0")}`;
-        await pool.execute("UPDATE hospital_rooms SET room_code = ? WHERE id = ?", [roomCode, id]);
+        const roomCode = adminCodeSettingsService && !access.isSuperAdmin
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            hospitalId,
+            "room",
+            { table: "hospital_rooms", column: "room_code" },
+          )
+          : `ROM${String(result.insertId).padStart(3, "0")}`;
+        await connection.execute("UPDATE hospital_rooms SET room_code = ? WHERE id = ?", [roomCode, id]);
+        await connection.commit();
         return { id, roomCode, hospitalId, ...room };
       } catch (error) {
+        await connection.rollback();
         return assertUniqueConflict(error, "A room with this number already exists on the selected floor.");
+      } finally {
+        connection.release();
       }
     },
 
@@ -449,8 +462,10 @@ function createRoomBedService(pool) {
       );
       if (!rooms[0]) throw serviceError("Select a room belonging to the selected floor and hospital.", 400);
       const id = randomUUID();
+      const connection = await pool.getConnection();
       try {
-        const [result] = await pool.execute(
+        await connection.beginTransaction();
+        const [result] = await connection.execute(
           `INSERT INTO hospital_beds (
             id, hospital_id, floor_id, room_id, bed_number, bed_type, daily_charge,
             bed_status, description, created_by, updated_by
@@ -458,11 +473,22 @@ function createRoomBedService(pool) {
           [id, hospitalId, bed.floorId, bed.roomId, bed.bedNumber, bed.bedType, bed.dailyCharge,
             bed.status, bed.description, access.userId, access.userId],
         );
-        const bedCode = `BED${String(result.insertId).padStart(3, "0")}`;
-        await pool.execute("UPDATE hospital_beds SET bed_code = ? WHERE id = ?", [bedCode, id]);
+        const bedCode = adminCodeSettingsService && !access.isSuperAdmin
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            hospitalId,
+            "bed",
+            { table: "hospital_beds", column: "bed_code" },
+          )
+          : `BED${String(result.insertId).padStart(3, "0")}`;
+        await connection.execute("UPDATE hospital_beds SET bed_code = ? WHERE id = ?", [bedCode, id]);
+        await connection.commit();
         return { id, bedCode, hospitalId, ...bed, bedStatus: bed.status };
       } catch (error) {
+        await connection.rollback();
         return assertUniqueConflict(error, "A bed with this number already exists in the selected room.");
+      } finally {
+        connection.release();
       }
     },
 

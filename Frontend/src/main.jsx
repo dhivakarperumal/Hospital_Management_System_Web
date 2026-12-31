@@ -73,7 +73,7 @@ const LabCodeSettings = React.lazy(() => import("./LabTechnician/LabTechnicianSe
 const LabPatientDeliveryPortal = React.lazy(() => import("./LabTechnician/PatientDeliveryPortal.jsx"));
 const AdminSettings = React.lazy(() => import("./Admin/Settings/Settings.jsx"));
 const AdminProfile = React.lazy(() => import("./Admin/Settings/Profile.jsx"));
-const AdminCodeSettings = React.lazy(() => import("./Admin/Settings/CodeSettings.jsx"));
+const AdminHospitalCodeSettings = React.lazy(() => import("./Admin/Settings/AdminCodeSettings.jsx"));
 const AdminLocationSettings = React.lazy(() => import("./Admin/Settings/LocationSettings.jsx"));
 const AdminDeliverySettings = React.lazy(() => import("./Admin/Settings/DeliverySettings.jsx"));
 const AdminPaymentSettings = React.lazy(() => import("./Admin/Settings/PaymentSettings.jsx"));
@@ -252,12 +252,12 @@ const router = createHashRouter([
       { path: "settings/payments", element: <AdminPaymentSettings /> },
       { path: "settings/receipt", element: <AdminReceiptSettings /> },
       { path: "settings/gst", element: <AdminGstSettings /> },
-      { path: "settings/codes", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
+      { path: "settings/codes", element: <PrivateRoute allowedRoles={["admin"]}><AdminHospitalCodeSettings /></PrivateRoute> },
       { path: "coupons", element: <AdminCoupons /> },
       { path: "tagoffers", element: <AdminTagOffers /> },
       { path: "profile", element: <AdminProfile /> },
       { path: "settings/profile", element: <AdminProfile /> },
-      { path: "code-settings", element: <AdminCodeSettings backTo="/admin/settings" scope="admin" /> },
+      { path: "code-settings", element: <PrivateRoute allowedRoles={["admin"]}><AdminHospitalCodeSettings /></PrivateRoute> },
      
     ],
   },

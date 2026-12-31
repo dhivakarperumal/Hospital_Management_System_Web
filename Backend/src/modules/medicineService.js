@@ -1,6 +1,6 @@
 const { randomUUID } = require("node:crypto");
 
-function createMedicineService(pool, codeSettingsService = null) {
+function createMedicineService(pool, codeSettingsService = null, adminCodeSettingsService = null) {
   return {
     async list() {
       const [rows] = await pool.execute(
@@ -119,7 +119,20 @@ function createMedicineService(pool, codeSettingsService = null) {
       try {
         await connection.beginTransaction();
         const id = randomUUID();
-        const code = codeSettingsService
+        const [hospitalRows] = await connection.execute(
+          `SELECT h.hospital_uuid FROM users u
+           LEFT JOIN hospital_branches h ON h.id = u.hospital_id
+           WHERE u.user_id = ? LIMIT 1`,
+          [actorUserId],
+        );
+        const code = adminCodeSettingsService && hospitalRows[0]?.hospital_uuid
+          ? await adminCodeSettingsService.generateNextCode(
+            connection,
+            hospitalRows[0].hospital_uuid,
+            "medicine",
+            { table: "medicines", column: "code" },
+          )
+          : codeSettingsService
           ? await codeSettingsService.generateNextCode(
             connection,
             { id: superadminId, user_id: actorUserId },
