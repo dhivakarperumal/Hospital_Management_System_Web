@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   CheckCircle2,
@@ -23,6 +23,7 @@ import FormModal from "../Pharmacist/FormModal";
 import {
   CollectSampleModal,
   HandoverReportModal,
+  LabPaymentModal,
 } from "./LabWorkflowModals";
 import {
   createDiagnosticDetails,
@@ -135,6 +136,8 @@ export default function LabTestWorkspace({
   const [collectingRecord, setCollectingRecord] = useState(null);
   const [handoverRecord, setHandoverRecord] = useState(null);
   const [uploadingRecord, setUploadingRecord] = useState(null);
+  const [paymentGate, setPaymentGate] = useState(null);
+  const paymentSubmittedRef = useRef(false);
   const [reportFile, setReportFile] = useState(null);
   const [reportSummary, setReportSummary] = useState("");
   const [diagnosticDetails, setDiagnosticDetails] = useState(createDiagnosticDetails(null));
@@ -294,6 +297,7 @@ export default function LabTestWorkspace({
           .map((item) => item.requestedAt)
           .find(Boolean) || first.requestedAt,
         groupedTests: items.map((item) => ({
+          itemId: item.itemId,
           code: item.code,
           name: item.parameter,
           reportId: item.reportId,
@@ -413,7 +417,25 @@ export default function LabTestWorkspace({
     setCurrentPage(1);
   };
 
-  const openReportUpload = (record) => {
+  const openReportUpload = (record, paymentApproved = false) => {
+    if (!diagnosticKind && !paymentApproved) {
+      const itemIds = record.itemIds?.length ? record.itemIds : [record.itemId];
+      const unpaidItems = itemIds.map((itemId, index) => {
+        const groupedTest = record.groupedTests?.[index];
+        return {
+          id: itemId,
+          testName: groupedTest?.name || record.parameter,
+          containerId: groupedTest?.containerId || record.containerId,
+          reportAmount: groupedTest ? groupedTest.reportAmount : record.reportAmount,
+          paymentStatus: groupedTest ? groupedTest.paymentStatus : record.paymentStatus,
+          amountPaid: groupedTest ? groupedTest.amountPaid : record.amountPaid,
+        };
+      }).filter((item) => item.paymentStatus !== "Paid");
+      if (unpaidItems.length) {
+        setPaymentGate({ record, unpaidItems, index: 0 });
+        return;
+      }
+    }
     setUploadingRecord(record);
     setReportFile(null);
     setReportSummary("");
@@ -426,6 +448,26 @@ export default function LabTestWorkspace({
     });
     setDiagnosticPayment(createDiagnosticPaymentDetails(record));
     setResultDate(nowLocalInput());
+  };
+
+  const paymentGateSaved = (sampleRecord) => {
+    if (!paymentGate) return;
+    paymentSubmittedRef.current = true;
+    const paid = sampleRecord?.paymentStatus === "Paid";
+    if (!paid) {
+      setPaymentGate((current) => current ? { ...current } : current);
+      return;
+    }
+    const nextIndex = paymentGate.index + 1;
+    if (nextIndex < paymentGate.unpaidItems.length) {
+      setPaymentGate({ ...paymentGate, index: nextIndex });
+      return;
+    }
+    const record = paymentGate.record;
+    setPaymentGate(null);
+    setLoadingRequests(true);
+    setRefreshTick((tick) => tick + 1);
+    openReportUpload(record, true);
   };
 
   const updateDiagnosticStatus = async (record, status) => {
@@ -1279,6 +1321,19 @@ export default function LabTestWorkspace({
             setLoadingRequests(true);
             setRefreshTick((t) => t + 1);
           }}
+        />
+      )}
+      {paymentGate && (
+        <LabPaymentModal
+          item={paymentGate.unpaidItems[paymentGate.index]}
+          onClose={() => {
+            if (paymentSubmittedRef.current) {
+              paymentSubmittedRef.current = false;
+              return;
+            }
+            setPaymentGate(null);
+          }}
+          onSaved={paymentGateSaved}
         />
       )}
     </div>
