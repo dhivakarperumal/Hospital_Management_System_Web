@@ -110,6 +110,10 @@ const EquipmentRequests = React.lazy(() => import("./DoctorAdmin/EquipmentReques
 const AddEquipmentRequest = React.lazy(() => import("./DoctorAdmin/EquipmentRequestManagement/AddEquipmentRequest.jsx"));
 const EquipmentRequestDetails = React.lazy(() => import("./DoctorAdmin/EquipmentRequestManagement/EquipmentRequestDetails.jsx"));
 const RoomBedManagement = React.lazy(() => import("./Admin/RoomBedmanagement/RoomBedManagement.jsx"));
+const AdminLabReports = React.lazy(() => import("./Admin/LabReports/LabReports.jsx"));
+const AdminPharmacy = React.lazy(() => import("./Admin/Pharmacy/PharmacyDetails.jsx"));
+const AdminLabPatientDetails = React.lazy(() => import("./Admin/LabReports/LabPatientDetails.jsx"));
+const AdminPharmacyPatientDetails = React.lazy(() => import("./Admin/Pharmacy/PharmacyPatientDetails.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
 
@@ -248,6 +252,10 @@ const router = createHashRouter([
       { path: "equipment-requests/new", element: <AddEquipmentRequest /> },
       { path: "equipment-requests/:id/edit", element: <AddEquipmentRequest /> },
       { path: "equipment-requests/:id", element: <EquipmentRequestDetails /> },
+      { path: "lab-reports", element: <AdminLabReports /> },
+      { path: "lab-reports/:patientId", element: <AdminLabPatientDetails /> },
+      { path: "pharmacy", element: <AdminPharmacy /> },
+      { path: "pharmacy/:patientId", element: <AdminPharmacyPatientDetails /> },
       { path: "room-bed-management", element: <RoomBedManagement /> },
       { path: "settings", element: <AdminSettings /> },
       { path: "settings/location", element: <AdminLocationSettings /> },

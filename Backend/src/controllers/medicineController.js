@@ -123,11 +123,11 @@ function readMedicinePayload(body = {}) {
     unitPrice: readNumber(body.unitPrice, "Unit price", { max: 9999999999.99 }),
     packSize: readNumber(body.packSize, "Units per pack", { max: 4294967295, integer: true }),
     packPrice: readNumber(body.packPrice, "Pack price", { max: 9999999999.99 }),
-    stockQuantity: readNumber(body.stockQuantity, "Stock quantity", { max: 4294967295, integer: true }) ?? 0,
+    stockQuantity: 0,
     description: readText(body.description, "Description", { max: 65535 }),
-    manufacturingDate: readDate(body.manufacturingDate, "Manufacturing date", { required: true }),
-    expiryDate: readDate(body.expiryDate, "Expiry date", { required: true }),
-    purchaseDate: readDate(body.purchaseDate, "Purchase date", { required: true }),
+    manufacturingDate: readDate(body.manufacturingDate, "Manufacturing date"),
+    expiryDate: readDate(body.expiryDate, "Expiry date"),
+    purchaseDate: readDate(body.purchaseDate, "Purchase date"),
     supplierName: readText(body.supplierName, "Supplier name"),
     prescriptionRequired: body.prescriptionRequired === true,
     sideEffects: readStringArray(body.sideEffects, "Side effects", 100, 191),
@@ -137,7 +137,7 @@ function readMedicinePayload(body = {}) {
     offerPercentage,
     sellingPrice: readNumber(body.sellingPrice, "Selling price", { max: 9999999999.99 }),
   };
-  if (medicine.expiryDate <= medicine.manufacturingDate) {
+  if (medicine.expiryDate && medicine.manufacturingDate && medicine.expiryDate <= medicine.manufacturingDate) {
     throw validationError("Expiry date must be after the manufacturing date.");
   }
   return medicine;
@@ -160,6 +160,37 @@ function createMedicineController(service) {
         return response.json({ medicine: toMedicine(row) });
       } catch (error) {
         if (error.status === 404) return response.status(404).json({ message: error.message });
+        return next(error);
+      }
+    },
+
+    async listBatches(request, response, next) {
+      try {
+        const batches = await service.listBatches(request.query.medicineId || null);
+        return response.json({ batches });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async updateBatch(request, response, next) {
+      try {
+        const payload = {
+          status: request.body?.status,
+          expiryDate: readDate(request.body?.expiryDate, "Expiry date"),
+          remainingQuantity: request.body?.remainingQuantity === undefined
+            ? undefined
+            : readNumber(request.body.remainingQuantity, "Remaining quantity", {
+              max: 4294967295,
+              integer: true,
+            }),
+        };
+        const batch = await service.updateBatch(request.params.id, payload, request.auth.user_id);
+        return response.json({ message: "Batch updated.", batch });
+      } catch (error) {
+        if (error.status === 400 || error.status === 404) {
+          return response.status(error.status).json({ message: error.message });
+        }
         return next(error);
       }
     },
@@ -214,14 +245,28 @@ function createMedicineController(service) {
 
     async updateStock(request, response, next) {
       try {
-        const quantity = readNumber(request.body?.quantity, "Quantity", {
-          max: 4294967295,
-          integer: true,
-        });
-        if (quantity === null || quantity < 1) {
+        const batch = {
+          quantity: readNumber(request.body?.quantity, "Quantity", {
+            max: 4294967295,
+            integer: true,
+          }),
+          batchNumber: readText(request.body?.batchNumber, "Batch/Lot number", { max: 64 }),
+          expiryDate: readDate(request.body?.expiryDate, "Expiry date"),
+          manufacturingDate: readDate(request.body?.manufacturingDate, "Manufacturing date"),
+          purchaseDate: readDate(request.body?.purchaseDate, "Purchase date"),
+          supplierName: readText(request.body?.supplierName, "Supplier name"),
+          purchasePrice: readNumber(request.body?.purchasePrice, "Purchase price", { max: 9999999999.99 }),
+        };
+        if (batch.quantity === null || batch.quantity < 1) {
           throw validationError("Quantity must be a positive integer.");
         }
-        const row = await service.addStock(request.params.id, quantity, request.auth.user_id);
+        if (!batch.batchNumber) {
+          throw validationError("Batch/Lot number is required.");
+        }
+        if (!batch.expiryDate) {
+          throw validationError("Batch expiry date is required.");
+        }
+        const row = await service.addStock(request.params.id, batch, request.auth.user_id);
         return response.json({
           message: "Stock updated.",
           medicine: toMedicine(row),

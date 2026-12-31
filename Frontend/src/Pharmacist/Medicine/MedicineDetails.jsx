@@ -75,6 +75,7 @@ export default function MedicineDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [medicine, setMedicine] = useState(null);
+  const [batches, setBatches] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -87,9 +88,15 @@ export default function MedicineDetails() {
     setIsLoading(true);
     setLoadError("");
     setSelectedImageIndex(0);
-    api.get(`/medicines/${id}`)
-      .then(({ data }) => {
-        if (!cancelled) setMedicine(data.medicine || null);
+    Promise.all([
+      api.get(`/medicines/${id}`),
+      api.get(`/medicine-batches?medicineId=${encodeURIComponent(id)}`),
+    ])
+      .then(([medicineResponse, batchesResponse]) => {
+        if (!cancelled) {
+          setMedicine(medicineResponse.data.medicine || null);
+          setBatches(batchesResponse.data.batches || []);
+        }
       })
       .catch((requestError) => {
         if (!cancelled) {
@@ -283,6 +290,44 @@ export default function MedicineDetails() {
             <DetailTile label="Hospital ID" value={medicine.hospitalId} />
             <DetailTile label="Hospital Name" value={medicine.hospitalName} />
           </div>
+        </section>
+
+        <section className="rounded-[20px] border border-white/90 bg-white/95 p-5 ring-1 ring-teal-100/60 shadow-[0_12px_28px_-20px_rgba(15,23,42,0.16)] sm:p-6">
+          <div className="mb-4 flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e0f7ee] text-[#007a73]">
+              <Package className="h-4.5 w-4.5" />
+            </span>
+            <h3 className="text-sm font-bold text-[#0f1f3d]">Batch / Lot Details</h3>
+          </div>
+          {batches.length ? (
+            <div className="overflow-x-auto rounded-xl border border-slate-100">
+              <table className="w-full min-w-[700px] text-left text-xs">
+                <thead className="bg-[#082B59] text-white">
+                  <tr>
+                    {["Batch / Lot", "Expiry Date", "Remaining", "Received", "Supplier", "Status"].map((label) => (
+                      <th key={label} className="px-3 py-2.5 text-[10px] uppercase">{label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {batches.map((batch) => (
+                    <tr key={batch.id} className="border-b border-slate-100">
+                      <td className="px-3 py-3 font-mono font-semibold text-[#00877F]">{batch.batch_number}</td>
+                      <td className="px-3 py-3">{formatDisplayDate(batch.expiry_date)}</td>
+                      <td className="px-3 py-3 font-semibold">{formatUnitCount(batch.remaining_quantity || 0, medicine.unitLabel || "unit")}</td>
+                      <td className="px-3 py-3">{formatUnitCount(batch.received_quantity || 0, medicine.unitLabel || "unit")}</td>
+                      <td className="px-3 py-3">{batch.supplier_name || "—"}</td>
+                      <td className="px-3 py-3">{batch.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+              No batch records. Receive stock through Inventory Management.
+            </p>
+          )}
         </section>
 
         <section className="rounded-[20px] border border-white/90 bg-white/95 p-5 ring-1 ring-teal-100/60 shadow-[0_12px_28px_-20px_rgba(15,23,42,0.16)] sm:p-6">

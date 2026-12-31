@@ -379,11 +379,7 @@ export default function AddMedicine() {
     setSaved("");
     setError("");
 
-    if (!form.manufacturingDate || !form.expiryDate || !form.purchaseDate) {
-      setError("Manufacturing date, expiry date, and purchase date are required for all medicine types.");
-      return;
-    }
-    if (form.expiryDate <= form.manufacturingDate) {
+    if (form.expiryDate && form.manufacturingDate && form.expiryDate <= form.manufacturingDate) {
       setError("Expiry date must be after the manufacturing date.");
       return;
     }
@@ -581,7 +577,6 @@ export default function AddMedicine() {
             <FormField label="Offer percentage (%)" max="100" min="0" name="offerPercentage" onChange={updateForm} placeholder="0" step="0.01" type="number" value={form.offerPercentage} />
             <FormField label={`Selling price (₹ / ${activeUnit})`} min="0" name="sellingPrice" onChange={updateForm} placeholder="0.00" step="0.01" type="number" value={form.sellingPrice} />
             <FormField label="Manufacturing date" name="manufacturingDate" onChange={updateForm} required type="date" value={form.manufacturingDate} />
-            <FormField label="Expiry date" name="expiryDate" onChange={updateForm} required type="date" value={form.expiryDate} />
             <FormField label="Purchase date" name="purchaseDate" onChange={updateForm} required type="date" value={form.purchaseDate} />
           </div>
         </section>

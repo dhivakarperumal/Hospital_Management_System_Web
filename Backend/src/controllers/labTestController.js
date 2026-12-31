@@ -87,6 +87,46 @@ function createLabTestController(service) {
       }
     },
 
+    async hospitalPatients(request, response, next) {
+      try {
+        const result = await service.hospitalPatients(request.auth.user_id);
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async hospitalDoctors(request, response, next) {
+      try {
+        const result = await service.hospitalDoctors(request.auth.user_id);
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async createEmployeeAssignment(request, response, next) {
+      try {
+        const result = await service.createEmployeeAssignment(request.auth.user_id, request.body || {});
+        if (sendServiceResult(response, result)) return;
+        return response.status(201).json({ message: "Lab test assigned successfully.", ...result });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
+    async employeeDashboard(request, response, next) {
+      try {
+        const result = await service.employeeDashboard(request.auth.user_id);
+        if (sendServiceResult(response, result)) return;
+        return response.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+
     async superAdminAssignments(request, response, next) {
       try {
         const result = await service.superAdminAssignments(request.auth.user_id, {

@@ -11,6 +11,7 @@ export default function BloodTest() {
       sampleType="Blood"
       sectionLabel="Laboratory"
       specimenLabel="Test Name"
+      showHero
       subtitle="Track blood sample collection, lab panels, and doctor-assigned blood test requests."
       title="Blood Test"
     />

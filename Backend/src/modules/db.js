@@ -3021,6 +3021,56 @@ async function initializeDatabase(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS medicine_batches (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      medicine_id CHAR(36) NOT NULL,
+      batch_number VARCHAR(64) NOT NULL,
+      expiry_date DATE NULL,
+      manufacturing_date DATE NULL,
+      purchase_date DATE NULL,
+      supplier_name VARCHAR(191) NULL,
+      purchase_price DECIMAL(12,2) NULL,
+      received_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+      remaining_quantity INT UNSIGNED NOT NULL DEFAULT 0,
+      status ENUM('active','quarantined','closed','written_off') NOT NULL DEFAULT 'active',
+      source_type ENUM('legacy','received') NOT NULL DEFAULT 'received',
+      created_by VARCHAR(255) NOT NULL,
+      updated_by VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY medicine_batch_unique (medicine_id, batch_number),
+      KEY medicine_batch_expiry_idx (medicine_id, status, expiry_date),
+      CONSTRAINT medicine_batch_medicine_fk FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  const [legacyMedicineStock] = await pool.execute(
+    `SELECT id, code, stock_quantity, expiry_date, manufacturing_date, purchase_date, supplier_name
+     FROM medicines WHERE stock_quantity > 0`,
+  );
+  for (const medicine of legacyMedicineStock) {
+    const batchNumber = `LEGACY-${String(medicine.code || "").slice(0, 56)}`;
+    await pool.execute(
+      `INSERT IGNORE INTO medicine_batches (
+         id, medicine_id, batch_number, expiry_date, manufacturing_date, purchase_date,
+         supplier_name, received_quantity, remaining_quantity, status, source_type,
+         created_by, updated_by
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'legacy', 'system-migration', 'system-migration')`,
+      [
+        randomUUID(),
+        medicine.id,
+        batchNumber,
+        medicine.expiry_date,
+        medicine.manufacturing_date,
+        medicine.purchase_date,
+        medicine.supplier_name,
+        medicine.stock_quantity,
+        medicine.stock_quantity,
+      ],
+    );
+  }
+
   const [medicineColumns] = await pool.execute(
     `SELECT COLUMN_NAME
      FROM INFORMATION_SCHEMA.COLUMNS
@@ -3148,6 +3198,24 @@ async function initializeDatabase(pool) {
       KEY pharmacy_order_item_medicine_idx (medicine_id),
       CONSTRAINT pharmacy_order_item_order_fk FOREIGN KEY (pharmacy_order_id) REFERENCES pharmacy_orders(id) ON DELETE CASCADE,
       CONSTRAINT pharmacy_order_item_medicine_fk FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pharmacy_order_item_batches (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      pharmacy_order_item_id CHAR(36) NOT NULL,
+      batch_id CHAR(36) NOT NULL,
+      batch_number VARCHAR(64) NOT NULL,
+      expiry_date DATE NULL,
+      quantity INT UNSIGNED NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY pharmacy_order_item_batch_item_idx (pharmacy_order_item_id),
+      KEY pharmacy_order_item_batch_batch_idx (batch_id),
+      CONSTRAINT pharmacy_order_item_batch_item_fk FOREIGN KEY (pharmacy_order_item_id)
+        REFERENCES pharmacy_order_items(id) ON DELETE CASCADE,
+      CONSTRAINT pharmacy_order_item_batch_batch_fk FOREIGN KEY (batch_id)
+        REFERENCES medicine_batches(id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 

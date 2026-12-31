@@ -95,6 +95,19 @@ function createPatientDetails() {
   return { name: "", id: "", age: "", gender: "", mobile: "", bloodGroup: "" };
 }
 
+function getPatientName(patient) {
+  return [patient?.firstName, patient?.middleName, patient?.lastName].filter(Boolean).join(" ").trim()
+    || "Unnamed patient";
+}
+
+function normalizePatientGender(gender) {
+  const normalized = String(gender || "").trim().toLowerCase();
+  if (normalized === "male") return "male";
+  if (normalized === "female") return "female";
+  if (normalized === "other") return "other";
+  return "prefer_not_to_say";
+}
+
 function money(value) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(value) || 0);
 }
@@ -167,6 +180,10 @@ export default function Prescriptions() {
   const [prescriptions, setPrescriptions] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [medicineTypes, setMedicineTypes] = useState([]);
+  const [patientOptions, setPatientOptions] = useState([]);
+  const [patientsLoading, setPatientsLoading] = useState(false);
+  const [patientLoadError, setPatientLoadError] = useState("");
+  const [patientDropdownOpen, setPatientDropdownOpen] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [date, setDate] = useState(localDate);
   const [image, setImage] = useState(null);
@@ -262,6 +279,46 @@ export default function Prescriptions() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isCreating) return undefined;
+    const controller = new AbortController();
+    setPatientsLoading(true);
+    setPatientLoadError("");
+    const loadPatients = async () => {
+      try {
+        const firstResponse = await api.get("/pharmacist/patients", {
+          params: { page: 1, pageSize: 100 },
+          signal: controller.signal,
+        });
+        const firstPatients = firstResponse.data?.patients;
+        const totalPages = Number(firstResponse.data?.pagination?.totalPages || 1);
+        if (!Array.isArray(firstPatients)) throw new TypeError("Patient list response is invalid.");
+        const remainingResponses = await Promise.all(
+          Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) => api.get("/pharmacist/patients", {
+            params: { page: index + 2, pageSize: 100 },
+            signal: controller.signal,
+          })),
+        );
+        const rows = [
+          ...firstPatients,
+          ...remainingResponses.flatMap(({ data }) => {
+            if (!Array.isArray(data?.patients)) throw new TypeError("Patient list response is invalid.");
+            return data.patients;
+          }),
+        ];
+        if (!controller.signal.aborted) setPatientOptions(rows);
+      } catch (requestError) {
+        if (controller.signal.aborted) return;
+        setPatientOptions([]);
+        setPatientLoadError(requestError.response?.data?.message || "Could not load added patients.");
+      } finally {
+        if (!controller.signal.aborted) setPatientsLoading(false);
+      }
+    };
+    loadPatients();
+    return () => controller.abort();
+  }, [isCreating]);
+
   const updateRow = (key, update) => {
     setMedicineRows((rows) => rows.map((row) => {
       if (row.key !== key) return row;
@@ -280,6 +337,19 @@ export default function Prescriptions() {
 
   const updatePatient = (field, value) => {
     setPatient((current) => ({ ...current, [field]: value }));
+    setError("");
+  };
+
+  const selectPatient = (selectedPatient) => {
+    setPatient({
+      name: getPatientName(selectedPatient),
+      id: selectedPatient.patientId || "",
+      age: selectedPatient.age !== null && selectedPatient.age !== undefined ? String(selectedPatient.age) : "",
+      gender: normalizePatientGender(selectedPatient.gender),
+      mobile: selectedPatient.mobileNumber || "",
+      bloodGroup: selectedPatient.bloodGroup || "Unknown",
+    });
+    setPatientDropdownOpen(false);
     setError("");
   };
 
@@ -308,6 +378,16 @@ export default function Prescriptions() {
     setMedicineRows([createMedicineRow()]);
     setError("");
   };
+
+  const filteredPatientOptions = useMemo(() => {
+    const query = String(patient.name || "").trim().toLowerCase();
+    if (!query) return patientOptions;
+    return patientOptions.filter((option) => [
+      getPatientName(option),
+      option.patientId,
+      option.mobileNumber,
+    ].some((value) => String(value || "").toLowerCase().includes(query)));
+  }, [patient.name, patientOptions]);
 
   const prefillFromDoctorPrescription = (prescription) => {
     setDate(String(prescription.date || localDate()).slice(0, 10));
@@ -697,7 +777,56 @@ export default function Prescriptions() {
                 </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <Field label="Patient name" onChange={(event) => updatePatient("name", event.target.value)} placeholder="Enter patient's full name" required value={patient.name} />
+                <label className="relative block text-xs font-semibold text-[#082B59]">
+                  Patient name<span className="ml-1 text-[#00877F]">*</span>
+                  <input
+                    autoComplete="off"
+                    className={`${inputBase} border-slate-200/90 bg-white/95 text-slate-800 placeholder:text-slate-400 hover:border-[#00877F]/50`}
+                    onBlur={() => window.setTimeout(() => setPatientDropdownOpen(false), 120)}
+                    onChange={(event) => {
+                      updatePatient("name", event.target.value);
+                      setPatientDropdownOpen(true);
+                    }}
+                    onFocus={() => setPatientDropdownOpen(true)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setPatientDropdownOpen(false);
+                    }}
+                    placeholder="Select or enter patient's full name"
+                    required
+                    value={patient.name}
+                  />
+                  {patientDropdownOpen && (
+                    <div className="absolute left-0 right-0 top-[4.35rem] z-30 max-h-56 overflow-y-auto rounded-xl border border-[#00877F]/25 bg-white p-1.5 shadow-[0_12px_32px_-12px_rgba(8,43,89,0.35)]">
+                      {patientsLoading ? (
+                        <p className="px-3 py-2 text-xs text-slate-500">Loading added patients...</p>
+                      ) : patientLoadError ? (
+                        <p className="px-3 py-2 text-xs text-rose-600">{patientLoadError}</p>
+                      ) : filteredPatientOptions.length ? (
+                        filteredPatientOptions.map((option) => (
+                          <button
+                            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-[#effaf8]"
+                            key={option.id}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => selectPatient(option)}
+                            type="button"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate text-xs font-bold text-[#082B59]">{getPatientName(option)}</span>
+                              <span className="block truncate text-[10px] text-slate-500">
+                                {option.patientId || "No patient ID"}{option.mobileNumber ? ` · ${option.mobileNumber}` : ""}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] font-bold text-[#00877F]">
+                              {option.patientId || "—"}
+                            </span>
+                          </button>
+                        ))
+                      ) : (
+                        <p className="px-3 py-2 text-xs text-slate-500">No added patient matches this name.</p>
+                      )}
+                    </div>
+                  )}
+                </label>
                 <Field label="Patient ID" onChange={(event) => updatePatient("id", event.target.value)} placeholder="Enter patient ID" required value={patient.id} />
                 <Field label="Age (years)" max="150" min="0" onChange={(event) => updatePatient("age", event.target.value)} placeholder="Enter age in years" required step="1" type="number" value={patient.age} />
                 <SelectField label="Gender" onChange={(event) => updatePatient("gender", event.target.value)} required value={patient.gender}>
@@ -763,6 +892,9 @@ export default function Prescriptions() {
                       <Field label="Generic name" placeholder="Filled when a medicine is selected" readOnly value={selectedMedicine?.genericName || ""} />
                       <Field label="Medicine type" placeholder="Filled when a medicine is selected" readOnly value={selectedMedicine?.medicineType || ""} />
                       <Field label="Category" placeholder="Filled when a medicine is selected" readOnly value={selectedMedicine?.category || ""} />
+                      <Field label={`Dose qty (${selectedMedicine?.unitLabel || "unit"})`} min="1" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} placeholder="Qty per dose" required step="1" type="number" value={row.tabletsPerDose} />
+                      <Field label={`Price per ${selectedMedicine?.unitLabel || "unit"} (₹)`} min="0.01" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} placeholder="Auto-filled from medicine selling price" required type="number" value={row.pricePerTablet} />
+                      <Field label="Route of administration" onChange={(event) => updateRow(row.key, { route: event.target.value })} placeholder="e.g. Oral" value={row.route} />
                       <Field
                         label={`Units per day (${selectedMedicine?.unitLabel || "unit"}/day)`}
                         onChange={(event) => updateRow(row.key, { dosage: event.target.value })}
@@ -790,9 +922,6 @@ export default function Prescriptions() {
                         type="number"
                         value={row.quantity}
                       />
-                      <Field label={`Dose qty (${selectedMedicine?.unitLabel || "unit"})`} min="1" onChange={(event) => updateRow(row.key, { tabletsPerDose: event.target.value })} placeholder="Qty per dose" required step="1" type="number" value={row.tabletsPerDose} />
-                      <Field label={`Price per ${selectedMedicine?.unitLabel || "unit"} (₹)`} min="0.01" onChange={(event) => updateRow(row.key, { pricePerTablet: event.target.value })} placeholder="Auto-filled from medicine selling price" required type="number" value={row.pricePerTablet} />
-                      <Field label="Route of administration" onChange={(event) => updateRow(row.key, { route: event.target.value })} placeholder="e.g. Oral" value={row.route} />
                       <Field label="Timing" onChange={(event) => updateRow(row.key, { timing: event.target.value })} placeholder="e.g. After meals" value={row.timing} />
                     </div>
                     {selectedMedicine && (

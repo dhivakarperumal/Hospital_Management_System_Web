@@ -24,31 +24,37 @@ export function createDiagnosticDetails(item) {
     ecgType: testName || "12-Lead ECG",
     acquisitionQuality: "Adequate",
     studyReference: "",
+    diagnosticTiming: item?.diagnosticTiming || "",
   };
 }
 
 export function createDiagnosticPaymentDetails(item) {
+  const fee = item?.reportAmount ?? item?.testFee ?? "";
   return {
-    reportAmount: item?.reportAmount != null ? String(item.reportAmount) : "",
-    amountPaid: item?.amountPaid != null ? String(item.amountPaid) : "",
+    reportAmount: fee === "" || fee === null || fee === undefined ? "" : String(fee),
+    amountPaid: item?.amountPaid != null ? String(item.amountPaid) : (fee === "" ? "" : String(fee)),
     paymentMethod: item?.paymentMethod || "Cash",
     paymentReference: item?.paymentReference || "",
   };
 }
 
 export function formatDiagnosticDetails(kind, details) {
+  const timingLabel = kind === "scan" ? "Scan timing" : kind === "xray" ? "X-Ray timing" : kind === "ecg" ? "ECG timing" : "";
   const rows = {
     scan: [
+      [timingLabel, details.diagnosticTiming],
       ["Modality", details.modality === "Other" ? details.otherModality : details.modality],
       ["Body region", details.bodyRegion],
       ["Study / PACS reference", details.studyReference],
     ],
     xray: [
+      [timingLabel, details.diagnosticTiming],
       ["Body region", details.bodyRegion],
       ["View / projection", details.projection],
       ["Study / PACS reference", details.studyReference],
     ],
     ecg: [
+      [timingLabel, details.diagnosticTiming],
       ["ECG type", details.ecgType],
       ["Acquisition quality", details.acquisitionQuality],
       ["Tracing reference", details.studyReference],
@@ -81,6 +87,7 @@ export function parseDiagnosticSummary(summary) {
     ecgType: values["ECG type"] || "",
     acquisitionQuality: values["Acquisition quality"] || "",
     studyReference: values["Study / PACS reference"] || values["Tracing reference"] || "",
+    diagnosticTiming: values["Scan timing"] || values["X-Ray timing"] || values["ECG timing"] || "",
     additionalSummary: lines.length ? summaryBlocks.join("\n\n").trim() : text.trim(),
   };
 }

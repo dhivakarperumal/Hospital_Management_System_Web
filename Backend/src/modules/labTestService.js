@@ -179,9 +179,10 @@ function createLabTestService(pool, labCodeSettingsService = null) {
     const [rows] = await executor.execute(
       `SELECT e.id AS employee_id, e.employee_code, e.first_name, e.last_name,
               e.designation, e.department, u.id AS user_db_id, u.user_id,
-              u.hospital_id, u.username
+             u.hospital_id, u.username, h.hospital_uuid
        FROM users u
        INNER JOIN hospital_employees e ON e.user_id = u.id
+       LEFT JOIN hospital_branches h ON h.id = u.hospital_id
        WHERE u.user_id = ? AND u.status = 'active'
          AND e.account_status = 'active' AND LOWER(e.employment_status) = 'active'
          AND e.deleted_at IS NULL AND ${LAB_EMPLOYEE_CONDITION}
@@ -294,6 +295,26 @@ function createLabTestService(pool, labCodeSettingsService = null) {
       return reports[0] ? { report: reports[0], role: "doctor" } : null;
     }
 
+    const [actorRows] = await executor.execute(
+      "SELECT id, hospital_id, LOWER(TRIM(role)) AS role FROM users WHERE user_id = ? LIMIT 1",
+      [actorUserId],
+    );
+    const actor = actorRows[0];
+    if (actor?.role === "admin" && actor.hospital_id) {
+      const [reports] = await executor.execute(
+        `SELECT COALESCE(sr.report_id, sr.id) AS id, sr.report_file,
+                sr.report_result_summary AS result_summary, sr.result_date,
+                sr.report_uploaded_at AS uploaded_at, sr.doctor_review_status, sr.doctor_comments,
+                p.patient_uuid, p.patient_code, p.first_name, p.last_name
+         FROM lab_sample_records sr
+         INNER JOIN patients p ON p.patient_uuid = sr.patient_uuid AND p.hospital_id = sr.hospital_id
+         WHERE sr.id = ? AND sr.hospital_id = ? AND sr.report_file IS NOT NULL
+         LIMIT 1`,
+        [itemId, actor.hospital_id],
+      );
+      return reports[0] ? { report: reports[0], role: "admin" } : null;
+    }
+
     const employee = await getLabEmployee(executor, actorUserId);
     if (employee.error) return employee;
     const [reports] = await executor.execute(
@@ -311,6 +332,237 @@ function createLabTestService(pool, labCodeSettingsService = null) {
   }
 
   return {
+    async employeeDashboard(actorUserId) {
+      const employee = await getLabEmployee(pool, actorUserId);
+      if (employee.error) return employee;
+      const [catalogRows] = await pool.execute(
+        `SELECT
+           SUM(CASE WHEN test_type IN ('Blood','Urine') THEN 1 ELSE 0 END) AS laboratory_tests,
+           SUM(CASE WHEN test_type IN ('Scan','ECG','X-Ray') THEN 1 ELSE 0 END) AS diagnostic_studies
+         FROM lab_tests
+         WHERE hospital_id = ?`,
+        [employee.hospital_uuid],
+      );
+      const [[pendingRow]] = await pool.execute(
+        `SELECT COUNT(*) AS total
+         FROM lab_sample_records
+         WHERE hospital_id = ? AND lab_employee_id = ?
+           AND status IN ('Assigned','Accepted','Sample Collected','Processing')`,
+        [employee.hospital_id, employee.employee_id],
+      );
+      const [[reportRow]] = await pool.execute(
+        `SELECT COUNT(*) AS total
+         FROM lab_sample_records
+         WHERE hospital_id = ? AND lab_employee_id = ?
+           AND report_file IS NOT NULL`,
+        [employee.hospital_id, employee.employee_id],
+      );
+      return {
+        laboratoryTests: Number(catalogRows[0]?.laboratory_tests || 0),
+        diagnosticStudies: Number(catalogRows[0]?.diagnostic_studies || 0),
+        pendingSamples: Number(pendingRow?.total || 0),
+        reportsCompleted: Number(reportRow?.total || 0),
+      };
+    },
+
+    async hospitalPatients(actorUserId) {
+      const employee = await getLabEmployee(pool, actorUserId);
+      if (employee.error) return employee;
+      const [rows] = await pool.execute(
+        `SELECT id, patient_uuid, patient_code, first_name, last_name, patient_data
+         FROM patients
+         WHERE hospital_id = ?
+         ORDER BY first_name, last_name, patient_code
+         LIMIT 500`,
+        [employee.hospital_id],
+      );
+      const patients = rows.map((row) => {
+        let patientData = {};
+        try {
+          patientData = typeof row.patient_data === "string" ? JSON.parse(row.patient_data) : row.patient_data || {};
+        } catch {
+          patientData = {};
+        }
+        return {
+          id: Number(row.id),
+          patientUuid: row.patient_uuid,
+          patientId: row.patient_code,
+          firstName: row.first_name || patientData.firstName || "",
+          middleName: patientData.middleName || "",
+          lastName: row.last_name || patientData.lastName || "",
+          department: patientData.department || "",
+          doctorId: patientData.doctorId || "",
+          doctorName: patientData.doctorName || "",
+        };
+      });
+      return { patients };
+    },
+
+    async hospitalDoctors(actorUserId) {
+      const employee = await getLabEmployee(pool, actorUserId);
+      if (employee.error) return employee;
+      const [rows] = await pool.execute(
+        `SELECT u.user_id AS id,
+                CONCAT(e.first_name, ' ', COALESCE(e.last_name, '')) AS name,
+                e.department
+         FROM hospital_employees e
+         INNER JOIN users u ON u.id = e.user_id
+         WHERE u.hospital_id = ? AND u.status = 'active'
+           AND e.account_status = 'active' AND LOWER(e.employment_status) = 'active'
+           AND e.deleted_at IS NULL
+           AND (LOWER(TRIM(e.role)) = 'doctor' OR LOWER(TRIM(e.login_role)) = 'doctor'
+             OR LOWER(TRIM(u.role)) = 'doctor')
+         ORDER BY e.first_name, e.last_name`,
+        [employee.hospital_id],
+      );
+      return { doctors: rows.map((row) => ({ id: row.id, name: String(row.name || "").trim(), department: row.department || "" })) };
+    },
+
+    async createEmployeeAssignment(actorUserId, body = {}) {
+      const patientUuid = String(body.patientUuid || "").trim();
+      const doctorUuid = String(body.doctorUuid || "").trim();
+      const testId = String(body.testId || "").trim();
+      const sampleType = String(body.sampleType || "").trim();
+      const additionalNotes = String(body.notes || "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(patientUuid)) {
+        return { error: "Select a valid hospital patient.", status: 400 };
+      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(doctorUuid)) {
+        return { error: "Select a hospital doctor.", status: 400 };
+      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(testId)) {
+        return { error: "Select a valid test from the hospital catalog.", status: 400 };
+      }
+      if (!TEST_TYPES.has(sampleType)) {
+        return { error: "Select a valid lab test category.", status: 400 };
+      }
+      if (additionalNotes.length > 3000) {
+        return { error: "Clinical notes must be 3,000 characters or fewer.", status: 400 };
+      }
+
+      const connection = await pool.getConnection();
+      let transactionStarted = false;
+      try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const employee = await getLabEmployee(connection, actorUserId);
+        if (employee.error) {
+          await connection.rollback();
+          transactionStarted = false;
+          return employee;
+        }
+        const [patients] = await connection.execute(
+          `SELECT patient_uuid, patient_code, first_name, last_name
+           FROM patients
+           WHERE patient_uuid = ? AND hospital_id = ? LIMIT 1 FOR UPDATE`,
+          [patientUuid, employee.hospital_id],
+        );
+        if (!patients[0]) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Selected patient does not belong to your hospital.", status: 404 };
+        }
+        const [doctors] = await connection.execute(
+          `SELECT u.user_id, e.employee_code,
+                  COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name, e.last_name)), ''), u.username) AS doctor_name
+           FROM users u
+           INNER JOIN hospital_employees e ON e.user_id = u.id
+           WHERE u.user_id = ? AND u.hospital_id = ? AND u.status = 'active'
+             AND e.account_status = 'active' AND LOWER(e.employment_status) = 'active'
+             AND e.deleted_at IS NULL
+             AND (LOWER(TRIM(e.role)) = 'doctor' OR LOWER(TRIM(e.login_role)) = 'doctor'
+               OR LOWER(TRIM(u.role)) = 'doctor')
+           LIMIT 1`,
+          [doctorUuid, employee.hospital_id],
+        );
+        if (!doctors[0]) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Selected doctor is not active in your hospital.", status: 400 };
+        }
+        const [catalogTests] = await connection.execute(
+          `SELECT t.id, t.test_name, t.test_type
+           FROM lab_tests t
+           INNER JOIN hospital_branches h ON h.hospital_uuid = t.hospital_id
+           WHERE t.id = ? AND h.id = ? AND t.test_type = ? LIMIT 1`,
+          [testId, employee.hospital_id, sampleType],
+        );
+        if (!catalogTests[0]) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Selected test is not available in this hospital catalog.", status: 400 };
+        }
+        const [[hospital]] = await connection.execute(
+          `SELECT h.hospital_uuid, h.shop_name AS hospital_name,
+                  owner.user_id AS admin_uuid, owner.username AS admin_name
+           FROM hospital_branches h
+           LEFT JOIN users owner ON owner.id = h.owner_user_id
+           WHERE h.id = ? LIMIT 1`,
+          [employee.hospital_id],
+        );
+        const assignedAt = nowDateTime();
+        const [insertResult] = await connection.execute(
+          `INSERT INTO lab_sample_records (
+            sample_uuid, assignment_group_uuid, hospital_id, hospital_uuid, hospital_name, admin_uuid, admin_name,
+            lab_technician_uuid, lab_technician_name, lab_employee_id,
+            patient_uuid, patient_code, patient_name, doctor_uuid, doctor_code, doctor_name,
+            test_category, test_name, lab_test_uuid, department_name, required_date, additional_notes,
+            assigned_by, assigned_at, assignment_item_created_at, assignment_item_updated_at,
+            assignment_priority, assignment_instructions,
+            assignment_status, status, created_by, updated_by
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Normal', ?, 'Assigned', 'Assigned', ?, ?)`,
+          [
+            randomUUID(),
+            randomUUID(),
+            employee.hospital_id,
+            hospital?.hospital_uuid || employee.hospital_uuid,
+            hospital?.hospital_name || "Hospital",
+            hospital?.admin_uuid || null,
+            hospital?.admin_name || null,
+            employee.user_id,
+            [employee.first_name, employee.last_name].filter(Boolean).join(" ").trim() || employee.username,
+            employee.employee_id,
+            patients[0].patient_uuid,
+            patients[0].patient_code || null,
+            [patients[0].first_name, patients[0].last_name].filter(Boolean).join(" ").trim(),
+            doctors[0].user_id,
+            doctors[0].employee_code || doctors[0].user_id,
+            doctors[0].doctor_name,
+            sampleType,
+            catalogTests[0].test_name,
+            catalogTests[0].id,
+            employee.department || employee.designation || "Laboratory",
+            assignedAt.slice(0, 10),
+            additionalNotes || null,
+            actorUserId,
+            assignedAt,
+            assignedAt,
+            assignedAt,
+            additionalNotes || null,
+            actorUserId,
+            actorUserId,
+          ],
+        );
+        const itemId = Number(insertResult.insertId);
+        await writeHistory(connection, {
+          hospitalId: employee.hospital_id,
+          itemId,
+          userId: actorUserId,
+          role: "lab technician",
+          employeeId: employee.employee_id,
+          remarks: "Lab test added by lab technician.",
+        });
+        await connection.commit();
+        transactionStarted = false;
+        return { itemId, testName: catalogTests[0].test_name, status: "Assigned" };
+      } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
     async tests(actorUserId, testTypeValue) {
       const doctor = await getDoctor(pool, actorUserId);
       if (doctor.error) return doctor;
@@ -637,8 +889,23 @@ function createLabTestService(pool, labCodeSettingsService = null) {
     },
 
     async employeeAssignments(actorUserId, filters = {}) {
-      const employee = await getLabEmployee(pool, actorUserId);
-      if (employee.error) return employee;
+      const [actorRows] = await pool.execute(
+        `SELECT u.id, u.hospital_id, LOWER(TRIM(u.role)) AS role
+         FROM users u WHERE u.user_id = ? LIMIT 1`,
+        [actorUserId],
+      );
+      const actor = actorRows[0];
+      const isAdmin = actor?.role === "admin";
+      let hospitalId = actor?.hospital_id;
+      let employeeId = null;
+      if (isAdmin) {
+        if (!hospitalId) return { error: "Your account is not associated with a hospital.", status: 403 };
+      } else {
+        const employee = await getLabEmployee(pool, actorUserId);
+        if (employee.error) return employee;
+        hospitalId = employee.hospital_id;
+        employeeId = employee.employee_id;
+      }
       const query = String(filters.q || "").trim();
       const status = String(filters.status || "").trim();
       const sampleType = String(filters.sampleType || "").trim();
@@ -650,8 +917,12 @@ function createLabTestService(pool, labCodeSettingsService = null) {
           !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
         return { error: "Page must be positive and page size must be between 1 and 100.", status: 400 };
       }
-      const clauses = ["i.hospital_id = ?", "i.lab_employee_id = ?"];
-      const values = [employee.hospital_id, employee.employee_id];
+      const clauses = ["i.hospital_id = ?"];
+      const values = [hospitalId];
+      if (employeeId) {
+        clauses.push("i.lab_employee_id = ?");
+        values.push(employeeId);
+      }
       if (status) {
         clauses.push("i.status = ?");
         values.push(status);
@@ -721,11 +992,13 @@ function createLabTestService(pool, labCodeSettingsService = null) {
                 IF(i.container_id IS NOT NULL, i.received_by_mobile, NULL) AS receivedByMobile,
                 i.hospital_uuid AS hospitalUuid, i.hospital_name AS hospitalName,
                 i.admin_uuid AS adminUuid, i.admin_name AS adminName,
-                i.lab_technician_uuid AS labTechnicianUuid, i.lab_technician_name AS labTechnicianName
+                       i.lab_technician_uuid AS labTechnicianUuid, i.lab_technician_name AS labTechnicianName,
+                       te.employee_code AS labTechnicianId
          FROM lab_sample_records i
          INNER JOIN patients p ON p.patient_uuid = i.patient_uuid AND p.hospital_id = i.hospital_id
          INNER JOIN users du ON BINARY du.user_id = BINARY i.doctor_uuid
          LEFT JOIN hospital_employees de ON de.user_id = du.id AND de.deleted_at IS NULL
+         LEFT JOIN hospital_employees te ON te.id = i.lab_employee_id AND te.deleted_at IS NULL
          LEFT JOIN hospital_branches price_hospital ON price_hospital.id = i.hospital_id
          LEFT JOIN lab_tests dynamic_test
            ON dynamic_test.id = i.lab_test_uuid
@@ -1663,7 +1936,14 @@ function createLabTestService(pool, labCodeSettingsService = null) {
            WHERE id = ? AND hospital_id = ? LIMIT 1 FOR UPDATE`,
           [itemId, employee.hospital_id],
         );
-        if (!samples[0]?.container_id) {
+        const sample = samples[0];
+        if (!sample) {
+          await connection.rollback();
+          transactionStarted = false;
+          return { error: "Lab assignment not found.", status: 404 };
+        }
+        const isDiagnostic = isDiagnosticSampleType(sample.test_category);
+        if (!isDiagnostic && !sample.container_id) {
           await connection.rollback();
           transactionStarted = false;
           return { error: "No sample record found for this test.", status: 404 };

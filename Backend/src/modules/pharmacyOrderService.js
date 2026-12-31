@@ -277,40 +277,67 @@ function createPharmacyOrderService(pool, codeSettingsService = null) {
           "SELECT medicine_id, medicine_name, quantity FROM pharmacy_order_items WHERE pharmacy_order_id = ?",
           [orderId],
         );
-        const quantitiesByMedicine = new Map();
         for (const item of items) {
           if (!item.medicine_id) {
             const error = new Error(`Medicine ${item.medicine_name} is no longer in the catalogue.`);
             error.status = 409;
             throw error;
           }
-          quantitiesByMedicine.set(
-            item.medicine_id,
-            (quantitiesByMedicine.get(item.medicine_id) || 0) + Number(item.quantity),
-          );
         }
-        for (const medicineId of [...quantitiesByMedicine.keys()].sort()) {
+        for (const item of items) {
           const [medicines] = await connection.execute(
-            "SELECT name, status, stock_quantity FROM medicines WHERE id = ? FOR UPDATE",
-            [medicineId],
+            "SELECT name, status FROM medicines WHERE id = ? FOR UPDATE",
+            [item.medicine_id],
           );
           const medicine = medicines[0];
-          const quantity = quantitiesByMedicine.get(medicineId);
           if (!medicine || medicine.status !== "active") {
             const error = new Error("A billed medicine is no longer active in the catalogue.");
             error.status = 409;
             throw error;
           }
-          if (Number(medicine.stock_quantity) < quantity) {
-            const error = new Error(`Insufficient stock for ${medicine.name}. Available: ${medicine.stock_quantity}; required: ${quantity}.`);
+          const required = Number(item.quantity);
+          const [batches] = await connection.execute(
+            `SELECT id, batch_number, expiry_date, remaining_quantity
+             FROM medicine_batches
+             WHERE medicine_id = ? AND status = 'active'
+               AND remaining_quantity > 0 AND expiry_date IS NOT NULL
+               AND expiry_date >= CURDATE()
+             ORDER BY expiry_date, created_at FOR UPDATE`,
+            [item.medicine_id],
+          );
+          const available = batches.reduce((sum, batch) => sum + Number(batch.remaining_quantity || 0), 0);
+          if (available < required) {
+            const error = new Error(`Insufficient valid batch stock for ${medicine.name}. Available: ${available}; required: ${required}.`);
             error.status = 409;
             throw error;
           }
-        }
-        for (const [medicineId, quantity] of quantitiesByMedicine) {
+          let remaining = required;
+          for (const batch of batches) {
+            if (remaining <= 0) break;
+            const batchQuantity = Number(batch.remaining_quantity || 0);
+            const allocated = Math.min(remaining, batchQuantity);
+            await connection.execute(
+              "UPDATE medicine_batches SET remaining_quantity = remaining_quantity - ?, updated_by = ? WHERE id = ?",
+              [allocated, actorUserId, batch.id],
+            );
+            await connection.execute(
+              `INSERT INTO pharmacy_order_item_batches (
+                 id, pharmacy_order_item_id, batch_id, batch_number, expiry_date, quantity
+               ) VALUES (?, ?, ?, ?, ?, ?)`,
+              [
+                randomUUID(),
+                item.id,
+                batch.id,
+                batch.batch_number,
+                batch.expiry_date,
+                allocated,
+              ],
+            );
+            remaining -= allocated;
+          }
           await connection.execute(
             "UPDATE medicines SET stock_quantity = stock_quantity - ?, updated_by = ? WHERE id = ?",
-            [quantity, actorUserId, medicineId],
+            [required, actorUserId, item.medicine_id],
           );
         }
 

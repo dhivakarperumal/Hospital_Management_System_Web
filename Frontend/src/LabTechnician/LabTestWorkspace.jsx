@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   CheckCircle2,
@@ -23,6 +23,7 @@ import FormModal from "../Pharmacist/FormModal";
 import {
   CollectSampleModal,
   HandoverReportModal,
+  LabPaymentModal,
 } from "./LabWorkflowModals";
 import {
   createDiagnosticDetails,
@@ -118,10 +119,15 @@ export default function LabTestWorkspace({
   codeLabel = "Test ID",
   specimenLabel = "Test Name",
   sampleType = "",
+  showHero = false,
 }) {
   const [doctorRequests, setDoctorRequests] = useState([]);
-  const [localRecords, setLocalRecords] = useState([]);
   const [backendTests, setBackendTests] = useState([]);
+  const [hospitalPatients, setHospitalPatients] = useState([]);
+  const [hospitalDoctors, setHospitalDoctors] = useState([]);
+  const [selectedPatientId, setSelectedPatientId] = useState("");
+  const [selectedDoctorId, setSelectedDoctorId] = useState("");
+  const [hospitalOptionsError, setHospitalOptionsError] = useState("");
   const [catalogTypeLoaded, setCatalogTypeLoaded] = useState("");
   const [catalogError, setCatalogError] = useState(null);
   const [loadingRequests, setLoadingRequests] = useState(Boolean(sampleType));
@@ -130,10 +136,13 @@ export default function LabTestWorkspace({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [savingManualRecord, setSavingManualRecord] = useState(false);
   const [viewingRecord, setViewingRecord] = useState(null);
   const [collectingRecord, setCollectingRecord] = useState(null);
   const [handoverRecord, setHandoverRecord] = useState(null);
   const [uploadingRecord, setUploadingRecord] = useState(null);
+  const [paymentGate, setPaymentGate] = useState(null);
+  const paymentSubmittedRef = useRef(false);
   const [reportFile, setReportFile] = useState(null);
   const [reportSummary, setReportSummary] = useState("");
   const [diagnosticDetails, setDiagnosticDetails] = useState(createDiagnosticDetails(null));
@@ -196,6 +205,29 @@ export default function LabTestWorkspace({
       });
     return () => controller.abort();
   }, [sampleType]);
+
+  useEffect(() => {
+    if (!isAddOpen) return undefined;
+    const controller = new AbortController();
+    Promise.all([
+      api.get("/lab-tests/hospital/patients", { signal: controller.signal }),
+      api.get("/lab-tests/hospital/doctors", { signal: controller.signal }),
+    ])
+      .then(([patientResponse, doctorResponse]) => {
+        if (!Array.isArray(patientResponse.data?.patients) || !Array.isArray(doctorResponse.data?.doctors)) {
+          throw new TypeError("Hospital patient/doctor response is invalid.");
+        }
+        setHospitalPatients(patientResponse.data.patients);
+        setHospitalDoctors(doctorResponse.data.doctors);
+        setHospitalOptionsError("");
+      })
+      .catch((requestError) => {
+        if (controller.signal.aborted) return;
+        console.error("Could not load hospital patient/doctor options:", requestError);
+        setHospitalOptionsError(requestError.response?.data?.message || "Could not load hospital patients and doctors.");
+      });
+    return () => controller.abort();
+  }, [isAddOpen]);
 
   useEffect(() => {
     if (!sampleType) return undefined;
@@ -293,6 +325,7 @@ export default function LabTestWorkspace({
           .map((item) => item.requestedAt)
           .find(Boolean) || first.requestedAt,
         groupedTests: items.map((item) => ({
+          itemId: item.itemId,
           code: item.code,
           name: item.parameter,
           reportId: item.reportId,
@@ -330,8 +363,8 @@ export default function LabTestWorkspace({
   }, [doctorRequests, sampleType]);
 
   const records = useMemo(
-    () => [...groupedDoctorRequests, ...localRecords],
-    [groupedDoctorRequests, localRecords],
+    () => groupedDoctorRequests,
+    [groupedDoctorRequests],
   );
 
   const filteredRecords = useMemo(() => {
@@ -371,6 +404,8 @@ export default function LabTestWorkspace({
   const lastRecord = Math.min(safePage * pageSize, filteredRecords.length);
 
   const openAddModal = () => {
+    setSelectedPatientId("");
+    setSelectedDoctorId("");
     setForm({
       patientId: "",
       patientName: "",
@@ -382,43 +417,125 @@ export default function LabTestWorkspace({
     setIsAddOpen(true);
   };
 
-  const handleCreateDraft = (event) => {
-    event.preventDefault();
-    if (!selectedCatalogTest) {
-      toast.error("Select a test from the backend catalog.");
+  const chooseHospitalPatient = (patientId) => {
+    setSelectedPatientId(patientId);
+    const patient = hospitalPatients.find((option) => String(option.id) === patientId);
+    if (!patient) {
+      setSelectedDoctorId("");
+      setForm((current) => ({
+        ...current,
+        patientId: "",
+        patientName: "",
+        doctorId: "",
+        doctorName: "",
+      }));
       return;
     }
-    const nextNumber = String(localRecords.length + 1).padStart(4, "0");
-    const prefix = title.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "LAB";
-    const nextRecord = {
-      id: `local-${Date.now()}`,
-      code: `${prefix}-${nextNumber}`,
-      patientName: form.patientName.trim(),
-      patientId: form.patientId.trim() || "—",
-      doctorId: form.doctorId.trim() || "—",
-      doctorName: form.doctorName.trim() || "—",
-      sampleType,
-      parameter: selectedCatalogTest.testName,
-      testCode: selectedCatalogTest.testCode,
-      shortForm: selectedCatalogTest.shortForm,
-      serialNumber: selectedCatalogTest.serialNumber,
-      notes: form.notes.trim(),
-      status: "pending",
-      requestedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
-      source: "manual",
-    };
-    setLocalRecords((current) => [nextRecord, ...current]);
-    setIsAddOpen(false);
-    setCurrentPage(1);
+    const patientName = [patient.firstName, patient.middleName, patient.lastName]
+      .filter(Boolean)
+      .join(" ");
+    const doctor = hospitalDoctors.find(
+      (option) => String(option.id) === String(patient.doctorId || ""),
+    );
+    setSelectedDoctorId(doctor ? String(doctor.id) : "");
+    setForm((current) => ({
+      ...current,
+      patientId: patient.patientId || patient.patientUuid || "",
+      patientName,
+      doctorId: doctor?.id || patient.doctorId || "",
+      doctorName: doctor?.name || patient.doctorName || "",
+    }));
   };
 
-  const openReportUpload = (record) => {
+  const chooseHospitalDoctor = (doctorId) => {
+    setSelectedDoctorId(doctorId);
+    const doctor = hospitalDoctors.find((option) => String(option.id) === doctorId);
+    setForm((current) => ({
+      ...current,
+      doctorId: doctor?.id || "",
+      doctorName: doctor?.name || "",
+    }));
+  };
+
+  const handleCreateDraft = async (event) => {
+    event.preventDefault();
+    const selectedPatient = hospitalPatients.find((patient) => String(patient.id) === selectedPatientId);
+    if (!selectedPatient || !selectedDoctorId || !selectedCatalogTest) {
+      toast.error("Select a patient, doctor, and test before saving.");
+      return;
+    }
+    setSavingManualRecord(true);
+    try {
+      await api.post("/lab-tests/employee/manual-assignment", {
+        patientUuid: selectedPatient.patientUuid,
+        doctorUuid: selectedDoctorId,
+        testId: selectedCatalogTest.id,
+        sampleType,
+        notes: form.notes.trim(),
+      });
+      toast.success("Lab test added to the assigned work queue.");
+      setIsAddOpen(false);
+      setLoadingRequests(true);
+      setRefreshTick((tick) => tick + 1);
+      setCurrentPage(1);
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || "Could not add the lab test.");
+    } finally {
+      setSavingManualRecord(false);
+    }
+  };
+
+  const openReportUpload = (record, paymentApproved = false) => {
+    if (!diagnosticKind && !paymentApproved) {
+      const itemIds = record.itemIds?.length ? record.itemIds : [record.itemId];
+      const unpaidItems = itemIds.map((itemId, index) => {
+        const groupedTest = record.groupedTests?.[index];
+        return {
+          id: itemId,
+          testName: groupedTest?.name || record.parameter,
+          containerId: groupedTest?.containerId || record.containerId,
+          reportAmount: groupedTest ? groupedTest.reportAmount : record.reportAmount,
+          paymentStatus: groupedTest ? groupedTest.paymentStatus : record.paymentStatus,
+          amountPaid: groupedTest ? groupedTest.amountPaid : record.amountPaid,
+        };
+      }).filter((item) => item.paymentStatus !== "Paid");
+      if (unpaidItems.length) {
+        setPaymentGate({ record, unpaidItems, index: 0 });
+        return;
+      }
+    }
     setUploadingRecord(record);
     setReportFile(null);
     setReportSummary("");
-    setDiagnosticDetails(createDiagnosticDetails(record));
+    const details = createDiagnosticDetails(record);
+    setDiagnosticDetails({
+      ...details,
+      diagnosticTiming: diagnosticKind
+        ? (details.diagnosticTiming || nowLocalInput())
+        : details.diagnosticTiming,
+    });
     setDiagnosticPayment(createDiagnosticPaymentDetails(record));
     setResultDate(nowLocalInput());
+  };
+
+  const paymentGateSaved = (sampleRecord) => {
+    if (!paymentGate) return;
+    paymentSubmittedRef.current = true;
+    const paid = sampleRecord?.paymentStatus === "Paid";
+    if (!paid) {
+      setPaymentGate((current) => current ? { ...current } : current);
+      return;
+    }
+    const nextIndex = paymentGate.index + 1;
+    if (nextIndex < paymentGate.unpaidItems.length) {
+      setPaymentGate({ ...paymentGate, index: nextIndex });
+      return;
+    }
+    const record = paymentGate.record;
+    setPaymentGate(null);
+    setLoadingRequests(true);
+    setRefreshTick((tick) => tick + 1);
+    openReportUpload(record, true);
   };
 
   const updateDiagnosticStatus = async (record, status) => {
@@ -574,6 +691,21 @@ export default function LabTestWorkspace({
 
   return (
     <div className="animate-in fade-in space-y-5">
+      {showHero && (
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#08243e] via-[#0b4961] to-[#00877f] px-6 py-7 text-white shadow-xl shadow-teal-950/10">
+          <div className="absolute -right-12 -top-16 h-44 w-44 rounded-full border border-white/10 bg-white/5" />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/70">{sectionLabel} workspace</p>
+              <h1 className="mt-2 text-2xl font-black sm:text-3xl">{title}</h1>
+              <p className="mt-2 max-w-2xl text-sm text-white/75">{subtitle}</p>
+            </div>
+            <span className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-bold">
+              <Icon className="h-4 w-4" /> {sectionLabel}
+            </span>
+          </div>
+        </section>
+      )}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <GlassMetric
           icon={ClipboardList}
@@ -894,11 +1026,11 @@ export default function LabTestWorkspace({
               </button>
               <button
                 className="h-10 cursor-pointer rounded-full bg-gradient-to-r from-[#00877F] to-[#00A99D] px-6 text-xs font-bold text-white shadow-[0_8px_18px_-8px_rgba(0,135,127,0.6)] transition hover:from-[#00736C] hover:to-[#009389] disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={loadingCatalog || resolvedOptions.length === 0}
+                disabled={savingManualRecord || loadingCatalog || resolvedOptions.length === 0}
                 form="lab-record-create-form"
                 type="submit"
               >
-                Save Record
+                {savingManualRecord ? "Saving..." : "Save Record"}
               </button>
             </div>
           )}
@@ -910,44 +1042,60 @@ export default function LabTestWorkspace({
         >
           <form className="space-y-4 p-5 sm:p-6" id="lab-record-create-form" onSubmit={handleCreateDraft}>
             <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-[#082B59] sm:col-span-2">
+                Hospital Patient<span className="ml-1 text-[#00877F]">*</span>
+                <select
+                  className="mt-1.5 h-10 w-full cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm text-slate-800 outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  onChange={(event) => chooseHospitalPatient(event.target.value)}
+                  required
+                  value={selectedPatientId}
+                >
+                  <option value="">Choose a hospital patient</option>
+                  {hospitalPatients.map((patient) => (
+                    <option key={patient.id} value={patient.id}>
+                      {[patient.patientId, [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" "), patient.department].filter(Boolean).join(" · ")}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="block text-xs font-semibold text-[#082B59]">
                 Patient ID
-                <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                  onChange={(event) => setForm((current) => ({ ...current, patientId: event.target.value }))}
-                  placeholder="Enter patient ID"
-                  value={form.patientId}
-                />
+                <input readOnly className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 text-sm text-slate-700" value={form.patientId} />
               </label>
               <label className="block text-xs font-semibold text-[#082B59]">
-                Patient Name<span className="ml-1 text-[#00877F]">*</span>
-                <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                  onChange={(event) => setForm((current) => ({ ...current, patientName: event.target.value }))}
-                  placeholder="Enter patient name"
+                Patient Name
+                <input readOnly className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 text-sm text-slate-700" value={form.patientName} />
+              </label>
+              <label className="block text-xs font-semibold text-[#082B59] sm:col-span-2">
+                Referred by Doctor
+                <select
+                  className="mt-1.5 h-10 w-full cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm text-slate-800 outline-none focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
+                  onChange={(event) => chooseHospitalDoctor(event.target.value)}
                   required
-                  value={form.patientName}
-                />
+                  value={selectedDoctorId}
+                >
+                  <option value="">Choose a hospital doctor</option>
+                  {hospitalDoctors.map((doctor) => (
+                    <option key={doctor.id} value={doctor.id}>
+                      {[doctor.name, doctor.department].filter(Boolean).join(" · ")}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="block text-xs font-semibold text-[#082B59]">
-                Referred by Doctor ID
-                <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                  onChange={(event) => setForm((current) => ({ ...current, doctorId: event.target.value }))}
-                  placeholder="Doctor ID"
-                  value={form.doctorId}
-                />
+                Doctor ID
+                <input readOnly className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 text-sm text-slate-700" value={form.doctorId} />
               </label>
               <label className="block text-xs font-semibold text-[#082B59]">
                 Doctor Name
-                <input
-                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-white/95 px-3.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00877F] focus:ring-4 focus:ring-[#00A99D]/15"
-                  onChange={(event) => setForm((current) => ({ ...current, doctorName: event.target.value }))}
-                  placeholder="Doctor name"
-                  value={form.doctorName}
-                />
+                <input readOnly className="mt-1.5 h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 text-sm text-slate-700" value={form.doctorName} />
               </label>
             </div>
+            {hospitalOptionsError && (
+              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+                {hospitalOptionsError}
+              </p>
+            )}
             {loadingCatalog ? (
               <p className="rounded-xl bg-[#eaf1fa] p-3 text-xs font-medium text-[#082B59]" role="status">
                 Loading tests from your hospital catalog…
@@ -1207,6 +1355,11 @@ export default function LabTestWorkspace({
           title={uploadingRecord.parameter}
         >
           <form className="space-y-4 p-5 sm:p-6" id="lab-pdf-report-form" onSubmit={uploadPdfReport}>
+            <DiagnosticAcquisitionFields
+              details={diagnosticDetails}
+              onChange={setDiagnosticDetails}
+              sampleType={sampleType}
+            />
             <label className="block text-xs font-semibold text-[#082B59]">
               Result Date &amp; Time <span className="text-rose-500">*</span>
               <input
@@ -1228,11 +1381,6 @@ export default function LabTestWorkspace({
               />
               <span className="mt-1 block text-[10px] font-normal text-slate-400">PDF only · maximum 10 MB</span>
             </label>
-            <DiagnosticAcquisitionFields
-              details={diagnosticDetails}
-              onChange={setDiagnosticDetails}
-              sampleType={sampleType}
-            />
             {diagnosticKind && (
               <DiagnosticPaymentFields details={diagnosticPayment} onChange={setDiagnosticPayment} />
             )}
@@ -1257,6 +1405,19 @@ export default function LabTestWorkspace({
             setLoadingRequests(true);
             setRefreshTick((t) => t + 1);
           }}
+        />
+      )}
+      {paymentGate && (
+        <LabPaymentModal
+          item={paymentGate.unpaidItems[paymentGate.index]}
+          onClose={() => {
+            if (paymentSubmittedRef.current) {
+              paymentSubmittedRef.current = false;
+              return;
+            }
+            setPaymentGate(null);
+          }}
+          onSaved={paymentGateSaved}
         />
       )}
     </div>
