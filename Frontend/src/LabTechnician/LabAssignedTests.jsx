@@ -11,7 +11,7 @@ import {
 } from "./diagnosticWorkflowUtils";
 import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
 import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
-import { CollectSampleModal } from "./LabWorkflowModals";
+import { CollectSampleModal, HandoverReportModal } from "./LabWorkflowModals";
 import { CustomFilterSelect, GlassMetric, PageSizePicker } from "../Pharmacist/Medicine/CatalogueUI";
 
 const SAMPLE_TYPE_TABS = [
@@ -81,6 +81,7 @@ export default function LabAssignedTests() {
   const [rejecting, setRejecting] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
   const [collectingSample, setCollectingSample] = useState(null);
+  const [handover, setHandover] = useState(null);
   const [uploading, setUploading] = useState(null);
   const [reportFile, setReportFile] = useState(null);
   const [resultSummary, setResultSummary] = useState("");
@@ -95,9 +96,7 @@ export default function LabAssignedTests() {
     const groups = new Map();
     assignments.forEach((item) => {
       const patientKey = String(item.patientUuid || item.patientId || "").trim().toLowerCase();
-      const groupKey = patientKey
-        ? `patient:${JSON.stringify([patientKey, item.status || "Assigned"])}`
-        : `item:${item.id}`;
+      const groupKey = patientKey ? `patient:${patientKey}` : `item:${item.id}`;
       if (!groups.has(groupKey)) groups.set(groupKey, []);
       groups.get(groupKey).push(item);
     });
@@ -149,7 +148,14 @@ export default function LabAssignedTests() {
         : `${itemIds.length > 1 ? "Lab tests" : "Lab test"} ${nextStatus.toLowerCase()}.`);
       setRejecting(null);
       setRejectReason("");
-      setViewing(null);
+      setViewing((current) => current ? {
+        ...current,
+        items: current.items.map((currentItem) =>
+          itemIds.includes(currentItem.id)
+            ? { ...currentItem, status: nextStatus }
+            : currentItem,
+        ),
+      } : current);
       refresh();
     } catch (requestError) {
       if (updatedCount > 0) refresh();
@@ -210,6 +216,12 @@ export default function LabAssignedTests() {
       );
       toast.success("Lab report uploaded securely.");
       setUploading(null);
+      setViewing((current) => current ? {
+        ...current,
+        items: current.items.map((item) =>
+          item.id === uploading.id ? { ...item, status: "Report Uploaded" } : item,
+        ),
+      } : current);
       refresh();
     } catch (requestError) {
       toast.error(requestError.response?.data?.message || "Could not upload the lab report.");
@@ -269,7 +281,7 @@ export default function LabAssignedTests() {
           onClick={() => setCollectingSample(item)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-cyan-800"
         >
-          <CheckCircle2 size={12} aria-hidden="true" /> {item.itemIds?.length > 1 ? "Collect Sample for All" : "Sample Collected"}
+          <CheckCircle2 size={12} aria-hidden="true" /> {item.itemIds?.length > 1 ? "Collect Sample for All" : "Collect Sample"}
         </button>
       );
     }
@@ -292,7 +304,15 @@ export default function LabAssignedTests() {
       );
     }
     if (item.status === "Report Uploaded") {
-      return <span className="text-[10px] font-semibold text-teal-700">Report sent to doctor</span>;
+      return (
+        <button
+          type="button"
+          onClick={() => setHandover(item)}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-700 px-2.5 py-2 text-[10px] font-bold text-white hover:bg-teal-800"
+        >
+          <CheckCircle2 size={12} /> Hand Over Report
+        </button>
+      );
     }
     return <span className="superadmin-text-muted text-[10px]">No action required</span>;
   };
@@ -430,7 +450,6 @@ export default function LabAssignedTests() {
                   <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Assigned doctor</th>
                   <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Priority</th>
                   <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Assigned / due</th>
-                  <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Status</th>
                   <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Action</th>
                 </tr>
               </thead>
@@ -458,7 +477,6 @@ export default function LabAssignedTests() {
                       <p className="inline-flex items-center gap-1"><Clock3 size={11} /> {formatDate(first.assignedAt)}</p>
                       <p className="mt-1">Due {formatDate(first.dueDate)}</p>
                     </td>
-                    <td className="px-4 py-3"><StatusBadge status={first.status} /></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -489,7 +507,6 @@ export default function LabAssignedTests() {
                       <p className="text-sm font-black text-slate-900">{[first.patientFirstName, first.patientLastName].filter(Boolean).join(" ")}</p>
                       <p className="mt-1 text-[10px] text-slate-400">{first.patientId || "—"}</p>
                     </div>
-                    <StatusBadge status={first.status} />
                   </div>
                   <p className="mt-3 text-xs font-semibold text-[#00877F]">{items.length} assigned test{items.length === 1 ? "" : "s"}</p>
                   <p className="mt-1 text-[11px] text-slate-500">{[...new Set(items.map((item) => item.sampleType).filter(Boolean))].join(" · ") || "Lab test"}</p>
@@ -540,7 +557,7 @@ export default function LabAssignedTests() {
       </section>
 
       {rejecting && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
           <section role="dialog" aria-modal="true" aria-labelledby="reject-lab-title" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
@@ -660,29 +677,7 @@ export default function LabAssignedTests() {
                       <td className="px-3 py-3"><StatusBadge status={item.status} /></td>
                       <td className="max-w-[260px] whitespace-pre-wrap px-3 py-3 font-semibold text-slate-700">{item.additionalNotes || item.instructions || "—"}</td>
                       <td className="px-3 py-3">
-                        {item.status === "Assigned" ? (
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              disabled={updatingId === item.id}
-                              onClick={() => void updateStatus(item, "Accepted")}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-teal-800 disabled:opacity-50"
-                            >
-                              <CheckCircle2 size={12} /> {updatingId === item.id ? "Updating..." : "Accept"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={updatingId === item.id}
-                              onClick={() => {
-                                setRejecting(item);
-                                setRejectReason("");
-                              }}
-                              className="rounded-lg border border-rose-200 px-3 py-2 text-[10px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        ) : <span className="text-[10px] text-slate-400">No action</span>}
+                        {renderAction(item)}
                       </td>
                     </tr>
                   ))}
@@ -699,7 +694,31 @@ export default function LabAssignedTests() {
         <CollectSampleModal
           item={collectingSample}
           onClose={() => setCollectingSample(null)}
-          onSaved={refresh}
+          onSaved={() => {
+            setViewing((current) => current ? {
+              ...current,
+              items: current.items.map((item) =>
+                item.id === collectingSample.id ? { ...item, status: "Sample Collected" } : item,
+              ),
+            } : current);
+            refresh();
+          }}
+        />
+      )}
+      {handover && (
+        <HandoverReportModal
+          item={handover}
+          onClose={() => setHandover(null)}
+          onSaved={() => {
+            setViewing((current) => current ? {
+              ...current,
+              items: current.items.map((item) =>
+                item.id === handover.id ? { ...item, status: "Handed Over" } : item,
+              ),
+            } : current);
+            setHandover(null);
+            refresh();
+          }}
         />
       )}
     </div>
