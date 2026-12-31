@@ -22,6 +22,79 @@ function createMedicineService(pool, codeSettingsService = null) {
       return rows[0];
     },
 
+    async listBatches(medicineId) {
+      const values = [];
+      let where = "";
+      if (medicineId) {
+        where = " WHERE b.medicine_id = ?";
+        values.push(medicineId);
+      }
+      const [rows] = await pool.execute(
+        `SELECT b.*, m.name AS medicine_name, m.code AS medicine_code
+         FROM medicine_batches b
+         INNER JOIN medicines m ON m.id = b.medicine_id${where}
+         ORDER BY b.expiry_date IS NULL, b.expiry_date, b.created_at`,
+        values,
+      );
+      return rows;
+    },
+
+    async updateBatch(batchId, payload, actorUserId) {
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [rows] = await connection.execute(
+          "SELECT * FROM medicine_batches WHERE id = ? FOR UPDATE",
+          [batchId],
+        );
+        if (!rows[0]) {
+          const error = new Error("Batch/Lot not found.");
+          error.status = 404;
+          throw error;
+        }
+        const batch = rows[0];
+        const status = payload.status || batch.status;
+        if (!["active", "quarantined", "closed", "written_off"].includes(status)) {
+          const error = new Error("Invalid batch status.");
+          error.status = 400;
+          throw error;
+        }
+        let remaining = Number(batch.remaining_quantity || 0);
+        if (payload.remainingQuantity !== undefined) {
+          remaining = Number(payload.remainingQuantity);
+          if (!Number.isInteger(remaining) || remaining < 0) {
+            const error = new Error("Remaining quantity must be a non-negative integer.");
+            error.status = 400;
+            throw error;
+          }
+        }
+        if (status === "written_off") remaining = 0;
+        await connection.execute(
+          `UPDATE medicine_batches
+           SET expiry_date = COALESCE(?, expiry_date),
+               remaining_quantity = ?, status = ?, updated_by = ?
+           WHERE id = ?`,
+          [payload.expiryDate || null, remaining, status, actorUserId, batchId],
+        );
+        const [[stockRow]] = await connection.execute(
+          "SELECT COALESCE(SUM(remaining_quantity), 0) AS total FROM medicine_batches WHERE medicine_id = ?",
+          [batch.medicine_id],
+        );
+        await connection.execute(
+          "UPDATE medicines SET stock_quantity = ?, updated_by = ? WHERE id = ?",
+          [Number(stockRow.total || 0), actorUserId, batch.medicine_id],
+        );
+        await connection.commit();
+        const [saved] = await connection.execute("SELECT * FROM medicine_batches WHERE id = ?", [batchId]);
+        return saved[0];
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+
     async create(medicine, actorUserId, superadminId) {
       const [categories] = await pool.execute(
         "SELECT id FROM medicine_category WHERE name = ? AND status = 'active' AND superadmin_id = ? LIMIT 1",
@@ -152,7 +225,7 @@ function createMedicineService(pool, codeSettingsService = null) {
         await connection.execute(
           `UPDATE medicines SET
             name = ?, generic_name = ?, status = ?, hospital_id = ?, hospital_name = ?, brand_name = ?,
-            category = ?, medicine_type = ?, unit_label = ?, unit_measure = ?, unit_price = ?, pack_size = ?, pack_price = ?, stock_quantity = ?, description = ?,
+            category = ?, medicine_type = ?, unit_label = ?, unit_measure = ?, unit_price = ?, pack_size = ?, pack_price = ?, description = ?,
             manufacturing_date = ?, expiry_date = ?, purchase_date = ?, supplier_name = ?, prescription_required = ?,
             side_effects = ?, dosage_instruction = ?, images = ?, mrp = ?, offer_percentage = ?, selling_price = ?,
             updated_by = ?
@@ -171,7 +244,6 @@ function createMedicineService(pool, codeSettingsService = null) {
             medicine.unitPrice,
             medicine.packSize,
             medicine.packPrice,
-            medicine.stockQuantity,
             medicine.description,
             medicine.manufacturingDate,
             medicine.expiryDate,
@@ -226,7 +298,7 @@ function createMedicineService(pool, codeSettingsService = null) {
       }
     },
 
-    async addStock(medicineId, quantity, actorUserId) {
+    async addStock(medicineId, batch, actorUserId) {
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
@@ -239,13 +311,80 @@ function createMedicineService(pool, codeSettingsService = null) {
           error.status = 404;
           throw error;
         }
+        const quantity = Number(batch.quantity);
         const currentStock = Number(existingRows[0].stock_quantity || 0);
+        if (!Number.isInteger(quantity) || quantity < 1) {
+          const error = new Error("Quantity must be a positive integer.");
+          error.status = 400;
+          throw error;
+        }
+        if (!String(batch.batchNumber || "").trim()) {
+          const error = new Error("Batch/Lot number is required.");
+          error.status = 400;
+          throw error;
+        }
         if (currentStock + quantity > 4294967295) {
           const error = new Error("The updated stock quantity exceeds the allowed limit.");
           error.status = 400;
           throw error;
         }
 
+        const batchNumber = String(batch.batchNumber).trim();
+        const [existingBatches] = await connection.execute(
+          "SELECT id, expiry_date, remaining_quantity, received_quantity FROM medicine_batches WHERE medicine_id = ? AND batch_number = ? LIMIT 1 FOR UPDATE",
+          [medicineId, batchNumber],
+        );
+        if (existingBatches[0]) {
+          const existingExpiry = existingBatches[0].expiry_date
+            ? String(existingBatches[0].expiry_date).slice(0, 10)
+            : "";
+          if (existingExpiry !== String(batch.expiryDate || "")) {
+            const error = new Error("Batch/Lot number already exists with a different expiry date.");
+            error.status = 400;
+            throw error;
+          }
+          await connection.execute(
+            `UPDATE medicine_batches
+             SET received_quantity = received_quantity + ?, remaining_quantity = remaining_quantity + ?,
+                 manufacturing_date = COALESCE(manufacturing_date, ?),
+                 purchase_date = COALESCE(purchase_date, ?),
+                 supplier_name = COALESCE(supplier_name, ?),
+                 purchase_price = COALESCE(purchase_price, ?),
+                 updated_by = ? WHERE id = ?`,
+            [
+              quantity,
+              quantity,
+              batch.manufacturingDate || null,
+              batch.purchaseDate || null,
+              batch.supplierName || null,
+              batch.purchasePrice ?? null,
+              actorUserId,
+              existingBatches[0].id,
+            ],
+          );
+        } else {
+          await connection.execute(
+            `INSERT INTO medicine_batches (
+               id, medicine_id, batch_number, expiry_date, manufacturing_date, purchase_date,
+               supplier_name, purchase_price, received_quantity, remaining_quantity,
+               status, source_type, created_by, updated_by
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'received', ?, ?)`,
+            [
+              randomUUID(),
+              medicineId,
+              batchNumber,
+              batch.expiryDate || null,
+              batch.manufacturingDate || null,
+              batch.purchaseDate || null,
+              batch.supplierName || null,
+              batch.purchasePrice ?? null,
+              quantity,
+              quantity,
+              actorUserId,
+              actorUserId,
+            ],
+          );
+        }
         await connection.execute(
           "UPDATE medicines SET stock_quantity = ?, updated_by = ? WHERE id = ?",
           [currentStock + quantity, actorUserId, medicineId],

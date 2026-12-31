@@ -14,7 +14,7 @@ import {
   ShoppingCart,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../PrivateRouter/AuthContext";
@@ -60,6 +60,30 @@ const navigation = [
   { label: "Apply Leave", path: "/pharmacist/leaves/apply", icon: CalendarOff },
   { label: "Reports & Analytics", path: "/pharmacist/reports", icon: BarChart3 },
 ];
+
+const SECTION_BY_INDEX = {
+  0: "Overview",
+  1: "Clinical Care",
+  4: "Operations",
+};
+
+function SectionHeading({ label, collapsed }) {
+  if (collapsed) {
+    return (
+      <>
+        <div className="mx-3 my-5 hidden h-px bg-white/10 lg:block" />
+        <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7BE9DD]/70 lg:hidden">
+          {label}
+        </p>
+      </>
+    );
+  }
+  return (
+    <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7BE9DD]/70">
+      {label}
+    </p>
+  );
+}
 
 export default function PharmacistSidebar({ isOpen, onClose, collapsed = false, onToggleCollapse }) {
   const { pathname } = useLocation();
@@ -172,11 +196,11 @@ export default function PharmacistSidebar({ isOpen, onClose, collapsed = false, 
         </div>
 
         <nav aria-label="Pharmacist navigation" className="hide-scrollbar flex-1 space-y-2 overflow-y-auto px-4 py-5">
-          <p className={`superadmin-nav-section-label mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.2em] ${collapsed ? "lg:hidden" : ""}`}>
-            Navigation
-          </p>
-
-          {navigation.map(({ label, path, icon: Icon, end, badgeKey, children }) => {
+          {navigation.map((item, index) => {
+            const { label, path, icon: Icon, end, badgeKey, children } = item;
+            const sectionHeading = SECTION_BY_INDEX[index]
+              ? <SectionHeading label={SECTION_BY_INDEX[index]} collapsed={collapsed} />
+              : null;
             const badge = badgeKey ? sidebarCounts[badgeKey] : undefined;
             if (children) {
               const isActive =
@@ -184,7 +208,9 @@ export default function PharmacistSidebar({ isOpen, onClose, collapsed = false, 
                 pathname === "/pharmacist/inventory" ||
                 pathname === "/pharmacist/expiry";
               return (
-                <div key={label} className="space-y-1.5">
+                <Fragment key={path}>
+                  {sectionHeading}
+                  <div key={label} className="space-y-1.5">
                   <button
                     type="button"
                     aria-expanded={medicinesOpen}
@@ -274,27 +300,30 @@ export default function PharmacistSidebar({ isOpen, onClose, collapsed = false, 
                           </NavLink>
                         );
                       })}
-                    </div>
+                      </div>
                   )}
                 </div>
+                </Fragment>
               );
             }
 
             return (
-              <NavLink
-                key={path}
-                to={path}
-                end={end}
-                title={collapsed ? label : undefined}
-                onClick={onClose}
-                className={({ isActive }) =>
-                  `superadmin-nav-link group relative flex min-h-14 items-center gap-3 rounded-2xl border ${
-                    collapsed ? "px-4 lg:justify-center lg:px-1" : "px-4"
-                  } ${isActive ? "superadmin-nav-link-active" : "superadmin-nav-link-idle"}`
-                }
-              >
-                {({ isActive }) => (
-                  <>
+              <Fragment key={path}>
+                {sectionHeading}
+                <NavLink
+                  key={path}
+                  to={path}
+                  end={end}
+                  title={collapsed ? label : undefined}
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    `superadmin-nav-link group relative flex min-h-14 items-center gap-3 rounded-2xl border ${
+                      collapsed ? "px-4 lg:justify-center lg:px-1" : "px-4"
+                    } ${isActive ? "superadmin-nav-link-active" : "superadmin-nav-link-idle"}`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
                     <span
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ${
                         isActive ? "superadmin-nav-icon-active scale-[1.03]" : "superadmin-nav-icon-idle"
@@ -318,9 +347,10 @@ export default function PharmacistSidebar({ isOpen, onClose, collapsed = false, 
                     {isActive && (
                       <span aria-hidden="true" className={`superadmin-nav-indicator h-2 w-2 shrink-0 rounded-full ring-4 ${collapsed ? "lg:hidden" : ""}`} />
                     )}
-                  </>
-                )}
-              </NavLink>
+                    </>
+                  )}
+                </NavLink>
+              </Fragment>
             );
           })}
         </nav>

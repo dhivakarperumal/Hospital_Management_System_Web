@@ -469,9 +469,6 @@ export default function LabTestCatalog() {
                 Short Form
                 <input className={`${inputClass} mt-1.5 bg-white`} maxLength={80} name="shortForm" onChange={updateField} placeholder="e.g. Hb" required value={form.shortForm} />
               </label>
-              <div className="rounded-xl border border-[#00A99D]/20 bg-[#effaf8] px-3.5 py-3 text-xs leading-5 text-[#315b63] sm:col-span-2">
-                Test code uses the prefix configured in Settings → Codes. Serial numbers are assigned automatically in order.
-              </div>
               <label className="block text-xs font-semibold text-[#082B59]">
                 Price (₹)
                 <input className={`${inputClass} mt-1.5 bg-white`} min="0" name="price" onChange={updateField} required step="0.01" type="number" value={form.price} />

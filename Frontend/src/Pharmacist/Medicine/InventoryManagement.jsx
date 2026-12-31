@@ -45,6 +45,12 @@ export default function InventoryManagement() {
   const [unitInput, setUnitInput] = useState("");
   const [packCount, setPackCount] = useState("");
   const [unitsPerPack, setUnitsPerPack] = useState("");
+  const [batchNumber, setBatchNumber] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
+  const [manufacturingDate, setManufacturingDate] = useState("");
+  const [purchaseDate, setPurchaseDate] = useState("");
+  const [supplierName, setSupplierName] = useState("");
+  const [purchasePrice, setPurchasePrice] = useState("");
   const [modalError, setModalError] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -124,6 +130,12 @@ export default function InventoryManagement() {
     setUnitsPerPack(
       medicine?.packSize && Number(medicine.packSize) > 0 ? String(medicine.packSize) : "",
     );
+    setBatchNumber("");
+    setExpiryDate("");
+    setManufacturingDate("");
+    setPurchaseDate("");
+    setSupplierName(medicine?.supplierName || "");
+    setPurchasePrice("");
     setModalError("");
   };
 
@@ -175,13 +187,29 @@ export default function InventoryManagement() {
       setModalError(`Adding ${quantity.toLocaleString()} ${plural} exceeds the maximum allowed stock.`);
       return;
     }
+    if (!batchNumber.trim()) {
+      setModalError("Enter a Batch/Lot number.");
+      return;
+    }
+    if (!expiryDate) {
+      setModalError("Enter the batch expiry date.");
+      return;
+    }
 
     setSavingId(selectedMedicine.id);
     setModalError("");
     setError("");
     setNotice("");
     try {
-      const { data } = await api.patch(`/medicines/${encodeURIComponent(selectedMedicine.id)}/stock`, { quantity });
+      const { data } = await api.patch(`/medicines/${encodeURIComponent(selectedMedicine.id)}/stock`, {
+        quantity,
+        batchNumber: batchNumber.trim(),
+        expiryDate,
+        manufacturingDate: manufacturingDate || null,
+        purchaseDate: purchaseDate || null,
+        supplierName: supplierName.trim() || null,
+        purchasePrice: purchasePrice === "" ? null : Number(purchasePrice),
+      });
       setMedicines((current) => current.map((item) => (
         item.id === data.medicine.id ? data.medicine : item
       )));
@@ -581,6 +609,64 @@ export default function InventoryManagement() {
                       {formatUnitLabelSummary(selectedMedicine)}
                       {unitPrice > 0 && ` · ${formatUnitMoney(unitPrice, unitLabel)}`}
                     </p>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="text-xs font-semibold text-slate-600">
+                      Batch / Lot Number *
+                      <input
+                        className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-[#082B59] outline-none focus:border-[#00877F]"
+                        value={batchNumber}
+                        onChange={(event) => setBatchNumber(event.target.value)}
+                        placeholder="e.g. LOT-A001"
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Batch Expiry Date *
+                      <input
+                        className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-[#082B59] outline-none focus:border-[#00877F]"
+                        type="date"
+                        value={expiryDate}
+                        onChange={(event) => setExpiryDate(event.target.value)}
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Manufacturing Date
+                      <input
+                        className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-[#082B59] outline-none focus:border-[#00877F]"
+                        type="date"
+                        value={manufacturingDate}
+                        onChange={(event) => setManufacturingDate(event.target.value)}
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Purchase / Receiving Date
+                      <input
+                        className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-[#082B59] outline-none focus:border-[#00877F]"
+                        type="date"
+                        value={purchaseDate}
+                        onChange={(event) => setPurchaseDate(event.target.value)}
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Supplier
+                      <input
+                        className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-[#082B59] outline-none focus:border-[#00877F]"
+                        value={supplierName}
+                        onChange={(event) => setSupplierName(event.target.value)}
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Purchase Price
+                      <input
+                        className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-[#082B59] outline-none focus:border-[#00877F]"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={purchasePrice}
+                        onChange={(event) => setPurchasePrice(event.target.value)}
+                      />
+                    </label>
                   </div>
                 </div>
                 <div className="flex flex-col items-start gap-1 sm:items-end">

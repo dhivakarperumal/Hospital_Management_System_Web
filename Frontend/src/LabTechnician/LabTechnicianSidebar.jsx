@@ -14,15 +14,15 @@ import {
   TestTube2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../PrivateRouter/AuthContext";
 import { getLabTechnicianIdentity } from "./Utils/identity";
 
 const navigation = [
   { label: "Dashboard", path: "/lab-technician", icon: LayoutDashboard, end: true },
-  { label: "Assigned Test", path: "/lab-technician/assigned-tests", icon: FlaskConical },
   { label: "Test Catalog", path: "/lab-technician/test-catalog", icon: ClipboardList },
+  { label: "Assigned Test", path: "/lab-technician/assigned-tests", icon: FlaskConical },
   {
     label: "Laboratory",
     path: "/lab-technician/laboratory/blood-test",
@@ -47,6 +47,30 @@ const navigation = [
   { label: "Attendance", path: "/lab-technician/attendance/summary", icon: Clock3 },
   { label: "Apply Leave", path: "/lab-technician/leaves/apply", icon: CalendarOff },
 ];
+
+const SECTION_BY_INDEX = {
+  0: "Overview",
+  1: "Clinical Care",
+  5: "Operations",
+};
+
+function SectionHeading({ label, collapsed }) {
+  if (collapsed) {
+    return (
+      <>
+        <div className="mx-3 my-5 hidden h-px bg-white/10 lg:block" />
+        <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7BE9DD]/70 lg:hidden">
+          {label}
+        </p>
+      </>
+    );
+  }
+  return (
+    <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7BE9DD]/70">
+      {label}
+    </p>
+  );
+}
 
 export default function LabTechnicianSidebar({ isOpen, onClose, collapsed = false, onToggleCollapse }) {
   const { pathname } = useLocation();
@@ -113,16 +137,18 @@ export default function LabTechnicianSidebar({ isOpen, onClose, collapsed = fals
         </div>
 
         <nav aria-label="Lab Technician navigation" className="hide-scrollbar flex-1 space-y-2 overflow-y-auto px-4 py-5">
-          <p className={`superadmin-nav-section-label mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.2em] ${collapsed ? "lg:hidden" : ""}`}>
-            Navigation
-          </p>
-
-          {navigation.map(({ label, path, icon: Icon, end, basePath, children }) => {
+          {navigation.map((item, index) => {
+            const { label, path, icon: Icon, end, basePath, children } = item;
+            const sectionHeading = SECTION_BY_INDEX[index]
+              ? <SectionHeading label={SECTION_BY_INDEX[index]} collapsed={collapsed} />
+              : null;
             if (children) {
               const isActive = pathname.startsWith(basePath);
               const isGroupOpen = Boolean(openGroups[label]);
               return (
-                <div key={label} className="space-y-1.5">
+                <Fragment key={path}>
+                  {sectionHeading}
+                  <div key={label} className="space-y-1.5">
                   <button
                     type="button"
                     aria-expanded={isGroupOpen}
@@ -191,41 +217,45 @@ export default function LabTechnicianSidebar({ isOpen, onClose, collapsed = fals
                       ))}
                     </div>
                   )}
-                </div>
+                  </div>
+                </Fragment>
               );
             }
 
             return (
-              <NavLink
-                end={end}
-                key={path}
-                onClick={onClose}
-                title={collapsed ? label : undefined}
-                to={path}
-                className={({ isActive }) =>
-                  `superadmin-nav-link group relative flex min-h-14 items-center gap-3 rounded-2xl border ${
-                    collapsed ? "px-4 lg:justify-center lg:px-1" : "px-4"
-                  } ${isActive ? "superadmin-nav-link-active" : "superadmin-nav-link-idle"}`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ${
-                        isActive ? "superadmin-nav-icon-active scale-[1.03]" : "superadmin-nav-icon-idle"
-                      }`}
-                    >
-                      <Icon className="superadmin-nav-icon-glyph h-5 w-5 shrink-0 transition-colors" />
-                    </span>
-                    <span className={`min-w-0 flex-1 text-sm leading-snug tracking-wide ${isActive ? "font-bold" : "font-semibold"} ${collapsed ? "lg:hidden" : ""}`}>
-                      {label}
-                    </span>
-                    {isActive && (
-                      <span aria-hidden="true" className={`superadmin-nav-indicator h-2 w-2 shrink-0 rounded-full ring-4 ${collapsed ? "lg:hidden" : ""}`} />
-                    )}
-                  </>
-                )}
-              </NavLink>
+              <Fragment key={path}>
+                {sectionHeading}
+                <NavLink
+                  end={end}
+                  key={path}
+                  onClick={onClose}
+                  title={collapsed ? label : undefined}
+                  to={path}
+                  className={({ isActive }) =>
+                    `superadmin-nav-link group relative flex min-h-14 items-center gap-3 rounded-2xl border ${
+                      collapsed ? "px-4 lg:justify-center lg:px-1" : "px-4"
+                    } ${isActive ? "superadmin-nav-link-active" : "superadmin-nav-link-idle"}`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <span
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ${
+                          isActive ? "superadmin-nav-icon-active scale-[1.03]" : "superadmin-nav-icon-idle"
+                        }`}
+                      >
+                        <Icon className="superadmin-nav-icon-glyph h-5 w-5 shrink-0 transition-colors" />
+                      </span>
+                      <span className={`min-w-0 flex-1 text-sm leading-snug tracking-wide ${isActive ? "font-bold" : "font-semibold"} ${collapsed ? "lg:hidden" : ""}`}>
+                        {label}
+                      </span>
+                      {isActive && (
+                        <span aria-hidden="true" className={`superadmin-nav-indicator h-2 w-2 shrink-0 rounded-full ring-4 ${collapsed ? "lg:hidden" : ""}`} />
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              </Fragment>
             );
           })}
         </nav>
