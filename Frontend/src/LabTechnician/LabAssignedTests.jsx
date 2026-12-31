@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock3, Eye, FileUp, FlaskConical, RefreshCw, Search, X } from "lucide-react";
+import { Activity, CheckCircle2, ClipboardList, Clock3, Eye, FileUp, FlaskConical, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api";
 import {
@@ -12,6 +12,7 @@ import {
 import DiagnosticAcquisitionFields from "./DiagnosticAcquisitionFields";
 import DiagnosticPaymentFields from "./DiagnosticPaymentFields";
 import { CollectSampleModal } from "./LabWorkflowModals";
+import { CustomFilterSelect, GlassMetric } from "../Pharmacist/Medicine/CatalogueUI";
 
 const PAGE_SIZE = 25;
 const SAMPLE_TYPE_TABS = [
@@ -147,6 +148,7 @@ export default function LabAssignedTests() {
         : `${itemIds.length > 1 ? "Lab tests" : "Lab test"} ${nextStatus.toLowerCase()}.`);
       setRejecting(null);
       setRejectReason("");
+      setViewing(null);
       refresh();
     } catch (requestError) {
       if (updatedCount > 0) refresh();
@@ -294,8 +296,23 @@ export default function LabAssignedTests() {
     return <span className="superadmin-text-muted text-[10px]">No action required</span>;
   };
 
+  const pendingCount = assignments.filter((item) => item.status === "Assigned").length;
+  const inProgressCount = assignments.filter((item) =>
+    ["Accepted", "Sample Collected", "Processing"].includes(item.status),
+  ).length;
+  const completedCount = assignments.filter((item) =>
+    ["Completed", "Report Uploaded", "Reviewed by Doctor", "Handed Over"].includes(item.status),
+  ).length;
+
   return (
     <div className="space-y-5 pb-8">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <GlassMetric icon={ClipboardList} label="Total Assigned" tone="teal" trend={`${pagination.total} assignments`} value={pagination.total} />
+        <GlassMetric icon={Clock3} label="Pending" tone="blue" trend="Awaiting acceptance" value={pendingCount} />
+        <GlassMetric icon={Activity} label="In Progress" tone="cyan" trend="Accepted / processing" value={inProgressCount} />
+        <GlassMetric icon={CheckCircle2} label="Completed" tone="navyTeal" trend="Reports ready" value={completedCount} />
+      </section>
+
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#08243e] via-[#0b4961] to-[#00877f] px-6 py-7 text-white shadow-xl shadow-teal-950/10">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
           <div>
@@ -346,12 +363,17 @@ export default function LabAssignedTests() {
             <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input type="search" value={query}             onChange={(event) => { setLoading(true); setQuery(event.target.value); setPage(1); }} placeholder="Search patient, test, or doctor" aria-label="Search assigned tests" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-xs outline-none focus:border-teal-500" />
           </label>
-          <label>
-            <span className="sr-only">Filter assignment status</span>
-            <select value={status} onChange={(event) => { setLoading(true); setStatus(event.target.value); setPage(1); }} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs outline-none focus:border-teal-500">
-              {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
+          <CustomFilterSelect
+            icon={Activity}
+            label="Status"
+            onChange={(nextValue) => {
+              setLoading(true);
+              setStatus(nextValue);
+              setPage(1);
+            }}
+            options={STATUS_OPTIONS.map(([value, label]) => ({ value, label }))}
+            value={status}
+          />
         </div>
         {loading ? (
           <div role="status" aria-label="Loading assigned tests" className="space-y-3 p-5">
@@ -361,40 +383,20 @@ export default function LabAssignedTests() {
         ) : assignments.length ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1320px] text-left text-xs">
-              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <thead className="bg-[#082B59] text-[10px] font-bold uppercase tracking-[0.07em] text-white">
                 <tr>
-                  <th scope="col" className="px-5 py-3">Assignment / patient</th>
-                  <th scope="col" className="px-4 py-3">Test / department</th>
-                  <th scope="col" className="px-4 py-3">Assigned doctor</th>
-                  <th scope="col" className="px-4 py-3">Priority</th>
-                  <th scope="col" className="px-4 py-3">Assigned / due</th>
-                  <th scope="col" className="px-4 py-3">Status</th>
-                  <th scope="col" className="px-4 py-3">Action</th>
+                  <th scope="col" className="border-b-[3px] border-[#00A99D] px-5 py-3.5">Patient</th>
+                  <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Test / department</th>
+                  <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Assigned doctor</th>
+                  <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Priority</th>
+                  <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Assigned / due</th>
+                  <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Status</th>
+                  <th scope="col" className="border-b-[3px] border-[#00A99D] px-4 py-3.5">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {groupedAssignments.map(({ id, items }) => {
                   const first = items[0];
-                  const groupedPatient = items.length > 1;
-                  const testFees = items.map((test) => ({
-                    itemId: test.id,
-                    amount: test.testFee === null || test.testFee === undefined ? null : Number(test.testFee),
-                  }));
-                  const hasCompleteTestFees = testFees.every((testFee) =>
-                    testFee.amount !== null && Number.isFinite(testFee.amount)
-                  );
-                  const totalTestFee = hasCompleteTestFees
-                    ? testFees.reduce((total, testFee) => total + Math.round(testFee.amount * 100), 0) / 100
-                    : null;
-                  const actionItem = groupedPatient
-                    ? {
-                      ...first,
-                      testName: `${items.length} assigned tests`,
-                      itemIds: items.map((item) => item.id),
-                      testFees,
-                      testFee: totalTestFee,
-                    }
-                    : first;
                   return (
                   <tr key={id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3">
@@ -424,9 +426,8 @@ export default function LabAssignedTests() {
                           onClick={() => setViewing({ first, items })}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-2 text-[10px] font-bold text-teal-800 hover:bg-teal-100"
                         >
-                          <Eye size={12} /> View {items.length > 1 ? "tests" : "test"}
+                          <Eye size={12} /> View all
                         </button>
-                        {renderAction(actionItem)}
                       </div>
                     </td>
                   </tr>
@@ -515,45 +516,6 @@ export default function LabAssignedTests() {
               {getDiagnosticKind(uploading.sampleType) && (
                 <DiagnosticPaymentFields details={diagnosticPayment} onChange={setDiagnosticPayment} />
               )}
-              {viewing && (
-                <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
-                  <section role="dialog" aria-modal="true" aria-labelledby="assigned-test-details-title" className="my-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-                    <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-[#08243e] to-[#00877f] p-5 text-white">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/70">Patient test details</p>
-                        <h2 id="assigned-test-details-title" className="mt-1 text-lg font-black">
-                          {[viewing.first.patientFirstName, viewing.first.patientLastName].filter(Boolean).join(" ") || "Patient"}
-                        </h2>
-                        <p className="mt-1 text-xs text-white/75">{viewing.first.patientId || "—"} · {viewing.items.length} test{viewing.items.length === 1 ? "" : "s"}</p>
-                      </div>
-                      <button type="button" onClick={() => setViewing(null)} aria-label="Close test details" className="rounded-lg border border-white/25 bg-white/10 p-2 text-white"><X size={15} /></button>
-                    </div>
-                    <div className="max-h-[70vh] space-y-3 overflow-y-auto p-5">
-                      {viewing.items.map((item) => (
-                        <article key={item.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <p className="text-sm font-black text-slate-900">{item.testName}</p>
-                              <p className="mt-1 text-[11px] text-slate-500">{item.department || "Laboratory"} · {item.sampleType || "Test"}</p>
-                            </div>
-                            <StatusBadge status={item.status} />
-                          </div>
-                          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                            <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Assigned doctor</p><p className="mt-1 text-xs font-semibold text-slate-700">{item.doctorName || "—"}</p></div>
-                            <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Priority</p><p className="mt-1 text-xs font-semibold text-slate-700">{item.priority || "Normal"}</p></div>
-                            <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Due date</p><p className="mt-1 text-xs font-semibold text-slate-700">{formatDate(item.dueDate)}</p></div>
-                            <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Assigned date</p><p className="mt-1 text-xs font-semibold text-slate-700">{formatDate(item.assignedAt)}</p></div>
-                            <div className="rounded-xl border border-slate-200 bg-white p-3 sm:col-span-2"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Instructions / notes</p><p className="mt-1 whitespace-pre-wrap text-xs font-semibold text-slate-700">{item.additionalNotes || item.instructions || "—"}</p></div>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                    <div className="flex justify-end border-t border-slate-200 p-4">
-                      <button type="button" onClick={() => setViewing(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700">Close</button>
-                    </div>
-                  </section>
-                </div>
-              )}
               <label className="block">
                 <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   {getDiagnosticKind(uploading.sampleType) ? "Additional report summary" : "Result summary"}
@@ -567,6 +529,68 @@ export default function LabAssignedTests() {
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+      {viewing && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm">
+          <section role="dialog" aria-modal="true" aria-labelledby="assigned-test-details-title" className="my-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-[#08243e] to-[#00877f] p-5 text-white">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/70">Patient test details</p>
+                <h2 id="assigned-test-details-title" className="mt-1 text-lg font-black">
+                  {[viewing.first.patientFirstName, viewing.first.patientLastName].filter(Boolean).join(" ") || "Patient"}
+                </h2>
+                <p className="mt-1 text-xs text-white/75">{viewing.first.patientId || "—"} · {viewing.items.length} test{viewing.items.length === 1 ? "" : "s"}</p>
+              </div>
+              <button type="button" onClick={() => setViewing(null)} aria-label="Close test details" className="rounded-lg border border-white/25 bg-white/10 p-2 text-white"><X size={15} /></button>
+            </div>
+            <div className="max-h-[70vh] space-y-3 overflow-y-auto p-5">
+              {viewing.items.map((item) => (
+                <article key={item.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-black text-slate-900">{item.testName}</p>
+                      <p className="mt-1 text-[11px] text-slate-500">{item.department || "Laboratory"} · {item.sampleType || "Test"}</p>
+                    </div>
+                    <StatusBadge status={item.status} />
+                  </div>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Assigned doctor</p><p className="mt-1 text-xs font-semibold text-slate-700">{item.doctorName || "—"}</p></div>
+                    <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Priority</p><p className="mt-1 text-xs font-semibold text-slate-700">{item.priority || "Normal"}</p></div>
+                    <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Due date</p><p className="mt-1 text-xs font-semibold text-slate-700">{formatDate(item.dueDate)}</p></div>
+                    <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Assigned date</p><p className="mt-1 text-xs font-semibold text-slate-700">{formatDate(item.assignedAt)}</p></div>
+                    <div className="rounded-xl border border-slate-200 bg-white p-3 sm:col-span-2"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Instructions / notes</p><p className="mt-1 whitespace-pre-wrap text-xs font-semibold text-slate-700">{item.additionalNotes || item.instructions || "—"}</p></div>
+                  </div>
+                  {item.status === "Assigned" && (
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-3">
+                      <button
+                        type="button"
+                        disabled={updatingId === item.id}
+                        onClick={() => void updateStatus(item, "Accepted")}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                      >
+                        <CheckCircle2 size={12} /> {updatingId === item.id ? "Updating..." : "Accept"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatingId === item.id}
+                        onClick={() => {
+                          setRejecting(item);
+                          setRejectReason("");
+                        }}
+                        className="rounded-lg border border-rose-200 px-3 py-2 text-[10px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+            <div className="flex justify-end border-t border-slate-200 p-4">
+              <button type="button" onClick={() => setViewing(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700">Close</button>
+            </div>
           </section>
         </div>
       )}
