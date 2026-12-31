@@ -314,18 +314,6 @@ export default function LabAssignedTests() {
         <GlassMetric icon={CheckCircle2} label="Completed" tone="navyTeal" trend="Reports ready" value={completedCount} />
       </section>
 
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#08243e] via-[#0b4961] to-[#00877f] px-6 py-7 text-white shadow-xl shadow-teal-950/10">
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/70">Lab technician workspace</p>
-            <h1 className="mt-2 text-2xl font-black sm:text-3xl">Assigned Test</h1>
-          </div>
-          <button type="button" onClick={refresh} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-bold hover:bg-white/15 disabled:opacity-50">
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
-          </button>
-        </div>
-      </section>
-
       {error && <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">{error}</p>}
 
       <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
@@ -334,7 +322,12 @@ export default function LabAssignedTests() {
             <h2 className="text-base font-black text-slate-900">Assigned work queue</h2>
             <p className="mt-1 text-xs text-slate-500">{pagination.total} assigned test{pagination.total === 1 ? "" : "s"}</p>
           </div>
-          <span className="text-[11px] text-slate-500">Page {pagination.page} of {pagination.totalPages}</span>
+          <div className="flex items-center gap-3">
+            <span className="text-[11px] text-slate-500">Page {pagination.page} of {pagination.totalPages}</span>
+            <button type="button" onClick={refresh} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50">
+              <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
+            </button>
+          </div>
         </div>
         <div className="grid gap-3 border-b border-slate-200 p-5 sm:grid-cols-2 lg:grid-cols-3">
           <label className="relative block">
